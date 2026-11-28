@@ -13,8 +13,9 @@
 //   recap            the death recap element during the kill cam
 //   recap-off        the whole screen with the kill cam off (Wave): the recap outside a replay, two sources
 //   mvp              the round MVP card (the DOM card: V23.stage.renderPose is WP3's)
-//   mvp-cell         the same card with renderPose answering true (layout only: the clear cell WP3's pose draws into;
-//                    the round card's cell is hidden at the compact size, so 480x270 shows the DOM card alone)
+//   mvp-cell         the same card with renderPose answering true (layout only: the clear cell WP3's pose draws into),
+//                    its round ended at the first size; the round card's cell is hidden at the compact size, so the
+//                    resize to 480x270 hides the pose and shows the DOM card alone
 //   recap-post       the whole screen in a Match post-round lost to a bot, after the kill cam's clip: the recap beside
 //                    V2.2's round MVP card
 // Usage: NODE_PATH=tests/node_modules node tests/tools/screens-shots.js [--out <dir>] [--sizes 1920x1080,480x270]
@@ -179,6 +180,9 @@ async function mvps(page, frames, snap) {
             matchMode.phaseEndsAt = performance.now();
         }, posed);
         await page.waitForFunction(() => { if (matchMode.phase === 'buy') matchMode.phaseEndsAt = performance.now(); return matchMode.phase === 'live'; }, null, { timeout: 60000, polling: 200 });
+        // the posed card's round ends at the first (large) size: the round card's cell is hidden at the compact size
+        // (520 px wide or 300 px tall and less), so placed there it shows the DOM card alone
+        if (posed) { const [w, h] = SIZES[0]; await page.setViewportSize({ width: w, height: h }); await frames(2); }
         await page.evaluate(() => {
             const alive = enemyObjects.filter((x) => x.isActive && !x.hit);
             damageEnemyActor(alive[0], 9999, performance.now(), Date.now(), 'Vandal', 'head');
