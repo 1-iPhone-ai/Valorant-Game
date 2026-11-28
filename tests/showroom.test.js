@@ -222,6 +222,16 @@ test('3. mouse and touch on the stage', { timeout: 180000 }, async () => {
         out.touchHidden = getComputedStyle(tc).display === 'none';
         tc.remove();
         out.touchAction = getComputedStyle(el).touchAction;
+        // a tap on an ability row previews it
+        const row = document.querySelector('.v23-ability-row[data-slot="q"]'), rr = row.getBoundingClientRect();
+        row.dispatchEvent(new PointerEvent('pointerup', { pointerId: 17, pointerType: 'touch', clientX: rr.left + 5, clientY: rr.top + 5, bubbles: true }));
+        row.click();
+        out.rowPreview = (V23.stage._state().preview || {}).slot;
+        // touch UI: a large sticky LOCK IN
+        document.body.classList.add('touch-ui');
+        const lock = document.getElementById('agent-picker-lock-btn'), ls = getComputedStyle(lock);
+        out.lock = { pos: ls.position, h: lock.getBoundingClientRect().height };
+        document.body.classList.remove('touch-ui');
         return out;
     });
     assert.ok(Math.abs(t.drag) > 0.5, `one-finger drag rotates (${t.drag.toFixed(2)})`);
@@ -231,6 +241,8 @@ test('3. mouse and touch on the stage', { timeout: 180000 }, async () => {
     assert.deepEqual([t.tapped, t.fig], ['sage', 'sage'], 'a tap on a card highlights it');
     assert.equal(t.touchHidden, true, 'touch controls hidden while the picker is open');
     assert.equal(t.touchAction, 'none');
+    assert.equal(t.rowPreview, 'q', 'a tap on an ability row previews it');
+    assert.ok(t.lock.pos === 'sticky' && t.lock.h >= 44, `a large sticky LOCK IN with the touch UI (${JSON.stringify(t.lock)})`);
     await ff(0.3);
 });
 

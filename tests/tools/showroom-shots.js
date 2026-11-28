@@ -46,7 +46,8 @@ const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.ht
         await page.waitForFunction(() => { const s = V23.stage._state(); return s.active && s.clip === 'idle' && s.fade >= 1 && s.idleT > 2.2 && s.beat === 0; }, null, { timeout: 240000, polling: 100 });
         await frames(2);
     };
-    const shot = async (name) => { await page.screenshot({ path: path.join(OUT, name + '.png') }); console.log('saved', name); };
+    // a software-rendered frame at 1920x1080 x2 can take many seconds: generous screenshot timeouts
+    const shot = async (name) => { await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 300000 }); console.log('saved', name); };
     const resize = async (w, h) => { await page.setViewportSize({ width: w, height: h }); await frames(3); };
     for (const [w, h] of VIEWS) {
         await resize(w, h);
@@ -96,7 +97,7 @@ const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.ht
                 await frames(2);
                 await shot(`${id}-fx-${slot}`);
                 const r = info.rect;
-                await page.screenshot({ path: path.join(OUT, `${id}-fx-${slot}-stage.png`), clip: { x: r.x, y: r.y, width: r.w, height: r.h } });
+                await page.screenshot({ path: path.join(OUT, `${id}-fx-${slot}-stage.png`), clip: { x: r.x, y: r.y, width: r.w, height: r.h }, timeout: 300000 });
                 console.log(id, slot, JSON.stringify(info));
                 await ev(() => { V23.stage._manual(false); });
                 await page.waitForFunction(() => !V23.stage._state().preview, null, { timeout: 120000, polling: 100 });
