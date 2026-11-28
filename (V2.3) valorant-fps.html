@@ -3562,9 +3562,15 @@
         .agent-picker-overlay.visible #agent-stage, .main-menu.visible #mm-stage { display: block; }
         #agent-stage, #mm-stage { position: relative; min-width: 0; min-height: 0; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
         #agent-stage:active, #mm-stage:active { cursor: grabbing; }
-        /* V2.3: the main menu's showcase cell, right of the menu (where V2.2's figure stood) */
+        /* V2.3: the main menu's showcase cell, right of the menu (where V2.2's figure stood). The menu column stays above it
+           (z-index), so where they overlap (the Career and Workshop panels on mid-size screens, a tall portrait menu) the
+           menu keeps its clicks and the cell only takes the drags on its free part */
         .main-menu #mm-stage { position: absolute; right: 7vw; top: 5vh; width: min(30vw, 520px); height: 68vh; }
+        .main-menu .mm-side { z-index: 1; }
         body.agent-select .main-menu #mm-stage { display: none; }
+        /* V2.3: in Agent Select the menu column is hidden (V2.2), so its left-hand gradient only dimmed the stage, which the
+           pass draws into the canvas under every DOM layer: no gradient there (the picker's own backdrop stays) */
+        body.agent-select .main-menu { background: none; }
         /* V2.3: the in-game picker: stage | roster | inspector. The stage cell is transparent (the stage pass paints it:
            a dark slate and a halo behind the agent) and the 86% backdrop and blur move onto the roster and inspector
            panels, a smaller blurred area. */
@@ -3576,11 +3582,21 @@
         .agent-picker-body { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(220px, 30%) minmax(0, 1fr) 320px; gap: 12px; overflow: hidden; }
         #agent-stage { border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); box-sizing: border-box; }
         .agent-picker-grid { max-height: none; min-height: 0; height: 100%; box-sizing: border-box; align-content: start; padding: 8px; overflow-y: auto; overflow-x: hidden; }
-        .agent-inspector-panel { min-height: 0; overflow-y: auto; box-sizing: border-box; }
-        /* V2.3: LOCK IN stays in view at the foot of the inspector when its rows scroll */
-        .agent-inspector-panel .agent-picker-lock-btn { position: sticky; bottom: 0; z-index: 1; flex: 0 0 auto; }
-        /* V2.3: in play the HUD under the now see-through overlay is hidden while the picker is open (the main menu's rule) */
-        body.v23-picker:not(.menu-open) #ui-root > *:not(#agent-picker-overlay):not(#settings-panel):not(#main-menu) { visibility: hidden; }
+        /* V2.3: the inspector is a column: the agent's name, role and passive, then the 4 preview rows, which scroll on their
+           own when the panel is short, then LOCK IN, always in view below them and never over a row */
+        .agent-inspector-panel { min-height: 0; overflow: hidden; box-sizing: border-box; justify-content: flex-start; }
+        .agent-inspector-panel > div:first-child { flex: 0 0 auto; }
+        .agent-inspector-panel .v23-ability-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+        .agent-inspector-panel .agent-picker-lock-btn { flex: 0 0 auto; }
+        /* V2.3: on short screens the rows drop their descriptions (the title, cost and play glyph stay) so all four fit */
+        @media (max-height: 760px) and (min-width: 761px) {
+            .agent-inspector-panel .v23-ability-row .inspector-ability-desc { display: none; }
+            .agent-inspector-panel .v23-ability-row { padding: 5px 9px; }
+        }
+        /* V2.3: in play the stage cell is see-through and the figure is drawn into the canvas, under every DOM layer: the HUD
+           pieces that would sit over the figure are hidden while the picker is open (the SHOWROOM block marks them from
+           their boxes on open and on layout changes); the rest of the HUD stays as V2.2 showed it */
+        body.v23-picker:not(.menu-open) .v23-under-stage { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
         /* V2.3: the cards are built once; filters and the lock only toggle classes */
         .agent-picker-card.v23-hide { display: none; }
         .agent-picker-card:not(.active-agent) .agent-card-locked-badge { display: none; }
@@ -3602,7 +3618,8 @@
         .v23-pad-hints { display: none; font-size: 9px; color: #94a3b8; letter-spacing: 1px; line-height: 1.4; }
         body.v23-pad .v23-pad-hint { display: inline-block; }
         body.v23-pad .v23-pad-hints { display: block; }
-        /* V2.3: touch: the on-screen controls are hidden while the picker is open; a large LOCK IN */
+        /* V2.3: touch: the on-screen controls are hidden while the picker is open; a large LOCK IN (sticky where it sits in a
+           scrolling list: the small layouts) */
         body.v23-picker .touch-controls, body.v23-picker .action-buttons { display: none !important; }
         body.touch-ui .agent-picker-lock-btn { min-height: 52px; font-size: 15px; position: sticky; bottom: 0; }
         /* V2.3: Agent Select from the main menu (large screens): the stage stands left of the roster, where V2.2's figure was */
@@ -3631,6 +3648,7 @@
             .agent-card-name { font-size: 9px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             .agent-card-locked-badge { top: 0; right: 0; font-size: 6px; padding: 0 2px; }
             .agent-inspector-panel { grid-column: 2; grid-row: 2; padding: 4px; gap: 4px; justify-content: flex-start; overflow: visible; }
+            .agent-inspector-panel .v23-ability-rows { flex: 0 0 auto; overflow: visible; }
             .agent-inspector-panel > div:first-child { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
             .inspector-agent-name { font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
             .inspector-agent-role { font-size: 9px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3646,16 +3664,24 @@
             .main-menu #mm-stage { right: 1vw; top: 2vh; width: 32vw; height: 56vh; }
             .mm-agent-tag { right: 3vw; bottom: 3vh; font-size: 16px; letter-spacing: 2px; }
         }
-        /* V2.3: portrait: the stage on top at 42vh, the roster and the inspector below */
+        /* V2.3: portrait: the stage on top at 42vh, the roster and the inspector below. The main menu: the column at the
+           foot, compact, at most 72vh tall (it scrolls past that: the pause menu on a short phone), the agent's name, role
+           and player card (level and rank, as V2.2) top left, and the showcase cell top right; the SHOWROOM block ends the
+           drawn rect above the menu column's title (measured, as the column's height varies) */
         @media (orientation: portrait) and (max-width: 760px) {
             .agent-picker-body, body.menu-open.agent-select .agent-picker-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 42vh minmax(0, 1fr) auto; }
             #agent-stage, body.menu-open.agent-select #agent-stage { grid-column: 1; grid-row: 1; }
             .agent-picker-grid { grid-column: 1; grid-row: 2; }
             .agent-inspector-panel { grid-column: 1; grid-row: 3; }
-            .main-menu #mm-stage { left: 3vw; right: 3vw; width: auto; top: 1vh; height: 30vh; }
-            .main-menu:not(.career) .mm-side { top: auto; bottom: 2vh; transform: none; }
-            .mm-agent-tag { top: 1.5vh; bottom: auto; left: 5vw; right: auto; text-align: left; }
-            .mm-agent-tag #mm-card { display: none; }
+            .main-menu #mm-stage { left: auto; right: 2vw; width: 52vw; top: 1vh; height: 40vh; }
+            .main-menu:not(.career) .mm-side { top: auto; bottom: 1.5vh; transform: none; max-height: 72vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+            .main-menu:not(.career) .mm-logo { font-size: 24px; }
+            .main-menu:not(.career) .mm-sub { margin: 4px 0 12px; font-size: 10px; letter-spacing: 4px; }
+            .main-menu:not(.career) .mm-view { gap: 6px; }
+            .main-menu:not(.career) .mm-view .mm-btn { font-size: 15px; letter-spacing: 2px; padding-top: 7px; padding-bottom: 7px; min-height: 44px; box-sizing: border-box; justify-content: center; }
+            .main-menu:not(.career) .mm-foot { margin-top: 10px; }
+            .mm-agent-tag { top: 1.5vh; bottom: auto; left: 5vw; right: auto; text-align: left; max-width: 44vw; }
+            .mm-agent-tag .pc-card.small { margin: 8px 0 2px 0; max-width: 44vw; }
         }
         /* ===== END V2.3 CSS SHOWROOM ===== */
         /* ===== V2.3 CSS FP [WP4] ===== */
@@ -69177,8 +69203,11 @@
         //    the preview bus ramped to 0 by V23.audio.preview(null)), releases pointer capture, restores the lights and the
         //    gun's visibility; after that update returns after one flag check (and only lets V23.core.stagedStep, which
         //    gates itself to the menu, picker, post-round, death and killcam states, build in the background) and render
-        //    returns at once: 0 stage draws. A lock-in plays the look's flourish (at most 400 ms) after the lock, from a
-        //    holder outside the showcase root, so the lock is never delayed and mainMenu.showcase hides at once.
+        //    returns at once: 0 stage draws. Lock In: the lock happens first (V2.2's order, nothing delayed). When the lock
+        //    leaves for play (the in-game picker, Agent Select's Play: the picker and the menu both close in the same call),
+        //    the stage closes at once and draws nothing over live play (V2.2 showed the game at once, and so does this);
+        //    when the stage is still on screen after the lock (a menu or the picker stays open), the look's lock-in
+        //    flourish (at most 400 ms, interruptible) plays in place on the next frame.
         //  - Previews (stage.preview(slot)): the slot's gesture as a full-body clip; the recipe from the look
         //    (previews[slot].recipe, else the look tags' base) chained to the second tag's impact; sized from
         //    previews[slot].scale (AGENT_TUNING x 0.35, clamped to 2.2 m by the resolver), coloured from palette.glow and
@@ -69206,17 +69235,22 @@
             const S = {
                 built: false, v22Build: false, v22: null, menu: null,
                 active: false, ctx: { menu: false, picker: false, mvp: false },
-                scene: null, cam: null, hemi: null, sun: null, root: null, turn: null, holder: null, fx: null, intro: null, linger: null,
-                dress: null, pool: null, rift: null,
+                scene: null, cam: null, hemi: null, sun: null, root: null, turn: null, holder: null, fx: null, intro: null,
+                dress: null, pool: null, rift: null, sparks: null,
                 fig: null, agentId: null, wantId: 'jett', look: null, glowMat: null,
                 // motion (display clock, seconds)
                 time: 0, clip: 'idle', clipT: 0, clipDur: 0, idleT: 0, fadeT: 1, introEnd: -1, beatT0: -1, beatW: 0,
                 poseT: null, poseCur: null, poseFrom: null, fxGlow: 1, fxHide: false,
-                lock: null,
-                // view
-                yaw: 0, yawVel: 0, tilt: 0, zoom: 1, spin: 0, spinUntil: 0, reset: null, ws: false,
+                // a lock-in flourish asked for by close('locked'), played on the next frame only if the stage is still showing
+                lockFl: false,
+                // the intro's cue points already sparked (kind + plate), cleared when an intro starts
+                cueSeen: [],
+                // view (riftYaw: the turntable's extra turn while an intro's rift is open, so the rift shows beside the figure)
+                yaw: 0, yawVel: 0, tilt: 0, zoom: 1, spin: 0, spinUntil: 0, reset: null, ws: false, riftYaw: 0, yawAll: 0,
                 ptrs: [], capEl: null, dragVel: 0, lastUp: { t: -1, x: 0, y: 0 }, pinch0: 0, zoom0: 1, moved: 0,
-                padRX: 0, padRY: 0, padSlot: -1, padActive: null,
+                padRX: 0, padRY: 0, padSlot: -1, padActive: null, padFrame: -10, menuView: null,
+                // in play, the HUD pieces hidden because they sit under the see-through stage cell
+                hud: [],
                 // the rect (CSS px, relative to the canvas) and the elements it comes from
                 rect: { x: 0, y: 0, w: 0, h: 0, ok: false }, canvas: { w: 1, h: 1 }, rectDirty: true, ro: null, el: null,
                 // preview and MVP pose
@@ -69224,7 +69258,7 @@
                 // DOM
                 cards: null, cardById: {}, rows: null, tap: { id: null, t: -1, x: 0, y: 0 }, lockedAt: -1, tagId: null, selId: null,
                 manual: false,
-                stats: { renders: 0, frames: 0, previews: 0, interrupted: 0, swaps: 0, builds: 0, lastDraws: 0, opens: 0, closes: 0 }
+                stats: { renders: 0, frames: 0, previews: 0, interrupted: 0, swaps: 0, builds: 0, lastDraws: 0, opens: 0, closes: 0, sparks: 0 }
             };
             // scratch (no allocation in the per-frame paths)
             const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _camL = new THREE.Vector3();
@@ -69239,8 +69273,8 @@
             const hasDom = () => typeof document !== 'undefined';
             // the Workshop's gun shows in place of the figure only in the main menu (not in its agent select)
             const wsOn = () => S.ws && S.ctx.menu && !S.ctx.picker;
-            // the picker's framed cell (and its lock-in flourish) gets a solid dark base under the backdrop card
-            const solidBack = () => !!(S.ctx.picker || (S.lock && S.lock.solid));
+            // the picker's framed cell gets a solid dark base under the backdrop card
+            const solidBack = () => !!S.ctx.picker;
 
             // ---- poses: our own pose objects (the V23.motion pose shape), blended and put on the figure ------------------
             function newPose() {
@@ -69337,10 +69371,9 @@
                     const holder = new THREE.Group(); holder.name = 'v23:figure';
                     const fx = new THREE.Group(); fx.name = 'v23:previewFx';
                     const intro = new THREE.Group(); intro.name = 'v23:intro';
-                    const linger = new THREE.Group(); linger.name = 'v23:lockIn'; linger.visible = false;
                     turn.add(holder, fx, intro);
                     root.add(turn);
-                    sc.add(root, linger);
+                    sc.add(root);
                     const plane = new THREE.PlaneGeometry(1, 1);
                     // dressing: floor disc (vm), two rings (flat), the backdrop vignette card on the camera, the contact blob
                     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.78, 0.05, 56), V23.mat.vm({ c: 0x121a24, r: 0.72, m: 0.3 }));
@@ -69356,9 +69389,15 @@
                     back.material.depthWrite = false;
                     cam.add(back);
                     root.add(disc, ringA, ringB, blob);
-                    // the intro node: the rift slit (dark card) and its two additive edges (design 4.2)
+                    // the intro node: the rift slit (dark card) and its two additive edges (design 4.2), a wide additive halo behind
+                    // them (V2.3: the slit is the look's 0.18 m, so the halo is what reads around the figure stepping out of it),
+                    // and 4 spark cards for the intro's cue points (a plate settling, the crystal locking)
+                    const halo = new THREE.Mesh(plane, V23.mat.card(0xffffff, true));
+                    halo.renderOrder = -1;
                     const slit = new THREE.Mesh(plane, V23.mat.card(0x020205, false)), edgeL = new THREE.Mesh(plane, V23.mat.card(0xffffff, true)), edgeR = new THREE.Mesh(plane, V23.mat.card(0xffffff, true));
-                    intro.add(slit, edgeL, edgeR);
+                    intro.add(halo, slit, edgeL, edgeR);
+                    const sparks = [];
+                    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(plane, V23.mat.card(0xffffff, true)); intro.add(m); sparks.push({ o: m, mat: m.material, t: -1, x: 0, y: 0, z: 0, s: 0 }); }
                     // the preview pool (design 6.8), built once and warmed with the stage
                     const pool = { cards: [], shells: [], rings: [], slabs: [], beams: [], devices: [] };
                     const entry = (o, mat, extra) => Object.assign({ o: o, mat: mat, busy: false, p: new Float32Array(12) }, extra || {});
@@ -69380,9 +69419,10 @@
                     }
                     sc.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (o.parent === fx || o.parent === intro) o.visible = false; } });
                     for (const d of pool.devices) d.o.visible = false;
-                    S.scene = sc; S.cam = cam; S.hemi = hemi; S.sun = sun; S.root = root; S.turn = turn; S.holder = holder; S.fx = fx; S.intro = intro; S.linger = linger;
+                    S.scene = sc; S.cam = cam; S.hemi = hemi; S.sun = sun; S.root = root; S.turn = turn; S.holder = holder; S.fx = fx; S.intro = intro;
                     S.dress = { disc: disc, ringA: ringA, ringB: ringB, blob: blob, back: back };
-                    S.rift = { slit: slit, edgeL: edgeL, edgeR: edgeR };
+                    S.rift = { slit: slit, edgeL: edgeL, edgeR: edgeR, halo: halo };
+                    S.sparks = sparks;
                     S.pool = pool;
                 });
                 S.poseT = newPose(); S.poseCur = newPose(); S.poseFrom = newPose();
@@ -69398,7 +69438,7 @@
                 if (typeof ResizeObserver === 'function') {
                     S.ro = new ResizeObserver(dirty);
                     for (const el of stageEls()) S.ro.observe(el);
-                    for (const sel of ['.agent-picker-panel', '#main-menu', '#agent-picker-overlay']) { const el = document.querySelector(sel); if (el) S.ro.observe(el); }
+                    for (const sel of ['.agent-picker-panel', '#main-menu', '#main-menu .mm-side', '#agent-picker-overlay']) { const el = document.querySelector(sel); if (el) S.ro.observe(el); }
                 }
                 window.addEventListener('resize', dirty);
                 const ov = document.getElementById('agent-picker-overlay');
@@ -69562,7 +69602,6 @@
             function measure() {
                 S.rectDirty = false;
                 const R = S.rect;
-                if (S.lock) return;   // the flourish keeps the rect it started in (its cell is already hidden)
                 if (S.ctx.mvp && S.pose && !S.pose.el && S.pose.box) {
                     const b = S.pose.box;
                     R.x = b.left; R.y = b.top; R.w = b.width; R.h = b.height;
@@ -69572,6 +69611,13 @@
                     if (!el) { R.ok = false; return; }
                     const r = el.getBoundingClientRect();
                     R.x = r.left; R.y = r.top; R.w = r.width; R.h = r.height;
+                    // V2.3: the menu's showcase never draws over the menu column: when the column (its main view) sits below
+                    // the cell across its middle (portrait), the drawn rect ends 6 px above the column's title
+                    const menuEl = el.id === 'mm-stage' && typeof mainMenu !== 'undefined' ? mainMenu.el : null, side = menuEl ? menuEl.querySelector('.mm-side') : null;
+                    if (side && !menuEl.classList.contains('career')) {
+                        const sr = side.getBoundingClientRect(), mid = r.left + r.width / 2;
+                        if (sr.height > 0 && sr.left <= mid && sr.right >= mid && sr.top > r.top + 40 && sr.top - 6 < r.bottom) R.h = Math.max(0, sr.top - 6 - r.top);
+                    }
                 }
                 const cr = renderer.domElement.getBoundingClientRect();
                 S.canvas.w = cr.width || window.innerWidth; S.canvas.h = cr.height || window.innerHeight;
@@ -69579,7 +69625,40 @@
                 // clipped to the canvas
                 const x0 = Math.max(0, R.x), y0 = Math.max(0, R.y), x1 = Math.min(S.canvas.w, R.x + R.w), y1 = Math.min(S.canvas.h, R.y + R.h);
                 R.x = Math.floor(x0); R.y = Math.floor(y0); R.w = Math.floor(x1 - x0); R.h = Math.floor(y1 - y0);
-                R.ok = R.w >= 8 && R.h >= 8;
+                // V2.3: a rect too small to frame a 2.15 m figure is not drawn (the menu's cell cut to nothing on a short
+                // portrait screen, where the menu column fills the view)
+                R.ok = R.w >= 40 && R.h >= 60;
+                hudUnderStage();
+            }
+            // V2.3: in play, the picker's stage cell is see-through and the stage pass draws into the canvas, under every DOM
+            // layer: a HUD piece over the cell would sit on top of the figure. Only those pieces are hidden while the in-game
+            // picker is open (measured with the rect: on open, resize and layout changes, never per frame); the rest of the HUD
+            // stays as V2.2 had it under the picker (under the panels' backdrop and blur, or above them where V2.2 drew it
+            // above: the minimap, the top bar). The rule, from the DOM alone: a full-screen layer is never hidden itself (the
+            // flash, damage, smoke and ADS washes stay: they wash over the figure as over the world), only the pieces inside it
+            // are judged, and so is a row wider than 60% of the view that lies only partly over the cell (the bottom HUD row);
+            // any other piece at least a quarter of which lies over the cell is hidden whole; a piece less over it than that,
+            // or not over it at all (its own pieces can reach past its box: the crosshair's lines), has its own pieces judged
+            // the same way (one ability slot of the bar at the cell's edge, the crosshair's top line on a portrait screen).
+            function hudUnderStage() {
+                clearHud();
+                if (!hasDom() || !S.ctx.picker || !S.rect.ok || (typeof mainMenu !== 'undefined' && mainMenu.open)) return;
+                const root = document.getElementById('ui-root'), cell = S.el;
+                if (!root || !cell) return;
+                const c = cell.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+                const walk = (el, depth) => {
+                    if (el.id === 'agent-picker-overlay' || el.id === 'settings-panel' || el.id === 'main-menu') return;
+                    const r = el.getBoundingClientRect();
+                    const ox = Math.min(r.right, c.right) - Math.max(r.left, c.left), oy = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top);
+                    const area = r.width * r.height, part = ox > 0 && oy > 0 && area > 0 ? ox * oy / area : 0, full = r.width >= vw * 0.9 && r.height >= vh * 0.9;
+                    if (!full && !(part < 0.5 && r.width >= vw * 0.6) && part >= 0.25) { el.classList.add('v23-under-stage'); S.hud.push(el); return; }
+                    if (depth < 3) for (const k of el.children) walk(k, depth + 1);
+                };
+                for (const el of root.children) walk(el, 0);
+            }
+            function clearHud() {
+                for (const el of S.hud) el.classList.remove('v23-under-stage');
+                S.hud.length = 0;
             }
 
             // ---- the figure ----------------------------------------------------------------------------------------------
@@ -69591,6 +69670,8 @@
                 S.dress.ringB.material.color.setHex(gl.e === undefined ? gl.c : gl.e).convertSRGBToLinear();
                 S.rift.edgeL.material.color.setHex(gl.c).convertSRGBToLinear();
                 S.rift.edgeR.material.color.setHex(gl.c).convertSRGBToLinear();
+                S.rift.halo.material.color.setHex(gl.c).convertSRGBToLinear();
+                for (const sp of S.sparks) { sp.o.material.color.setHex(mix(gl.c, 0xffffff, 0.45)).convertSRGBToLinear(); sp.t = -1; sp.o.visible = false; }
                 S.dress.back.userData.solid = null;   // the backdrop recolours at the next camera step
             }
             function restoreLights() {
@@ -69634,6 +69715,7 @@
                 if (fade && S.fig) { poseCopy(S.poseFrom, S.poseCur); S.fadeT = 0; } else S.fadeT = 1;
                 S.clip = 'intro'; S.clipT = 0; S.clipDur = Math.min(1.4, ((I && I.introMs) || 1000) / 1000);
                 S.idleT = 0; S.introEnd = -1;
+                S.cueSeen.length = 0;
                 // V2.3: the intro's cues (WP10: Sage's gather and chime, Omen's rift tear and plate clacks) in the picker only
                 if (S.ctx.picker) V23.audio && V23.audio.preview(S.agentId, 'intro');
             }
@@ -69645,23 +69727,73 @@
                 S.clipDur = clip === 'idle' ? 0 : clip === 'lockIn' ? Math.min(0.4, lockMs() / 1000) : clip === 'mvp' ? ((S.pose && S.pose.dur) || 2.5) : clip === 'x' ? 1.6 : 1.1;
             }
             function lockMs() { const K = S.look && V23.motion.LOCKIN[S.look.showroom.lockIn]; return K ? K.ms : 350; }
+            // V2.3: the lock-in flourish in place (at most 400 ms; a highlight, drag or preview cross-fades out of it)
+            function playLockIn() {
+                if (!S.fig) return;
+                cancelPreview(false);
+                S.beatT0 = -1; S.introEnd = -1;
+                startClip('lockIn', true);
+                V23.audio && V23.audio.preview(S.agentId, 'lockIn');
+            }
+            function hideRift() {
+                const rf = S.rift;
+                rf.slit.visible = rf.edgeL.visible = rf.edgeR.visible = rf.halo.visible = false;
+                for (const sp of S.sparks) { sp.t = -1; sp.o.visible = false; }
+            }
+            // V2.3: a spark on an intro's cue point (the motion's pose events: a plate settling at its node, the crystal locking
+            // at the prop), so a few-centimetre settle reads on the stage; 4 cards, round robin, 0.2 s each
+            function sparkAt(nodeName, size) {
+                const info = S.fig && S.fig.userData.v23, node = info && info.nodes ? info.nodes[nodeName] : null;
+                if (!node) return;
+                S.turn.updateMatrixWorld(true);
+                node.getWorldPosition(_v3);
+                S.turn.worldToLocal(_v3);
+                let sp = S.sparks[0];
+                for (const s of S.sparks) if (s.t < 0 || s.t > sp.t) { sp = s; if (s.t < 0) break; }
+                sp.t = 0; sp.x = _v3.x; sp.y = _v3.y; sp.z = _v3.z; sp.s = size;
+                S.stats.sparks++;
+            }
+            function introCues() {
+                const ev = S.poseT.events;
+                if (!ev || S.clip !== 'intro') return;
+                for (let i = 0; i < ev.length; i++) {
+                    const e = ev[i], key = e.kind + e.plate;
+                    // a cue is reported on every sample inside its 50 ms window: one spark per cue per intro
+                    if (S.cueSeen.indexOf(key) >= 0) continue;
+                    S.cueSeen.push(key);
+                    if (e.kind === 'clack' && e.plate >= 0) sparkAt('plate' + e.plate, 0.16);
+                    else if (e.kind === 'chime') sparkAt('prop', 0.34);
+                }
+            }
+            function sparkStep(dt) {
+                for (const sp of S.sparks) {
+                    if (sp.t < 0) continue;
+                    sp.t += dt;
+                    const u = sp.t / 0.2;
+                    if (u >= 1) { sp.t = -1; sp.o.visible = false; continue; }
+                    // V2.3: the spark's position follows the turntable (no figure-space drift when the view turns)
+                    bill(sp, sp.x, sp.y, sp.z - 0.03, sp.s * (0.6 + 0.6 * u), sp.s * (0.6 + 0.6 * u), u * 1.2, (1 - u) * (1 - u));
+                }
+            }
             // V2.3: one frame of motion: advance the clip, sample it, cross-fade, put it on the figure, the rift cards
             function motionStep(dt) {
                 if (!S.fig) return;
                 // V2.3: the figure back on the turntable if something else borrowed the cached show LOD meanwhile (a tool or
-                // test drawing it elsewhere); during the flourish it stays where startLinger put it
+                // test drawing it elsewhere)
                 if (S.fig.parent !== S.holder) { if (S.fig.parent) S.fig.parent.remove(S.fig); S.holder.add(S.fig); }
                 S.clipT += dt;
                 S.idleT += dt;
                 if (S.clip === 'intro' && S.clipT >= S.clipDur) startClip('idle', true);
-                else if ((S.clip !== 'idle' && S.clip !== 'intro') && S.clipDur > 0 && S.clipT >= S.clipDur && !(S.lock && S.clip === 'lockIn') && !(S.pose && S.clip !== 'idle')) startClip('idle', true);
+                else if ((S.clip !== 'idle' && S.clip !== 'intro') && S.clipDur > 0 && S.clipT >= S.clipDur && !(S.pose && S.clip !== 'idle')) startClip('idle', true);
                 const clip = S.clip, t = clip === 'idle' ? S.idleT : S.clipT;
                 V23.motion.sample(S.agentId, clip === 'mvp' ? 'mvp' : clip, clip === 'mvp' && S.pose ? Math.min(S.clipT, S.pose.dur) : t, S.poseT);
                 if (S.fadeT < 1) { S.fadeT = Math.min(1, S.fadeT + dt / FADE_S); poseBlend(S.poseCur, S.poseFrom, S.poseT, sm(S.fadeT)); }
                 else poseCopy(S.poseCur, S.poseT);
                 applyPose(S.fig, S.poseCur);
                 S.holder.visible = !wsOn() && !S.fxHide;
-                // the rift of an intro (pose.fx.rift: a slit and two additive edges, facing the camera about y)
+                introCues();
+                sparkStep(dt);
+                // the rift of an intro (pose.fx.rift: a slit and two additive edges, facing the camera about y, and the halo)
                 const R = S.poseCur.fx.rift, rf = S.rift;
                 if (R.open > 0.01) {
                     const ang = Math.atan2(_camL.x - R.x, _camL.z - R.z), w = Math.max(0.01, R.w * R.open), h = R.h * (0.55 + 0.45 * R.open);
@@ -69672,7 +69804,17 @@
                         e.position.set(R.x + cx * s * w * 0.55, R.y, R.z + cz * s * w * 0.55); e.rotation.set(0, ang, 0); e.scale.set(0.09, h * 1.05, 1);
                         e.material.opacity = Math.min(1, 1.4 * R.open); e.visible = true;
                     }
-                } else if (rf.slit.visible) { rf.slit.visible = false; rf.edgeL.visible = false; rf.edgeR.visible = false; }
+                    // V2.3: the halo: a soft glow about 5 slit widths wide (at least 0.9 m) and a little taller than the slit, a
+                    // few centimetres behind it, so the tear reads around the figure that stands in front of it
+                    const hw = Math.max(0.9, R.w * 5) * (0.4 + 0.6 * R.open);
+                    rf.halo.position.set(R.x - Math.sin(ang) * 0.04, R.y, R.z - Math.cos(ang) * 0.04); rf.halo.rotation.set(0, ang, 0);
+                    rf.halo.scale.set(hw, R.h * 1.2 * (0.6 + 0.4 * R.open), 1); rf.halo.material.opacity = 0.85 * R.open; rf.halo.visible = true;
+                } else if (rf.slit.visible || rf.halo.visible) { rf.slit.visible = false; rf.edgeL.visible = false; rf.edgeR.visible = false; rf.halo.visible = false; }
+                // V2.3: while the rift is open the turntable turns a little further (0.45 rad, eased in about 0.1 s and back out
+                // over about 0.4 s), so the rift behind the figure shows beside it and the step through it reads from 3/4
+                const target = R.open > 0.01 && S.clip === 'intro' ? 0.45 : 0;
+                S.riftYaw += (target - S.riftYaw) * (1 - Math.exp(-(target > S.riftYaw ? 18 : 7) * dt));
+                if (Math.abs(S.riftYaw) < 1e-4) S.riftYaw = 0;
             }
 
             // ---- view: inertia, keyboard spin, the stick, the reset, the camera fit and the detail beat ------------------------
@@ -69689,6 +69831,9 @@
                 } else {
                     if (S.spin && S.time < S.spinUntil) S.yawVel = S.spin * 2.4;
                     else if (S.spin) S.spin = 0;
+                    // V2.3: the stick's values only count while the pad poll reaches onPad (a pad unplugged, or the poll
+                    // stopped, mid-deflection must not leave the figure spinning)
+                    if (S.stats.frames - S.padFrame > 2) { S.padRX = 0; S.padRY = 0; }
                     if (S.padRX) S.yawVel = S.padRX * 3.0;   // V2.3: the right stick, 3 rad/s at full tilt
                     if (S.padRY) S.tilt = clamp(S.tilt + S.padRY * 0.6 * dt, -TILT_MAX, TILT_MAX);
                     if (!S.ptrs.length) {
@@ -69697,7 +69842,8 @@
                         if (Math.abs(S.yawVel) < 1e-3) S.yawVel = 0;
                     }
                 }
-                S.turn.rotation.set(0, BASE_YAW + S.yaw, 0);
+                S.yawAll = BASE_YAW + S.yaw + S.riftYaw;
+                S.turn.rotation.set(0, S.yawAll, 0);
             }
             function beatWeight() {
                 if (S.beatT0 < 0) {
@@ -69710,7 +69856,8 @@
             }
             function cameraStep() {
                 const r = S.rect, aspect = r.ok ? r.w / r.h : 0.6;
-                const ws = wsOn(), halfH = ws ? 1.0 : 1.27, halfW = ws ? 1.15 : 0.82, ty = ws ? 1.06 : 1.0;
+                // V2.3: halfW 0.97 keeps the outer floor ring (radius 0.91, nearer the camera at its sides) inside the rect
+                const ws = wsOn(), halfH = ws ? 1.0 : 1.27, halfW = ws ? 1.15 : 0.97, ty = ws ? 1.06 : 1.0;
                 let dist = Math.max(halfH / TAN, halfW / (TAN * aspect)) / clamp(S.zoom, ZOOM_MIN, ZOOM_MAX);
                 let tx = 0, tz = 0, tyy = ty;
                 const w = ws ? 0 : beatWeight();
@@ -69731,9 +69878,10 @@
                 cam.lookAt(tx, tyy, tz);
                 // the backdrop card behind the figure. In the picker's framed cell the pass first clears the rect to a dark
                 // slate (render), so the live world never shows behind the figure, and the card is a soft halo in the look's
-                // glow; in the menu and on the MVP card it is a dark vignette over the world, fading out toward the rect's
-                // edges, so the cell has no hard border there
-                const solid = solidBack(), db = dist + 3, hb = db * TAN, back = S.dress.back, k = solid ? 1.5 : S.ctx.menu ? 1.3 : 1.6;
+                // glow; in the menu and on the MVP card it is a dark vignette over the world that covers the rect exactly
+                // (k 1): its radial falloff reaches alpha 0 at the rect's edges, so the scissor never cuts it and the cell has
+                // no hard border there
+                const solid = solidBack(), db = dist + 3, hb = db * TAN, back = S.dress.back, k = solid ? 1.5 : 1;
                 if (back.userData.solid !== solid) {
                     back.userData.solid = solid;
                     back.material.blending = solid ? THREE.AdditiveBlending : THREE.NormalBlending;
@@ -69741,9 +69889,9 @@
                 }
                 back.position.set(0, 0, -db);
                 back.scale.set(hb * aspect * 2 * k, hb * 2 * k, 1);
-                back.material.opacity = S.lock ? Math.max(0, 1 - S.lock.t / S.lock.dur) : 1;
+                back.material.opacity = 1;
                 // the camera in turntable space (for billboards and the rift's facing): the turntable only turns about y
-                const a = -(BASE_YAW + S.yaw), ca = Math.cos(a), sa = Math.sin(a), p = cam.position;
+                const a = -S.yawAll, ca = Math.cos(a), sa = Math.sin(a), p = cam.position;
                 _camL.set(p.x * ca + p.z * sa, p.y, -p.x * sa + p.z * ca);
                 _q.setFromAxisAngle(_yAx, a);
                 _qB.copy(_q).multiply(cam.quaternion);
@@ -69864,7 +70012,8 @@
                     } },
                 groundDisc: { dur: 1.9, peak: 0.6, chain: 0.6,
                     start: function (I) {
-                        I.r = clamp(I.R * 0.5, 0.5, 1.4);
+                        // V2.3: the zone's rings at most 0.9 m and its glow card at most 2 m across (1 m radius), inside the frame
+                        I.r = clamp(I.R * 0.5, 0.45, 0.9);
                         if (I.impact) { I.ex = I.ox; I.ez = I.oz; } else { I.ex = 0; I.ez = -0.5; }
                         I.ey = 0.012;
                         item(I, 'cards', I.G, true);
@@ -69873,7 +70022,7 @@
                     },
                     step: function (I, t) {
                         const g = easeOut(t / 0.3), f = 1 - sm((t - 1.45) / 0.45);
-                        flat(I.items[0], I.ex, I.ey, I.ez, I.r * 2.3 * g, 0.85 * f);
+                        flat(I.items[0], I.ex, I.ey, I.ez, Math.min(2.0, I.r * 2.3) * g, 0.85 * f);
                         for (let k = 1; k <= 3; k++) { const u = ((t - (k - 1) * 0.35) % 1.05) / 1.05; flat(I.items[k], I.ex, 0.016, I.ez, I.r * (0.25 + 0.75 * u), (t < (k - 1) * 0.35 ? 0 : 0.75 * (1 - u)) * f); }
                         for (let k = 4; k < I.items.length; k++) { const a = k * 1.7, u = ((t * 0.6 + k * 0.23) % 1); bill(I.items[k], I.ex + Math.cos(a) * I.r * 0.6, 0.05 + u * 0.9, I.ez + Math.sin(a) * I.r * 0.6, 0.08, 0.08, 0, (1 - u) * 0.9 * f * g); }
                     } },
@@ -70008,15 +70157,19 @@
                         for (let k = 0; k < 3; k++) { const u = ((t * 0.55 + k / 3) % 1); flat(I.items[3 + k], 0, 0.05 + u * 2.3, 0, 0.7 - 0.25 * u, 0.8 * Math.sin(Math.PI * u) * e); }
                         for (let k = 6; k < I.items.length; k++) { const a = k * 0.9 + t * 2.4, u = ((t * 0.8 + k * 0.13) % 1); bill(I.items[k], Math.cos(a) * 0.55, 0.1 + u * 2.4, Math.sin(a) * 0.45, 0.1, 0.1, 0, (1 - u) * e); }
                     } },
-                // Omen's step (look override): a rift opens where he stands, he blinks out, a second rift lets him back in
+                // Omen's step (look override): a rift opens where he stands, he blinks out, a second rift ahead and to his left
+                // lets him back in there (V2.3: the figure stands at the second rift from 0.62 s and walks back to its mark,
+                // 0.95-1.35 s; the second rift is close enough that the figure stays framed)
                 riftBlink: { dur: 1.4, peak: 0.42, chain: 0.6,
                     start: function (I) {
-                        I.ex = -0.32; I.ey = 1.0; I.ez = -0.85;
+                        I.ex = -0.35; I.ey = 1.0; I.ez = -0.45;
                         for (let k = 0; k < 2; k++) { item(I, 'cards', 0x020205, false); item(I, 'cards', I.G, true); item(I, 'cards', I.G, true); }
                         for (let k = 0; k < 4; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.4), true);
                     },
                     step: function (I, t) {
                         S.fxHide = t > 0.3 && t < 0.62;
+                        const at = t < 0.62 ? 0 : 1 - sm((t - 0.95) / 0.4);
+                        S.holder.position.set(I.ex * at, 0, I.ez * at);
                         const oa = env(t, 0, 0.18, 0.32, 0.5), ob = env(t, 0.25, 0.42, 0.62, 0.85);
                         for (let k = 0; k < 2; k++) {
                             const o = k ? ob : oa, x = k ? I.ex : 0, y = k ? I.ey : 1.0, z = k ? I.ez : 0.05, w = 0.16 * o;
@@ -70115,7 +70268,7 @@
                     if (I.done) continue;
                     const lt = (P.t - I.t0) / P.ts;
                     const R = I.rcp;
-                    if (lt >= R.dur) { I.done = true; for (let k = 0; k < I.items.length; k++) give(I.items[k]); if (R === RECIPES.riftBlink) S.fxHide = false; continue; }
+                    if (lt >= R.dur) { I.done = true; for (let k = 0; k < I.items.length; k++) give(I.items[k]); if (R === RECIPES.riftBlink) { S.fxHide = false; S.holder.position.set(0, 0, 0); } continue; }
                     R.step(I, lt);
                     if (R.glow) glow = Math.max(glow, 1 + R.glow * env(lt, 0, 0.25, R.dur * 0.7, R.dur));
                 }
@@ -70133,6 +70286,7 @@
                 S.pv = null;
                 S.fxGlow = 1;
                 S.fxHide = false;
+                if (S.holder) S.holder.position.set(0, 0, 0);   // a riftBlink that moved the figure to its second rift
                 if (silence) V23.audio && V23.audio.preview(null);
             }
 
@@ -70171,52 +70325,27 @@
                 S.ptrs.length = 0;
                 S.capEl = null;
             }
-            // V2.3: the last context closed: everything per frame stops (a lock-in flourish finishes first, at most 400 ms)
+            // V2.3: the last context closed: everything per frame stops at once (no draw after this; update returns after its
+            // flag check): the intro and the preview cancelled, the bus silenced, capture released, lights and gun restored
             function deactivate() {
                 cancelPreview(false);
                 releaseCapture();
                 restoreGun();
                 restoreLights();
-                S.beatT0 = -1; S.beatW = 0; S.padRX = 0; S.padRY = 0; S.spin = 0; S.reset = null; S.ws = false;
+                clearHud();
+                S.beatT0 = -1; S.beatW = 0; S.padRX = 0; S.padRY = 0; S.spin = 0; S.reset = null; S.ws = false; S.lockFl = false; S.riftYaw = 0;
                 if (hasDom()) document.body.classList.remove('v23-stage-on', 'v23-picker');
-                S.root.visible = false;
-                if (S.lock) return;
-                finish();
-            }
-            function finish() {
-                const flourish = !!S.lock;
-                if (S.lock) endLinger();
                 S.active = false;
                 S.stats.closes++;
                 S.root.visible = false;
-                S.rift.slit.visible = S.rift.edgeL.visible = S.rift.edgeR.visible = false;
-                // V2.3: the preview bus ramped to 0 (WP10); after a flourish its short lock-in cue is left to end on its own
-                if (!flourish) V23.audio && V23.audio.preview(null);
-            }
-            // V2.3: the lock-in flourish: the turntable (figure, FX, rift) moves to a holder outside the showcase root and plays
-            // the look's lockIn clip once (at most 400 ms) in the rect it was in; the lock itself has already happened
-            function startLinger() {
-                cancelPreview(false);
-                S.lock = { t: 0, dur: Math.min(0.4, lockMs() / 1000), solid: S.ctx.picker };
-                S.linger.add(S.turn);
-                S.linger.visible = true;
-                startClip('lockIn', true);
-                V23.audio && V23.audio.preview(S.agentId, 'lockIn');
-            }
-            function endLinger() {
-                if (!S.lock) return;
-                S.lock = null;
-                S.root.add(S.turn);
-                S.linger.visible = false;
-                S.rectDirty = true;
-                if (S.clip === 'lockIn') startClip('idle', false);
+                hideRift();
+                V23.audio && V23.audio.preview(null);   // V2.3: the preview bus ramped to 0 (WP10)
             }
             function guard() {
                 if (S.ctx.menu && !(typeof mainMenu !== 'undefined' && mainMenu.open)) S.ctx.menu = false;
                 if (S.ctx.picker && !game.agentPickerOpen) { S.ctx.picker = false; pickerClosed(); }
                 if (S.ctx.mvp && (!S.pose || S.pose.t >= S.pose.dur)) { S.ctx.mvp = false; S.pose = null; }
-                if (S.lock && S.lock.t >= S.lock.dur) { if (!anyCtx()) { finish(); return; } endLinger(); }
-                if (!anyCtx() && S.active && !S.lock) deactivate();
+                if (!anyCtx() && S.active) deactivate();
             }
             function pickerOpened() {
                 hideGun();
@@ -70229,6 +70358,7 @@
                 restoreGun();
                 cancelPreview(true);
                 releaseCapture();
+                clearHud();
                 if (hasDom()) document.body.classList.remove('v23-picker');
                 S.rectDirty = true;
             }
@@ -70241,7 +70371,7 @@
                 S.beatT0 = -1; S.introEnd = -1;
             }
             function onPtrDown(e) {
-                if (!S.active || S.lock || (e.pointerType === 'mouse' && e.button !== 0) || S.ptrs.length >= 2) return;
+                if (!S.active || (e.pointerType === 'mouse' && e.button !== 0) || S.ptrs.length >= 2) return;
                 S.ptrs.push({ id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY });
                 S.capEl = e.currentTarget;
                 try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
@@ -70329,8 +70459,10 @@
                 tacticalDirector.lockInPickerAgent(id);
             }
             const KEY_SLOT = { Digit1: 'c', Digit2: 'q', Digit3: 'e', Digit4: 'x' };
-            // V2.3: keys that would reach gameplay behind the picker: consumed (no cast, weapon switch, mode change, jump)
-            const SWALLOW = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyY', 'KeyV', 'KeyZ', 'KeyU', 'KeyH', 'KeyO', 'KeyN', 'KeyT',
+            // V2.3: keys that would reach gameplay behind the picker: consumed (no cast, weapon switch, mode change, jump). C Q E X
+            // are always among them: with an ability rebound, the physical key still reaches V2.2's switch as a cast
+            const SWALLOW = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyY', 'KeyV', 'KeyZ', 'KeyU', 'KeyH', 'KeyO',
+                'KeyC', 'KeyQ', 'KeyE', 'KeyX',
                 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Tab', 'Space',
                 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10',
                 'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9']);
@@ -70342,7 +70474,8 @@
                 guard();
                 if (!S.active) return;
                 if (S.rectDirty) measure();
-                if (S.lock) S.lock.t += dt;
+                // V2.3: a lock-in flourish only where the stage is still on screen after the lock (see close('locked'))
+                if (S.lockFl) { S.lockFl = false; if (S.ctx.picker || S.ctx.menu) playLockIn(); }
                 if (S.pose) S.pose.t += dt;
                 // V2.3: the gun stays hidden while the in-game picker is open (a killcam frame re-shows it each frame)
                 if (S.gunHidden && weaponGroup.visible) weaponGroup.visible = false;
@@ -70401,7 +70534,7 @@
                     S.wantId = agentId;
                     markSelected(agentId);
                     fillRows(agentId);
-                    if (S.active && (S.ctx.picker || S.ctx.menu) && !S.lock) {
+                    if (S.active && (S.ctx.picker || S.ctx.menu)) {
                         if (agentId !== S.agentId || !S.fig) showAgent(agentId, true);
                     }
                     return null;
@@ -70409,7 +70542,6 @@
                 // V2.3 (H8.1 'picker', H10.2 'menu'; renderPose uses 'mvp')
                 open: function (ctx) {
                     if (!S.built) return null;
-                    if (S.lock) { endLinger(); if (!anyCtx()) finish(); }
                     if (ctx === 'menu') S.ctx.menu = true;
                     else if (ctx === 'picker') { S.ctx.picker = true; pickerOpened(); }
                     else if (ctx === 'mvp') S.ctx.mvp = true;
@@ -70426,14 +70558,16 @@
                     if (ctx === 'menu') S.ctx.menu = false;
                     else if (ctx === 'picker') { if (S.ctx.picker) { S.ctx.picker = false; pickerClosed(); } }
                     else if (ctx === 'locked') {
-                        const showing = S.active && S.fig && !S.lock && (S.ctx.picker || S.ctx.menu), inPicker = S.ctx.picker;
-                        if (S.ctx.picker) { S.ctx.picker = false; pickerClosed(); }
-                        if (showing) { startLinger(); S.lock.solid = inPicker; }
+                        // V2.3: the lock has happened (selectAgent ran first). Nothing is decided here: lockInPickerAgent goes on
+                        // to mainMenu.resume (Agent Select's Play) and toggleAgentPicker(false) in this same call, and those close
+                        // the stage, so a lock that leaves for play draws nothing over live play. Only if the stage is still
+                        // showing at the next frame (the picker or a menu stayed open) does the flourish play, in place.
+                        if (S.active && S.fig && (S.ctx.picker || S.ctx.menu)) S.lockFl = true;
                     } else if (ctx === 'pickerClosed') S.rectDirty = true;
                     else if (ctx === 'mvp') { S.ctx.mvp = false; S.pose = null; }
                     else { S.ctx.menu = S.ctx.picker = S.ctx.mvp = false; S.pose = null; pickerClosed(); }
                     if (S.active && !anyCtx()) deactivate();
-                    else if (S.active && S.ctx.menu && !S.ctx.picker && !S.lock) { const id = idFor(); if (id !== S.agentId) showAgent(id, false); }
+                    else if (S.active && S.ctx.menu && !S.ctx.picker) { const id = idFor(); if (id !== S.agentId) showAgent(id, false); }
                     return null;
                 },
                 // V2.3 (H9): the 29 cards built once; a filter or a lock only toggles classes
@@ -70477,8 +70611,9 @@
                     if (!S.built) return false;
                     const ws = menu.view === 'workshop';
                     S.ws = ws;
-                    if (!S.lock) S.root.visible = true;
-                    if (S.active && !S.lock && !game.agentPickerOpen && agentId && agentId !== S.agentId && AGENT_DEFS[agentId]) showAgent(agentId, true);
+                    if (menu.view !== S.menuView) { S.menuView = menu.view; S.rectDirty = true; }   // V2.3: the column moved (see measure)
+                    S.root.visible = true;
+                    if (S.active && !game.agentPickerOpen && agentId && agentId !== S.agentId && AGENT_DEFS[agentId]) showAgent(agentId, true);
                     if (ws) {
                         const p = skinWorkshop.ensurePreview(S.root);
                         if (p) { p.position.set(0, 1.08, -0.15); p.rotation.set(0.25, (menu.t || 0) * 0.8, 0); }
@@ -70505,19 +70640,21 @@
                     else if (code === 'Tab') { if (!rep) cycleRole(shift ? -1 : 1); }
                     else if (code === 'BracketRight' || code === 'PageDown') { if (!rep) cycleRole(1); }
                     else if (code === 'BracketLeft' || code === 'PageUp') { if (!rep) cycleRole(-1); }
-                    else if (code === 'Space') { if (!rep && S.active && S.fig && !S.lock) { cancelPreview(true); startIntro(true); } }
+                    else if (code === 'Space') { if (!rep && S.active && S.fig) { cancelPreview(true); startIntro(true); } }
                     else if (code === 'KeyR' || code === kb.reload) { if (!rep) resetView(true); }
                     else if (KEY_SLOT[code] || code === kb.abilityC || code === kb.abilityQ || code === kb.abilityE || code === kb.abilityX) {
                         const s = KEY_SLOT[code] || (code === kb.abilityC ? 'c' : code === kb.abilityQ ? 'q' : code === kb.abilityE ? 'e' : 'x');
                         if (!rep) A.preview(s);
                     } else if (SWALLOW.has(code) || code === kb.jump || code === kb.crouch || code === kb.inspect) { /* consumed: no gameplay behind the picker */ }
                     else handled = false;
-                    if (handled) event.preventDefault();
+                    // V2.3: a consumed key stops here: no default, and no window-level listener behind the picker acts on it
+                    // (F6's wingman AI toggle; the career (K) and scoreboard (N) keys are not consumed and work as in V2.2)
+                    if (handled) { event.preventDefault(); event.stopPropagation(); }
                     return handled;
                 },
                 // V2.3 (H11.2): the wheel over the stage zooms; over the main menu it never cycles weapons
                 onWheel: function (event) {
-                    if (S.active && S.rect.ok && (S.ctx.picker || S.ctx.menu) && !S.lock) {
+                    if (S.active && S.rect.ok && (S.ctx.picker || S.ctx.menu)) {
                         const cr = renderer.domElement.getBoundingClientRect(), x = event.clientX - cr.left, y = event.clientY - cr.top, r = S.rect;
                         if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
                             S.zoom = clamp(S.zoom * Math.exp(-(event.deltaY || 0) * 0.0012), ZOOM_MIN, ZOOM_MAX);
@@ -70531,6 +70668,7 @@
                 onPad: function (pad, pressed, left, right, now) {
                     if (!S.built || !game.agentPickerOpen || game.settingsOpen) { S.padRX = 0; S.padRY = 0; return false; }
                     const ax = (pad && pad.axes) || [], rx = ax[2] || 0, ry = ax[3] || 0, dz = 0.2;
+                    S.padFrame = S.stats.frames;   // V2.3: the stick is read this frame (viewStep drops a value the poll left behind)
                     S.padRX = Math.abs(rx) > dz ? Math.sign(rx) * (Math.abs(rx) - dz) / (1 - dz) : 0;
                     S.padRY = Math.abs(ry) > dz ? Math.sign(ry) * (Math.abs(ry) - dz) / (1 - dz) : 0;
                     if (S.padRX) interruptIntro();
@@ -70557,7 +70695,7 @@
                 },
                 // V2.3: preview a slot of the agent on the stage (c, q, e, x); false when the stage is not showing
                 preview: function (slot) {
-                    if (!S.active || !S.fig || S.lock || SLOTS.indexOf(slot) < 0 || !S.look || !(S.ctx.picker || S.ctx.menu)) return false;
+                    if (!S.active || !S.fig || SLOTS.indexOf(slot) < 0 || !S.look || !(S.ctx.picker || S.ctx.menu)) return false;
                     cancelPreview(false);
                     const P = startPreview(slot);
                     if (!P) return false;
@@ -70580,7 +70718,6 @@
                     else if (rect && rect.nodeType === 1) el = rect;
                     else if (rect && typeof rect.width === 'number') box = { left: rect.left || rect.x || 0, top: rect.top || rect.y || 0, width: rect.width, height: rect.height };
                     if (!el && !box) return false;
-                    if (S.lock) { endLinger(); if (!anyCtx()) finish(); }
                     S.pose = { id: agentId, el: el, box: box, clip: clip || 'mvp', dur: Math.max(0.2, (ms || 2500) / 1000), t: 0 };
                     if (el && S.ro) { try { S.ro.observe(el); } catch (err) {} }
                     S.ctx.mvp = true;
@@ -70598,6 +70735,8 @@
                 _step: function (dt) { if (S.active) frame(dt); return S.active; },
                 // V2.3: the preview FX shown or hidden (the pixel check renders the same frame both ways)
                 _fx: function (on) { if (S.fx) S.fx.visible = !!on; return !!(S.fx && S.fx.visible); },
+                // V2.3: the intro node (rift, halo, sparks) shown or hidden, for the same pixel check of an intro
+                _intro: function (on) { if (S.intro) S.intro.visible = !!on; return !!(S.intro && S.intro.visible); },
                 _state: function () {
                     const P = S.pv, busy = {};
                     if (S.pool) for (const k in S.pool) busy[k] = S.pool[k].filter((e) => e.busy).length;
@@ -70605,17 +70744,24 @@
                     return {
                         built: S.built, active: S.active, ctx: Object.assign({}, S.ctx), agent: S.agentId, want: S.wantId, figAgent: fig ? fig.agentId : null,
                         figParent: S.fig ? (S.fig.parent === S.holder ? 'holder' : S.fig.parent ? 'other' : null) : null, clip: S.clip, clipT: S.clipT, fade: S.fadeT, idleT: S.idleT,
-                        yaw: S.yaw, yawVel: S.yawVel, tilt: S.tilt, zoom: S.zoom, resetting: !!S.reset, beat: S.beatW, lock: S.lock ? Object.assign({}, S.lock) : null,
+                        yaw: S.yaw, yawVel: S.yawVel, tilt: S.tilt, zoom: S.zoom, resetting: !!S.reset, beat: S.beatW, lockPending: S.lockFl, riftYaw: S.riftYaw,
                         rect: Object.assign({}, S.rect), canvas: Object.assign({}, S.canvas), ws: S.ws, holderVisible: S.holder ? S.holder.visible : null, rootVisible: S.root ? S.root.visible : null,
                         preview: P ? { slot: P.slot, t: P.t, dur: P.dur, release: P.release, peak: P.peak, recipe: P.name, impact: P.impName, spawned: P.spawned, inst: P.inst.length } : null,
                         busy: busy, fxGlow: S.fxGlow, fxHide: S.fxHide, pose: S.pose ? { id: S.pose.id, clip: S.pose.clip, t: S.pose.t, dur: S.pose.dur } : null,
+                        rift: S.poseCur ? S.poseCur.fx.rift.open : 0, halo: S.rift ? S.rift.halo.visible : false, sparks: S.sparks ? S.sparks.filter((p) => p.t >= 0).length : 0,
+                        holderAt: S.holder ? [S.holder.position.x, S.holder.position.z] : null,
                         gunHidden: S.gunHidden, ptrs: S.ptrs.length, padRX: S.padRX, padSlot: S.padSlot, stats: Object.assign({}, S.stats), time: S.time,
                         lights: { hemi: S.hemi ? S.hemi.color.getHex() : null, sun: S.sun ? S.sun.intensity : null, count: S.scene ? S.scene.children.filter((o) => o.isLight).length : 0 },
                         v22Kept: !!(S.v22 && S.v22.showcase && !S.v22.showcase.parent)
                     };
                 },
                 // V2.3: the pose on the figure now (bones and root), for the motion checks
-                _pose: function () { return S.poseCur ? { bones: Array.from(S.poseCur.bones), root: Array.from(S.poseCur.root), glow: S.poseCur.glow, hands: Object.assign({}, S.poseCur.hands) } : null; },
+                _pose: function () {
+                    if (!S.poseCur) return null;
+                    const nodes = {};
+                    for (const k of S.poseCur._keys) if (/^(shard|plate)\d$/.test(k)) nodes[k] = Array.from(S.poseCur.nodes[k].subarray(0, 3));
+                    return { bones: Array.from(S.poseCur.bones), root: Array.from(S.poseCur.root), glow: S.poseCur.glow, hands: Object.assign({}, S.poseCur.hands), nodes: nodes };
+                },
                 _recipes: Object.keys(RECIPES)
             };
             return A;

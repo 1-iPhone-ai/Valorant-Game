@@ -6,25 +6,33 @@
 //     soldier constructed but set aside, programs == watermark; Agent Select: a highlight swaps the model in the same
 //     frame, an agent never built before included (built and upload-drawn synchronously);
 //  2. role filters keep their counts with the 29 cards built once (the same nodes, role=button, tabindex, aria-pressed);
-//  3. mouse: a drag rotates and keeps turning with inertia, double-click resets, the wheel over the stage zooms, the
-//     wheel over the main menu never cycles weapons; touch (synthetic pointer events): one-finger drag rotates, a
-//     double-tap resets, a pinch zooms, a tap highlights a card, the on-screen touch controls are hidden;
+//  3. mouse: a drag rotates and keeps turning with inertia, double-click resets, the wheel over the stage zooms, a
+//     wheel over the main menu (inside the view, off the stage cell: the event is seen to arrive) never cycles weapons;
+//     touch (synthetic pointer events): one-finger drag rotates, a double-tap resets, a pinch zooms, a tap highlights a
+//     card, the on-screen touch controls are hidden;
 //  4. keyboard: arrows in grid order, Home / End, Tab / Shift+Tab / [ ] / PageUp / PageDown cycle the role filters,
 //     C Q E X and 1-4 preview (a castAbility spy is never called; activeWeapon and activeAgent unchanged by Tab and
-//     the digits), Shift+arrows and , . rotate, R resets, Space replays the intro and queues no jump, WASD and F keys
-//     are swallowed;
-//  5. 29 highlights in 29 frames, three times (the last round's frame times are logged: SHOWROOM_FRAMES), and 30
-//     interrupted previews (the pool never over-commits, each new preview interrupts the last, the pool is free after);
+//     the digits), with C and Q rebound the physical keys still cast nothing (the new keys preview), Shift+arrows and
+//     , . rotate, R resets, Space replays the intro and queues no jump, WASD, F keys, U, Y and V are swallowed
+//     (movement, ultimate points, the inspect clip and the gun variant unchanged);
+//  5. 29 highlights in 29 consecutive animate frames (a page-side hook runs one per frame), three times: the frame-time
+//     rule (worst interval at most max(2 x median, median + 12 ms)) asserted, animate CPU logged next to it
+//     (SHOWROOM_FRAMES), 0 stalls; and 30 interrupted previews (the pool never over-commits, each new preview interrupts
+//     the last, the pool is free after); no Math.random call while a V23.stage function runs;
 //  6. 20 open / close cycles of Agent Select in the menu: renderer.info.memory constant;
-//  7. a simulated gamepad: D-pad focus highlights, LB / RB switch the role tab, the right stick rotates, R3 resets,
-//     X / RT preview, Start locks in with rumble (through gamepadController.rumble) and starts play;
-//  8. in play: the G picker at 480x270, 640x360, 360x640, 390x844, 1024x600 and 1920x1080: no horizontal scroll, the
-//     stage at least 120x160 (the DOM cell and the stage pass's rect agree), LOCK IN visible, every card reachable;
-//     the gun hidden while it is open and restored exactly after;
+//  7. a simulated gamepad: D-pad focus highlights, LB / RB switch the role tab, the right stick rotates (and stops when
+//     the pad goes away mid-deflection), R3 resets, X / RT preview, Start locks in with rumble (through
+//     gamepadController.rumble) and starts play with no stage draw over it;
+//  8. in play: Space held when the picker opens is let go (no jump queued); the G picker at 480x270, 640x360, 360x640,
+//     390x844, 1024x600 and 1920x1080: no horizontal scroll, the stage at least 120x160 (the DOM cell and the stage
+//     pass's rect agree), LOCK IN visible and over no preview row, every card reachable, only the HUD pieces over the
+//     stage cell hidden (the flash and damage washes kept); the gun hidden while it is open and restored exactly after;
 //  9. 20 open / close cycles of the G picker, then back to play: the stage inactive, no stage draws, the gun visible,
-//     the preview bus silent, renderer.info.memory constant;
+//     the preview bus silent, renderer.info.memory constant, no Math.random call from the stage;
 // 10. Lock In through lockInPickerAgent (selectAgent, onAgentLocked, toggleAgentPicker(false), synchronous, in that
-//     order), the DOM ids unchanged, the lock-in flourish at most 400 ms after it, mainMenu.showcase hidden at once;
+//     order), the DOM ids unchanged; a lock in play leaves for play at once: the stage closed in the same call and no
+//     stage draw over play after it; when the picker stays open after onAgentLocked (ranked.test's call), the lock-in
+//     flourish (at most 400 ms) plays in place and gives way to the idle;
 // 11. programs == watermark with no stalls in Medium and in Cinematic (previews included).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,10 +40,19 @@ const { boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
 
-// Before any game script: no real pointer lock (headless leaks), and an idle standard pad the test presses
+// Before any game script: no real pointer lock (headless leaks), a wheel counter (capture phase), a Math.random counter
+// that counts only while a V23.stage function is on the stack (wrapStage raises the depth), and an idle standard pad the
+// test presses
 function initPage() {
     Element.prototype.requestPointerLock = function () {};
     document.exitPointerLock = function () {};
+    window.__wheels = 0;
+    window.addEventListener('wheel', () => { window.__wheels++; }, { capture: true, passive: true });
+    const rnd = Math.random, R = window.__stageRand = { depth: 0, calls: 0, sites: [] };
+    Math.random = function () {
+        if (R.depth > 0) { R.calls++; if (R.sites.length < 5) R.sites.push(String(new Error().stack).split('\n').slice(2, 5).join(' | ')); }
+        return rnd.apply(this, arguments);
+    };
     const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
         buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })),
         vibrationActuator: { playEffect: function () { (window.__rumble = window.__rumble || []).push(Array.from(arguments)); return Promise.resolve('complete'); } } };
@@ -62,6 +79,19 @@ const watchStageMemory = () => C.evaluate(() => {
     return out;
 });
 const st = () => C.evaluate(() => V23.stage._state());
+// every V23.stage function raises the Math.random counter's depth while it runs (V2.2 code around it is not counted)
+const wrapStage = () => C.evaluate(() => {
+    const R = window.__stageRand;
+    for (const k of Object.keys(V23.stage)) {
+        const f = V23.stage[k];
+        if (typeof f !== 'function' || f.__depth) continue;
+        const w = function () { R.depth++; try { return f.apply(this, arguments); } finally { R.depth--; } };
+        w.__depth = true;
+        V23.stage[k] = w;
+    }
+    return true;
+});
+const stageRandom = (reset) => C.evaluate((reset) => { const R = window.__stageRand, out = { calls: R.calls, sites: R.sites.slice() }; if (reset) { R.calls = 0; R.sites.length = 0; } return out; }, reset);
 // wait on the stage's own state (display clock), never on wall time
 const until = (fn, arg, ms) => C.page.waitForFunction(fn, arg, { timeout: ms || 60000, polling: 30 });
 // move the stage's display clock on by sec in 1/60 s steps (its ticked clock: the intro, inertia, resets, previews and
@@ -72,6 +102,7 @@ test('1. the stage in the main menu; Agent Select swaps the model in the same fr
     Object.assign(C, await boot({ menu: true, quality: 'medium', viewport: { width: 480, height: 270 }, initScript: initPage }));
     const { evaluate, frames, page } = C;
     ORDER = await evaluate(() => AGENT_ORDER.slice());
+    await wrapStage();
     // Agent Select and a highlight of an agent with no show LOD (the staged builder may have built many in the menu
     // already: defining kayo's look again gives its built LODs back and queues it, so it is unbuilt until a build)
     const swap = await evaluate(() => {
@@ -182,12 +213,20 @@ test('3. mouse and touch on the stage', { timeout: 180000 }, async () => {
     assert.ok((await st()).zoom > 1.05, 'wheel over the stage zooms in');
     await evaluate(() => tacticalDirector.toggleAgentPicker(false));
     await frames(2);
-    const w0 = await evaluate(() => game.activeWeapon);
-    await page.mouse.move(60, 300);
+    // a point inside the view, over the main menu and off the showcase cell (without H11.2's menu branch, V2.2's wheel
+    // handler cycles the gun from here: checked by hand with that branch removed)
+    const spot = await evaluate(() => {
+        const r = document.getElementById('mm-stage').getBoundingClientRect(), x = 60, y = 200;
+        return { x, y, inView: x < innerWidth && y < innerHeight, offCell: x < r.left || x > r.right || y < r.top || y > r.bottom, menu: mainMenu.open, w: game.activeWeapon, n: window.__wheels };
+    });
+    assert.deepEqual([spot.inView, spot.offCell, spot.menu], [true, true, true], 'the wheel point is in the view, over the menu, off the cell');
+    await page.mouse.move(spot.x, spot.y);
     await page.mouse.wheel(0, 300);
     await page.mouse.wheel(0, 300);
     await frames(1);
-    assert.equal(await evaluate(() => game.activeWeapon), w0, 'the wheel over the main menu does not cycle weapons');
+    const wh = await evaluate(() => ({ w: game.activeWeapon, n: window.__wheels }));
+    assert.ok(wh.n - spot.n >= 2, `the wheel events arrived (${wh.n - spot.n})`);
+    assert.equal(wh.w, spot.w, 'the wheel over the main menu does not cycle weapons');
     // touch: synthetic pointer events on the stage cell
     await evaluate(() => { mainMenu.openAgentSelect(); tacticalDirector.inspectAgentInPicker('omen'); });
     await ff(1.6);
@@ -254,7 +293,8 @@ test('4. keyboard in the picker: navigation, filters, previews, rotation; no lea
         agentSystem.castAbility = function () { window.__casts++; return window.__castOrig.apply(this, arguments); };
         tacticalDirector.inspectAgentInPicker('jett');
     });
-    const before = await evaluate(() => ({ agent: game.activeAgent, weapon: game.activeWeapon, mode: game.gameMode }));
+    const before = await evaluate(() => ({ agent: game.activeAgent, weapon: game.activeWeapon, mode: game.gameMode, ult: game.ultPoints, inspect: game.inspectStartAt || 0,
+        variants: [game.primaryVariant, game.sniperVariant, game.pistolVariant] }));
     const sel = () => evaluate(() => tacticalDirector.agentPickerSelectedId);
     const cols = await evaluate(() => getComputedStyle(document.getElementById('agent-picker-grid')).gridTemplateColumns.split(' ').length);
     await page.keyboard.press('ArrowRight');
@@ -290,6 +330,18 @@ test('4. keyboard in the picker: navigation, filters, previews, rotation; no lea
         pv.push(s.preview && s.preview.slot);
     }
     assert.deepEqual(pv, ['c', 'q', 'e', 'x', 'c', 'q', 'e', 'x'], 'C Q E X and 1-4 preview the four slots');
+    // C and Q rebound (F and L): the new keys preview, the physical C and Q (which V2.2's switch still maps to casts) are
+    // consumed and preview nothing
+    const kb0 = await evaluate(() => { const kb = game.userSettings.keybinds, was = { c: kb.abilityC, q: kb.abilityQ }; kb.abilityC = 'KeyF'; kb.abilityQ = 'KeyL'; V23.stage._manual(true); for (let i = 0; i < 200; i++) V23.stage._step(1 / 60); V23.stage._manual(false); return was; });
+    const reb = [];
+    for (const k of ['KeyC', 'KeyQ', 'KeyF', 'KeyL']) {
+        await page.keyboard.press(k);
+        const s = await st();
+        reb.push(s.preview && s.preview.slot);
+        await ff(3);
+    }
+    await evaluate((was) => { const kb = game.userSettings.keybinds; kb.abilityC = was.c; kb.abilityQ = was.q; }, kb0);
+    assert.deepEqual(reb, [null, null, 'c', 'q'], 'rebound: the physical C and Q are consumed, F and L preview C and Q');
     // rotation: Shift+arrows (held: repeats) and , .
     assert.equal((await ff(3)).preview, null, 'the last preview ends');
     const y0 = (await st()).yaw;
@@ -314,12 +366,14 @@ test('4. keyboard in the picker: navigation, filters, previews, rotation; no lea
     for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'F1', 'F2', 'F3', 'Digit5', 'Digit9', 'KeyU', 'KeyY', 'KeyV']) await page.keyboard.up(k);
     assert.deepEqual(keys, { w: false, a: false, s: false, d: false }, 'WASD do not reach movement');
     const after = await evaluate(() => {
-        const r = { agent: game.activeAgent, weapon: game.activeWeapon, mode: game.gameMode, casts: window.__casts, open: game.agentPickerOpen };
+        const r = { agent: game.activeAgent, weapon: game.activeWeapon, mode: game.gameMode, casts: window.__casts, open: game.agentPickerOpen, ult: game.ultPoints, inspect: game.inspectStartAt || 0,
+            variants: [game.primaryVariant, game.sniperVariant, game.pistolVariant] };
         agentSystem.castAbility = window.__castOrig;
         return r;
     });
     assert.equal(after.casts, 0, 'castAbility was never called');
     assert.deepEqual([after.agent, after.weapon, after.mode, after.open], [before.agent, before.weapon, before.mode, true], 'agent, weapon and mode unchanged; the picker still open');
+    assert.deepEqual([after.ult, after.inspect, after.variants], [before.ult, before.inspect, before.variants], 'U, Y and V swallowed: ultimate points, the inspect clip and the gun variants unchanged');
     // G keeps its V2.2 meaning (closes the picker; from Agent Select: back to the menu)
     await page.keyboard.press('KeyG');
     assert.deepEqual(await evaluate(() => [game.agentPickerOpen, mainMenu.open]), [false, true], 'G closes the picker');
@@ -327,31 +381,50 @@ test('4. keyboard in the picker: navigation, filters, previews, rotation; no lea
 let ORDER = null;
 const AGENT_ORDER_AT = (i) => ORDER[i];
 
-test('5. 29 highlights in 29 frames, three times; 30 interrupted previews', { timeout: 240000 }, async () => {
+test('5. 29 highlights in 29 consecutive frames, three times; 30 interrupted previews; no Math.random from the stage', { timeout: 240000 }, async () => {
     const { evaluate, frames, page } = C;
     // a small view: frames are cheap on the shared software renderer (the stage pass is the same at any size)
     await page.setViewportSize({ width: 480, height: 270 });
     await evaluate(() => mainMenu.openAgentSelect());
     await frames(2);
+    await stageRandom(true);
     const rounds = [];
     for (let round = 0; round < 3; round++) {
-        const h0 = await evaluate(() => perfTelemetry.head);
-        let bad = 0;
-        for (const id of ORDER) {
-            const ok = await evaluate((id) => { const f = frameIndex; tacticalDirector.inspectAgentInPicker(id); const s = V23.stage._state(); return s.figAgent === id && s.figParent === 'holder' && frameIndex === f; }, id);
-            if (!ok) bad++;
-            await frames(1);
-        }
-        const stats = await evaluate((h0) => {
-            const P = perfTelemetry, n = (P.head - h0 + P.capacity) % P.capacity, iv = [], cpu = [];
-            for (let i = 0; i < n; i++) { const k = (h0 + i) % P.capacity; iv.push(P.intervals[k]); cpu.push(P.cpu[k]); }
+        // a page-side hook: one highlight at the start of each animate frame's stage update, 29 frames in a row; each
+        // shows its own figure in that frame
+        await evaluate((ids) => {
+            const H = window.__rapid = { ids, i: 0, bad: 0, frames: [], h0: -1, done: false };
+            const upd = V23.stage.update;
+            V23.stage.update = function () {
+                if (H.i < H.ids.length) {
+                    if (H.i === 0) H.h0 = perfTelemetry.head;
+                    const id = H.ids[H.i++];
+                    tacticalDirector.inspectAgentInPicker(id);
+                    const s = V23.stage._state();
+                    if (!(s.figAgent === id && s.figParent === 'holder' && s.agent === id)) H.bad++;
+                    H.frames.push(frameIndex);
+                    if (H.i === H.ids.length) { V23.stage.update = upd; H.done = true; }
+                }
+                return upd.apply(this, arguments);
+            };
+        }, ORDER);
+        await until(() => window.__rapid.done, null, 180000);
+        await frames(2);
+        // the records written at the 29 frames after the first highlight pair each highlight frame's animate CPU with the
+        // interval that followed it
+        const stats = await evaluate(() => {
+            const P = perfTelemetry, H = window.__rapid, iv = [], cpu = [];
+            for (let i = 1; i <= H.ids.length; i++) { const k = (H.h0 + i) % P.capacity; iv.push(P.intervals[k]); cpu.push(P.cpu[k]); }
             const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1] || 0; };
-            return { n, med: med(iv), worst: Math.max(...iv), cpuMed: med(cpu), cpuWorst: Math.max(...cpu), stalls: perfTelemetry.firstUseStalls };
-        }, h0);
+            const consecutive = H.frames.every((f, i) => i === 0 || f === H.frames[i - 1] + 1);
+            return { n: iv.length, bad: H.bad, consecutive, med: med(iv), worst: Math.max(...iv), cpuMed: med(cpu), cpuWorst: Math.max(...cpu), stalls: P.firstUseStalls };
+        });
         rounds.push(stats);
-        assert.equal(bad, 0, `round ${round + 1}: every highlight showed its agent in the same frame`);
+        assert.equal(stats.bad, 0, `round ${round + 1}: every highlight showed its agent in the same frame`);
+        assert.ok(stats.consecutive, `round ${round + 1}: 29 consecutive frames`);
     }
-    for (const [i, r] of rounds.entries()) console.log(`SHOWROOM_FRAMES round ${i + 1}: ${r.n} frames, interval median ${r.med.toFixed(1)} ms worst ${r.worst.toFixed(1)} ms, animate cpu median ${r.cpuMed.toFixed(1)} ms worst ${r.cpuWorst.toFixed(1)} ms, rule max(2 x median, median + 12) = ${Math.max(2 * r.med, r.med + 12).toFixed(1)} ms, stalls ${r.stalls}`);
+    for (const [i, r] of rounds.entries()) console.log(`SHOWROOM_FRAMES round ${i + 1}: ${r.n} frames, interval median ${r.med.toFixed(1)} ms worst ${r.worst.toFixed(1)} ms (rule max(2 x median, median + 12) = ${Math.max(2 * r.med, r.med + 12).toFixed(1)} ms), animate cpu median ${r.cpuMed.toFixed(1)} ms worst ${r.cpuWorst.toFixed(1)} ms, stalls ${r.stalls}`);
+    for (const [i, r] of rounds.entries()) assert.ok(r.worst <= Math.max(2 * r.med, r.med + 12), `round ${i + 1}: worst frame ${r.worst.toFixed(1)} ms within max(2 x median, median + 12 ms) of median ${r.med.toFixed(1)} ms`);
     assert.equal(rounds[2].stalls, 0, 'no first-use stalls from rapid switching');
     // 30 interrupted previews (Sage then Omen), one per frame
     await evaluate(() => tacticalDirector.inspectAgentInPicker('sage'));
@@ -382,6 +455,8 @@ test('5. 29 highlights in 29 frames, three times; 30 interrupted previews', { ti
     assert.ok(q.interrupted >= 28, `each new preview interrupts the last (${q.interrupted})`);
     const busy = (await ff(3)).busy;
     assert.deepEqual(Object.values(busy), [0, 0, 0, 0, 0, 0], 'the pool is free once the last preview ends');
+    const rnd = await stageRandom(true);
+    assert.deepEqual(rnd, { calls: 0, sites: [] }, 'no Math.random call while a V23.stage function ran (87 highlights, 30 previews, their frames)');
 });
 
 test('6. 20 open / close cycles of Agent Select in the menu: memory constant', { timeout: 180000 }, async () => {
@@ -440,6 +515,16 @@ test('7. controller: focus highlights, LB/RB tabs, right stick, R3, X/RT preview
     await evaluate(() => { __pad.axes[2] = 0; });
     await frames(1);
     assert.ok((await st()).yaw > y0 + 0.05, 'the right stick turns the figure');
+    // the pad goes away with the stick still deflected: the poll no longer reaches the stage, and the spin dies away
+    await evaluate(() => { __pad.axes[2] = 0.9; });
+    await frames(3);
+    const spun = await evaluate(() => { navigator.getGamepads = () => [null, null, null, null]; return V23.stage._state().padRX; });
+    assert.ok(spun > 0.5, `the stick was deflected (${spun})`);
+    await frames(3);
+    const g1 = await ff(1.5), g2 = await ff(1.0);
+    await evaluate(() => { __pad.axes[2] = 0; navigator.getGamepads = () => [__pad, null, null, null]; });
+    await frames(2);
+    assert.ok(g1.padRX === 0 && Math.abs(g2.yaw - g1.yaw) < 0.01, `no spin left after the pad went away (padRX ${g1.padRX}, ${(g2.yaw - g1.yaw).toFixed(3)} rad in 1 s)`);
     await press(11);
     const r3 = await ff(0.3);
     assert.ok(!r3.resetting && Math.abs(r3.yaw) < 1e-6, 'R3 resets');
@@ -453,22 +538,39 @@ test('7. controller: focus highlights, LB/RB tabs, right stick, R3, X/RT preview
     assert.equal(((await st()).preview || {}).slot, 'e', 'LT: the previous one');
     // Start locks in (rumble through the existing helper) and play starts
     const want = await evaluate(() => { window.__rumble = []; gamepadController.clearNavFocus(); tacticalDirector.inspectAgentInPicker('omen'); return 'omen'; });
+    // the stage's pass count at the moment of the lock (a wrapper around lockInPickerAgent, removed after it runs)
+    await evaluate(() => { const f = tacticalDirector.lockInPickerAgent; tacticalDirector.lockInPickerAgent = function () { tacticalDirector.lockInPickerAgent = f; const out = f.apply(this, arguments); window.__lockRenders = V23.stage._state().stats.renders; return out; }; });
     await press(9);
-    const r = await evaluate(() => ({ agent: game.activeAgent, open: game.agentPickerOpen, menu: mainMenu.open, rumble: window.__rumble.length, pad: document.body.classList.contains('v23-pad') }));
+    const r = await evaluate(() => ({ agent: game.activeAgent, open: game.agentPickerOpen, menu: mainMenu.open, rumble: window.__rumble.length, pad: document.body.classList.contains('v23-pad'),
+        active: V23.stage.active(), showcase: mainMenu.showcase.visible }));
     assert.deepEqual([r.agent, r.open, r.menu], [want, false, false], 'Start: locked in, play started');
     assert.ok(r.rumble >= 1, 'Lock In rumbled through gamepadController.rumble');
+    // Agent Select's lock leaves for play: the stage closed in the same call, nothing drawn over play after it
+    await frames(3);
+    const r1 = await evaluate(() => V23.stage._state().stats.renders - window.__lockRenders);
+    assert.deepEqual([r.active, r.showcase, r1], [false, false, 0], 'no stage pass over play after the lock');
 });
 
-test('8. in play: the G picker at six viewports; the gun hidden and restored', { timeout: 240000 }, async () => {
+test('8. in play: Space held at open; the G picker at seven viewports; the HUD over the stage hidden; the gun hidden and restored', { timeout: 300000 }, async () => {
     const { evaluate, frames, page } = C;
-    await ff(0.5);   // the lock-in flourish from test 7
-    assert.equal(await evaluate(() => V23.stage.active()), false);
+    assert.equal(await evaluate(() => V23.stage.active()), false, 'the stage closed at the lock in test 7');
     const gun0 = await evaluate(() => weaponGroup.visible);
     assert.equal(gun0, true);
-    await evaluate(() => { tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker('sage'); });
+    // Space held down in play when G opens the picker: let go at once (no jump queued behind the picker); a repeat while
+    // it is open is consumed
+    await page.keyboard.down('Space');
+    const held = await evaluate(() => game.keys.space);
+    await page.keyboard.press('KeyG');
+    const sp0 = await evaluate(() => ({ open: game.agentPickerOpen, space: game.keys.space }));
+    await page.keyboard.down('Space');
+    await frames(2);
+    const sp1 = await evaluate(() => ({ space: game.keys.space, jump: jumpQueued }));
+    await page.keyboard.up('Space');
+    assert.deepEqual([held, sp0, sp1], [true, { open: true, space: false }, { space: false, jump: false }], 'Space held at open: released, no jump queued, the repeat consumed');
+    await evaluate(() => tacticalDirector.inspectAgentInPicker('sage'));
     await frames(2);
     assert.deepEqual(await evaluate(() => [weaponGroup.visible, V23.stage._state().ctx.picker, V23.stage._state().gunHidden]), [false, true, true], 'the gun is hidden while the picker is open in play');
-    const views = [[480, 270], [640, 360], [360, 640], [390, 844], [1024, 600], [1920, 1080]];
+    const views = [[480, 270], [640, 360], [360, 640], [390, 844], [960, 540], [1024, 600], [1920, 1080]];
     for (const [w, h] of views) {
         await page.setViewportSize({ width: w, height: h });
         await frames(2);
@@ -496,9 +598,30 @@ test('8. in play: the G picker at six viewports; the gun hidden and restored', {
                 if (q.width > 0 && (q.right > vw + 1 || q.left < -1)) out.push((el.id || el.className) + ' ' + Math.round(q.left) + '-' + Math.round(q.right));
             }
             const panel = ov.querySelector('.agent-picker-panel');
+            // LOCK IN never over a preview row: each row's part shown inside the rows' box stays clear of the button
+            const box = document.querySelector('.v23-ability-rows').getBoundingClientRect(), under = [];
+            for (const b of document.querySelectorAll('.v23-ability-row')) {
+                const q = b.getBoundingClientRect(), top = Math.max(q.top, box.top), bottom = Math.min(q.bottom, box.bottom);
+                if (bottom - top > 1 && Math.min(q.right, lr.right) - Math.max(q.left, lr.left) > 1 && Math.min(bottom, lr.bottom) - Math.max(top, lr.top) > 1) under.push(b.getAttribute('data-slot'));
+            }
+            // the HUD: hidden pieces lie at least a quarter over the stage cell; the full-screen washes stay; no visible
+            // HUD piece (not full-screen) lies mostly over the cell
+            const over = (q) => Math.max(0, Math.min(q.right, sr.right) - Math.max(q.left, sr.left)) * Math.max(0, Math.min(q.bottom, sr.bottom) - Math.max(q.top, sr.top)) / Math.max(1, q.width * q.height);
+            const hiddenHud = Array.from(document.querySelectorAll('.v23-under-stage')), badHidden = hiddenHud.filter((e) => over(e.getBoundingClientRect()) < 0.25).map((e) => e.id || e.className);
+            const washes = ['fx-flash', 'damage-indicator'].filter((id) => { const e = document.getElementById(id); return e && !e.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }); });
+            const shown = [];
+            const walk = (e, d) => {
+                if (e.id === 'agent-picker-overlay' || e.id === 'settings-panel' || e.id === 'main-menu') return;
+                const q = e.getBoundingClientRect();
+                if (q.width <= 0 || q.height <= 0) return;
+                if ((q.width >= vw * 0.9 && q.height >= vh * 0.9) || over(q) < 0.5) { if (d < 3) for (const k of e.children) walk(k, d + 1); return; }
+                if (over(q) >= 0.5 && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && getComputedStyle(e).opacity !== '0') shown.push(e.id || e.className);
+            };
+            for (const e of document.getElementById('ui-root').children) walk(e, 0);
             return { vw, outside: out.slice(0, 6), panelOver: panel.scrollWidth - panel.clientWidth, gridOver: grid.scrollWidth - grid.clientWidth, stage: [Math.round(sr.width), Math.round(sr.height)], rect: s.rect,
                 lockVisible: lr.width > 20 && lr.height > 20 && lr.top >= 0 && lr.bottom <= vh + 0.5 && lr.left >= 0 && lr.right <= vw + 0.5 && !!hit && (hit === lock || lock.contains(hit)), unreachable,
-                rowsH: Array.from(document.querySelectorAll('.v23-ability-row')).map((b) => Math.round(b.getBoundingClientRect().height)) };
+                rowsH: Array.from(document.querySelectorAll('.v23-ability-row')).map((b) => Math.round(b.getBoundingClientRect().height)), under,
+                hud: { hidden: hiddenHud.length, badHidden, washes, shown: shown.slice(0, 6) } };
         });
         const tag = `${w}x${h}`;
         assert.deepEqual(r.outside, [], `${tag}: nothing of the picker past the viewport (no horizontal scroll)`);
@@ -509,6 +632,8 @@ test('8. in play: the G picker at six viewports; the gun hidden and restored', {
         assert.ok(r.lockVisible, `${tag}: LOCK IN visible`);
         assert.deepEqual(r.unreachable, [], `${tag}: every card reachable`);
         assert.ok(r.rowsH.every((x) => x >= 44), `${tag}: preview buttons at least 44 px (${r.rowsH})`);
+        assert.deepEqual(r.under, [], `${tag}: LOCK IN over no preview row`);
+        assert.deepEqual([r.hud.badHidden, r.hud.washes, r.hud.shown], [[], [], []], `${tag}: only the HUD over the stage hidden (${r.hud.hidden} pieces), the washes kept, nothing left over the figure`);
     }
     await page.setViewportSize({ width: 480, height: 270 });
     await evaluate(() => tacticalDirector.toggleAgentPicker(false));
@@ -550,7 +675,7 @@ test('9. 20 open / close cycles of the G picker in play, then back to play', { t
         'back to play: stage inactive, no stage draws, gun visible, the preview bus silent, the pool free');
 });
 
-test('10. Lock In through lockInPickerAgent, in the V2.2 order; the flourish after it', { timeout: 180000 }, async () => {
+test('10. Lock In through lockInPickerAgent, in the V2.2 order; nothing over play after it; the flourish where the stage stays', { timeout: 180000 }, async () => {
     const { evaluate, frames, page } = C;
     // a pointer double-tap on a card locks it in (no dblclick needed)
     const tap = await evaluate(() => {
@@ -558,15 +683,15 @@ test('10. Lock In through lockInPickerAgent, in the V2.2 order; the flourish aft
         const card = document.querySelector('.agent-picker-card[data-agent-id="viper"]'), r = card.getBoundingClientRect();
         const up = (id) => { card.dispatchEvent(new PointerEvent('pointerup', { pointerId: id, pointerType: 'touch', clientX: r.left + 8, clientY: r.top + 8, bubbles: true })); card.click(); };
         up(31); up(32);
-        return { agent: game.activeAgent, open: game.agentPickerOpen };
+        return { agent: game.activeAgent, open: game.agentPickerOpen, active: V23.stage.active() };
     });
-    assert.deepEqual(tap, { agent: 'viper', open: false }, 'a double-tap on a card locks that agent in');
+    assert.deepEqual(tap, { agent: 'viper', open: false, active: false }, 'a double-tap on a card locks that agent in; the stage closed with it');
     await frames(1);
     // Enter locks in (V2.2's key)
     await evaluate(() => { tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker('omen'); });
     await frames(1);
     await page.keyboard.press('Enter');
-    assert.deepEqual(await evaluate(() => [game.activeAgent, game.agentPickerOpen]), ['omen', false], 'Enter locks in');
+    assert.deepEqual(await evaluate(() => [game.activeAgent, game.agentPickerOpen, V23.stage.active()]), ['omen', false, false], 'Enter locks in');
     await frames(1);
     await evaluate(() => { tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker('sage'); });
     await frames(2);
@@ -578,15 +703,38 @@ test('10. Lock In through lockInPickerAgent, in the V2.2 order; the flourish aft
         document.getElementById('agent-picker-lock-btn').click();
         undo.forEach((u) => u());
         const s = V23.stage._state();
-        return { order, agent: game.activeAgent, open: game.agentPickerOpen, lock: s.lock, showcase: mainMenu.showcase.visible,
+        return { order, agent: game.activeAgent, open: game.agentPickerOpen, active: s.active, pending: s.lockPending, rootVisible: s.rootVisible, renders: s.stats.renders, showcase: mainMenu.showcase.visible,
             ids: ['agent-picker-overlay', 'agent-picker-grid', 'agent-inspector-panel', 'inspector-agent-name', 'inspector-agent-role', 'inspector-agent-passive', 'inspector-abilities-list', 'agent-picker-lock-btn', 'agent-picker-close-btn', 'agent-stage'].filter((id) => !document.getElementById(id)) };
     });
     assert.deepEqual(r.order, ['lockInPickerAgent:sage', 'selectAgent:sage', 'onAgentLocked', 'toggleAgentPicker:false'], 'the V2.2 Lock In order, synchronous');
     assert.deepEqual([r.agent, r.open, r.showcase], ['sage', false, false], 'locked, the picker closed, the showcase hidden at once');
     assert.deepEqual(r.ids, [], 'the DOM ids are unchanged');
-    assert.ok(r.lock && r.lock.dur <= 0.4, `the flourish plays after the lock, at most 400 ms (${JSON.stringify(r.lock)})`);
-    const s = await ff(0.42);
-    assert.ok(s.time > 0 && s.lock === null && !s.active, 'the flourish ended and the stage closed');
+    assert.deepEqual([r.active, r.pending, r.rootVisible], [false, false, false], 'the lock leaves for play: the stage closed in the same call, no flourish pending');
+    // no stage draw over play after the lock: the frame loop draws no pass, and the pass itself draws nothing
+    await frames(3);
+    const after = await evaluate((r0) => { const c0 = renderer.info.render.calls; V23.stage.render(performance.now()); return { renders: V23.stage._state().stats.renders - r0, calls: renderer.info.render.calls - c0, active: V23.stage.active() }; }, r.renders);
+    assert.deepEqual(after, { renders: 0, calls: 0, active: false }, 'no stage draw over play after the lock');
+    // the picker stays open after onAgentLocked (ranked.test's direct call): the stage is still on screen, so the look's
+    // lock-in flourish plays in place on the next frame (at most 400 ms) and gives way to the idle; the lock is not delayed
+    await evaluate(() => { tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker('omen'); });
+    await ff(1.6);
+    const fl = await evaluate(() => {
+        mainMenu.onAgentLocked();
+        const s0 = V23.stage._state();
+        V23.stage._manual(true);
+        V23.stage._step(1 / 60);
+        const s1 = V23.stage._state();
+        let t = 1 / 60;
+        while (V23.stage._state().clip === 'lockIn' && t < 1) { V23.stage._step(1 / 60); t += 1 / 60; }
+        const s2 = V23.stage._state();
+        V23.stage._manual(false);
+        return { pending: s0.lockPending, clip1: s1.clip, dur: s1.clipT, lasted: t, clip2: s2.clip, active: s2.active, open: game.agentPickerOpen };
+    });
+    assert.deepEqual([fl.pending, fl.clip1, fl.clip2, fl.active, fl.open], [true, 'lockIn', 'idle', true, true], 'the flourish plays in place where the picker stays open, then the idle');
+    assert.ok(fl.lasted <= 0.4 + 1 / 30, `the flourish lasts at most 400 ms (${fl.lasted.toFixed(3)} s)`);
+    await evaluate(() => tacticalDirector.toggleAgentPicker(false));
+    await frames(2);
+    assert.equal(await evaluate(() => V23.stage.active()), false);
 });
 
 test('11. programs == watermark with no stalls in Medium and Cinematic', { timeout: 240000 }, async () => {

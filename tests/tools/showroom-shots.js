@@ -6,8 +6,9 @@
 //   <view>-menu-<agent>.png     the main-menu showcase (the agent locked first, so the menu shows it)
 //   <view>-select-<agent>.png   Agent Select from the start screen, the agent highlighted
 //   <view>-ingame-<agent>.png   the in-game G picker (after a Lock In started play), the agent highlighted
-// and with --fx, at the first view: <agent>-fx-<slot>.png, one frame at the FX peak of each of the agent's four previews
-// (the stage's ticked display clock, V23.stage._manual / _step, holds the frame), full page plus a crop of the stage.
+// and with --fx, at the first view: <agent>-intro-<t>.png, the agent's intro at 0.2, 0.5 and 1.0 s, and
+// <agent>-fx-<slot>.png, one frame at the FX peak of each of the agent's four previews (the stage's ticked display clock,
+// V23.stage._manual / _step, holds each frame), full page plus a crop of the stage (-stage.png).
 // Each shot waits for the intro to end (display clock), then a few frames. Prints programs / watermark / stalls at the end.
 // Usage (repository root): NODE_PATH=tests/node_modules node tests/tools/showroom-shots.js --out <dir>
 //   [--views 1920x1080,1024x600,480x270,390x844] [--agents sage,omen] [--dpr 2] [--fx] [--fx-only] [--quality medium]
@@ -82,7 +83,25 @@ const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.ht
     if (args.fx) {
         await resize(VIEWS[0][0], VIEWS[0][1]);
         for (const id of AGENTS) {
-            await ev((id) => { if (!game.agentPickerOpen) tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker(id); }, id);
+            await ev(() => { if (!game.agentPickerOpen) tacticalDirector.toggleAgentPicker(true); });
+            // the intro at 0.2, 0.5 and 1.0 s: highlighted again from another agent, then held on the ticked clock
+            for (const at of [0.2, 0.5, 1.0]) {
+                const info = await ev(([id, at]) => {
+                    tacticalDirector.inspectAgentInPicker(AGENT_ORDER.find((x) => x !== id));
+                    V23.stage._manual(true);
+                    tacticalDirector.inspectAgentInPicker(id);
+                    for (let t = 0; t < at - 1e-9; t += 1 / 60) V23.stage._step(1 / 60);
+                    const s = V23.stage._state();
+                    return { clip: s.clip, clipT: s.clipT, rift: s.rift, turn: s.riftYaw, sparks: s.sparks, rect: s.rect };
+                }, [id, at]);
+                await frames(2);
+                await shot(`${id}-intro-${at}`);
+                const r = info.rect;
+                await page.screenshot({ path: path.join(OUT, `${id}-intro-${at}-stage.png`), clip: { x: r.x, y: r.y, width: r.w, height: r.h }, timeout: 300000 });
+                console.log(id, 'intro', at, JSON.stringify(info));
+                await ev(() => V23.stage._manual(false));
+            }
+            await ev((id) => tacticalDirector.inspectAgentInPicker(id), id);
             await settle();
             for (const slot of ['c', 'q', 'e', 'x']) {
                 // the ticked clock: start the preview, step the stage to its FX peak, hold it there for the screenshot
