@@ -253,7 +253,9 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
     const rnd = await evaluate(() => ({ calls: window.__stageRand.calls, sites: window.__stageRand.sites.slice() }));
     assert.deepEqual(rnd, { calls: 0, sites: [] }, 'no Math.random call while a V23.stage function ran (every preview and intro above)');
     // the MVP pose (renderPose, design 13.3, for WP9): refused while the picker has the stage; in play it shows the agent's
-    // figure in its MVP clip in the given rect on the display clock, then closes by itself; renderPose(null) stops it
+    // figure in its MVP clip in the given rect on the display clock, then holds the clip's last frame (V2.3 coordinator:
+    // WP9's card stays up after the clip) until renderPose(null) stops it; the same pose asked again (a resize) moves the
+    // rect and keeps the clip's time
     const mvp = await evaluate(() => {
         const refused = V23.stage.renderPose('sage', { left: 20, top: 20, width: 220, height: 300 }, 'mvp', 600);
         tacticalDirector.toggleAgentPicker(false);
@@ -264,17 +266,25 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
         const s = V23.stage._state();
         const during = { active: s.active, ctx: s.ctx.mvp, fig: s.figAgent, clip: s.clip, rect: [s.rect.x, s.rect.y, s.rect.w, s.rect.h], gun: weaponGroup.visible };
         for (let i = 0; i < 40; i++) V23.stage._step(1 / 60);
-        const afterEnd = V23.stage.active();
+        const s1 = V23.stage._state(), b1 = JSON.stringify(V23.stage._pose().bones);
+        for (let i = 0; i < 10; i++) V23.stage._step(1 / 60);
+        const s2 = V23.stage._state(), b2 = JSON.stringify(V23.stage._pose().bones);
+        const afterEnd = { active: s2.active, ctx: s2.ctx.mvp, clip: s2.clip, ended: s1.pose.t >= s1.pose.dur, held: b1 === b2 };
+        const moved = V23.stage.renderPose('sage', { left: 40, top: 30, width: 200, height: 280 }, 'mvp', 600);
+        V23.stage._step(1 / 60);
+        const s3 = V23.stage._state();
+        const resized = { moved, rect: [s3.rect.x, s3.rect.y, s3.rect.w, s3.rect.h], kept: s3.pose.t > s3.pose.dur };
         V23.stage.renderPose('omen', { left: 20, top: 20, width: 220, height: 300 }, 'mvp', 2500);
         V23.stage._step(1 / 60);
         const omen = V23.stage._state().figAgent;
         V23.stage.renderPose(null);
         const stopped = V23.stage.active();
         V23.stage._manual(false);
-        return { refused, closed, ok, during, afterEnd, omen, stopped };
+        return { refused, closed, ok, during, afterEnd, resized, omen, stopped };
     });
-    assert.deepEqual(mvp, { refused: false, closed: false, ok: true, during: { active: true, ctx: true, fig: 'sage', clip: 'mvp', rect: [20, 20, 220, 300], gun: true }, afterEnd: false, omen: 'omen', stopped: false },
-        'renderPose: refused over the picker; the MVP clip in its rect for its time; renderPose(null) stops it');
+    assert.deepEqual(mvp, { refused: false, closed: false, ok: true, during: { active: true, ctx: true, fig: 'sage', clip: 'mvp', rect: [20, 20, 220, 300], gun: true },
+        afterEnd: { active: true, ctx: true, clip: 'mvp', ended: true, held: true }, resized: { moved: true, rect: [40, 30, 200, 280], kept: true }, omen: 'omen', stopped: false },
+        'renderPose: refused over the picker; the MVP clip in its rect, then its last frame held; a resize keeps its time; renderPose(null) stops it');
     // the paused main menu: a preview there too
     await evaluate(() => { tacticalDirector.toggleAgentPicker(false); mainMenu.show('pause'); mainMenu.openAgentSelect(); tacticalDirector.inspectAgentInPicker('omen'); V23.stage.preview('x'); });
     await frames(3);

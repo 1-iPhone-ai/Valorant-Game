@@ -444,6 +444,12 @@ async function partViews() {
                 tacticalEnhancements.toggleWingmanAI(false);
                 weaponGroup.visible = false;
                 mainMenu.show('pause');   // nothing steps: the frames below only draw
+                // V2.3: the pause menu's showcase out of both builds. Design 16 keeps the 3D showroom on with Agent Identity
+                // off, so the pause menu draws the stage where V2.2 drew its soldier; these views compare the world, and the
+                // showroom has its own tests (showroom, agent-previews). V2.3: the stage closed; V2.2: the soldier group out
+                // of the viewmodel scene
+                if (typeof V23 !== 'undefined' && V23.stage && V23.stage.close) V23.stage.close('menu');
+                else if (mainMenu.showcase && mainMenu.showcase.parent) mainMenu.showcase.parent.remove(mainMenu.showcase);
                 const out = [];
                 for (let vi = 0; vi < VIEWS.length; vi++) {
                     const v = VIEWS[vi];

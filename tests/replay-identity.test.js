@@ -26,12 +26,12 @@
 //  - Agent Identity off: V2.2's ghost figure, no agent tag, no kit or archetype override, no agent in the recap;
 //  - M2 (Match): rs.you and rs.byEnemy (first blood, kills on you, damage to you); the MVP from them (a won round: you,
 //    posed even without a kill or damage, tallied only with one; a lost one: the killer); V23.stage.renderPose(agentId,
-//    the .mvp-pose cell's rect, the look's mvp clip, 2500) alone when the stage answers (a spy answering true: WP3's
-//    renderPose is still the stub, so the pose itself is checked by the coordinator after both merge; this test checks
-//    only that renderPose was called with the cell's rect), never V23.stage.open / close, and renderPose(null) to stop a
-//    pose the stage took when its card hides; the DOM card alone with the stub, with no data, with identity off and at
-//    the compact size (the round cell hidden there); the pose hides with the card; the match MVP beside #match-result;
-//    the card and result texts V2.2's;
+//    the .mvp-pose cell's rect, the look's mvp clip, 2500) alone when the stage answers (spies answering true or false
+//    for the protocol checks), never V23.stage.open / close, and renderPose(null) to stop a pose the stage took when its
+//    card hides; the DOM card alone with a stage that declines, with no data, with identity off and at the compact size
+//    (the round cell hidden there); the pose hides with the card; the match MVP beside #match-result; the card and
+//    result texts V2.2's; then WP3's real stage (V2.3 coordinator): the figure drawn by the stage pass in the card's cell,
+//    its last frame held while the card stays, the stage closed (0 draws) when the card hides;
 //  - the ring reset on a mode change and on a map change;
 //  - zero Math.random calls while a V23.replay function runs; programs == watermark, 0 stalls, no page errors.
 const { test, after } = require('node:test');
@@ -513,8 +513,9 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.ok((dz.qAfterMax - 1) / 30 <= dz.liveD + 0.04, 'the recorded dissolve never runs ahead of the live one');
     assert.equal(dz.alive.shown, true, 'the frame recorded alive draws B');
     assert.ok(Math.abs(dz.alive.w) < 1e-6, `the frame recorded alive draws no dissolve (instanceKit w fraction ${dz.alive.w})`);
-    assert.equal(dz.alive.hit, false, 'its live death is held out of the frame');
+    assert.equal(dz.alive.hit, true, 'the live death flag is untouched by the replay frame');
     assert.deepEqual(dz.alive.call, { lookIdx: AGENT_INDEX(await evaluate(() => __b.agentId)), d: 0, orb: false }, 'kitRep gets the recorded agent, dissolve 0 and no windup orb');
+    assert.ok(Math.abs(dz.dying.w - (dz.qNewest - 1) / 30) < 1e-4, `the frame recorded while dissolving draws its recorded dissolve (instanceKit w fraction ${dz.dying.w}, q ${dz.qNewest})`);
     assert.ok(dz.dying.call && Math.abs(dz.dying.call.d - (dz.qNewest - 1) / 30) < 1e-9 && dz.dying.call.orb === false, `a frame recorded while dissolving passes its recorded dissolve (q - 1) / 30 and no orb to kitRep (${JSON.stringify(dz.dying.call)})`);
     assert.deepEqual([dz.alive.hitAfter, dz.dying.hitAfter, dz.alive.same, dz.dying.same, dz.liveIntact], [true, true, true, true, true], 'enemy.hit and the live world are back after each frame');
     await frames(3);
@@ -547,7 +548,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         return { resets: V23.replay._stats.ringResets - r0, count: replayRec.count };
     });
     assert.ok(reset.resets >= 1 && reset.count === 0, 'a mode change empties the replay ring');
-    // round 1, won, the stage's renderPose still the stub: the DOM card alone
+    // round 1, won, at 480x270 (the compact size: the round card's pose cell is hidden): the DOM card alone
     await toLive(1);
     const n1 = await killAll();
     const c1 = await card();
@@ -557,7 +558,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(c1.rs.you.firstBlood, 1, 'first blood is yours');
     assert.equal(c1.rs.you.damage, Math.round(c1.rs.dmg));
     assert.deepEqual([c1.mvp.who, c1.mvp.agentId, c1.mvp.score], ['you', 'omen', 150 * n1 + c1.rs.you.damage + 50], 'a won round: you, scored 150 x kills + damage + 50 x first blood');
-    assert.deepEqual([c1.pose && c1.pose.ok, c1.cls, c1.cell, c1.mvp.posed], [false, false, false, false], 'the stub: the DOM card alone');
+    assert.deepEqual([c1.pose && c1.pose.ok, c1.cls, c1.cell, c1.mvp.posed], [false, false, false, false], 'the compact size: the DOM card alone');
     // round 2, lost to a bot, the stage answering: the pose on the card (at 1280x720: the round card's cell is hidden at the
     // compact size)
     await evaluate(() => {
@@ -713,8 +714,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     const cardIdle = () => page.waitForFunction(() => { const el = document.getElementById('round-mvp'); return !el.classList.contains('visible') && el.getAnimations().length === 0; }, null, { timeout: 30000 });
     await evaluate(() => __hideCard());
     await cardIdle();
+    // a stage that declines (as WP3's stub did): the DOM card alone
+    await evaluate(() => { V23.stage.renderPose = () => false; });
     const slide = await evaluate(() => __fakeRound(1, 100));
-    assert.deepEqual([slide.who, slide.posed, slide.cls, slide.cell], ['you', false, false, false], 'the stub: the DOM card alone');
+    assert.deepEqual([slide.who, slide.posed, slide.cls, slide.cell], ['you', false, false, false], 'a stage that declines: the DOM card alone');
     assert.equal(slide.slide, 1, 'V2.2\'s 8 px slide-in still runs on the card (no transform change from the pose path)');
     assert.deepEqual(slide.tally, { you: 1 });
     // the stage answering: a won round with no kill and no damage poses you (V2.2's card names YOU) but is not tallied
@@ -759,6 +762,36 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await evaluate(() => __hideCard());
     await cardIdle();
     await evaluate(() => { V23.stage.renderPose = __stage.rp; });
+    // V2.3 (coordinator): WP3's real stage. At 1280x720 a won round's card poses your agent: the stage pass draws the
+    // figure in the card's cell in its MVP clip, holds the clip's last frame while the card stays, and closes (0 stage
+    // draws) when the card hides
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await frames(2);
+    const real = await evaluate(() => {
+        const r = __fakeRound(1, 100), s = V23.stage._state();
+        return Object.assign(r, { active: s.active, ctx: s.ctx.mvp, fig: s.figAgent, clip: s.clip, agent: game.activeAgent, r0: s.stats.renders });
+    });
+    assert.deepEqual([real.posed, real.cls, real.cell, real.active, real.ctx, real.fig, real.clip], [true, true, true, true, true, real.agent, 'mvp'],
+        'the real stage: the card shows the pose cell and the stage poses your agent in its MVP clip');
+    await page.waitForFunction(() => document.getElementById('round-mvp').getAnimations().length === 0, null, { timeout: 30000 });
+    await frames(3);
+    const drawn = await evaluate(() => { const s = V23.stage._state(); return { rect: s.rect, cell: __cellRect('#round-mvp .mvp-pose'), renders: s.stats.renders, draws: s.stats.lastDraws }; });
+    assert.ok(drawn.renders > real.r0 && drawn.draws > 0, `the stage pass draws the figure (${drawn.renders - real.r0} passes, ${drawn.draws} draws)`);
+    const rectOf = (r) => [r.x, r.y, r.w, r.h], cellOf = (c) => [c.x, c.y, c.width, c.height];
+    rectOf(drawn.rect).forEach((v, i) => assert.ok(Math.abs(v - cellOf(drawn.cell)[i]) < 1, `the stage draws in the cell's rect (${rectOf(drawn.rect)} vs ${cellOf(drawn.cell)})`));
+    await page.waitForFunction(() => { const p = V23.stage._state().pose; return !!p && p.t >= p.dur; }, null, { timeout: 120000, polling: 100 });
+    await frames(2);
+    const held = await evaluate(() => { const s = V23.stage._state(), b = JSON.stringify(V23.stage._pose().bones); return { active: s.active, ctx: s.ctx.mvp, clip: s.clip, b, draws: s.stats.lastDraws }; });
+    await frames(2);
+    const held2 = await evaluate(() => JSON.stringify(V23.stage._pose().bones));
+    assert.deepEqual([held.active, held.ctx, held.clip, held.draws > 0, held.b === held2], [true, true, 'mvp', true, true], 'after the clip, its last frame is held while the card stays');
+    await evaluate(() => __hideCard());
+    await cardIdle();
+    await frames(2);
+    const off = await evaluate(() => { const s = V23.stage._state(); return { active: s.active, ctx: s.ctx.mvp, renders: s.stats.renders, cell: !!document.querySelector('#round-mvp .mvp-pose') }; });
+    await frames(3);
+    const off2 = await evaluate(() => V23.stage._state().stats.renders);
+    assert.deepEqual([off.active, off.ctx, off.cell, off2 - off.renders], [false, false, false, 0], 'the card hidden: the pose stopped, the stage closed, 0 stage passes');
     await page.setViewportSize({ width: 480, height: 270 });
     await frames(3);
     const [programs, watermark, stalls] = await programState(page);

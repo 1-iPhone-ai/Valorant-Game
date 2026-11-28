@@ -16873,7 +16873,8 @@
         //    follows the actor's 'topple' record (anim.t, anim.lieT on the 60 Hz sim), so a death style that keeps those
         //    fields (BOTMOTION's deathStep) gets it: it starts 0.6 s into the lie and rises over 0.9 s.
         //  - Replays (SCREENS, WP9): kitRep(enemy, { agentId } | { lookIdx } | null) draws the bot as the recorded agent until
-        //    called with null; archOverride(enemy, archIndex) draws it with that archetype's (ENEMY_ARCHETYPE_ORDER index)
+        //    called with null; the record's d (0..0.999, the recorded dissolve) and orb (the recorded windup orb) are drawn
+        //    instead of the live dissolve and enemy.v23Orb while the override lasts (absent: 0 and false); archOverride(enemy, archIndex) draws it with that archetype's (ENEMY_ARCHETYPE_ORDER index)
         //    rest colours and scale, and archOverride(enemy, -1) puts the live values back bit-exact. Starting an override
         //    returns false (and changes nothing) while Agent Identity is off; ending one (null, -1) works on or off. The
         //    saved live values belong to the life they were taken from (enemy.generation): after a respawn they are dropped.
@@ -16921,7 +16922,7 @@
             const quiet = (fn) => V23.core._quiet(fn);
             const slotOf = (enemy) => {
                 const i = enemy.slot | 0;
-                return B.slots[i] || (B.slots[i] = { rep: -1, anim: null, d: 0, arch: -1, archGen: -1, save: new Float64Array(15) });
+                return B.slots[i] || (B.slots[i] = { rep: -1, repD: 0, repOrb: false, anim: null, d: 0, arch: -1, archGen: -1, save: new Float64Array(15) });
             };
 
             // V2.3: an agent's kit data, cached by its resolved look (a redefined look resolves to a new object): the kit's
@@ -16984,11 +16985,14 @@
             // V2.3: one slot's instanceKit: mask (+ the orb while a windup shows it), primary, trim, flags (1 kit on, 2 flat
             // flash while the torso shows a hit flash or a blind) plus the dissolve
             function kitWrite(attr, k, enemy, st) {
-                const K = kitOf(st.rep >= 0 ? st.rep : (enemy.lookIdx >= 0 ? enemy.lookIdx : 0));
-                const d = dissolveOf(enemy, st);
-                st.d = d;
+                const rep = st.rep >= 0;
+                const K = kitOf(rep ? st.rep : (enemy.lookIdx >= 0 ? enemy.lookIdx : 0));
+                const live = dissolveOf(enemy, st);
+                st.d = live;
+                // V2.3: a replay frame (kitRep) draws the recorded dissolve and windup orb, never the live ones
+                const d = rep ? st.repD : live, orb = rep ? st.repOrb : enemy.v23Orb === true;
                 const flags = 1 + (enemy.flashUntil && enemy.flashUntil[0] ? 2 : 0);
-                attr.setXYZW(k, maskFor(K, B.geom) + (enemy.v23Orb === true ? ORB_BIT : 0), K.prim, K.trim, flags + d);
+                attr.setXYZW(k, maskFor(K, B.geom) + (orb ? ORB_BIT : 0), K.prim, K.trim, flags + d);
                 stats.kitWrites++;
             }
 
@@ -17485,13 +17489,15 @@
                     if (!enemy) return false;
                     const st = slotOf(enemy);
                     if (!rec) {
-                        if (st.rep >= 0) { st.rep = -1; enemy.colorDirty = true; }
+                        if (st.rep >= 0) { st.rep = -1; st.repD = 0; st.repOrb = false; enemy.colorDirty = true; }
                         return true;
                     }
                     if (!B.on) return false;
                     const li = typeof rec.lookIdx === 'number' ? rec.lookIdx : AGENT_ORDER.indexOf(rec.agentId);
                     if (!(li >= 0 && li < AGENT_ORDER.length)) return false;
-                    if (st.rep !== li) { st.rep = li; enemy.colorDirty = true; }
+                    // V2.3: the recorded dissolve (clamped as dissolveOf's) and windup orb, drawn while the override lasts
+                    const d = typeof rec.d === 'number' && rec.d > 0 ? Math.min(0.999, rec.d) : 0, orb = rec.orb === true;
+                    if (st.rep !== li || st.repD !== d || st.repOrb !== orb) { st.rep = li; st.repD = d; st.repOrb = orb; enemy.colorDirty = true; }
                     return true;
                 },
                 // V2.3 (replays, WP9): draw this bot with a recorded archetype's rest colours (with the highlight override)
@@ -28046,6 +28052,7 @@
                     open: 'open(ctx) -> void', close: 'close(ctx) -> void', renderGrid: 'renderGrid(director) -> bool',
                     buildShowcase: 'buildShowcase(menu) -> bool', menuFrame: 'menuFrame(menu, agentId, dt, now) -> bool',
                     onKey: 'onKey(event) -> bool', onWheel: 'onWheel(event) -> bool', onPad: 'onPad(pad, pressed, left, right, now) -> bool',
+                    // renderPose (coordinator amendment): the clip holds its last frame until renderPose(null), which stops it
                     onFocus: 'onFocus(el) -> void', preview: 'preview(slot) -> bool', renderPose: 'renderPose(agentId, rect, clip, ms) -> bool', active: 'active() -> bool'
                 }),
                 fp: Object.freeze({
@@ -28063,6 +28070,7 @@
                     packPose: 'packPose(page, k, enemy) -> void', packColor: 'packColor(page, k, enemy) -> void', flush: 'flush(page, n, colorLo, colorHi) -> void',
                     geomAttrs: 'geomAttrs(geom, src) -> void', wingRig: 'wingRig(bot, rig, meshes) -> void', onTier: 'onTier() -> void',
                     setRim: 'setRim(mode) -> void', previewColors: 'previewColors(mode) -> obj', wingKit: 'wingKit(bot, agentId) -> void', onKilled: 'onKilled(enemy, hitZone, source) -> void',
+                    // kitRep (coordinator amendment): rec = { agentId | lookIdx, d?, orb? }: the recorded dissolve and windup orb
                     kitRep: 'kitRep(enemy, rec) -> bool', archOverride: 'archOverride(enemy, archIndex) -> bool',
                     // BOTMOTION (WP7) adds these to V23.bots
                     deathStep: 'deathStep(actor, anim) -> bool', windup: 'windup(enemy, code, t) -> void', hitFlash: 'hitFlash(enemy, zone) -> void'
@@ -63656,18 +63664,14 @@
         //    the live bot is a dead body, it asks BOTKIT to draw the recorded agent with the recorded dissolve and no windup
         //    orb (V23.bots.kitRep(enemy, { lookIdx, d, orb: false }); d 0 for a frame of a living life; one scratch object,
         //    no allocation), and on an archetype mismatch the recorded archetype's colours and scale
-        //    (V23.bots.archOverride). BOTKIT's kitRep reads only the agent today: d and orb wait on a contract change for
-        //    WP6 (kitRep keeps them on the slot, kitWrite draws them while the override lasts; on the coordinator's gap
-        //    list), and its dissolve reads the live bot's death, so until then, while the live bot is dead (enemy.hit),
-        //    beginSlot sets enemy.hit false for the replay frame: BOTKIT's dissolve is then 0 (the recorded pose shows
-        //    V2.2's topple, never a live dissolve on a frame recorded alive; a frame recorded mid-dissolve shows none
-        //    either until WP6 reads d). Between beginSlot and endSlot only the pack and the render run (no reader of
-        //    enemy.hit there: packEnemyBatches, the enhanced pack, ultraRealism, the post passes, the stage), and endSlot
-        //    sets it back; the WP6 change lets this hold go. The live scale
-        //    and a flags word (1 kit, 2 archetype, 4 enemy.hit was true) are stashed: SAVED = 4 more values per slot, so the
-        //    saved stride is 14. endSlot ends both overrides (BOTKIT puts the leaf colours and the scale back from its
-        //    float64 save), puts enemy.hit back and checks the scale and hit against the stash bit for bit (liveIntact; a
-        //    difference is put right and counted); colorDirty makes the next live pack write the live kit and dissolve.
+        //    (V23.bots.archOverride). BOTKIT keeps d and orb on the slot and draws them instead of the live dissolve and
+        //    windup orb while the override lasts, so kitRep is asked whenever the live bot is dead or shows an orb too
+        //    (a frame recorded alive draws no live dissolve or orb; a frame recorded mid-dissolve draws its own); no
+        //    gameplay flag is written. The live scale
+        //    and a flags word (1 kit, 2 archetype) are stashed: SAVED = 4 more values per slot, so the saved stride is 14.
+        //    endSlot ends both overrides (BOTKIT puts the leaf colours and the scale back from its float64 save) and checks
+        //    the scale against the stash bit for bit (liveIntact; a difference is put right and counted); colorDirty
+        //    makes the next live pack write the live kit and dissolve.
         //    With Agent Identity off nothing is overridden or flipped: the replay draws exactly V2.2's bots.
         //  - Clip (H30.5, H30.6): onPlayerDeath stores killerAgent, killerGen, killerArch, killerLook and playerAgent in the
         //    clip; the camera still follows the slot (V2.2), and killerGen against the slot's live generation at the clip
@@ -63746,7 +63750,7 @@
                 return false;
             };
             const SAVED = 4;   // scale x, y, z and the overrides' flags word
-            const F_KIT = 1, F_ARCH = 2, F_HIT = 4;   // V2.3: the flags word: kitRep started, archOverride started, enemy.hit set false
+            const F_KIT = 1, F_ARCH = 2;   // V2.3: the flags word: kitRep started, archOverride started
             const Q_STEPS = 30;   // V2.3: the recorded dissolve's steps (q = 1 + round(30 d), 5 bits in the arch ring)
             const POSE_MS = 2500;   // design 3.6: MVP clips are 2.5 s
             // V2.3: the one kitRep record beginSlot passes (BOTKIT reads it at once and keeps no reference): the recorded
@@ -63755,7 +63759,7 @@
             const REP = { lookIdx: -1, d: 0, orb: false };
             const stats = {
                 allocs: 0, captures: 0, kitOverrides: 0, archOverrides: 0, restores: 0, restoreFix: 0, liveIntact: true,
-                hitHolds: 0, deadRecords: 0,
+                deadRecords: 0,
                 ghostBuilds: 0, ghostBuildMs: 0, ghostAttached: 0, ghostFallback: 0, startBuilds: 0, startAt: 0,
                 tapSkips: 0, padPrimed: 0, ringResets: 0, poseCalls: 0, posesShown: 0, poseHides: 0, poseStops: 0, poseResizes: 0, recaps: 0
             };
@@ -64145,25 +64149,15 @@
                         const f = shownA ? a : (shownB ? b : -1);
                         if (f >= 0) {
                             const j = f * R.E + k, id = R.id[j], ar = R.arch[j] & 7, q = R.arch[j] >> 3;
-                            const liveDead = enemy.hit === true;
-                            // V2.3: the recorded agent with the recorded dissolve (0 for a living life), on an agent mismatch or
-                            // whenever a dead body is involved (BOTKIT's kitRep takes d once WP6 reads it; see the header)
+                            // V2.3: the recorded agent with the recorded dissolve (0 for a living life) and no orb, on an agent
+                            // mismatch or whenever a dead body or a live windup orb is involved (see the header)
                             const li = id > 0 ? id - 1 : enemy.lookIdx;
-                            if (li >= 0 && (li !== enemy.lookIdx || q > 0 || liveDead)) {
+                            if (li >= 0 && (li !== enemy.lookIdx || q > 0 || enemy.hit === true || enemy.v23Orb === true)) {
                                 REP.lookIdx = li;
                                 REP.d = q > 0 ? Math.min(0.999, (q - 1) / Q_STEPS) : 0;
                                 if (V23.bots.kitRep(enemy, REP)) { flags |= F_KIT; if (li !== enemy.lookIdx) stats.kitOverrides++; }
                             }
                             if (ar > 0 && ar - 1 !== (ARCH[enemy.archetype] || 0) - 1 && V23.bots.archOverride(enemy, ar - 1)) { flags |= F_ARCH; stats.archOverrides++; }
-                            // V2.3: the live bot's death is not drawn on a recorded frame: BOTKIT's dissolve reads enemy.hit, so it
-                            // is false for this frame (the dissolve 0) and endSlot sets it back; only the pack and the render run
-                            // in between, and nothing there but BOTKIT's dissolve reads it
-                            if (liveDead) {
-                                enemy.hit = false;
-                                enemy.colorDirty = true;   // V2.3: the slot's instanceKit written with the frame's dissolve
-                                flags |= F_HIT;
-                                stats.hitHolds++;
-                            }
                         }
                     }
                     saved.push(flags);
@@ -64176,15 +64170,11 @@
                     if (G.lod && (G.lod.parent !== ghost || !enabled())) ghostDetach(director);   // V2.3: identity switched off mid-clip: V2.2's figure
                     return null;
                 },
-                // V2.3 (H30.10): end this slot's overrides, put enemy.hit back and check its live scale bit for bit (liveIntact)
+                // V2.3 (H30.10): end this slot's overrides and check its live scale bit for bit (liveIntact)
                 endSlot: function (director, enemy, k, saved, o) {
                     const flags = saved[o + 3] | 0, m = enemy.mesh;
                     if (flags & F_ARCH) V23.bots.archOverride(enemy, -1);
                     if (flags & F_KIT) V23.bots.kitRep(enemy, null);
-                    if (flags & F_HIT) {
-                        if (enemy.hit !== false) { stats.restoreFix++; stats.liveIntact = false; }   // V2.3: nothing else may write it here
-                        enemy.hit = true;
-                    }
                     if (flags) stats.restores++;
                     if (m.scale.x !== saved[o] || m.scale.y !== saved[o + 1] || m.scale.z !== saved[o + 2]) {
                         m.scale.set(saved[o], saved[o + 1], saved[o + 2]);
@@ -69926,7 +69916,8 @@
         //    a scroll inside the picker or an open marks it dirty, never per frame. The camera (fov 30) is fitted to the
         //    rect's aspect so a 2.15 m figure box plus margins is always framed.
         //  - Lifecycle: contexts 'menu' (mainMenu.show / hide), 'picker' (toggleAgentPicker open / close, 'locked' from
-        //    onAgentLocked) and 'mvp' (renderPose). The stage is active while any context is; the per-frame guard drops a
+        //    onAgentLocked) and 'mvp' (renderPose; held on the clip's last frame until renderPose(null) or until its element
+        //    leaves the document: coordinator). The stage is active while any context is; the per-frame guard drops a
         //    context whose owner is no longer open. Closing the last one cancels the intro and the preview (pool released,
         //    the preview bus ramped to 0 by V23.audio.preview(null)), releases pointer capture, restores the lights and the
         //    gun's visibility; after that update returns after one flag check (and only lets V23.core.stagedStep, which
@@ -71151,7 +71142,9 @@
             function guard() {
                 if (S.ctx.menu && !(typeof mainMenu !== 'undefined' && mainMenu.open)) S.ctx.menu = false;
                 if (S.ctx.picker && !game.agentPickerOpen) { S.ctx.picker = false; pickerClosed(); }
-                if (S.ctx.mvp && (!S.pose || S.pose.t >= S.pose.dur)) { S.ctx.mvp = false; S.pose = null; }
+                // V2.3 (coordinator): a pose holds its clip's last frame until renderPose(null) (WP9 stops it when its card
+                // hides) or until its element leaves the document
+                if (S.ctx.mvp && (!S.pose || (S.pose.el && !S.pose.el.isConnected))) { S.ctx.mvp = false; S.pose = null; }
                 if (!anyCtx() && S.active) deactivate();
             }
             function pickerOpened() {
@@ -71271,7 +71264,8 @@
             const SWALLOW = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyY', 'KeyV', 'KeyZ', 'KeyU', 'KeyH', 'KeyO',
                 'KeyC', 'KeyQ', 'KeyE', 'KeyX',
                 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Tab', 'Space',
-                'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10',
+                // V2.3 (coordinator): F6 is not consumed: V2.2's window-level wingman AI toggle works with the picker open
+                'F1', 'F2', 'F3', 'F4', 'F5', 'F7', 'F8', 'F9', 'F10',
                 'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9']);
 
             // ---- the frame -------------------------------------------------------------------------------------------------
@@ -71513,9 +71507,11 @@
                     V23.audio && V23.audio.preview(S.agentId, slot);   // V2.3: WP10: the cast's own soundFX calls + the palette layer
                     return true;
                 },
-                // V2.3: the MVP card's pose (WP9, design 13.3): agentId's figure in a clip ('mvp' by default) for ms (2500)
+                // V2.3: the MVP card's pose (WP9, design 13.3): agentId's figure in a clip ('mvp' by default) over ms (2500)
                 // into rect (an element, a selector, or { left, top, width, height } in client px) through the same pass.
-                // renderPose(null) stops it; it is refused (false) while the menu or the picker has the stage
+                // V2.3 (coordinator): the clip then holds its last frame while the card stays; renderPose(null) stops it. A
+                // call for the pose already showing (same agent and clip: WP9's resize) only moves the rect and keeps the
+                // clip's time. It is refused (false) while the menu or the picker has the stage
                 renderPose: function (agentId, rect, clip, ms) {
                     if (!S.built) return false;
                     if (!agentId) { if (S.ctx.mvp) A.close('mvp'); return false; }
@@ -71525,6 +71521,13 @@
                     else if (rect && rect.nodeType === 1) el = rect;
                     else if (rect && typeof rect.width === 'number') box = { left: rect.left || rect.x || 0, top: rect.top || rect.y || 0, width: rect.width, height: rect.height };
                     if (!el && !box) return false;
+                    // V2.3 (coordinator): the same pose again (a resize): the new rect, the clip's time kept
+                    if (S.active && S.ctx.mvp && S.pose && S.pose.id === agentId && S.pose.clip === (clip || 'mvp')) {
+                        S.pose.el = el; S.pose.box = box;
+                        if (el && S.ro) { try { S.ro.observe(el); } catch (err) {} }
+                        S.rectDirty = true;
+                        return true;
+                    }
                     S.pose = { id: agentId, el: el, box: box, clip: clip || 'mvp', dur: Math.max(0.2, (ms || 2500) / 1000), t: 0 };
                     if (el && S.ro) { try { S.ro.observe(el); } catch (err) {} }
                     S.ctx.mvp = true;
