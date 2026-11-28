@@ -143,7 +143,7 @@ function runAgent(arg) {
             const idle = V23.stage._pose().bones;
             const ok = V23.stage.preview(slot);
             const P = V23.stage._state().preview;
-            let t = 0, maxD = 0, peak = null, ended = null, draws = 0, moved = 0;
+            let t = 0, maxD = 0, peak = null, ended = null, draws = 0, drawsOff = 0, moved = 0;
             while (t < 4) {
                 V23.stage._step(dt);
                 t += dt;
@@ -152,10 +152,17 @@ function runAgent(arg) {
                 if (s.preview) {
                     const b = V23.stage._pose().bones;
                     for (let i = 0; i < b.length; i++) maxD = Math.max(maxD, Math.abs(b[i] - idle[i]));
-                    if (peak === null && s.preview.t >= P.peak) { const on = snap(true); draws = V23.stage._state().stats.lastDraws; peak = diff(on, snap(false)); }
+                    if (peak === null && s.preview.t >= P.peak) {
+                        // the same frame with the preview FX shown and hidden: the stage's draws, and the figure and dressing's
+                        const on = snap(true);
+                        draws = V23.stage._state().stats.lastDraws;
+                        const off = snap(false);
+                        drawsOff = V23.stage._state().stats.lastDraws;
+                        peak = diff(on, off);
+                    }
                 } else { ended = t; break; }
             }
-            res = { slot, ok, draws, recipe: P && P.recipe, want: look.previews[slot] ? look.previews[slot].recipe : null, impact: P && P.impact, dur: P && P.dur, peakAt: P && P.peak, ended, maxD, peak, hits, note: row.note || null, calls: calls.map((c) => c[0]),
+            res = { slot, ok, draws, drawsOff, recipe: P && P.recipe, want: look.previews[slot] ? look.previews[slot].recipe : null, impact: P && P.impact, dur: P && P.dur, peakAt: P && P.peak, ended, maxD, peak, hits, note: row.note || null, calls: calls.map((c) => c[0]),
                 moved, movedEnd: Math.hypot(V23.stage._state().holderAt[0], V23.stage._state().holderAt[1]),
                 busy: Object.values(V23.stage._state().busy).reduce((a, b) => a + b, 0), same: JSON.stringify(agentSystem.stateByAgent[game.activeAgent]) === stBefore && gameTime === gt0 && game.ultPoints === ult0 };
         } finally { while (restore.length) restore.pop()(); }
@@ -202,10 +209,13 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
             const t = Object.keys(r.touched);
             if (t.length) p(`touched ${t.join(', ')}`);
             if (!r.same) p('agent state, ultimate points or game time changed');
-            // design 15: the stage while open draws at most 36 figure draws + 5 dressing + 24 FX (+ the intro node's 4 rift and
-            // 4 spark cards, which an intro shows, never a preview)
-            if (!(r.draws > 0 && r.draws <= 68)) p(`stage draws at the peak ${r.draws}`);
-            lines.push(`PREVIEW ${tag} ${r.recipe}${r.impact ? '+' + r.impact : ''}${r.moved > 0 ? ` moved ${r.moved.toFixed(2)} m` : ''} draws ${r.draws} dur ${r.dur.toFixed(2)} s ended ${r.ended.toFixed(2)} s peak ${r.peakAt.toFixed(2)} s fx ${(r.peak * 100).toFixed(1)}% gesture ${r.maxD.toFixed(2)} rad sound ${r.calls.join('+') || r.note}`);
+            // design 15: the stage while open draws at most 36 figure draws + 5 dressing + 24 FX = 65 (the intro node's rift and
+            // spark cards show in an intro, never in a preview): the peak frame's draws with the FX hidden (the figure and the
+            // dressing) at most 41, the FX's own share (shown minus hidden) at most 24, the whole at most 65
+            if (!(r.draws > 0 && r.draws <= 36 + 5 + 24)) p(`stage draws at the peak ${r.draws} (budget 65)`);
+            if (!(r.drawsOff > 0 && r.drawsOff <= 36 + 5)) p(`figure and dressing draws at the peak ${r.drawsOff} (budget 41)`);
+            if (!(r.draws - r.drawsOff >= 0 && r.draws - r.drawsOff <= 24)) p(`preview FX draws at the peak ${r.draws - r.drawsOff} (budget 24)`);
+            lines.push(`PREVIEW ${tag} ${r.recipe}${r.impact ? '+' + r.impact : ''}${r.moved > 0 ? ` moved ${r.moved.toFixed(2)} m` : ''} draws ${r.draws} (fx ${r.draws - r.drawsOff}) dur ${r.dur.toFixed(2)} s ended ${r.ended.toFixed(2)} s peak ${r.peakAt.toFixed(2)} s fx ${(r.peak * 100).toFixed(1)}% gesture ${r.maxD.toFixed(2)} rad sound ${r.calls.join('+') || r.note}`);
         }
     }
     for (const l of lines) console.log(l);

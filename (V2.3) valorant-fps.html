@@ -3577,6 +3577,12 @@
         .agent-picker-overlay { background: none; backdrop-filter: none; }
         body.menu-open.agent-select .agent-picker-overlay { background: linear-gradient(270deg, rgba(6, 11, 19, 0.85) 0%, rgba(6, 11, 19, 0.5) 30%, rgba(6, 11, 19, 0) 45%); }
         .agent-picker-panel { width: min(1400px, 96vw); height: min(90vh, 860px); max-height: 94vh; background: none; border: none; box-shadow: none; padding: 0; gap: 10px; box-sizing: border-box; }
+        /* V2.3: in play the HUD's top bar (z-index 940, above the overlay's 48) stays where V2.2 had it, so the picker starts
+           below it: the SHOWROOM block measures the bar's bottom on open and on layout changes into --v23-picker-top (V2.2's
+           smaller centred panel cleared the bar by its margin; this one, taller, would put its role tabs and CLOSE under the
+           bar's buttons). The overlay itself still covers the whole view, as V2.2's did, so a click beside the bar reaches no
+           game control. In the menu (Agent Select) nothing changes */
+        body.v23-picker:not(.menu-open) .agent-picker-overlay { padding-top: var(--v23-picker-top, 0px); box-sizing: border-box; }
         .agent-picker-header, .agent-picker-grid, .agent-inspector-panel { background: rgba(6, 11, 19, 0.86); backdrop-filter: blur(8px); border: 1px solid rgba(56, 246, 255, 0.28); border-radius: 8px; }
         .agent-picker-header { padding: 10px 14px; }
         .agent-picker-body { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(220px, 30%) minmax(0, 1fr) 320px; gap: 12px; overflow: hidden; }
@@ -3625,6 +3631,8 @@
         /* V2.3: Agent Select from the main menu (large screens): the stage stands left of the roster, where V2.2's figure was */
         @media (min-width: 761px) and (min-height: 481px) {
             body.menu-open.agent-select .agent-picker-panel { height: 94vh; }
+            /* V2.3: in play, the panel fits the room under the top bar (the overlay's padding) */
+            body.v23-picker:not(.menu-open) .agent-picker-panel { max-height: calc(100% - 2vh); }
             body.menu-open.agent-select .agent-picker-body { grid-template-columns: minmax(0, 1fr) 300px; }
             body.menu-open.agent-select #agent-stage { position: absolute; left: 3vw; top: 4vh; width: calc(91vw - min(760px, 60vw)); height: 92vh; }
         }
@@ -3633,7 +3641,8 @@
            LOCK IN */
         @media (max-width: 760px), (max-height: 480px) {
             .agent-picker-overlay { align-items: stretch; justify-content: stretch; }
-            .agent-picker-panel, body.menu-open.agent-select .agent-picker-panel { width: 100vw; height: 100vh; max-height: 100vh; margin: 0; padding: 4px; gap: 4px; }
+            /* V2.3: the overlay's whole height (the view in the menu; the room under the top bar in play) */
+            .agent-picker-panel, body.menu-open.agent-select .agent-picker-panel { width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 4px; gap: 4px; }
             .agent-picker-header { flex-wrap: nowrap; padding: 3px 5px; gap: 5px; }
             .agent-picker-title { display: none; }
             .agent-role-tabs { flex-wrap: nowrap; overflow-x: auto; flex: 1 1 auto; min-width: 0; scrollbar-width: none; gap: 4px; }
@@ -3663,6 +3672,11 @@
             .agent-picker-lock-btn { position: sticky; bottom: 0; min-height: 40px; padding: 6px 8px; font-size: 11px; }
             .main-menu #mm-stage { right: 1vw; top: 2vh; width: 32vw; height: 56vh; }
             .mm-agent-tag { right: 3vw; bottom: 3vh; font-size: 16px; letter-spacing: 2px; }
+        }
+        /* V2.3: in play on a short view, where the top bar keeps its strip above the picker: the inspector's name line goes
+           (LOCK IN names the agent and its card is marked), so the roster keeps two rows in view */
+        @media (max-height: 320px) {
+            body.v23-picker:not(.menu-open) .agent-inspector-panel > div:first-child { display: none; }
         }
         /* V2.3: portrait: the stage on top at 42vh, the roster and the inspector below. The main menu: the column at the
            foot, compact, at most 72vh tall (it scrolls past that: the pause menu on a short phone), the agent's name, role
@@ -69252,6 +69266,8 @@
                 // in play, the HUD pieces hidden because they sit under the see-through stage cell (hudKey: the cell and view
                 // they were measured for)
                 hud: [], hudKey: '',
+                // in play, the picker's top inset under the HUD's top bar (CSS px; see pickerTop)
+                picTop: -1,
                 // the rect (CSS px, relative to the canvas) and the elements it comes from
                 rect: { x: 0, y: 0, w: 0, h: 0, ok: false }, canvas: { w: 1, h: 1 }, rectDirty: true, ro: null, el: null,
                 // preview and MVP pose
@@ -69439,7 +69455,9 @@
                 if (typeof ResizeObserver === 'function') {
                     S.ro = new ResizeObserver(dirty);
                     for (const el of stageEls()) S.ro.observe(el);
-                    for (const sel of ['.agent-picker-panel', '#main-menu', '#main-menu .mm-side', '#agent-picker-overlay']) { const el = document.querySelector(sel); if (el) S.ro.observe(el); }
+                    // V2.3: the HUD's top bar too: in play the picker starts below it (pickerTop), so a change of its height
+                    // (a second line, HUD Size) moves the cell
+                    for (const sel of ['.agent-picker-panel', '#main-menu', '#main-menu .mm-side', '#agent-picker-overlay', '#tactical-top-bar']) { const el = document.querySelector(sel); if (el) S.ro.observe(el); }
                 }
                 window.addEventListener('resize', dirty);
                 const ov = document.getElementById('agent-picker-overlay');
@@ -69600,9 +69618,26 @@
                 if (S.ctx.mvp && S.pose) return S.pose.el || null;
                 return null;
             }
+            // V2.3: in play the HUD's top bar (z-index 940) stays above the picker overlay (48), as in V2.2: the picker's
+            // content starts below the bar's bottom (CSS SHOWROOM reads --v23-picker-top as the overlay's top padding), so
+            // the role tabs and CLOSE are never under the bar's buttons (a click there changed the map, the mode or Bot AI).
+            // Set before the cell is read (that read lays the page out with it); 0 in the menu, where the bar is not shown.
+            // At most 40% of the view, so the picker always keeps its room
+            function pickerTop() {
+                const ov = document.getElementById('agent-picker-overlay');
+                if (!ov) return;
+                let top = 0;
+                if (S.ctx.picker && !(typeof mainMenu !== 'undefined' && mainMenu.open)) {
+                    const bar = document.getElementById('tactical-top-bar');
+                    const r = bar && bar.getClientRects().length ? bar.getBoundingClientRect() : null;
+                    if (r && r.width > 0 && r.height > 0 && r.bottom > 0) top = Math.min(Math.ceil(r.bottom) + 4, Math.floor(window.innerHeight * 0.4));
+                }
+                if (top !== S.picTop) { S.picTop = top; ov.style.setProperty('--v23-picker-top', top + 'px'); }
+            }
             function measure() {
                 S.rectDirty = false;
                 const R = S.rect;
+                if (hasDom()) pickerTop();
                 if (S.ctx.mvp && S.pose && !S.pose.el && S.pose.box) {
                     const b = S.pose.box;
                     R.x = b.left; R.y = b.top; R.w = b.width; R.h = b.height;
@@ -69642,7 +69677,10 @@
             // view that lies only partly over the cell (the bottom HUD row) has its pieces judged; any other piece at least a
             // quarter of which lies over the cell is hidden whole; a piece less over it than that, or not over it at all (its
             // own pieces can reach past its box: the crosshair's lines), has its own pieces judged the same way (one ability
-            // slot of the bar at the cell's edge, the crosshair's top line on a portrait screen).
+            // slot of the bar at the cell's edge, the crosshair's top line on a portrait screen). The picker's own controls come
+            // first too: the picker starts below the HUD's top bar (pickerTop), and a HUD piece that still takes the clicks
+            // over the role tabs or CLOSE (the minimap over the tabs' second line at 960x540 and 1024x600, as in V2.2) is
+            // hidden whole as well (see headerClear).
             function hudUnderStage() {
                 if (!hasDom() || !S.ctx.picker || !S.rect.ok || (typeof mainMenu !== 'undefined' && mainMenu.open)) { clearHud(); return; }
                 const root = document.getElementById('ui-root'), cell = S.el;
@@ -69662,6 +69700,47 @@
                     if (!full && depth < 3) for (const k of el.children) walk(k, depth + 1);
                 };
                 for (const el of root.children) walk(el, 0);
+                headerClear(root, vw, vh);
+            }
+            // V2.3: the role tabs' row (every point along each line of it, whatever its scroll) and CLOSE are hit-tested
+            // (elementFromPoint, which honours pointer-events): a HUD piece that takes a click there is hidden whole (the
+            // hit's ancestor just under #ui-root, one level deeper while that is a full-screen layer or a row wider than
+            // 60% of the view), then the point is tested again. The full-screen washes are never hidden; the settings panel
+            // and the main menu are not HUD
+            function headerClear(root, vw, vh) {
+                const ov = document.getElementById('agent-picker-overlay'), row = ov && ov.querySelector('.agent-role-tabs'), close = document.getElementById('agent-picker-close-btn');
+                if (!row) return;
+                const pts = [], rr = row.getBoundingClientRect(), x0 = Math.max(0, rr.left + 4), x1 = Math.min(vw, rr.right - 4), ys = [];
+                for (const t of row.children) {
+                    const q = t.getBoundingClientRect(), y = Math.round(q.top + q.height / 2);
+                    if (q.height > 0 && y >= Math.max(0, rr.top) && y <= Math.min(vh, rr.bottom) && ys.indexOf(y) < 0) ys.push(y);
+                }
+                for (const y of ys) for (let x = x0; x <= x1; x += 12) pts.push(x, y);
+                if (close) { const q = close.getBoundingClientRect(); if (q.width > 0 && q.height > 0) pts.push(q.left + q.width / 2, q.top + q.height / 2); }
+                const pieceOf = (t) => {
+                    const chain = [];
+                    for (let e = t; e && e !== root; e = e.parentElement) chain.push(e);
+                    if (!chain.length || chain[chain.length - 1].parentElement !== root) return null;
+                    for (let i = chain.length - 1; i >= 0; i--) {
+                        const e = chain[i];
+                        if (e.id === 'agent-picker-overlay' || e.id === 'settings-panel' || e.id === 'main-menu') return null;
+                        const q = e.getBoundingClientRect(), full = q.width >= vw * 0.9 && q.height >= vh * 0.9;
+                        if (full && i === 0) return null;
+                        if (full || (i > 0 && q.width >= vw * 0.6)) continue;
+                        return e;
+                    }
+                    return null;
+                };
+                for (let i = 0; i < pts.length; i += 2) {
+                    for (let k = 0; k < 4; k++) {
+                        const t = document.elementFromPoint(pts[i], pts[i + 1]);
+                        if (!t || (ov && ov.contains(t))) break;
+                        const e = pieceOf(t);
+                        if (!e || e.classList.contains('v23-under-stage')) break;
+                        e.classList.add('v23-under-stage');
+                        S.hud.push(e);
+                    }
+                }
             }
             function clearHud() {
                 for (const el of S.hud) el.classList.remove('v23-under-stage');
