@@ -14,6 +14,7 @@
 //   mvp              the round MVP card (the DOM card: V23.stage.renderPose is WP3's)
 //   mvp-cell         the same card with renderPose answering true (layout only: the clear cell WP3's pose draws into)
 // Usage: NODE_PATH=tests/node_modules node tests/tools/screens-shots.js [--out <dir>] [--sizes 1920x1080,480x270]
+//        [--only killcam|mvp]
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
@@ -23,6 +24,7 @@ const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsa
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = path.resolve(arg('out', path.join(REPO, 'tests', 'out', 'screens')));
 const SIZES = arg('sizes', '1920x1080,480x270').split(',').map((s) => s.split('x').map(Number));
+const ONLY = arg('only', null);
 
 async function shoot(browser) {
     const ctx = await browser.newContext({ viewport: { width: 480, height: 270 }, deviceScaleFactor: 2 });
@@ -51,6 +53,15 @@ async function shoot(browser) {
         await page.setViewportSize({ width: 480, height: 270 });
         await frames(2);
     };
+    if (ONLY !== 'mvp') await killcam(page, frames, snap);
+    if (ONLY !== 'killcam') await mvps(page, frames, snap);
+    const prog = await page.evaluate(() => [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls]);
+    console.log(tag, 'programs', prog, 'errors', errors);
+    await ctx.close();
+}
+
+async function killcam(page, frames, snap) {
+    const tag = 'all';
     // the scene: two bots in front of you, frozen
     await page.evaluate(() => {
         window.updateEnemies = () => {};
@@ -107,6 +118,10 @@ async function shoot(browser) {
     console.log(tag, JSON.stringify(info));
     await page.evaluate(() => { window.__holdPt = null; replayDirector.skip(); });
     await page.waitForFunction(() => !replayDirector.clip && game.health > 0, null, { timeout: 60000 });
+}
+
+async function mvps(page, frames, snap) {
+    await page.evaluate(() => { window.updateEnemies = () => {}; tacticalEnhancements.toggleWingmanAI(false); });
     // a won Match round: the MVP card
     const mvp = async (name, posed) => {
         await page.evaluate((posed) => {
@@ -124,7 +139,8 @@ async function shoot(browser) {
             replayDirector.stop();
         });
         await page.waitForFunction(() => document.getElementById('round-mvp').classList.contains('visible'), null, { timeout: 30000 });
-        await page.evaluate(() => clearTimeout(replayDirector._mvpT));   // the card stays up for the shots (slow frames)
+        // the card and the post-round pause stay up for the shots (frames at 1920x1080 x2 take seconds)
+        await page.evaluate(() => { clearTimeout(replayDirector._mvpT); matchMode.phaseEndsAt = performance.now() + 600000; });
         await page.waitForTimeout(400);
         await snap(name);
         console.log(name, JSON.stringify(await page.evaluate(() => ({ mvp: V23.replay._state.lastMvp, pose: V23.replay._state.lastPose && Object.assign({}, V23.replay._state.lastPose, { host: undefined, cell: undefined }), text: document.getElementById('round-mvp').innerText }))));
@@ -134,13 +150,10 @@ async function shoot(browser) {
     try {
         await page.waitForFunction(() => { replayDirector.stop(); if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now(); return matchMode.round >= 2 && matchMode.phase !== 'post'; }, null, { timeout: 60000, polling: 200 });
     } catch (e) {
-        console.log('state', JSON.stringify(await page.evaluate(() => ({ phase: matchMode.phase, round: matchMode.round, ends: matchMode.phaseEndsAt - performance.now(), busy: replayDirector.busy(), mode: game.gameMode, health: game.health, frame: frameIndex, active: matchMode.active }))), errors);
+        console.log('state', JSON.stringify(await page.evaluate(() => ({ phase: matchMode.phase, round: matchMode.round, ends: matchMode.phaseEndsAt - performance.now(), busy: replayDirector.busy(), mode: game.gameMode, health: game.health, frame: frameIndex, active: matchMode.active }))));
         throw e;
     }
     await mvp('mvp-cell', true);
-    const prog = await page.evaluate(() => [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls]);
-    console.log(tag, 'programs', prog, 'errors', errors);
-    await ctx.close();
 }
 
 (async () => {
