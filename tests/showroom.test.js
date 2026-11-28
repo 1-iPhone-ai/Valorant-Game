@@ -604,10 +604,11 @@ test('8. in play: Space held at open; the G picker at seven viewports; the HUD o
                 const q = b.getBoundingClientRect(), top = Math.max(q.top, box.top), bottom = Math.min(q.bottom, box.bottom);
                 if (bottom - top > 1 && Math.min(q.right, lr.right) - Math.max(q.left, lr.left) > 1 && Math.min(bottom, lr.bottom) - Math.max(top, lr.top) > 1) under.push(b.getAttribute('data-slot'));
             }
-            // the HUD: hidden pieces lie at least a quarter over the stage cell; the full-screen washes stay; no visible
-            // HUD piece (not full-screen) lies mostly over the cell
+            // the HUD: hidden pieces lie at least a quarter over the stage cell, or are full-screen layers of world markers
+            // (they hold pieces); the full-screen washes stay; no visible HUD piece (not full-screen) lies mostly over the cell
             const over = (q) => Math.max(0, Math.min(q.right, sr.right) - Math.max(q.left, sr.left)) * Math.max(0, Math.min(q.bottom, sr.bottom) - Math.max(q.top, sr.top)) / Math.max(1, q.width * q.height);
-            const hiddenHud = Array.from(document.querySelectorAll('.v23-under-stage')), badHidden = hiddenHud.filter((e) => over(e.getBoundingClientRect()) < 0.25).map((e) => e.id || e.className);
+            const fullScreen = (q) => q.width >= vw * 0.9 && q.height >= vh * 0.9;
+            const hiddenHud = Array.from(document.querySelectorAll('.v23-under-stage')), badHidden = hiddenHud.filter((e) => { const q = e.getBoundingClientRect(); return fullScreen(q) ? !e.children.length : over(q) < 0.25; }).map((e) => e.id || e.className);
             const washes = ['fx-flash', 'damage-indicator'].filter((id) => { const e = document.getElementById(id); return e && !e.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }); });
             const shown = [];
             const walk = (e, d) => {

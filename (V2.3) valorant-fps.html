@@ -69249,8 +69249,9 @@
                 yaw: 0, yawVel: 0, tilt: 0, zoom: 1, spin: 0, spinUntil: 0, reset: null, ws: false, riftYaw: 0, yawAll: 0,
                 ptrs: [], capEl: null, dragVel: 0, lastUp: { t: -1, x: 0, y: 0 }, pinch0: 0, zoom0: 1, moved: 0,
                 padRX: 0, padRY: 0, padSlot: -1, padActive: null, padFrame: -10, menuView: null,
-                // in play, the HUD pieces hidden because they sit under the see-through stage cell
-                hud: [],
+                // in play, the HUD pieces hidden because they sit under the see-through stage cell (hudKey: the cell and view
+                // they were measured for)
+                hud: [], hudKey: '',
                 // the rect (CSS px, relative to the canvas) and the elements it comes from
                 rect: { x: 0, y: 0, w: 0, h: 0, ok: false }, canvas: { w: 1, h: 1 }, rectDirty: true, ro: null, el: null,
                 // preview and MVP pose
@@ -69634,31 +69635,38 @@
             // layer: a HUD piece over the cell would sit on top of the figure. Only those pieces are hidden while the in-game
             // picker is open (measured with the rect: on open, resize and layout changes, never per frame); the rest of the HUD
             // stays as V2.2 had it under the picker (under the panels' backdrop and blur, or above them where V2.2 drew it
-            // above: the minimap, the top bar). The rule, from the DOM alone: a full-screen layer is never hidden itself (the
-            // flash, damage, smoke and ADS washes stay: they wash over the figure as over the world), only the pieces inside it
-            // are judged, and so is a row wider than 60% of the view that lies only partly over the cell (the bottom HUD row);
-            // any other piece at least a quarter of which lies over the cell is hidden whole; a piece less over it than that,
-            // or not over it at all (its own pieces can reach past its box: the crosshair's lines), has its own pieces judged
-            // the same way (one ability slot of the bar at the cell's edge, the crosshair's top line on a portrait screen).
+            // above: the minimap, the top bar). The rule, from the DOM alone: a full-screen layer with no pieces inside is a
+            // wash (the flash, damage, smoke and ADS washes) and stays: it washes over the figure as over the world; a
+            // full-screen layer that holds pieces holds markers that follow the world (enemy bars, wingman tags, recon marks),
+            // any of which can cross the cell from one frame to the next, so it is hidden whole; a row wider than 60% of the
+            // view that lies only partly over the cell (the bottom HUD row) has its pieces judged; any other piece at least a
+            // quarter of which lies over the cell is hidden whole; a piece less over it than that, or not over it at all (its
+            // own pieces can reach past its box: the crosshair's lines), has its own pieces judged the same way (one ability
+            // slot of the bar at the cell's edge, the crosshair's top line on a portrait screen).
             function hudUnderStage() {
-                clearHud();
-                if (!hasDom() || !S.ctx.picker || !S.rect.ok || (typeof mainMenu !== 'undefined' && mainMenu.open)) return;
+                if (!hasDom() || !S.ctx.picker || !S.rect.ok || (typeof mainMenu !== 'undefined' && mainMenu.open)) { clearHud(); return; }
                 const root = document.getElementById('ui-root'), cell = S.el;
-                if (!root || !cell) return;
+                if (!root || !cell) { clearHud(); return; }
                 const c = cell.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+                // V2.3: the same cell in the same view (a scroll of the roster marks the rect dirty too): nothing to redo
+                const key = Math.round(c.left) + ',' + Math.round(c.top) + ',' + Math.round(c.width) + ',' + Math.round(c.height) + ',' + vw + ',' + vh;
+                if (key === S.hudKey) return;
+                clearHud();
+                S.hudKey = key;
                 const walk = (el, depth) => {
                     if (el.id === 'agent-picker-overlay' || el.id === 'settings-panel' || el.id === 'main-menu') return;
                     const r = el.getBoundingClientRect();
                     const ox = Math.min(r.right, c.right) - Math.max(r.left, c.left), oy = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top);
                     const area = r.width * r.height, part = ox > 0 && oy > 0 && area > 0 ? ox * oy / area : 0, full = r.width >= vw * 0.9 && r.height >= vh * 0.9;
-                    if (!full && !(part < 0.5 && r.width >= vw * 0.6) && part >= 0.25) { el.classList.add('v23-under-stage'); S.hud.push(el); return; }
-                    if (depth < 3) for (const k of el.children) walk(k, depth + 1);
+                    if (full ? el.children.length > 0 : (part >= 0.25 && !(part < 0.5 && r.width >= vw * 0.6))) { el.classList.add('v23-under-stage'); S.hud.push(el); return; }
+                    if (!full && depth < 3) for (const k of el.children) walk(k, depth + 1);
                 };
                 for (const el of root.children) walk(el, 0);
             }
             function clearHud() {
                 for (const el of S.hud) el.classList.remove('v23-under-stage');
                 S.hud.length = 0;
+                S.hudKey = '';
             }
 
             // ---- the figure ----------------------------------------------------------------------------------------------
