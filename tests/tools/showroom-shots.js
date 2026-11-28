@@ -10,7 +10,8 @@
 // (the stage's ticked display clock, V23.stage._manual / _step, holds the frame), full page plus a crop of the stage.
 // Each shot waits for the intro to end (display clock), then a few frames. Prints programs / watermark / stalls at the end.
 // Usage (repository root): NODE_PATH=tests/node_modules node tests/tools/showroom-shots.js --out <dir>
-//   [--views 1920x1080,1024x600,480x270,390x844] [--agents sage,omen] [--dpr 2] [--fx] [--quality medium]
+//   [--views 1920x1080,1024x600,480x270,390x844] [--agents sage,omen] [--dpr 2] [--fx] [--fx-only] [--quality medium]
+// --fx-only skips the per-view shots (play is started by a Lock In, then the FX frames at the first view).
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
@@ -49,7 +50,7 @@ const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.ht
     // a software-rendered frame at 1920x1080 x2 can take many seconds: generous screenshot timeouts
     const shot = async (name) => { await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 300000 }); console.log('saved', name); };
     const resize = async (w, h) => { await page.setViewportSize({ width: w, height: h }); await frames(3); };
-    for (const [w, h] of VIEWS) {
+    for (const [w, h] of (args['fx-only'] ? [] : VIEWS)) {
         await resize(w, h);
         for (const id of AGENTS) {
             // the main menu shows the active agent
@@ -68,7 +69,7 @@ const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.ht
     // play: Lock In from Agent Select starts the game; then the in-game G picker per view
     await ev(() => { mainMenu.openAgentSelect(); tacticalDirector.lockInPickerAgent('jett'); });
     await frames(3);
-    for (const [w, h] of VIEWS) {
+    for (const [w, h] of (args['fx-only'] ? [] : VIEWS)) {
         await resize(w, h);
         for (const id of AGENTS) {
             await ev((id) => { if (!game.agentPickerOpen) tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker(id); }, id);
@@ -99,8 +100,8 @@ const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.ht
                 const r = info.rect;
                 await page.screenshot({ path: path.join(OUT, `${id}-fx-${slot}-stage.png`), clip: { x: r.x, y: r.y, width: r.w, height: r.h }, timeout: 300000 });
                 console.log(id, slot, JSON.stringify(info));
-                await ev(() => { V23.stage._manual(false); });
-                await page.waitForFunction(() => !V23.stage._state().preview, null, { timeout: 120000, polling: 100 });
+                // the rest of the preview on the ticked clock too (software frames at this size take seconds each)
+                await ev(() => { for (let i = 0; i < 400 && V23.stage._state().preview; i++) V23.stage._step(1 / 60); V23.stage._manual(false); });
             }
         }
         await ev(() => tacticalDirector.toggleAgentPicker(false));
