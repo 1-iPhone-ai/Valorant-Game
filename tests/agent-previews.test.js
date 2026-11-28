@@ -4,7 +4,8 @@
 // in AGENT_ORDER (ROLE=<role> filters) x its 4 slots, each preview run on the stage's ticked display clock
 // (V23.stage._manual / _step, 1/60 s steps, inside one evaluate so nothing else in the page runs meanwhile):
 //  - the preview starts, its recipe exists (the look's override or the look-tag base) and its duration is 1.2-2.4 s
-//    (an ultimate up to 2.8 s); it ends within that duration (pool released);
+//    (an ultimate up to 2.8 s); it ends within that duration (pool released, the figure back on its mark: Omen's
+//    riftBlink stands him at its second rift and walks him back);
 //  - the slot's gesture moves the figure (bone angles away from the idle by at least 0.15 rad);
 //  - the stage's pixels change at the FX peak: the same frame rendered with the preview FX shown and hidden (the stage
 //    pass into the canvas over black, read back) differs in at least 0.3% of the stage rect;
@@ -142,11 +143,12 @@ function runAgent(arg) {
             const idle = V23.stage._pose().bones;
             const ok = V23.stage.preview(slot);
             const P = V23.stage._state().preview;
-            let t = 0, maxD = 0, peak = null, ended = null, draws = 0;
+            let t = 0, maxD = 0, peak = null, ended = null, draws = 0, moved = 0;
             while (t < 4) {
                 V23.stage._step(dt);
                 t += dt;
                 const s = V23.stage._state();
+                moved = Math.max(moved, Math.hypot(s.holderAt[0], s.holderAt[1]));
                 if (s.preview) {
                     const b = V23.stage._pose().bones;
                     for (let i = 0; i < b.length; i++) maxD = Math.max(maxD, Math.abs(b[i] - idle[i]));
@@ -154,6 +156,7 @@ function runAgent(arg) {
                 } else { ended = t; break; }
             }
             res = { slot, ok, draws, recipe: P && P.recipe, want: look.previews[slot] ? look.previews[slot].recipe : null, impact: P && P.impact, dur: P && P.dur, peakAt: P && P.peak, ended, maxD, peak, hits, note: row.note || null, calls: calls.map((c) => c[0]),
+                moved, movedEnd: Math.hypot(V23.stage._state().holderAt[0], V23.stage._state().holderAt[1]),
                 busy: Object.values(V23.stage._state().busy).reduce((a, b) => a + b, 0), same: JSON.stringify(agentSystem.stateByAgent[game.activeAgent]) === stBefore && gameTime === gt0 && game.ultPoints === ult0 };
         } finally { while (restore.length) restore.pop()(); }
         res.touched = touched;
@@ -188,6 +191,9 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
             if (!(r.dur >= 1.2 - 1e-9 && r.dur <= cap + 1e-9)) p(`duration ${r.dur} outside 1.2-${cap} s`);
             if (r.ended === null || r.ended > r.dur + 1 / 60 + 1e-6) p(`did not end within its duration (${r.ended} > ${r.dur})`);
             if (r.busy !== 0) p(`${r.busy} pool entries still busy after it ended`);
+            // the figure is back on its mark after every preview (riftBlink moves it to its second rift and back)
+            if (r.movedEnd > 1e-6) p(`the figure left ${r.movedEnd.toFixed(3)} m off its mark`);
+            if (full && r.recipe === 'riftBlink' && !(r.moved > 0.5)) p(`riftBlink: the figure never stood at the second rift (${r.moved.toFixed(2)} m)`);
             if (!(r.maxD >= 0.15)) p(`the gesture barely moves the figure (${r.maxD.toFixed(3)} rad)`);
             if (!(r.peak >= 0.003)) p(`no FX pixel change at the peak (${r.peak === null ? 'no peak' : (r.peak * 100).toFixed(2) + '%'})`);
             const missed = r.calls.filter((m) => !(r.hits[m] > 0));
@@ -199,7 +205,7 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
             // design 15: the stage while open draws at most 36 figure draws + 5 dressing + 24 FX (+ the intro node's 4 rift and
             // 4 spark cards, which an intro shows, never a preview)
             if (!(r.draws > 0 && r.draws <= 68)) p(`stage draws at the peak ${r.draws}`);
-            lines.push(`PREVIEW ${tag} ${r.recipe}${r.impact ? '+' + r.impact : ''} draws ${r.draws} dur ${r.dur.toFixed(2)} s ended ${r.ended.toFixed(2)} s peak ${r.peakAt.toFixed(2)} s fx ${(r.peak * 100).toFixed(1)}% gesture ${r.maxD.toFixed(2)} rad sound ${r.calls.join('+') || r.note}`);
+            lines.push(`PREVIEW ${tag} ${r.recipe}${r.impact ? '+' + r.impact : ''}${r.moved > 0 ? ` moved ${r.moved.toFixed(2)} m` : ''} draws ${r.draws} dur ${r.dur.toFixed(2)} s ended ${r.ended.toFixed(2)} s peak ${r.peakAt.toFixed(2)} s fx ${(r.peak * 100).toFixed(1)}% gesture ${r.maxD.toFixed(2)} rad sound ${r.calls.join('+') || r.note}`);
         }
     }
     for (const l of lines) console.log(l);

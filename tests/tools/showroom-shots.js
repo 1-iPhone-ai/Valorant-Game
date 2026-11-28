@@ -49,7 +49,12 @@ const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.ht
         await frames(2);
     };
     // a software-rendered frame at 1920x1080 x2 can take many seconds: generous screenshot timeouts
-    const shot = async (name) => { await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 300000 }); console.log('saved', name); };
+    // each saved shot logs the stage pass's rect (CSS px), so the stage region can be measured in the image
+    const shot = async (name) => {
+        await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 300000 });
+        const r = await ev(() => V23.stage._state().rect);
+        console.log('saved', name, 'rect', JSON.stringify(r));
+    };
     const resize = async (w, h) => { await page.setViewportSize({ width: w, height: h }); await frames(3); };
     for (const [w, h] of (args['fx-only'] ? [] : VIEWS)) {
         await resize(w, h);

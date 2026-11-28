@@ -69973,8 +69973,9 @@
             const RECIPES = {
                 arc: { dur: 0.6, peak: 0.28, chain: 0.5,
                     start: function (I) {
-                        // V2.3: it lands in front of the figure, a little toward its free side, inside the framed floor
-                        I.ex = I.ox * 0.3 + I.side * 0.25; I.ey = 0.06; I.ez = -Math.min(0.9, 0.35 + I.R * 0.25);
+                        // V2.3: it lands in front of the figure, a little toward its free side, at most 0.55 m out, so the impact
+                        // it chains to (a zone, a smoke) stays inside the framed floor
+                        I.ex = I.ox * 0.3 + I.side * 0.2; I.ey = 0.06; I.ez = -Math.min(0.55, 0.25 + I.R * 0.15);
                         I.h = 0.3 + 0.12 * I.R;
                         for (let k = 0; k < 6; k++) item(I, 'cards', k ? I.G : mix(I.G, 0xffffff, 0.6), true);
                     },
@@ -69989,7 +69990,8 @@
                     } },
                 smokeShell: { dur: 1.9, peak: 0.6, chain: 0.9,
                     start: function (I) {
-                        const r = clamp(0.45 + I.R * 0.3, 0.55, 1.15);
+                        // V2.3: landed off the figure's axis (an impact), the shell is no wider than the frame leaves around it
+                        const r = Math.min(clamp(0.45 + I.R * 0.3, 0.55, 1.15), I.impact ? Math.max(0.55, 1.05 - Math.hypot(I.ox, I.oz)) : 9);
                         I.r = r;
                         if (I.impact) { I.ex = I.ox; I.ey = r * 0.8; I.ez = I.oz; } else { I.ex = 0; I.ey = r * 0.85; I.ez = 0.55; }
                         item(I, 'shells', mix(I.G, I.D, 0.6), false);
@@ -70020,17 +70022,21 @@
                     } },
                 groundDisc: { dur: 1.9, peak: 0.6, chain: 0.6,
                     start: function (I) {
-                        // V2.3: the zone's rings at most 0.9 m and its glow card at most 2 m across (1 m radius), inside the frame
-                        I.r = clamp(I.R * 0.5, 0.45, 0.9);
                         if (I.impact) { I.ex = I.ox; I.ez = I.oz; } else { I.ex = 0; I.ez = -0.5; }
                         I.ey = 0.012;
+                        // V2.3: the zone stays inside the frame: its glow card at most 1.4 m across, and less when its centre is off
+                        // the figure's axis (the card's glow reaches about 0.8 of its half-width; the frame's floor about 1 m out);
+                        // the rings at most 0.45 of the card's width
+                        const d = Math.hypot(I.ex, I.ez);
+                        I.size = Math.min(1.4, I.R * 1.15, 2 * Math.max(0.4, (1.0 - d) / 0.8));
+                        I.r = clamp(Math.min(I.R * 0.5, I.size * 0.45), 0.3, 0.63);
                         item(I, 'cards', I.G, true);
                         for (let k = 0; k < 3; k++) item(I, 'rings', I.G, false);
                         for (let k = 0; k < 5; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.3), true);
                     },
                     step: function (I, t) {
                         const g = easeOut(t / 0.3), f = 1 - sm((t - 1.45) / 0.45);
-                        flat(I.items[0], I.ex, I.ey, I.ez, Math.min(2.0, I.r * 2.3) * g, 0.85 * f);
+                        flat(I.items[0], I.ex, I.ey, I.ez, I.size * g, 0.85 * f);
                         for (let k = 1; k <= 3; k++) { const u = ((t - (k - 1) * 0.35) % 1.05) / 1.05; flat(I.items[k], I.ex, 0.016, I.ez, I.r * (0.25 + 0.75 * u), (t < (k - 1) * 0.35 ? 0 : 0.75 * (1 - u)) * f); }
                         for (let k = 4; k < I.items.length; k++) { const a = k * 1.7, u = ((t * 0.6 + k * 0.23) % 1); bill(I.items[k], I.ex + Math.cos(a) * I.r * 0.6, 0.05 + u * 0.9, I.ez + Math.sin(a) * I.r * 0.6, 0.08, 0.08, 0, (1 - u) * 0.9 * f * g); }
                     } },
