@@ -3577,6 +3577,8 @@
         #agent-stage { border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); box-sizing: border-box; }
         .agent-picker-grid { max-height: none; min-height: 0; height: 100%; box-sizing: border-box; align-content: start; padding: 8px; overflow-y: auto; overflow-x: hidden; }
         .agent-inspector-panel { min-height: 0; overflow-y: auto; box-sizing: border-box; }
+        /* V2.3: LOCK IN stays in view at the foot of the inspector when its rows scroll */
+        .agent-inspector-panel .agent-picker-lock-btn { position: sticky; bottom: 0; z-index: 1; flex: 0 0 auto; }
         /* V2.3: in play the HUD under the now see-through overlay is hidden while the picker is open (the main menu's rule) */
         body.v23-picker:not(.menu-open) #ui-root > *:not(#agent-picker-overlay):not(#settings-panel):not(#main-menu) { visibility: hidden; }
         /* V2.3: the cards are built once; filters and the lock only toggle classes */
@@ -3588,7 +3590,7 @@
            DOM, filled as before, but hidden */
         .agent-inspector-panel.v23-rows #inspector-abilities-list { display: none; }
         .v23-ability-rows { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
-        .v23-ability-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; box-sizing: border-box; text-align: left; font: inherit; color: inherit;
+        .v23-ability-row { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; box-sizing: border-box; text-align: left; font: inherit; color: inherit;
             background: rgba(20, 30, 46, 0.82); border: 1px solid rgba(255, 255, 255, 0.06); border-left: 3px solid #38f6ff; border-radius: 5px; padding: 7px 9px; cursor: pointer; }
         .v23-ability-row:hover, .v23-ability-row:focus-visible, .v23-ability-row.gp-focus { background: rgba(36, 54, 78, 0.95); outline: none; }
         .v23-ability-row.gp-focus { box-shadow: 0 0 0 2px #ffd166 inset; }
@@ -3607,7 +3609,7 @@
         @media (min-width: 761px) and (min-height: 481px) {
             body.menu-open.agent-select .agent-picker-panel { height: 94vh; }
             body.menu-open.agent-select .agent-picker-body { grid-template-columns: minmax(0, 1fr) 300px; }
-            body.menu-open.agent-select #agent-stage { position: absolute; left: 3vw; top: 4vh; width: calc(91vw - min(760px, 60vw)); height: 92vh; border: none; }
+            body.menu-open.agent-select #agent-stage { position: absolute; left: 3vw; top: 4vh; width: calc(91vw - min(760px, 60vw)); height: 92vh; }
         }
         /* V2.3: small landscape (width <= 760 px or height <= 480 px, the 480x270 harness view included): stage left at 40%;
            right: the role tabs as a scrolling row, a 5-column icon grid, the inspector collapsed to 4 buttons and a sticky
@@ -69644,6 +69646,9 @@
             // V2.3: one frame of motion: advance the clip, sample it, cross-fade, put it on the figure, the rift cards
             function motionStep(dt) {
                 if (!S.fig) return;
+                // V2.3: the figure back on the turntable if something else borrowed the cached show LOD meanwhile (a tool or
+                // test drawing it elsewhere); during the flourish it stays where startLinger put it
+                if (S.fig.parent !== S.holder) { if (S.fig.parent) S.fig.parent.remove(S.fig); S.holder.add(S.fig); }
                 S.clipT += dt;
                 S.idleT += dt;
                 if (S.clip === 'intro' && S.clipT >= S.clipDur) startClip('idle', true);
@@ -69810,7 +69815,8 @@
             const RECIPES = {
                 arc: { dur: 0.6, peak: 0.28, chain: 0.5,
                     start: function (I) {
-                        I.ex = I.ox * 0.3 + I.side * 0.2; I.ey = 0.06; I.ez = -Math.min(1.25, 0.5 + I.R * 0.35);
+                        // V2.3: it lands in front of the figure, a little toward its free side, inside the framed floor
+                        I.ex = I.ox * 0.3 + I.side * 0.25; I.ey = 0.06; I.ez = -Math.min(0.9, 0.35 + I.R * 0.25);
                         I.h = 0.3 + 0.12 * I.R;
                         for (let k = 0; k < 6; k++) item(I, 'cards', k ? I.G : mix(I.G, 0xffffff, 0.6), true);
                     },
@@ -69842,15 +69848,15 @@
                     } },
                 riseSlabs: { dur: 2.0, peak: 0.8, chain: 0.7,
                     start: function (I) {
-                        I.n = 6; I.hgt = clamp(0.9 + I.R * 0.35, 1.0, 2.1); I.ex = 0; I.ey = 0; I.ez = 0.95;
+                        I.n = 6; I.hgt = clamp(0.9 + I.R * 0.35, 1.0, 2.1); I.ex = 0; I.ey = 0; I.ez = 0.9;
                         for (let k = 0; k < I.n; k++) item(I, 'slabs', I.G, false);
                     },
                     step: function (I, t) {
                         const f = 1 - sm((t - 1.6) / 0.4);
                         for (let k = 0; k < I.items.length; k++) {
-                            const e = I.items[k], a = -1.05 + 2.1 * (k + 0.5) / I.items.length, u = easeOut((t - k * 0.07) / 0.35), h = I.hgt * (0.85 + 0.15 * Math.cos(a * 2)) * u;
+                            const e = I.items[k], a = -0.75 + 1.5 * (k + 0.5) / I.items.length, u = easeOut((t - k * 0.07) / 0.35), h = I.hgt * (0.85 + 0.15 * Math.cos(a * 2)) * u;
                             if (!e) continue;
-                            e.o.position.set(Math.sin(a) * 0.95, h / 2, Math.cos(a) * 0.95); e.o.rotation.set(0, a, 0); e.o.scale.set(0.3, Math.max(1e-3, h), 0.09);
+                            e.o.position.set(Math.sin(a) * 1.05, h / 2, Math.cos(a) * 1.05 - 0.15); e.o.rotation.set(0, a, 0); e.o.scale.set(0.3, Math.max(1e-3, h), 0.09);
                             e.mat.opacity = 0.5 * f; e.o.visible = u > 0.01 && f > 0.01;
                         }
                     } },
@@ -69888,7 +69894,7 @@
                     } },
                 flashBurst: { dur: 1.1, peak: 0.1, chain: 0.4,
                     start: function (I) {
-                        if (I.impact) { I.ex = I.ox; I.ey = Math.max(0.9, I.oy + 0.7); I.ez = I.oz; } else { I.ex = 0; I.ey = 1.75; I.ez = -0.6; }
+                        if (I.impact) { I.ex = I.ox; I.ey = I.oy < 0.5 ? I.oy + 0.8 : I.oy + 0.1; I.ez = I.oz; } else { I.ex = 0; I.ey = 1.75; I.ez = -0.6; }
                         // V2.3: clipped to the stage (never the DOM flash wash); x0.4 under Reduce Flashes
                         I.k = (game.userSettings && game.userSettings.reduceFlashes) ? 0.4 : 1;
                         item(I, 'cards', 0xffffff, true); item(I, 'cards', I.G, true);
@@ -69956,16 +69962,18 @@
                 // Sage's barrier (look override): jade segments rise in a shallow arc behind her, a glint on each
                 riseSegments: { dur: 2.1, peak: 0.9, chain: 0.8,
                     start: function (I) {
-                        I.hgt = clamp(1.1 + I.R * 0.35, 1.2, 2.0); I.ex = 0; I.ey = 0; I.ez = 0.9;
+                        I.hgt = clamp(1.1 + I.R * 0.35, 1.2, 2.0); I.ex = 0; I.ey = 0; I.ez = 0.85;
                         for (let k = 0; k < 5; k++) item(I, 'slabs', mix(I.G, 0xffffff, 0.15), false);
                         for (let k = 0; k < 5; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.5), true);
                     },
                     step: function (I, t) {
                         const f = 1 - sm((t - 1.7) / 0.4);
                         for (let k = 0; k < 5; k++) {
-                            const e = I.items[k], a = -0.9 + 1.8 * (k + 0.5) / 5, u = easeOut((t - Math.abs(k - 2) * 0.09) / 0.4), h = I.hgt * (1 - 0.18 * Math.abs(k - 2)) * u;
-                            if (e) { e.o.position.set(Math.sin(a) * 0.9, h / 2, Math.cos(a) * 0.9); e.o.rotation.set(0, a, 0.05 * (k - 2)); e.o.scale.set(0.24, Math.max(1e-3, h), 0.14); e.mat.opacity = 0.62 * f; e.o.visible = u > 0.01 && f > 0.01; }
-                            bill(I.items[5 + k], Math.sin(a) * 0.9, h + 0.04, Math.cos(a) * 0.9 - 0.08, 0.34, 0.34, t * 2 + k, u * f * (0.6 + 0.4 * Math.sin(t * 9 + k)));
+                            // a shallow arc behind her (radius 1.1 about a point 0.25 m in front), the middle segment tallest
+                            const e = I.items[k], a = -0.6 + 1.2 * (k + 0.5) / 5, u = easeOut((t - Math.abs(k - 2) * 0.09) / 0.4), h = I.hgt * (1 - 0.18 * Math.abs(k - 2)) * u;
+                            const x = Math.sin(a) * 1.1, z = Math.cos(a) * 1.1 - 0.25;
+                            if (e) { e.o.position.set(x, h / 2, z); e.o.rotation.set(0, a, 0.05 * (k - 2)); e.o.scale.set(0.24, Math.max(1e-3, h), 0.14); e.mat.opacity = 0.62 * f; e.o.visible = u > 0.01 && f > 0.01; }
+                            bill(I.items[5 + k], x, h + 0.04, z - 0.08, 0.34, 0.34, t * 2 + k, u * f * (0.6 + 0.4 * Math.sin(t * 9 + k)));
                         }
                     } },
                 // Sage's mend (look override): three jade rings rise around her, motes and a glow pulse
@@ -70019,8 +70027,8 @@
                 // Omen's dread (look override): a dark wave with a glowing crest rolls forward from his hand
                 shadowWave: { dur: 1.3, peak: 0.45, chain: 0.6,
                     start: function (I) {
-                        I.len = clamp(0.6 + I.R * 0.6, 0.8, 1.6);
-                        I.ex = I.ox * 0.5; I.ey = 1.0; I.ez = I.oz - I.len;
+                        I.len = clamp(0.5 + I.R * 0.4, 0.7, 1.1);
+                        I.ex = 0; I.ey = 1.05; I.ez = I.oz - I.len;
                         for (let k = 0; k < 3; k++) item(I, 'cards', mix(I.D, I.G, 0.15), false);
                         for (let k = 0; k < 3; k++) item(I, 'cards', I.G, true);
                     },
@@ -70045,7 +70053,7 @@
                         if (sh) { const s = 1.6 - 1.25 * c; sh.o.position.set(0, 1.2, 0); sh.o.scale.set(s, s * 1.1, s); sh.mat.opacity = 0.5 * e * (1 - sm((t - 1.4) / 0.3)); sh.o.visible = sh.mat.opacity > 0.004; }
                         for (let k = 1; k <= 10; k++) {
                             const a = k * 2.399, el = ((k * 0.618) % 1) * 2 - 1, r = 1.35 * (1 - c) + 0.08, ca = Math.sqrt(1 - el * el);
-                            bill(I.items[k], Math.cos(a + t * 1.4) * ca * r, 1.25 + el * r, Math.sin(a + t * 1.4) * ca * r, 0.05, 0.3, a + t * 3, 0.95 * e);
+                            bill(I.items[k], Math.cos(a + t * 1.4) * ca * r, 1.25 + el * r, Math.sin(a + t * 1.4) * ca * r, 0.08, 0.38, a + t * 3, e);
                         }
                         bill(I.items[11], 0, 1.25, -0.1, 1.6 * env(t, 1.45, 1.55, 1.6, 2.1), 1.6 * env(t, 1.45, 1.55, 1.6, 2.1), 0, env(t, 1.45, 1.55, 1.6, 2.1));
                     } }
