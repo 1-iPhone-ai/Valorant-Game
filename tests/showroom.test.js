@@ -649,6 +649,7 @@ test('9. 20 open / close cycles of the G picker in play, then back to play', { t
     await until(() => V23.core.stats.queue.length === 0 && !V23.core.stats.job, null, 120000);
     await evaluate(() => tacticalDirector.toggleAgentPicker(false));
     await frames(1);
+    await stageRandom(true);
     const mem = [];
     for (let i = 0; i < 20; i++) {
         if (i === 1) await watchStageMemory();
@@ -674,6 +675,8 @@ test('9. 20 open / close cycles of the G picker in play, then back to play', { t
     }, r0);
     assert.deepEqual(back, { active: false, renders: 0, passCalls: 0, gun: true, bus: null, busy: 0, rootVisible: false, picker: false, cls: false },
         'back to play: stage inactive, no stage draws, gun visible, the preview bus silent, the pool free');
+    const rnd = await stageRandom(true);
+    assert.deepEqual(rnd, { calls: 0, sites: [] }, 'no Math.random call while a V23.stage function ran (20 in-play open / close cycles with previews, live play around them)');
 });
 
 test('10. Lock In through lockInPickerAgent, in the V2.2 order; nothing over play after it; the flourish where the stage stays', { timeout: 180000 }, async () => {
