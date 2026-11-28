@@ -1,0 +1,505 @@
+'use strict';
+// V2.3 killcam identity, death recap and MVP pose (design 13, 17.1; WP9). One boot of the V2.3 build (Agent Identity on,
+// the default), about 3 minutes, Medium, 480x270 (the compact recap), Wave on Ascent with the bots frozen in place and
+// the wingmen off. Checks:
+//  - recording: the id / gen / arch rings (4 bytes per bot per record: Uint8, Uint16, Uint8) are N x E and follow the
+//    live bots;
+//  - a bot killed and respawned as another agent and archetype (a forced generation) inside the window replays its old
+//    kit (BOTKIT's kitRep and the page's instanceKit), colours and scale before the respawn frame (its toppling body
+//    included), and its new life from its first recorded frame on; every replay frame puts the live world back bit-exact (positions, rotations, scale,
+//    leaf colours, the kit override; the instanceKit after the next pack);
+//  - the clip records killerAgent / killerGen / killerArch / playerAgent; .replay-name stays the archetype shortName
+//    (replay.test); the .replay-agent tag names the killer's agent; a killer that respawned inside the pending window is
+//    flagged (clip.v23Reused) and still replays as the agent it was;
+//  - the ghost is your agent's world LOD at the death (not the agent you switched to while dead): at most 6 meshes and
+//    6 draws, castShadow as V2.2's figure, built in the 650 ms pending window, and the clip's first frame builds nothing
+//    (V23.parts builds and CORE uploads unchanged from the death to the running clip);
+//  - Space, Enter, pad A, a mouse click and a touch press on .replay-skip skip (the game never sees the press); an A
+//    held into the clip does not skip its first frames; killCam off means no clip and V2.2's 3 s respawn;
+//  - the recap (fields at 480x270, inside the viewport, clear of the kill cam's skip prompt and agent tag): killer
+//    agent, codename, role chip, archetype badge, distance, health and armour, weapon, 'took' with the shield / health
+//    split, 'dealt' with hits, head / body / legs counts and HS% (an ability hit counts without a location);
+//  - a mortar death names its caster's agent, starts no kill cam and keeps the 3 s respawn;
+//  - Agent Identity off: V2.2's ghost figure, no agent tag, no kit or archetype override, no agent in the recap;
+//  - M2 (Match): rs.you and rs.byEnemy (first blood, kills on you, damage to you); the MVP from them (a won round: you;
+//    a lost one: the killer); V23.stage.renderPose(agentId, the .mvp-pose cell's rect, the look's mvp clip, 2500) when
+//    the stage answers (a spy answering true: WP3's renderPose is still the stub, so the pose itself is checked by the
+//    coordinator after both merge); the DOM card alone with the stub, with no data and with identity off; the pose
+//    hides with the card; the match MVP beside #match-result; the card and result texts V2.2's;
+//  - the ring reset on a mode change and on a map change;
+//  - zero Math.random calls while a V23.replay function runs; programs == watermark, 0 stalls, no page errors.
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { boot, closeBrowser, programState } = require('./harness');
+
+after(closeBrowser);
+
+// No pointer lock in headless runs (it leaks renderer memory); a scriptable gamepad (window.__pad)
+const INIT = () => {
+    Element.prototype.requestPointerLock = function () {};
+    document.exitPointerLock = function () {};
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => (window.__pad ? [window.__pad] : []) });
+    window.__mkPad = (a) => ({ id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 0 && a, touched: i === 0 && a, value: i === 0 && a ? 1 : 0 })) });
+};
+
+test('replay identity: recorded agents across respawns, liveIntact, the agent ghost, skips, the recap, the MVP pose', { timeout: 600000 }, async () => {
+    const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: INIT });
+    const [, watermark0] = await programState(page);
+    const setup = await evaluate(() => {
+        tacticalEnhancements.toggleWingmanAI(false);   // no wingman shoots the frozen bots
+        window.updateEnemies = () => {};
+        // V2.3: Math.random calls while any V23.replay function is on the stack (CORE's quiet() swaps Math.random for a
+        // V23.rand stream while it constructs, so a build there is not counted: it takes no draw from the game's stream)
+        window.__rr = { inside: 0, calls: 0, sites: [] };
+        for (const k of Object.keys(V23.replay)) {
+            const f = V23.replay[k];
+            if (typeof f !== 'function') continue;
+            V23.replay[k] = function () { __rr.inside++; try { return f.apply(this, arguments); } finally { __rr.inside--; } };
+        }
+        const mr = Math.random;
+        Math.random = function () { if (__rr.inside > 0) { __rr.calls++; if (__rr.sites.length < 5) __rr.sites.push(String(new Error().stack).split('\n')[2]); } return mr(); };
+        // the game's own mousedown handler sees no press on the skip target
+        window.__md = 0;
+        document.addEventListener('mousedown', () => { __md++; });
+        const L = enemyObjects.filter((x) => x.isActive && !x.hit);
+        const p = characterController.position;
+        const [a, b] = L;
+        window.__a = a; window.__b = b;
+        a.mesh.position.set(p.x + 3.5, 0, p.z - 8.5);
+        b.mesh.position.set(p.x - 1.4, 0, p.z - 4.6);
+        for (const e of [a, b]) { e.poseDirty = true; syncEnemyBroadphase(e); }
+        const force = (e, id) => { e.agentId = id; e.lookIdx = AGENT_ORDER.indexOf(id); e.colorDirty = true; };
+        force(a, 'omen'); force(b, 'sage');
+        agentSystem.selectAgent('jett');
+        const R = replayRec;
+        return { n: L.length, E: R.E, N: R.N, a: a.slot, b: b.slot, bArch: b.archetype, identity: V23.core.enabled(), saved: V23.replay.SAVED,
+            rings: [R.id.constructor.name, R.gen.constructor.name, R.arch.constructor.name, R.id.length, R.gen.length, R.arch.length],
+            bytes: R.id.BYTES_PER_ELEMENT + R.gen.BYTES_PER_ELEMENT + R.arch.BYTES_PER_ELEMENT };
+    });
+    assert.ok(setup.n >= 2, 'two live bots');
+    assert.equal(setup.identity, true, 'Agent Identity on (the default)');
+    assert.equal(setup.saved, 4, 'the saved stride is 10 + 4');
+    assert.deepEqual(setup.rings, ['Uint8Array', 'Uint16Array', 'Uint8Array', setup.N * setup.E, setup.N * setup.E, setup.N * setup.E], 'id / gen / arch rings, N x E');
+    assert.equal(setup.bytes, 4, '4 bytes per bot per record');
+    console.log(`V23WP9 ring: ${setup.E} bots x ${setup.bytes} B = ${setup.E * setup.bytes} B per record, ${setup.N * setup.E * setup.bytes} B for the ${setup.N}-record ring`);
+    await frames(4);
+    // the live kit of B as Sage (the page's instanceKit primary), and the rings follow the live bots
+    const live0 = await evaluate(() => {
+        const b = __b, pg = b.page, k = pg.members.indexOf(b), R = replayRec, j = ((R.head - 1 + R.N) % R.N) * R.E;
+        return { kitY: pg.kit.userData.v23.attr.getY(k), rec: [R.id[j + b.slot], R.gen[j + b.slot], R.arch[j + b.slot]], want: [b.lookIdx + 1, b.generation, ENEMY_ARCHETYPE_ORDER.indexOf(b.archetype) + 1] };
+    });
+    assert.deepEqual(live0.rec, live0.want, 'the newest record holds B\'s agent, generation and archetype');
+    await page.waitForFunction(() => replayRec.count > 3 && replayRec.newest() - replayRec.oldest() > 2600, null, { timeout: 120000 });
+
+    // ---- B dies and comes back as another agent and archetype inside the window ------------------------------------
+    const killB = await evaluate(() => {
+        damageEnemyActor(__a, 12, performance.now(), Date.now(), 'Vandal', 'torso');
+        damageEnemyActor(__a, 5, performance.now(), Date.now(), 'Vandal', 'head');
+        damageEnemyActor(__a, 5, performance.now(), Date.now(), 'Shock Bolt', false);   // an ability hit: no location
+        window.__bKilledAt = performance.now();
+        damageEnemyActor(__b, 9999, performance.now(), Date.now(), 'Vandal', 'head');
+        return { hit: __b.hit, gen: __b.generation };
+    });
+    assert.equal(killB.hit, true);
+    await page.waitForFunction(() => replayRec.newest() - __bKilledAt > 350, null, { timeout: 60000 });
+    const resp = await evaluate((oldArch) => {
+        const b = __b, p = characterController.position;
+        const arch = oldArch === 'sniper' ? 'standard' : 'sniper';
+        activateEnemy(b, p.x - 1.4, 0, p.z - 4.6, arch);
+        b.agentId = 'brimstone'; b.lookIdx = AGENT_ORDER.indexOf('brimstone'); b.colorDirty = true;
+        window.__respawnAt = performance.now();
+        return { gen: b.generation, arch: b.archetype, scale: b.mesh.scale.toArray() };
+    }, setup.bArch);
+    assert.equal(resp.gen, killB.gen + 1, 'a new generation');
+    await page.waitForFunction(() => replayRec.newest() - __respawnAt > 300, null, { timeout: 60000 });
+    const kitNew = await evaluate(() => { const b = __b, pg = b.page; return pg.kit.userData.v23.attr.getY(pg.members.indexOf(b)); });
+    assert.notEqual(kitNew, live0.kitY, 'Brimstone\'s kit colour differs from Sage\'s');
+
+    // ---- your death to A (Omen): the clip's identity, the ghost built in the pending window ------------------------
+    const death = await evaluate(() => {
+        agentSystem.selectAgent('sage');
+        const p0 = V23.parts.stats.builds, g0 = V23.replay._stats.ghostBuilds;
+        game.shield = 25;
+        for (let i = 0; i < 10 && game.health > 0; i++) takeDamage(22, __a.mesh.position, { enemy: __a, weapon: V23.replay.weaponLabel(__a) });
+        const c = replayDirector.pending && replayDirector.pending.clip;
+        const out = {
+            health: game.health, pending: !!c, kind: c && c.kind,
+            clip: c ? [c.killerAgent, c.killerGen, c.killerArch, c.playerAgent] : null,
+            want: [__a.agentId, __a.generation, ENEMY_ARCHETYPE_ORDER.indexOf(__a.archetype), 'sage'],
+            builds: V23.parts.stats.builds - p0, ghostBuilds: V23.replay._stats.ghostBuilds - g0, built: V23.core.stats.built.sage || [],
+            recap: document.getElementById('death-recap').innerText, a: { health: __a.health, max: __a.maxHealth, armor: __a.armor, maxArmor: __a.maxArmor, arch: __a.archetype },
+            label: ENEMY_ARCHETYPES[__a.archetype].label, short: ENEMY_ARCHETYPES[__a.archetype].shortName, weapon: V23.replay.weaponLabel(__a).name, codename: V23.core.resolve('omen').codename
+        };
+        agentSystem.selectAgent('omen');   // while dead: the ghost stays your agent at the death
+        out.nowActive = game.activeAgent;
+        window.__afterDeath = { builds: V23.parts.stats.builds, uploads: V23.core.stats.uploads };
+        return out;
+    });
+    assert.equal(death.health, 0);
+    assert.equal(death.pending, true, 'kill cam queued');
+    assert.deepEqual(death.clip, death.want, 'the clip records killerAgent, killerGen, killerArch and playerAgent');
+    assert.equal(death.ghostBuilds, 1, 'your agent\'s world LOD built at the death (the pending window)');
+    assert.ok(death.built.indexOf('world') >= 0);
+    assert.equal(death.nowActive, 'omen', 'you switched agents while dead');
+    // the recap's fields (identity on)
+    const rt = death.recap;
+    for (const s of ['KILLED BY', death.short, 'OMEN', death.codename, 'CONTROLLER', death.label, death.weapon, 'ARMOR', 'Damage you dealt this life'])
+        assert.ok(rt.includes(s), `recap shows ${s}: ${rt}`);
+    assert.match(rt, /\d+ m/, 'distance');
+    assert.ok(rt.includes(`HP ${Math.round(death.a.health)}/${death.a.max}`), `the killer's remaining health: ${rt}`);
+    const took = /took (\d+) \((\d+) hits?\) (\d+) shield \/ (\d+) health/.exec(rt);
+    assert.ok(took, `took <raw> (hits) with the shield / health split: ${rt}`);
+    assert.equal(+took[3] + +took[4], +took[1], 'the split adds up to the raw damage');
+    assert.match(rt, /dealt 37 3 hits · 1H 1B 0L · HS 50%/, 'dealt <n> with hits, zones and HS% (the ability hit has no zone)');
+    await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
+    const mid = await evaluate(() => {
+        const X = V23.replay._state, st = V23.replay._stats, g = replayDirector.ghost, lod = X.ghost.lod;
+        let meshes = 0;
+        if (lod) lod.traverse((o) => { if (o.isMesh) meshes++; });
+        const ov = document.getElementById('replay-overlay');
+        return {
+            startBuilds: st.startBuilds, builds: V23.parts.stats.builds - __afterDeath.builds, uploads: V23.core.stats.uploads - __afterDeath.uploads,
+            ghost: X.ghost.agentId, inGroup: !!lod && lod.parent === g, v22Hidden: g.children.filter((c) => c !== lod).every((c) => !c.visible), visible: g.visible,
+            meshes: meshes, draws: lod ? lod.userData.v23.stats.draws : -1, shadow: lod ? lod.children.every((m) => m.castShadow === true) : null,
+            name: ov.querySelector('.replay-name').textContent, tag: ov.querySelector('.replay-agent').textContent, tagShown: ov.querySelector('.replay-agent').classList.contains('visible'),
+            reused: replayDirector.clip.v23Reused
+        };
+    });
+    assert.equal(mid.startBuilds, 0, 'the clip\'s first frame builds nothing');
+    assert.equal(mid.builds, 0, 'no build from the death to the running clip');
+    assert.equal(mid.uploads, 0, 'no upload draw from the death to the running clip');
+    assert.equal(mid.ghost, 'sage', 'the ghost is your agent at the death, not the current one');
+    assert.ok(mid.inGroup && mid.v22Hidden && mid.visible, 'the LOD stands in V2.2\'s ghost group, whose own figure is hidden');
+    assert.ok(mid.meshes >= 1 && mid.meshes <= 6, `at most 6 meshes (${mid.meshes})`);
+    assert.ok(mid.draws >= 1 && mid.draws <= 6, `at most 6 draws (${mid.draws})`);
+    assert.equal(mid.shadow, true, 'castShadow as V2.2\'s figure');
+    assert.equal(mid.name, death.short, '.replay-name is still the archetype shortName');
+    assert.ok(mid.tagShown && mid.tag.includes('OMEN') && mid.tag.includes(death.codename), `agent tag: ${mid.tag}`);
+    assert.equal(mid.reused, false);
+    // the compact recap during the kill cam: inside the viewport, clear of the skip prompt and the agent tag (once V2.2's
+    // 0.2 s slide to the bottom-left has settled)
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('death-recap')).transform === 'none', null, { timeout: 30000 });
+    await page.waitForTimeout(250);
+    const fit = await evaluate(() => {
+        const r = (sel) => { const x = document.querySelector(sel).getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; };
+        const over = (p, q) => p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b;
+        const rc = r('#death-recap'), sk = r('#replay-overlay .replay-skip'), tg = r('#replay-overlay .replay-agent');
+        // nothing in the panel reaches past its edges
+        const clipped = [...document.querySelectorAll('#death-recap *')].filter((el) => { const x = el.getBoundingClientRect(); return x.width > 0 && (x.left < rc.l - 1 || x.right > rc.r + 1 || x.top < rc.t - 1 || x.bottom > rc.b + 1); }).length;
+        return { vw: innerWidth, vh: innerHeight, rc, inside: rc.l >= 0 && rc.t >= 0 && rc.r <= innerWidth && rc.b <= innerHeight, skip: over(rc, sk), tag: over(rc, tg), clipped, active: document.body.classList.contains('replay-active') };
+    });
+    assert.deepEqual([fit.vw, fit.vh, fit.active], [480, 270, true]);
+    assert.ok(fit.inside, `the recap fits 480x270: ${JSON.stringify(fit.rc)}`);
+    assert.equal(fit.skip, false, 'the recap leaves the skip prompt clear');
+    assert.equal(fit.tag, false, 'the recap leaves the agent tag clear');
+    assert.equal(fit.clipped, 0);
+
+    // ---- replay frames: B's old life, its death, its new life; the live world back bit-exact after each ------------
+    const frame = await evaluate((oldArch) => {
+        const b = __b, slot = b.slot | 0;
+        const snap = () => JSON.stringify(enemyObjects.map((x) => [x.mesh.position.toArray(), x.mesh.rotation.toArray(), x.mesh.scale.toArray(), x.renderActive, x.mesh.visible,
+            x.leaves.map((l) => l.material.color.toArray()), V23.bots._state.slots[x.slot | 0] ? [V23.bots._state.slots[x.slot | 0].rep, V23.bots._state.slots[x.slot | 0].arch] : null]));
+        const live = snap();
+        const st = V23.replay._stats, k0 = st.kitOverrides, a0 = st.archOverrides;
+        const out = { live: live.length };
+        const oldA = ENEMY_ARCHETYPES[oldArch];
+        // the recorded frames' own times: B's last frame before its death, its first while toppling, its second after
+        // the respawn (a bracket at a record's time draws that record)
+        const R = replayRec, ts = [];
+        for (let j = 0; j < R.count; j++) ts.push(R.t[(R.head - R.count + j + R.N) % R.N]);
+        const before = ts.filter((t) => t < __bKilledAt), dying = ts.filter((t) => t > __bKilledAt && t < __respawnAt), fresh = ts.filter((t) => t > __respawnAt);
+        out.times = [before.length, dying.length, fresh.length];
+        for (const [name, t] of [['old', before[before.length - 1]], ['dying', dying[0]], ['new', fresh[1]]]) {
+            replayDirector.pt = t; replayDirector.lastReal = performance.now();
+            replayDirector.beginFrame(performance.now());
+            const pg = b.page, k = pg ? pg.members.indexOf(b) : -1, s = V23.bots._state.slots[slot];
+            out[name] = { rep: s.rep, arch: s.arch, scale: b.mesh.scale.toArray(), kitY: pg && k >= 0 ? pg.kit.userData.v23.attr.getY(k) : null, shown: b.renderActive,
+                torso: b.leaves[0].material.color.getHex(), sx: oldA.scale.x };
+            replayDirector.endFrame();
+            out[name].intact = snap() === live;
+        }
+        out.kit = st.kitOverrides - k0; out.archN = st.archOverrides - a0; out.liveIntact = st.liveIntact; out.fix = st.restoreFix;
+        return out;
+    }, setup.bArch);
+    assert.equal(frame.old.shown, true);
+    assert.equal(frame.old.rep, AGENT_INDEX('sage'), 'before the respawn: the recorded agent (Sage) is drawn');
+    assert.equal(frame.old.kitY, live0.kitY, 'before the respawn: Sage\'s kit colour in the page\'s instanceKit');
+    assert.equal(frame.old.arch, ARCH_INDEX(setup.bArch), 'before the respawn: the recorded archetype');
+    assert.ok(Math.abs(frame.old.scale[0] - frame.old.sx) < 1e-9, 'and its scale');
+    assert.ok(frame.times[0] > 0 && frame.times[1] > 0 && frame.times[2] > 1, `records before, during and after: ${frame.times}`);
+    assert.equal(frame.dying.shown, true, 'its toppling body is drawn');
+    assert.equal(frame.dying.rep, AGENT_INDEX('sage'), 'as the agent it was');
+    assert.equal(frame.new.shown, true);
+    assert.equal(frame.new.rep, -1, 'after the respawn: its live agent (no override)');
+    assert.equal(frame.new.kitY, kitNew, 'after the respawn: Brimstone\'s kit colour');
+    assert.deepEqual(frame.new.scale, resp.scale, 'and the new archetype\'s scale');
+    for (const n of ['old', 'dying', 'new']) assert.equal(frame[n].intact, true, `${n}: the live world is restored bit-exact`);
+    assert.ok(frame.kit >= 1 && frame.archN >= 1);
+    assert.equal(frame.liveIntact, true);
+    assert.equal(frame.fix, 0);
+    await frames(3);
+    assert.equal(await evaluate(() => { const b = __b, pg = b.page; return pg.kit.userData.v23.attr.getY(pg.members.indexOf(b)); }), kitNew, 'the live instanceKit is repacked after the replay frames');
+
+    // ---- skips: Space (V2.2), then the clip ends, the ghost and tag go, you respawn ---------------------------------
+    await evaluate(() => { window.__clip = replayDirector.clip; });
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+    await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
+    const done = await evaluate(() => ({ skipped: __clip.skipped === true, lod: V23.replay._state.ghost.lod, kids: replayDirector.ghost.children.every((c) => c.visible), ghost: replayDirector.ghost.visible,
+        tag: document.querySelector('.replay-agent').classList.contains('visible') }));
+    assert.deepEqual(done, { skipped: true, lod: null, kids: true, ghost: false, tag: false });
+
+    // a death, then a skip by `how`; prep runs right after the death (in the pending window)
+    const cycle = async (how, prep) => {
+        await evaluate(() => { game.shield = 0; for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __a.mesh.position, { enemy: __a, weapon: V23.replay.weaponLabel(__a) }); });
+        if (prep) await evaluate(prep);
+        await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
+        await evaluate(() => { window.__clip = replayDirector.clip; window.__md0 = __md; window.__tap0 = V23.replay._stats.tapSkips; });
+        const r = await how();
+        await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+        const out = await evaluate(() => ({ skipped: __clip.skipped === true, md: __md - __md0, taps: V23.replay._stats.tapSkips - __tap0, reused: __clip.v23Reused }));
+        await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
+        return Object.assign(out, r || {});
+    };
+    // Enter, with the killer respawned as another agent inside the pending window (a reused record)
+    const enter = await cycle(async () => {
+        const r = await evaluate(() => {
+            replayDirector.pt = replayDirector.clip.from + 200; replayDirector.lastReal = performance.now();
+            replayDirector.beginFrame(performance.now());
+            const rep = V23.bots._state.slots[__a.slot | 0].rep;
+            replayDirector.endFrame();
+            return { rep, live: __a.lookIdx, tag: document.querySelector('.replay-agent').textContent };
+        });
+        await page.keyboard.press('Enter');
+        return r;
+    }, () => {
+        const a = __a, p = a.mesh.position.clone();
+        damageEnemyActor(a, 9999, performance.now(), Date.now(), 'Vandal', 'torso');
+        activateEnemy(a, p.x, 0, p.z, a.archetype);
+        a.agentId = 'viper'; a.lookIdx = AGENT_ORDER.indexOf('viper'); a.colorDirty = true;
+    });
+    assert.equal(enter.skipped, true, 'Enter skips');
+    assert.equal(enter.reused, true, 'the killer\'s respawn inside the window is flagged');
+    assert.equal(enter.rep, AGENT_INDEX('omen'), 'and its recorded life replays as the agent it was');
+    assert.equal(enter.live, AGENT_INDEX('viper'));
+    assert.ok(enter.tag.includes('OMEN'), 'the tag names the killer\'s agent at the death');
+    // pad A held into the clip: no skip on the first frames; a new press skips
+    const pad = await cycle(async () => {
+        await frames(6);
+        const held = await evaluate(() => ({ clip: !!replayDirector.clip && !replayDirector.clip.skipped, primed: V23.replay._stats.padPrimed }));
+        await evaluate(() => { window.__pad = __mkPad(false); });
+        await frames(2);
+        await evaluate(() => { window.__pad = __mkPad(true); });
+        await frames(3);
+        await evaluate(() => { window.__pad = null; });
+        return held;
+    }, () => { window.__pad = __mkPad(true); });
+    assert.equal(pad.clip, true, 'an A held into the clip does not skip it');
+    assert.ok(pad.primed >= 1);
+    assert.equal(pad.skipped, true, 'a new A press skips');
+    // a mouse click on the skip prompt (the game's own mousedown never sees it)
+    const click = await cycle(async () => {
+        const box = await (await page.$('#replay-overlay .replay-skip')).boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    });
+    assert.deepEqual([click.skipped, click.taps, click.md], [true, 1, 0], 'a click on .replay-skip skips');
+    // a touch press
+    const touch = await cycle(async () => {
+        await evaluate(() => { const el = document.querySelector('#replay-overlay .replay-skip'), r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4 })); });
+    });
+    assert.deepEqual([touch.skipped, touch.taps, touch.md], [true, 1, 0], 'a tap on .replay-skip skips');
+
+    // ---- killCam off: no clip, V2.2's 3 s respawn ----------------------------------------------------------------------
+    await evaluate(() => document.querySelector('#setting-killcam-pills [data-killcam="off"]').click());
+    const off = await evaluate(() => { game.shield = 0; for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __a.mesh.position, { enemy: __a }); window.__deadAt = performance.now(); return !!replayDirector.pending; });
+    assert.equal(off, false, 'killCam off: no clip');
+    await page.waitForFunction(() => game.health === 100, null, { timeout: 60000 });
+    assert.ok(await evaluate(() => performance.now() - __deadAt >= 2900), 'the 3 s respawn');
+    await evaluate(() => document.querySelector('#setting-killcam-pills [data-killcam="on"]').click());
+
+    // ---- a mortar death: its caster in the recap, no kill cam, the 3 s respawn ----------------------------------------
+    const mortar = await evaluate(() => {
+        const b = __b;
+        const caster = { enemy: b, slot: b.slot, generation: b.generation, agentId: b.agentId, archetype: b.archetype };   // BOTUTIL's hz.caster
+        game.shield = 0;
+        for (let i = 0; i < 40 && game.health > 0; i++) takeDamage(4, b.mesh.position, { label: 'Incendiary Mortar', caster: caster });
+        window.__deadAt = performance.now();
+        return { pending: !!replayDirector.pending, busy: replayDirector.busy(), text: document.getElementById('death-recap').innerText, name: AGENT_DEFS[b.agentId].name,
+            codename: V23.core.resolve(b.agentId).codename, label: ENEMY_ARCHETYPES[b.archetype].label, hp: `HP ${Math.round(b.health)}/${b.maxHealth}` };
+    });
+    assert.equal(mortar.pending, false, 'a utility death starts no kill cam (as V2.2)');
+    for (const s of ['KILLED BY', 'Incendiary Mortar', 'cast by', mortar.name, mortar.codename, mortar.label, mortar.hp])
+        assert.ok(mortar.text.includes(s), `the mortar recap shows ${s}: ${mortar.text}`);
+    await page.waitForFunction(() => game.health === 100, null, { timeout: 60000 });
+    assert.ok(await evaluate(() => performance.now() - __deadAt >= 2900), 'the respawn keeps its 3 s timer');
+
+    // ---- Agent Identity off: V2.2's ghost, no tag, no override, no agent in the recap -----------------------------------
+    await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="off"]').click());
+    const offRun = await evaluate(() => {
+        game.shield = 0;
+        for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __a.mesh.position, { enemy: __a, weapon: V23.replay.weaponLabel(__a) });
+        return { identity: V23.core.enabled(), pending: !!replayDirector.pending, recap: document.getElementById('death-recap').innerText, weapon: V23.replay.weaponLabel(__a).name };
+    });
+    assert.deepEqual([offRun.identity, offRun.pending], [false, true]);
+    assert.ok(!/VIPER|OMEN|CONTROLLER/.test(offRun.recap), `no agent in the recap with identity off: ${offRun.recap}`);
+    assert.ok(offRun.recap.includes(offRun.weapon) && /took \d+/.test(offRun.recap), 'the telemetry fields stay');
+    await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
+    const offClip = await evaluate(() => {
+        const b = __b, st = V23.replay._stats, k0 = st.kitOverrides, a0 = st.archOverrides, keep = b.lookIdx, keepArch = b.archetype;
+        b.lookIdx = (b.lookIdx + 1) % AGENT_ORDER.length;   // a mismatch with every recorded frame of B
+        b.archetype = b.archetype === 'rusher' ? 'standard' : 'rusher';
+        replayDirector.pt = replayDirector.clip.from + 300; replayDirector.lastReal = performance.now();
+        replayDirector.beginFrame(performance.now());
+        const s = V23.bots._state.slots[b.slot | 0];
+        const r = { rep: s.rep, arch: s.arch, kit: st.kitOverrides - k0, archN: st.archOverrides - a0, lod: V23.replay._state.ghost.lod, kids: replayDirector.ghost.children.every((c) => c.visible),
+            tag: document.querySelector('.replay-agent').classList.contains('visible') };
+        replayDirector.endFrame();
+        b.lookIdx = keep; b.archetype = keepArch;
+        return r;
+    });
+    assert.deepEqual(offClip, { rep: -1, arch: -1, kit: 0, archN: 0, lod: null, kids: true, tag: false }, 'identity off: V2.2\'s replay picture');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
+    await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
+
+    // ---- M2: Match round stats and the MVP pose ----------------------------------------------------------------------
+    // push the Match into round `n`'s live phase (buy and post end now, replays stopped)
+    const toLive = (n) => page.waitForFunction((n) => {
+        replayDirector.stop();
+        if (matchMode.phase === 'post' || (matchMode.phase === 'buy' && matchMode.round === n)) matchMode.phaseEndsAt = performance.now();
+        return matchMode.phase === 'live' && matchMode.round === n;
+    }, n, { timeout: 120000, polling: 100 });
+    const killAll = () => evaluate(() => {
+        const alive = enemyObjects.filter((x) => x.isActive && !x.hit);
+        damageEnemyActor(alive[0], 9999, performance.now(), Date.now(), 'Vandal', 'head');
+        for (const e of alive.slice(1)) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Vandal', 'torso');
+        return alive.length;
+    });
+    const card = () => evaluate(() => {
+        const el = document.getElementById('round-mvp'), X = V23.replay._state;
+        return { text: el.innerText, visible: el.classList.contains('visible'), cls: el.classList.contains('v23-pose'), cell: !!el.querySelector('.mvp-pose'),
+            mvp: X.lastMvp, pose: X.lastPose ? { ok: X.lastPose.ok, agentId: X.lastPose.agentId, kind: X.lastPose.kind } : null, calls: V23.replay._stats.poseCalls,
+            rs: matchMode.rs ? { you: matchMode.rs.you, byEnemy: matchMode.rs.byEnemy.filter(Boolean), dmg: matchMode.rs.dmg } : null };
+    });
+    const reset = await evaluate(() => {
+        const r0 = V23.replay._stats.ringResets;
+        window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30);
+        tacticalDirector.setGameMode('match');
+        return { resets: V23.replay._stats.ringResets - r0, count: replayRec.count };
+    });
+    assert.ok(reset.resets >= 1 && reset.count === 0, 'a mode change empties the replay ring');
+    // round 1, won, the stage's renderPose still the stub: the DOM card alone
+    await toLive(1);
+    const n1 = await killAll();
+    const c1 = await card();
+    assert.ok(c1.visible && /ROUND 1 MVP/.test(c1.text) && /YOU/.test(c1.text) && /headshot/.test(c1.text), `V2.2's card: ${c1.text}`);
+    assert.equal(c1.rs.you.kills, n1);
+    assert.equal(c1.rs.you.headshots, 1);
+    assert.equal(c1.rs.you.firstBlood, 1, 'first blood is yours');
+    assert.equal(c1.rs.you.damage, Math.round(c1.rs.dmg));
+    assert.deepEqual([c1.mvp.who, c1.mvp.agentId, c1.mvp.score], ['you', 'omen', 150 * n1 + c1.rs.you.damage + 50], 'a won round: you, scored 150 x kills + damage + 50 x first blood');
+    assert.deepEqual([c1.pose && c1.pose.ok, c1.cls, c1.cell, c1.mvp.posed], [false, false, false, false], 'the stub: the DOM card alone');
+    // round 2, lost to a bot, the stage answering: the pose on the card
+    await evaluate(() => {
+        const st = V23.stage;
+        window.__stage = { rp: st.renderPose, open: st.open, close: st.close };
+        window.__poses = []; window.__opens = 0; window.__closes = 0;
+        st.renderPose = function (agentId, rect, clip, ms) {
+            const c = document.querySelector('#match-result .mvp-pose') || document.querySelector('#round-mvp .mvp-pose'), cr = c ? c.getBoundingClientRect() : null;
+            __poses.push({ agentId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, clip, ms,
+                cell: cr ? { x: cr.x, y: cr.y, width: cr.width, height: cr.height, round: !!c.closest('#round-mvp'), match: !!c.closest('#match-result') } : null });
+            return true;
+        };
+        st.open = function (ctx) { if (ctx === 'mvp') __opens++; return __stage.open.call(this, ctx); };
+        st.close = function (ctx) { if (ctx === 'mvp') __closes++; return __stage.close.call(this, ctx); };
+    });
+    await toLive(2);
+    const lost = await evaluate(() => {
+        clearInterval(__god);
+        const e = enemyObjects.find((x) => x.isActive && !x.hit);
+        game.shield = 0;
+        for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, e.mesh.position, { enemy: e, weapon: V23.replay.weaponLabel(e) });
+        return { slot: e.slot, agentId: e.agentId, clip: V23.core.resolve(e.agentId).mvp, short: ENEMY_ARCHETYPES[e.archetype].shortName, phase: matchMode.phase };
+    });
+    assert.equal(lost.phase, 'post');
+    const c2 = await card();
+    const p2 = await evaluate(() => __poses.slice());
+    assert.ok(c2.visible && /ROUND 2 MVP/.test(c2.text) && c2.text.includes(lost.short) && /took you down • 100 damage to you/.test(c2.text), `V2.2's card: ${c2.text}`);
+    const be = c2.rs.byEnemy.find((s) => s.slot === lost.slot);
+    assert.deepEqual([be.killsOnYou, be.damageToYou, be.firstBlood, be.agentIdx], [1, 100, 1, AGENT_INDEX(lost.agentId)], 'byEnemy: the kill on you, its damage and first blood');
+    assert.equal(c2.rs.you.kills, 0);
+    assert.deepEqual([c2.mvp.who, c2.mvp.agentId, c2.mvp.posed], ['enemy', lost.agentId, true], 'a lost round: the bot that killed you');
+    assert.equal(p2.length, 1, 'renderPose called once');
+    assert.deepEqual([p2[0].agentId, p2[0].clip, p2[0].ms], [lost.agentId, lost.clip, 2500], 'renderPose(agentId, rect, the look\'s mvp clip, 2500)');
+    assert.ok(p2[0].cell && p2[0].cell.round, 'the .mvp-pose cell is in #round-mvp');
+    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(p2[0].rect[k] - p2[0].cell[k]) < 0.5, `renderPose got the cell's rect (${k})`);
+    assert.ok(p2[0].rect.width >= 16 && p2[0].rect.height >= 16);
+    assert.ok(c2.cls && c2.cell, 'the card shows the pose cell');
+    assert.equal(await evaluate(() => __opens), 1, 'the stage opened for \'mvp\'');
+    // the pose hides with the card (V2.2's timeout)
+    await page.waitForFunction(() => !document.getElementById('round-mvp').classList.contains('visible'), null, { timeout: 60000 });
+    await frames(2);
+    assert.deepEqual(await evaluate(() => [document.getElementById('round-mvp').classList.contains('v23-pose'), !!document.querySelector('#round-mvp .mvp-pose'), __closes]), [false, false, 1], 'the pose hides with the card');
+    // round 3, time runs out with no contact: no data, the DOM card alone
+    await toLive(3);
+    await evaluate(() => { window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30); matchMode.phaseEndsAt = performance.now(); });
+    await page.waitForFunction(() => matchMode.phase === 'post', null, { timeout: 60000 });
+    const c3 = await card();
+    assert.ok(/ROUND 3 MVP/.test(c3.text) && /ENEMY TEAM/.test(c3.text), `V2.2's card: ${c3.text}`);
+    assert.deepEqual([c3.mvp.who, c3.cls, c3.cell, await evaluate(() => __poses.length)], [null, false, false, 1], 'no data: no pose');
+    // round 4, won with Agent Identity off: the DOM card alone
+    await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="off"]').click());
+    await toLive(4);
+    await killAll();
+    const c4 = await card();
+    assert.deepEqual([c4.mvp.who, c4.cls, c4.cell, await evaluate(() => __poses.length)], ['you', false, false, 1], 'identity off: no pose');
+    await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
+    // round 5 ends the match: the match MVP (most round MVPs) beside #match-result
+    await evaluate(() => { matchMode.us = 6; });
+    await toLive(5);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await frames(3);
+    await killAll();
+    await page.waitForFunction(() => { replayDirector.stop(); if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now(); return matchMode.phase === 'over'; }, null, { timeout: 120000, polling: 100 });
+    const fin = await evaluate(() => {
+        const el = document.getElementById('match-result');
+        return { text: el.innerText, mvp: V23.replay._state.lastMatchMvp, poses: __poses.slice(), cls: el.classList.contains('v23-pose'), active: game.activeAgent, clip: V23.core.resolve(game.activeAgent).mvp };
+    });
+    assert.ok(/VICTORY/.test(fin.text) && /ROUND MVPS/.test(fin.text) && /K\/D/.test(fin.text), 'V2.2\'s result screen');
+    assert.deepEqual([fin.mvp.key, fin.mvp.rounds, fin.mvp.agentId], ['you', 3, fin.active], 'the match MVP: you, three round MVPs to one');
+    const pm = fin.poses[fin.poses.length - 1];
+    assert.ok(pm.cell && pm.cell.match, 'the match pose cell is in #match-result');
+    assert.deepEqual([pm.agentId, pm.clip, pm.ms], [fin.active, fin.clip, 2500]);
+    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(pm.rect[k] - pm.cell[k]) < 0.5, `renderPose got the result cell's rect (${k})`);
+    assert.ok(fin.cls && fin.mvp.posed);
+    // leaving: the mode change hides the pose and empties the ring
+    const leave = await evaluate(() => {
+        const r0 = V23.replay._stats.ringResets;
+        tacticalDirector.setGameMode('wave');
+        return { resets: V23.replay._stats.ringResets - r0, count: replayRec.count, cls: document.getElementById('match-result').classList.contains('v23-pose'), cell: !!document.querySelector('#match-result .mvp-pose'), closes: __closes };
+    });
+    assert.deepEqual([leave.resets >= 1, leave.count, leave.cls, leave.cell, leave.closes], [true, 0, false, false, 2], 'a mode change ends the match pose');
+    await evaluate(() => { clearInterval(__god); const st = V23.stage; st.renderPose = __stage.rp; st.open = __stage.open; st.close = __stage.close; });
+    await page.setViewportSize({ width: 480, height: 270 });
+    await frames(3);
+    const [programs, watermark, stalls] = await programState(page);
+    assert.equal(watermark, watermark0);
+    assert.equal(programs, watermark, 'programs == watermark');
+    assert.equal(stalls, 0, 'no first-use stall');
+    // a map change empties the ring too (design 13.1: no kill cam replays old-map positions)
+    const map = await evaluate(() => {
+        const r0 = V23.replay._stats.ringResets;
+        tacticalDirector.cycleMapPreset('bind');
+        return { resets: V23.replay._stats.ringResets - r0, count: replayRec.count, map: game.mapPreset };
+    });
+    assert.deepEqual([map.map, map.resets >= 1, map.count], ['bind', true, 0], 'a map change empties the replay ring');
+    const rr = await evaluate(() => ({ calls: __rr.calls, sites: __rr.sites }));
+    assert.equal(rr.calls, 0, `no Math.random call while a V23.replay function runs: ${rr.sites.join(' | ')}`);
+    assert.deepEqual(errors, []);
+});
+
+// AGENT_ORDER and ENEMY_ARCHETYPE_ORDER as the game declares them (the assertions above compare indices)
+const AGENT_ORDER = ['jett', 'phoenix', 'sova', 'sage', 'reyna', 'omen', 'raze', 'killjoy', 'cypher', 'brimstone', 'viper', 'yoru', 'neon', 'chamber', 'kayo', 'skye', 'fade', 'breach', 'iso', 'clove', 'gekko', 'deadlock', 'harbor', 'astra', 'vyse', 'tejo', 'waylay', 'veto', 'miks'];
+function AGENT_INDEX(id) { return AGENT_ORDER.indexOf(id); }
+function ARCH_INDEX(id) { return ['standard', 'rusher', 'sniper', 'armored'].indexOf(id); }
