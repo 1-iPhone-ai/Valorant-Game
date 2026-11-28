@@ -11,8 +11,12 @@
 //   killcam-after    a replay frame after it (B as Brimstone with the recorded new kit, colours and scale)
 //   killcam-ghost    the slow-motion finish (your agent's world LOD toppling)
 //   recap            the death recap element during the kill cam
+//   recap-off        the whole screen with the kill cam off (Wave): the recap outside a replay, two sources
 //   mvp              the round MVP card (the DOM card: V23.stage.renderPose is WP3's)
-//   mvp-cell         the same card with renderPose answering true (layout only: the clear cell WP3's pose draws into)
+//   mvp-cell         the same card with renderPose answering true (layout only: the clear cell WP3's pose draws into;
+//                    the round card's cell is hidden at the compact size, so 480x270 shows the DOM card alone)
+//   recap-post       the whole screen in a Match post-round lost to a bot, after the kill cam's clip: the recap beside
+//                    V2.2's round MVP card
 // Usage: NODE_PATH=tests/node_modules node tests/tools/screens-shots.js [--out <dir>] [--sizes 1920x1080,480x270]
 //        [--only killcam|mvp]
 const path = require('path'), fs = require('fs');
@@ -54,7 +58,9 @@ async function shoot(browser) {
         await frames(2);
     };
     if (ONLY !== 'mvp') await killcam(page, frames, snap);
+    if (ONLY !== 'mvp') await recapOff(page, frames, snap);
     if (ONLY !== 'killcam') await mvps(page, frames, snap);
+    if (ONLY !== 'killcam') await recapPost(page, frames, snap);
     const prog = await page.evaluate(() => [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls]);
     console.log(tag, 'programs', prog, 'errors', errors);
     await ctx.close();
@@ -118,6 +124,47 @@ async function killcam(page, frames, snap) {
     console.log(tag, JSON.stringify(info));
     await page.evaluate(() => { window.__holdPt = null; replayDirector.skip(); });
     await page.waitForFunction(() => !replayDirector.clip && game.health > 0, null, { timeout: 60000 });
+}
+
+// the kill cam off (Wave): the respawn's V2.2 callback is held while the recap is shot, then run
+async function recapOff(page, frames, snap) {
+    await page.evaluate(() => {
+        game.userSettings.killCam = false;
+        window.__ar = replayDirector.afterReplays;
+        replayDirector.afterReplays = function (fn) { window.__heldRespawn = fn; };
+        game.shield = 25;
+        takeDamage(9, __a.mesh.position, { label: 'Incendiary Mortar' });
+        for (let i = 0; i < 10 && game.health > 0; i++) takeDamage(22, __a.mesh.position, { enemy: __a, weapon: V23.replay.weaponLabel(__a) });
+    });
+    await page.waitForFunction(() => { const el = document.getElementById('death-recap'); return el.classList.contains('visible') && getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0; }, null, { timeout: 30000 });
+    await snap('recap-off');
+    console.log('recap-off', JSON.stringify(await page.evaluate(() => document.getElementById('death-recap').innerText)));
+    await page.waitForFunction(() => typeof __heldRespawn === 'function', null, { timeout: 30000 });
+    await page.evaluate(() => { replayDirector.afterReplays = __ar; game.userSettings.killCam = true; const fn = __heldRespawn; window.__heldRespawn = null; replayDirector.afterReplays(fn); });
+    await page.waitForFunction(() => game.health === 100, null, { timeout: 60000 });
+}
+
+// a Match round lost to a bot: the kill cam plays (skipped once it has started), then the held post-round with the recap
+// and V2.2's round MVP card
+async function recapPost(page, frames, snap) {
+    await page.evaluate(() => { clearInterval(window.__god); window.__god = null; replayDirector.stop(); if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now(); });
+    await page.waitForFunction(() => { replayDirector.stop(); if (matchMode.phase === 'post' || matchMode.phase === 'buy') matchMode.phaseEndsAt = performance.now(); return matchMode.phase === 'live'; }, null, { timeout: 60000, polling: 200 });
+    await page.evaluate(() => {
+        const p = characterController.position, e = enemyObjects.find((x) => x.isActive && !x.hit);
+        e.mesh.position.set(p.x + 2, 0, p.z - 7); e.poseDirty = true; syncEnemyBroadphase(e);
+        damageEnemyActor(e, 12, performance.now(), Date.now(), 'Vandal', 'torso');
+        damageEnemyActor(e, 8, performance.now(), Date.now(), 'Vandal', 'head');
+        window.__start0 = V23.replay._stats.startAt;
+        game.shield = 25;
+        takeDamage(9, e.mesh.position, { label: 'Incendiary Mortar' });
+        for (let i = 0; i < 12 && game.health > 0; i++) takeDamage(22, e.mesh.position, { enemy: e, weapon: V23.replay.weaponLabel(e) });
+        matchMode.phaseEndsAt = performance.now() + 600000;
+    });
+    await page.waitForFunction(() => { if (replayDirector.clip) { replayDirector.skip(); return false; } return V23.replay._stats.startAt !== __start0 && !replayDirector.busy(); }, null, { timeout: 60000, polling: 100 });
+    await page.evaluate(() => { clearTimeout(replayDirector._mvpT); document.getElementById('round-mvp').classList.add('visible'); });
+    await page.waitForFunction(() => { const el = document.getElementById('death-recap'); return el.classList.contains('visible') && getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0; }, null, { timeout: 30000 });
+    await snap('recap-post');
+    console.log('recap-post', JSON.stringify(await page.evaluate(() => ({ recap: document.getElementById('death-recap').innerText, mvp: document.getElementById('round-mvp').innerText, phase: matchMode.phase }))));
 }
 
 async function mvps(page, frames, snap) {

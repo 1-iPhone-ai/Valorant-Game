@@ -18,14 +18,20 @@
 //    held into the clip does not skip its first frames; killCam off means no clip and V2.2's 3 s respawn;
 //  - the recap (fields at 480x270, inside the viewport, clear of the kill cam's skip prompt and agent tag): killer
 //    agent, codename, role chip, archetype badge, distance, health and armour, weapon, 'took' with the shield / health
-//    split, 'dealt' with hits, head / body / legs counts and HS% (an ability hit counts without a location);
+//    split, 'dealt' with hits, head / body / legs counts and HS% (an ability hit counts without a location); its compact
+//    two-column layout outside a replay (the kill cam off, and a Match post-round after the clip) measured, not read:
+//    inside the viewport, its top on screen, every killer field inside the killer column and none over the took / dealt
+//    rows, nothing past the panel's edges;
 //  - a mortar death names its caster's agent, starts no kill cam and keeps the 3 s respawn;
 //  - Agent Identity off: V2.2's ghost figure, no agent tag, no kit or archetype override, no agent in the recap;
-//  - M2 (Match): rs.you and rs.byEnemy (first blood, kills on you, damage to you); the MVP from them (a won round: you;
-//    a lost one: the killer); V23.stage.renderPose(agentId, the .mvp-pose cell's rect, the look's mvp clip, 2500) when
-//    the stage answers (a spy answering true: WP3's renderPose is still the stub, so the pose itself is checked by the
-//    coordinator after both merge); the DOM card alone with the stub, with no data and with identity off; the pose
-//    hides with the card; the match MVP beside #match-result; the card and result texts V2.2's;
+//  - M2 (Match): rs.you and rs.byEnemy (first blood, kills on you, damage to you); the MVP from them (a won round: you,
+//    posed even without a kill or damage, tallied only with one; a lost one: the killer); V23.stage.renderPose(agentId,
+//    the .mvp-pose cell's rect, the look's mvp clip, 2500) alone when the stage answers (a spy answering true: WP3's
+//    renderPose is still the stub, so the pose itself is checked by the coordinator after both merge; this test checks
+//    only that renderPose was called with the cell's rect), never V23.stage.open / close, and renderPose(null) to stop a
+//    pose the stage took when its card hides; the DOM card alone with the stub, with no data, with identity off and at
+//    the compact size (the round cell hidden there); the pose hides with the card; the match MVP beside #match-result;
+//    the card and result texts V2.2's;
 //  - the ring reset on a mode change and on a map change;
 //  - zero Math.random calls while a V23.replay function runs; programs == watermark, 0 stalls, no page errors.
 const { test, after } = require('node:test');
@@ -46,6 +52,39 @@ const INIT = () => {
 test('replay identity: recorded agents across respawns, liveIntact, the agent ghost, skips, the recap, the MVP pose', { timeout: 600000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: INIT });
     const [, watermark0] = await programState(page);
+    // the recap once it has settled (V2.2's 0.2 s fade and slide finished: the element's own state, no fixed sleep)
+    const recapSettled = () => page.waitForFunction(() => {
+        const el = document.getElementById('death-recap');
+        return el && el.classList.contains('visible') && getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0;
+    }, null, { timeout: 30000 });
+    // the compact recap's geometry (outside a replay): the panel inside the viewport, every killer field inside the killer
+    // column and none over the took / dealt rows, nothing past the panel's edges (measured: innerText passes overlaps)
+    const recapFit = () => evaluate(() => {
+        const R = (el) => { const x = el.getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; };
+        const over = (p, q) => p.l < q.r - 0.5 && q.l < p.r - 0.5 && p.t < q.b - 0.5 && q.t < p.b - 0.5;
+        const el = document.getElementById('death-recap'), rc = R(el);
+        const killer = el.querySelector('.v23-recap-killer'), rows = el.querySelector('.v23-recap-rows');
+        const kr = R(killer), rr = R(rows);
+        const kids = [...killer.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().width > 0).map((x) => ({ c: x.className || x.tagName, r: R(x) }));
+        return {
+            vw: innerWidth, vh: innerHeight, rc, kr, rr, replay: document.body.classList.contains('replay-active'),
+            inside: rc.l >= 0 && rc.t >= 0 && rc.r <= innerWidth && rc.b <= innerHeight,
+            overRows: kids.filter((d) => over(d.r, rr)).map((d) => d.c),
+            outOfColumn: kids.filter((d) => d.r.l < kr.l - 0.5 || d.r.r > kr.r + 0.5).map((d) => d.c),
+            clipped: [...el.querySelectorAll('*')].filter((x) => { const q = x.getBoundingClientRect(); return q.width > 0 && (q.left < rc.l - 1 || q.right > rc.r + 1 || q.top < rc.t - 1 || q.bottom > rc.b + 1); }).map((x) => x.className || x.tagName),
+            rows: [...rows.querySelectorAll('.death-recap-row')].filter((x) => x.getBoundingClientRect().width > 0).length,
+            text: el.innerText
+        };
+    });
+    const assertFit = (f, what) => {
+        assert.deepEqual([f.vw, f.vh, f.replay], [480, 270, false], `${what}: 480x270, outside a replay`);
+        assert.ok(f.inside, `${what}: the recap fits the viewport, its KILLED BY line on screen: ${JSON.stringify(f.rc)}`);
+        assert.ok(f.kr.r <= f.rr.l, `${what}: two columns, the killer block left of the rows: ${JSON.stringify([f.kr, f.rr])}`);
+        assert.deepEqual(f.overRows, [], `${what}: no killer field over the took / dealt rows`);
+        assert.deepEqual(f.outOfColumn, [], `${what}: every killer field inside the killer column`);
+        assert.deepEqual(f.clipped, [], `${what}: nothing past the panel's edges`);
+        for (const s of ['KILLED BY', 'took', 'dealt']) assert.ok(f.text.includes(s), `${what}: shows ${s}: ${f.text}`);
+    };
     const setup = await evaluate(() => {
         tacticalEnhancements.toggleWingmanAI(false);   // no wingman shoots the frozen bots
         window.updateEnemies = () => {};
@@ -367,6 +406,22 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(off, false, 'killCam off: no clip');
     await page.waitForFunction(() => game.health === 100, null, { timeout: 60000 });
     assert.ok(await evaluate(() => performance.now() - __deadAt >= 2900), 'the 3 s respawn');
+    // the compact recap with the kill cam off (two sources: a mortar and the killer), measured settled: the respawn's
+    // V2.2 callback is held (afterReplays keeps it) and run once the panel is measured
+    await evaluate(() => {
+        window.__ar = replayDirector.afterReplays;
+        replayDirector.afterReplays = function (fn) { window.__heldRespawn = fn; };
+        game.shield = 25;
+        takeDamage(9, __a.mesh.position, { label: 'Incendiary Mortar' });
+        for (let i = 0; i < 10 && game.health > 0; i++) takeDamage(22, __a.mesh.position, { enemy: __a, weapon: V23.replay.weaponLabel(__a) });
+    });
+    await page.waitForFunction(() => typeof __heldRespawn === 'function', null, { timeout: 30000 });
+    await recapSettled();
+    const offFit = await recapFit();
+    assertFit(offFit, 'kill cam off');
+    assert.equal(offFit.rows, 2, 'kill cam off: both sources shown');
+    await evaluate(() => { replayDirector.afterReplays = __ar; const fn = __heldRespawn; window.__heldRespawn = null; replayDirector.afterReplays(fn); });
+    await page.waitForFunction(() => game.health === 100, null, { timeout: 60000 });
     await evaluate(() => document.querySelector('#setting-killcam-pills [data-killcam="on"]').click());
 
     // ---- a mortar death: its caster in the recap, no kill cam, the 3 s respawn ----------------------------------------
@@ -430,7 +485,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         const out = { liveD: S.d, liveW: frac(w()), hit: b.hit, qBefore: before[before.length - 1].q, aBefore: before[before.length - 1].a, archWant: ENEMY_ARCHETYPE_ORDER.indexOf(b.archetype) + 1,
             qNewest: after[after.length - 1].q, qAfterMax: Math.max(...after.map((r) => r.q)) };
         const calls = [], kr = V23.bots.kitRep;
-        V23.bots.kitRep = function (e, rec) { if (e === b && rec) calls.push({ lookIdx: rec.lookIdx, d: rec.d }); return kr.apply(this, arguments); };
+        V23.bots.kitRep = function (e, rec) { if (e === b && rec) calls.push({ lookIdx: rec.lookIdx, d: rec.d, orb: rec.orb }); return kr.apply(this, arguments); };
         const draw = (t) => {
             replayDirector.clip = { kind: 'highlight', from: t - 100, to: t + 60000, slowFrom: t + 1e9, slowRate: 1, tag: 'TEST', name: 'TEST', color: '#fff' };
             replayDirector.pt = t; replayDirector.lastReal = performance.now(); replayDirector.lastShotT = t;
@@ -459,8 +514,8 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(dz.alive.shown, true, 'the frame recorded alive draws B');
     assert.ok(Math.abs(dz.alive.w) < 1e-6, `the frame recorded alive draws no dissolve (instanceKit w fraction ${dz.alive.w})`);
     assert.equal(dz.alive.hit, false, 'its live death is held out of the frame');
-    assert.deepEqual(dz.alive.call, { lookIdx: AGENT_INDEX(await evaluate(() => __b.agentId)), d: 0 }, 'kitRep gets the recorded agent and dissolve 0');
-    assert.ok(dz.dying.call && Math.abs(dz.dying.call.d - (dz.qNewest - 1) / 30) < 1e-9, `a frame recorded while dissolving passes its recorded dissolve to kitRep (${JSON.stringify(dz.dying.call)})`);
+    assert.deepEqual(dz.alive.call, { lookIdx: AGENT_INDEX(await evaluate(() => __b.agentId)), d: 0, orb: false }, 'kitRep gets the recorded agent, dissolve 0 and no windup orb');
+    assert.ok(dz.dying.call && Math.abs(dz.dying.call.d - (dz.qNewest - 1) / 30) < 1e-9 && dz.dying.call.orb === false, `a frame recorded while dissolving passes its recorded dissolve (q - 1) / 30 and no orb to kitRep (${JSON.stringify(dz.dying.call)})`);
     assert.deepEqual([dz.alive.hitAfter, dz.dying.hitAfter, dz.alive.same, dz.dying.same, dz.liveIntact], [true, true, true, true, true], 'enemy.hit and the live world are back after each frame');
     await frames(3);
     const dzLive = await evaluate(() => { const b = __b, pg = b.page, k = pg ? pg.members.indexOf(b) : -1, x = pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null; return x === null ? null : x - Math.floor(x + 1e-4); });
@@ -503,12 +558,14 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(c1.rs.you.damage, Math.round(c1.rs.dmg));
     assert.deepEqual([c1.mvp.who, c1.mvp.agentId, c1.mvp.score], ['you', 'omen', 150 * n1 + c1.rs.you.damage + 50], 'a won round: you, scored 150 x kills + damage + 50 x first blood');
     assert.deepEqual([c1.pose && c1.pose.ok, c1.cls, c1.cell, c1.mvp.posed], [false, false, false, false], 'the stub: the DOM card alone');
-    // round 2, lost to a bot, the stage answering: the pose on the card
+    // round 2, lost to a bot, the stage answering: the pose on the card (at 1280x720: the round card's cell is hidden at the
+    // compact size)
     await evaluate(() => {
         const st = V23.stage;
         window.__stage = { rp: st.renderPose, open: st.open, close: st.close };
-        window.__poses = []; window.__opens = 0; window.__closes = 0;
+        window.__poses = []; window.__opens = 0; window.__closes = 0; window.__stops = 0;
         st.renderPose = function (agentId, rect, clip, ms) {
+            if (!agentId) { __stops++; return false; }   // renderPose(null): stop the pose
             const c = document.querySelector('#match-result .mvp-pose') || document.querySelector('#round-mvp .mvp-pose'), cr = c ? c.getBoundingClientRect() : null;
             const host = c ? c.parentNode : null;
             __poses.push({ agentId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, clip, ms,
@@ -523,14 +580,21 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         st.close = function (ctx) { if (ctx === 'mvp') __closes++; return __stage.close.call(this, ctx); };
     });
     await toLive(2);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await frames(3);
     const lost = await evaluate(() => {
         clearInterval(__god);
+        window.__start0 = V23.replay._stats.startAt;
         const e = enemyObjects.find((x) => x.isActive && !x.hit);
         game.shield = 0;
         for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, e.mesh.position, { enemy: e, weapon: V23.replay.weaponLabel(e) });
-        return { slot: e.slot, agentId: e.agentId, clip: V23.core.resolve(e.agentId).mvp, short: ENEMY_ARCHETYPES[e.archetype].shortName, phase: matchMode.phase };
+        const cam = !!(replayDirector.pending && replayDirector.pending.clip && replayDirector.pending.clip.kind === 'killcam');
+        if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now() + 600000;   // the post-round held for the recap checks
+        clearTimeout(replayDirector._mvpT);   // the card stays up for the checks (hidden below as V2.2's timeout hides it)
+        return { slot: e.slot, agentId: e.agentId, clip: V23.core.resolve(e.agentId).mvp, short: ENEMY_ARCHETYPES[e.archetype].shortName, phase: matchMode.phase, cam };
     });
     assert.equal(lost.phase, 'post');
+    assert.equal(lost.cam, true, 'a kill cam is queued');
     const c2 = await card();
     const p2 = await evaluate(() => __poses.slice());
     assert.ok(c2.visible && /ROUND 2 MVP/.test(c2.text) && c2.text.includes(lost.short) && /took you down • 100 damage to you/.test(c2.text), `V2.2's card: ${c2.text}`);
@@ -548,11 +612,24 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(p2[0].rect[k] - settled2[k]) < 0.5, `renderPose got the cell's settled rect (${k}: ${p2[0].rect[k]} vs ${settled2[k]})`);
     assert.ok(p2[0].rect.width >= 16 && p2[0].rect.height >= 16);
     assert.ok(c2.cls && c2.cell, 'the card shows the pose cell');
-    assert.equal(await evaluate(() => __opens), 1, 'the stage opened for \'mvp\'');
-    // the pose hides with the card (V2.2's timeout)
-    await page.waitForFunction(() => !document.getElementById('round-mvp').classList.contains('visible'), null, { timeout: 60000 });
+    assert.deepEqual(await evaluate(() => [__opens, __closes, __stops]), [0, 0, 0], 'renderPose alone: no stage context opened or closed, nothing stopped');
+    // the pose hides with the card (as V2.2's timeout hides it), stopped on the stage with renderPose(null)
+    await evaluate(() => document.getElementById('round-mvp').classList.remove('visible'));
     await frames(2);
-    assert.deepEqual(await evaluate(() => [document.getElementById('round-mvp').classList.contains('v23-pose'), !!document.querySelector('#round-mvp .mvp-pose'), __closes]), [false, false, 1], 'the pose hides with the card');
+    assert.deepEqual(await evaluate(() => [document.getElementById('round-mvp').classList.contains('v23-pose'), !!document.querySelector('#round-mvp .mvp-pose'), __stops, __opens, __closes]), [false, false, 1, 0, 0], 'the pose hides with the card and is stopped on the stage');
+    // the recap after the kill cam's clip, in the held post-round at 480x270: the compact two columns, measured
+    await page.waitForFunction(() => {
+        if (replayDirector.clip) { replayDirector.skip(); return false; }
+        return V23.replay._stats.startAt !== __start0 && !replayDirector.busy();
+    }, null, { timeout: 60000, polling: 100 });
+    await page.setViewportSize({ width: 480, height: 270 });
+    await frames(3);
+    await recapSettled();
+    const postFit = await recapFit();
+    assertFit(postFit, 'Match post-round after the clip');
+    assert.equal(postFit.rows, 1, 'one source (the killer)');
+    assert.ok(postFit.text.includes(lost.short), `the killer's shortName: ${postFit.text}`);
+    assert.equal(await evaluate(() => matchMode.phase), 'post');
     // round 3, time runs out with no contact: no data, the DOM card alone
     await toLive(3);
     await evaluate(() => { window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30); matchMode.phaseEndsAt = performance.now(); });
@@ -576,7 +653,8 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await page.waitForFunction(() => { replayDirector.stop(); if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now(); return matchMode.phase === 'over'; }, null, { timeout: 120000, polling: 100 });
     const fin = await evaluate(() => {
         const el = document.getElementById('match-result');
-        return { text: el.innerText, mvp: V23.replay._state.lastMatchMvp, poses: __poses.slice(), cls: el.classList.contains('v23-pose'), active: game.activeAgent, clip: V23.core.resolve(game.activeAgent).mvp };
+        return { text: el.innerText, mvp: V23.replay._state.lastMatchMvp, poses: __poses.slice(), cls: el.classList.contains('v23-pose'), active: game.activeAgent, clip: V23.core.resolve(game.activeAgent).mvp,
+            stops: __stops, oc: [__opens, __closes] };
     });
     assert.ok(/VICTORY/.test(fin.text) && /ROUND MVPS/.test(fin.text) && /K\/D/.test(fin.text), 'V2.2\'s result screen');
     assert.deepEqual([fin.mvp.key, fin.mvp.rounds, fin.mvp.agentId], ['you', 3, fin.active], 'the match MVP: you, three round MVPs to one');
@@ -586,6 +664,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(pm.rect[k] - pm.cell[k]) < 0.5, `renderPose got the result cell's rect (${k})`);
     assert.ok(fin.cls && fin.mvp.posed);
     assert.equal(pm.hostPose, false, 'the result gets v23-pose only after renderPose answers');
+    assert.deepEqual([fin.stops, fin.oc], [2, [0, 0]], 'the last round card\'s pose stopped when the match pose took its place; no stage context');
     // a resize while the match pose shows: the cell measured again and renderPose given its new rect; under 760x420 the
     // cell is hidden, so the pose hides (the DOM result alone)
     const n0 = fin.poses.length;
@@ -597,18 +676,22 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(rs1.cls, true);
     await page.setViewportSize({ width: 700, height: 400 });
     await page.waitForFunction(() => !document.getElementById('match-result').classList.contains('v23-pose'), null, { timeout: 30000 });
-    const rs2 = await evaluate((n) => ({ calls: __poses.length - n, cell: !!document.querySelector('#match-result .mvp-pose'), text: document.getElementById('match-result').innerText }), n0 + 1);
-    assert.deepEqual([rs2.calls, rs2.cell], [0, false], 'a cell hidden by the small-screen rule: the pose hides, no renderPose call');
+    const rs2 = await evaluate((n) => ({ calls: __poses.length - n, cell: !!document.querySelector('#match-result .mvp-pose'), text: document.getElementById('match-result').innerText, stops: __stops }), n0 + 1);
+    assert.deepEqual([rs2.calls, rs2.cell, rs2.stops], [0, false, 3], 'a cell hidden by the small-screen rule: the pose hides and is stopped, no renderPose call');
     assert.ok(/VICTORY/.test(rs2.text), 'the result screen stays');
     await page.setViewportSize({ width: 1280, height: 720 });
     await frames(2);
-    // leaving: the mode change hides the pose and empties the ring
+    // the match pose placed again (as finish places it) at this size, then leaving: the mode change hides the pose, stops
+    // it on the stage and empties the ring
+    const again = await evaluate(() => { V23.replay.matchFinish(matchMode, true); return { cls: document.getElementById('match-result').classList.contains('v23-pose'), cell: !!document.querySelector('#match-result .mvp-pose'), stops: __stops }; });
+    assert.deepEqual(again, { cls: true, cell: true, stops: 3 }, 'the match pose shows again at 1280x720');
     const leave = await evaluate(() => {
         const r0 = V23.replay._stats.ringResets;
         tacticalDirector.setGameMode('wave');
-        return { resets: V23.replay._stats.ringResets - r0, count: replayRec.count, cls: document.getElementById('match-result').classList.contains('v23-pose'), cell: !!document.querySelector('#match-result .mvp-pose'), closes: __closes };
+        return { resets: V23.replay._stats.ringResets - r0, count: replayRec.count, cls: document.getElementById('match-result').classList.contains('v23-pose'), cell: !!document.querySelector('#match-result .mvp-pose'),
+            stops: __stops, oc: [__opens, __closes] };
     });
-    assert.deepEqual([leave.resets >= 1, leave.count, leave.cls, leave.cell, leave.closes], [true, 0, false, false, 2], 'a mode change ends the match pose');
+    assert.deepEqual([leave.resets >= 1, leave.count, leave.cls, leave.cell, leave.stops, leave.oc], [true, 0, false, false, 4, [0, 0]], 'a mode change ends the match pose (stopped on the stage), no stage context');
     await evaluate(() => { clearInterval(__god); const st = V23.stage; st.renderPose = __stage.rp; st.open = __stage.open; st.close = __stage.close; });
 
     // ---- the round card: V2.2's slide-in kept on the stub path, a won round with no kill or damage, a resize ------------
@@ -634,32 +717,47 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.deepEqual([slide.who, slide.posed, slide.cls, slide.cell], ['you', false, false, false], 'the stub: the DOM card alone');
     assert.equal(slide.slide, 1, 'V2.2\'s 8 px slide-in still runs on the card (no transform change from the pose path)');
     assert.deepEqual(slide.tally, { you: 1 });
-    await evaluate(() => __hideCard());
-    await cardIdle();
-    const empty = await evaluate(() => __fakeRound(0, 0));
-    assert.deepEqual([empty.who, empty.posed, empty.cell, empty.tally], [null, false, false, { you: 1 }], 'a won round with no kill and no damage has no MVP (V2.2\'s youMvp) and is not tallied');
-    // the stage answering: the pose shows, and a resize gives renderPose the cell's new rect
+    // the stage answering: a won round with no kill and no damage poses you (V2.2's card names YOU) but is not tallied
+    // (V2.2's youMvp, so the match MVP agrees with ROUND MVPS); a won round with a kill: the pose, V2.2's slide-in kept,
+    // and a resize gives renderPose the cell's new rect; at the compact size the round cell is hidden: the pose hides and
+    // is stopped on the stage
     await evaluate(() => {
         const st = V23.stage;
-        window.__poses = [];
-        st.renderPose = function (agentId, rect, clip, ms) { const c = document.querySelector('#round-mvp .mvp-pose'), r = c ? c.getBoundingClientRect() : null; __poses.push({ agentId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, vw: innerWidth, cell: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null }); return true; };
+        window.__poses = []; window.__stops = 0;
+        st.renderPose = function (agentId, rect, clip, ms) {
+            if (!agentId) { __stops++; return false; }
+            const c = document.querySelector('#round-mvp .mvp-pose'), r = c ? c.getBoundingClientRect() : null;
+            __poses.push({ agentId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, vw: innerWidth, cell: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null });
+            return true;
+        };
         __hideCard();
     });
     await cardIdle();
+    const empty = await evaluate(() => Object.assign(__fakeRound(0, 0), { tallied: V23.replay._state.lastMvp.tally, agentId: V23.replay._state.lastMvp.agentId, active: game.activeAgent, calls: __poses.length }));
+    assert.deepEqual([empty.who, empty.posed, empty.cls, empty.cell, empty.calls, empty.agentId], ['you', true, true, true, 1, empty.active], 'a won round with no kill and no damage: your agent posed on the card (it names YOU)');
+    assert.deepEqual([empty.tallied, empty.tally], [false, { you: 1 }], 'and not tallied (V2.2\'s youMvp)');
+    await evaluate(() => __hideCard());
+    await cardIdle();
+    assert.deepEqual(await evaluate(() => [__stops, !!document.querySelector('#round-mvp .mvp-pose')]), [1, false], 'the pose hides with its card and is stopped on the stage');
     const shown = await evaluate(() => __fakeRound(1, 100));
-    assert.deepEqual([shown.posed, shown.cls, shown.cell, shown.slide], [true, true, true, 1], 'the pose on the card, V2.2\'s slide-in kept');
+    assert.deepEqual([shown.posed, shown.cls, shown.cell, shown.slide, shown.tally], [true, true, true, 1, { you: 2 }], 'the pose on the card, V2.2\'s slide-in kept, tallied');
     await page.waitForFunction(() => document.getElementById('round-mvp').getAnimations().length === 0, null, { timeout: 30000 });
-    const settled = await evaluate(() => ({ first: __poses[0], cell: __cellRect('#round-mvp .mvp-pose') }));
+    const settled = await evaluate(() => ({ first: __poses[__poses.length - 1], cell: __cellRect('#round-mvp .mvp-pose'), n: __poses.length }));
     for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(settled.first.rect[k] - settled.cell[k]) < 0.5, `renderPose got the round cell's settled rect (${k}: ${settled.first.rect[k]} vs ${settled.cell[k]})`);
     assert.ok(Math.abs(settled.first.rect.y - settled.first.cell.y - 8) < 0.5, 'measured mid-slide (translateY(-8px)), the rect is where the card settles');
-    await page.setViewportSize({ width: 480, height: 270 });
-    await page.waitForFunction(() => __poses.length > 1, null, { timeout: 30000 });
-    const resized = await evaluate(() => ({ last: __poses[__poses.length - 1], cell: __cellRect('#round-mvp .mvp-pose'), cls: document.getElementById('round-mvp').classList.contains('v23-pose') }));
-    assert.equal(resized.last.vw, 480);
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await page.waitForFunction((n) => __poses.length > n, settled.n, { timeout: 30000 });
+    const resized = await evaluate(() => ({ last: __poses[__poses.length - 1], cell: __cellRect('#round-mvp .mvp-pose'), cls: document.getElementById('round-mvp').classList.contains('v23-pose'), n: __poses.length }));
+    assert.equal(resized.last.vw, 1100);
     for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(resized.last.rect[k] - resized.cell[k]) < 0.5, `after a resize renderPose got the round cell's new rect (${k})`);
     assert.equal(resized.cls, true);
+    await page.setViewportSize({ width: 480, height: 270 });
+    await page.waitForFunction(() => !document.getElementById('round-mvp').classList.contains('v23-pose'), null, { timeout: 30000 });
+    const compact = await evaluate((n) => ({ calls: __poses.length - n, cell: !!document.querySelector('#round-mvp .mvp-pose'), stops: __stops, visible: document.getElementById('round-mvp').classList.contains('visible'), text: document.getElementById('round-mvp').innerText }), resized.n);
+    assert.deepEqual([compact.calls, compact.cell, compact.stops, compact.visible], [0, false, 2, true], 'at the compact size the round cell is hidden: the pose hides and is stopped, no renderPose call, the DOM card stays');
+    assert.ok(/ROUND 9 MVP/.test(compact.text) && /YOU/.test(compact.text), `V2.2's card: ${compact.text}`);
     await evaluate(() => __hideCard());
-    await page.waitForFunction(() => !document.getElementById('round-mvp').classList.contains('v23-pose') && !document.querySelector('#round-mvp .mvp-pose'), null, { timeout: 30000 });
+    await cardIdle();
     await evaluate(() => { V23.stage.renderPose = __stage.rp; });
     await page.setViewportSize({ width: 480, height: 270 });
     await frames(3);
