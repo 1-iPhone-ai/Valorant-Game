@@ -188,6 +188,8 @@ async function mvps(page, frames, snap) {
             damageEnemyActor(alive[0], 9999, performance.now(), Date.now(), 'Vandal', 'head');
             for (const e of alive.slice(1)) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Vandal', 'torso');
             replayDirector.stop();
+            // the card and the post-round held in the same call (at 1920x1080 x2 a frame can outlast the 4.5 s post-round)
+            if (matchMode.phase === 'post') { clearTimeout(replayDirector._mvpT); matchMode.phaseEndsAt = performance.now() + 600000; }
         });
         await page.waitForFunction(() => document.getElementById('round-mvp').classList.contains('visible'), null, { timeout: 30000 });
         // the card and the post-round pause stay up for the shots (frames at 1920x1080 x2 take seconds)
