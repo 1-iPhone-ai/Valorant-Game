@@ -3557,6 +3557,103 @@
         /* ===== V2.3 CSS SHOWROOM [WP3] ===== */
         /* Owner: WP3. The stage cells stay hidden until the SHOWROOM block shows them. */
         #agent-stage, #mm-stage { display: none; }
+        /* V2.3: the stage cells are see-through: the SHOWROOM block's last canvas pass draws the agent into their rect
+           (the rect is measured on open, resize and layout changes). Drag, pinch, wheel and double-tap act on them. */
+        .agent-picker-overlay.visible #agent-stage, .main-menu.visible #mm-stage { display: block; }
+        #agent-stage, #mm-stage { position: relative; min-width: 0; min-height: 0; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+        #agent-stage:active, #mm-stage:active { cursor: grabbing; }
+        /* V2.3: the main menu's showcase cell, right of the menu (where V2.2's figure stood) */
+        .main-menu #mm-stage { position: absolute; right: 7vw; top: 5vh; width: min(30vw, 520px); height: 68vh; }
+        body.agent-select .main-menu #mm-stage { display: none; }
+        /* V2.3: the in-game picker: stage | roster | inspector. The stage cell is transparent (the stage pass paints it:
+           a dark slate and a halo behind the agent) and the 86% backdrop and blur move onto the roster and inspector
+           panels, a smaller blurred area. */
+        .agent-picker-overlay { background: none; backdrop-filter: none; }
+        body.menu-open.agent-select .agent-picker-overlay { background: linear-gradient(270deg, rgba(6, 11, 19, 0.85) 0%, rgba(6, 11, 19, 0.5) 30%, rgba(6, 11, 19, 0) 45%); }
+        .agent-picker-panel { width: min(1400px, 96vw); height: min(90vh, 860px); max-height: 94vh; background: none; border: none; box-shadow: none; padding: 0; gap: 10px; box-sizing: border-box; }
+        .agent-picker-header, .agent-picker-grid, .agent-inspector-panel { background: rgba(6, 11, 19, 0.86); backdrop-filter: blur(8px); border: 1px solid rgba(56, 246, 255, 0.28); border-radius: 8px; }
+        .agent-picker-header { padding: 10px 14px; }
+        .agent-picker-body { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(220px, 30%) minmax(0, 1fr) 320px; gap: 12px; overflow: hidden; }
+        #agent-stage { border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); box-sizing: border-box; }
+        .agent-picker-grid { max-height: none; min-height: 0; height: 100%; box-sizing: border-box; align-content: start; padding: 8px; overflow-y: auto; overflow-x: hidden; }
+        .agent-inspector-panel { min-height: 0; overflow-y: auto; box-sizing: border-box; }
+        /* V2.3: in play the HUD under the now see-through overlay is hidden while the picker is open (the main menu's rule) */
+        body.v23-picker:not(.menu-open) #ui-root > *:not(#agent-picker-overlay):not(#settings-panel):not(#main-menu) { visibility: hidden; }
+        /* V2.3: the cards are built once; filters and the lock only toggle classes */
+        .agent-picker-card.v23-hide { display: none; }
+        .agent-picker-card:not(.active-agent) .agent-card-locked-badge { display: none; }
+        .agent-picker-card:focus-visible { outline: 2px solid var(--card-accent, #38f6ff); outline-offset: 1px; }
+        .agent-picker-card.gp-focus { outline: 2px solid #ffd166; outline-offset: 1px; }
+        /* V2.3: the inspector's 4 rows (updated in place) are preview buttons, at least 44 px tall; V2.2's list stays in the
+           DOM, filled as before, but hidden */
+        .agent-inspector-panel.v23-rows #inspector-abilities-list { display: none; }
+        .v23-ability-rows { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+        .v23-ability-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; box-sizing: border-box; text-align: left; font: inherit; color: inherit;
+            background: rgba(20, 30, 46, 0.82); border: 1px solid rgba(255, 255, 255, 0.06); border-left: 3px solid #38f6ff; border-radius: 5px; padding: 7px 9px; cursor: pointer; }
+        .v23-ability-row:hover, .v23-ability-row:focus-visible, .v23-ability-row.gp-focus { background: rgba(36, 54, 78, 0.95); outline: none; }
+        .v23-ability-row.gp-focus { box-shadow: 0 0 0 2px #ffd166 inset; }
+        .v23-ability-row .inspector-ability-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+        .v23-ability-row .inspector-ability-desc { display: block; }
+        .v23-play { flex: 0 0 auto; font-size: 12px; color: #e2e8f0; opacity: 0.8; }
+        .v23-key { display: none; }
+        .v23-pad-hint { display: none; flex: 0 0 auto; font-size: 10px; font-weight: 900; padding: 2px 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); color: #ffd166; }
+        .v23-pad-hints { display: none; font-size: 9px; color: #94a3b8; letter-spacing: 1px; line-height: 1.4; }
+        body.v23-pad .v23-pad-hint { display: inline-block; }
+        body.v23-pad .v23-pad-hints { display: block; }
+        /* V2.3: touch: the on-screen controls are hidden while the picker is open; a large LOCK IN */
+        body.v23-picker .touch-controls, body.v23-picker .action-buttons { display: none !important; }
+        body.touch-ui .agent-picker-lock-btn { min-height: 52px; font-size: 15px; position: sticky; bottom: 0; }
+        /* V2.3: Agent Select from the main menu (large screens): the stage stands left of the roster, where V2.2's figure was */
+        @media (min-width: 761px) and (min-height: 481px) {
+            body.menu-open.agent-select .agent-picker-panel { height: 94vh; }
+            body.menu-open.agent-select .agent-picker-body { grid-template-columns: minmax(0, 1fr) 300px; }
+            body.menu-open.agent-select #agent-stage { position: absolute; left: 3vw; top: 4vh; width: calc(91vw - min(760px, 60vw)); height: 92vh; border: none; }
+        }
+        /* V2.3: small landscape (width <= 760 px or height <= 480 px, the 480x270 harness view included): stage left at 40%;
+           right: the role tabs as a scrolling row, a 5-column icon grid, the inspector collapsed to 4 buttons and a sticky
+           LOCK IN */
+        @media (max-width: 760px), (max-height: 480px) {
+            .agent-picker-overlay { align-items: stretch; justify-content: stretch; }
+            .agent-picker-panel, body.menu-open.agent-select .agent-picker-panel { width: 100vw; height: 100vh; max-height: 100vh; margin: 0; padding: 4px; gap: 4px; }
+            .agent-picker-header { flex-wrap: nowrap; padding: 3px 5px; gap: 5px; }
+            .agent-picker-title { display: none; }
+            .agent-role-tabs { flex-wrap: nowrap; overflow-x: auto; flex: 1 1 auto; min-width: 0; scrollbar-width: none; gap: 4px; }
+            .agent-role-tab { flex: 0 0 auto; padding: 4px 8px; font-size: 10px; min-height: 28px; }
+            .agent-picker-header .buy-close-btn { flex: 0 0 auto; padding: 4px 8px; font-size: 10px; min-height: 28px; }
+            .agent-picker-body, body.menu-open.agent-select .agent-picker-body { grid-template-columns: 40% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 4px; }
+            #agent-stage, body.menu-open.agent-select #agent-stage { position: relative; left: auto; top: auto; width: auto; height: auto; grid-column: 1; grid-row: 1 / span 2; border: 1px solid rgba(255, 255, 255, 0.1); }
+            .agent-picker-grid { grid-column: 2; grid-row: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px; }
+            .agent-picker-card { padding: 3px 4px; gap: 0; border-top-width: 2px; min-height: 30px; justify-content: center; }
+            .agent-picker-card:hover { transform: none; }
+            .agent-card-top, .agent-card-passive, .agent-card-kit { display: none; }
+            .agent-card-name { font-size: 9px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .agent-card-locked-badge { top: 0; right: 0; font-size: 6px; padding: 0 2px; }
+            .agent-inspector-panel { grid-column: 2; grid-row: 2; padding: 4px; gap: 4px; justify-content: flex-start; overflow: visible; }
+            .agent-inspector-panel > div:first-child { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+            .inspector-agent-name { font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+            .inspector-agent-role { font-size: 9px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .inspector-agent-passive, .v23-pad-hints { display: none !important; }
+            .v23-ability-rows { flex-direction: row; gap: 4px; }
+            .v23-ability-row { flex: 1 1 0; min-width: 0; justify-content: center; padding: 2px; gap: 3px; min-height: 44px; }
+            .v23-ability-row .inspector-ability-info { display: none; }
+            .v23-ability-row .v23-key { display: inline; font-weight: 900; font-size: 12px; }
+            .v23-ability-row .inspector-ability-icon { width: 20px; height: 20px; }
+            .v23-ability-row .inspector-ability-icon svg { width: 18px; height: 18px; }
+            .v23-ability-row .v23-play { font-size: 9px; }
+            .agent-picker-lock-btn { position: sticky; bottom: 0; min-height: 40px; padding: 6px 8px; font-size: 11px; }
+            .main-menu #mm-stage { right: 1vw; top: 3vh; width: 34vw; height: 86vh; }
+            .mm-agent-tag { right: 3vw; bottom: 3vh; font-size: 16px; letter-spacing: 2px; }
+        }
+        /* V2.3: portrait: the stage on top at 42vh, the roster and the inspector below */
+        @media (orientation: portrait) and (max-width: 760px) {
+            .agent-picker-body, body.menu-open.agent-select .agent-picker-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 42vh minmax(0, 1fr) auto; }
+            #agent-stage, body.menu-open.agent-select #agent-stage { grid-column: 1; grid-row: 1; }
+            .agent-picker-grid { grid-column: 1; grid-row: 2; }
+            .agent-inspector-panel { grid-column: 1; grid-row: 3; }
+            .main-menu #mm-stage { left: 3vw; right: 3vw; width: auto; top: 1vh; height: 30vh; }
+            .main-menu:not(.career) .mm-side { top: auto; bottom: 2vh; transform: none; }
+            .mm-agent-tag { top: 1vh; bottom: auto; right: 3vw; }
+        }
         /* ===== END V2.3 CSS SHOWROOM ===== */
         /* ===== V2.3 CSS FP [WP4] ===== */
         /* Owner: WP4. The ultimate's edge vignette: never takes the pointer, hidden until the FP block uses it. */
@@ -69034,27 +69131,1485 @@
 
         // ===== V2.3 BLOCK SHOWROOM [WP3] =====
         // Owner: WP3 (the 3D agent showroom). Only WP3 edits this block (and CSS SHOWROOM).
-        // Purpose: stageScene (exactly one HemisphereLight and one DirectionalLight, no fog, environment = scene.environment)
-        //   drawn as the last canvas pass (H4), the model swap on highlight, idles and intros, picker-scoped inputs, small
-        //   screens, the 116 previews and the stage lifecycle. Stubs only in WP1 (every handler returns false).
-        // Clocks: display clock (animate delta/now) for idles, intros, previews, drag inertia and the MVP pose.
-        V23.stage = {
-            render: function (now) { return null; },                                         // H4
-            update: function (delta, now) { return null; },                                  // H5
-            setAgent: function (agentId) { return null; },                                   // H7
-            open: function (ctx) { return null; },                                           // H8.1, H10.2
-            close: function (ctx) { return null; },                                          // H8.2, H10.3-5
-            renderGrid: function (director) { return false; },                               // H9
-            buildShowcase: function (menu) { return false; },                                // H10.1
-            menuFrame: function (menu, agentId, dt, now) { return false; },                  // H10.6
-            onKey: function (event) { return false; },                                       // H11.1
-            onWheel: function (event) { return false; },                                     // H11.2
-            onPad: function (pad, pressed, left, right, now) { return false; },              // H12.2
-            onFocus: function (el) { return null; },                                         // H12.3
-            preview: function (slot) { return false; },
-            renderPose: function (agentId, rect, clip, ms) { return false; },
-            active: function () { return false; }
-        };
+        // Purpose: the showroom (design 6): stageScene (exactly one HemisphereLight and one DirectionalLight, no fog,
+        //   environment = scene.environment) drawn as the last canvas pass (H4) into the stage cell's rect; the model swap
+        //   on highlight (H7, H12.3); idles, intros, the detail beat and the lock-in flourish from V23.motion; the
+        //   picker-scoped mouse, keyboard (H11), controller (H12) and touch input; the 29 cards built once with class
+        //   filtering (H9) and the inspector's 4 rows updated in place; the 116 previews (look-tag recipes on a prebuilt FX
+        //   pool, the sound through WP10's V23.audio.preview); open / close on every path plus the per-frame guard; the
+        //   MVP pose (renderPose, for WP9); the mainMenu adapters (H10).
+        // Clocks: the display clock only (animate's delta, accumulated in S.time, seconds): idles, intros, previews, drag
+        //   inertia, the detail beat, the lock-in flourish and the MVP pose. Sound is scheduled by WP10 on AudioContext
+        //   time. Nothing here reads gNow, the sim clock or the castFX clock.
+        //
+        // V2.3 (WP3): how the showroom works.
+        //  - Objects. Everything the stage draws is built once, at H10.1 (mainMenu.init, before the warm-up), inside
+        //    V23.core._quiet (three.js uuids draw no number from the game's Math.random stream): the scene, its two lights,
+        //    the camera, the dressing (floor disc vm, two rings flat, the backdrop vignette card on the camera, the contact
+        //    blob card), the turntable, the intro node (the rift slit and its two edge cards) and the preview pool (24
+        //    cards, 4 shells, 4 rings, 6 slabs, 2 beams, 3 devices), every mesh with frustumCulled off so the warm-up's
+        //    stage draw (V23.core.warmPost, H3d) draws and uploads all of it once. Materials come only from V23.mat (vm,
+        //    flat, card): the gun's, V2.2's menu ring's and castFX's card programs, so the stage compiles nothing. V2.2's
+        //    recoloured soldier is still constructed first, exactly as V2.2 did (its uuids are draws in the boot's
+        //    Math.random stream), then set aside and never drawn.
+        //  - mainMenu.showcase is the stage root (the Workshop gun clone parents into it) and mainMenu.figure the figure
+        //    holder (hidden in the Workshop). menuFrame (H10.6) replaces V2.2's per-frame recolour, placement and texts.
+        //  - Figures. A highlight (H7 inspectAgentInPicker, H12.3 controller focus on a card) shows that agent's show LOD
+        //    from V23.core.build(id, 'show'): the cached one, or built and upload-drawn synchronously in the same frame.
+        //    Its look comes only from V23.core.resolve (no per-agent code here): idle, intro, lock-in, MVP and gesture
+        //    clips from V23.motion.sample, posed through the figure format (bones, nodes, hand shapes, glow).
+        //  - Motion. Clips: 'intro' (at most 1.4 s), 'idle' (looping, seeded per agent by V23.motion), a slot gesture
+        //    during a preview, 'lockIn' (at most 0.4 s) and the MVP clip. Every clip change cross-fades from the pose on
+        //    screen within 120 ms. About 600 ms after the intro the detail beat pushes the camera 8% toward the look's
+        //    first detail anchor and eases back.
+        //  - The pass (H4): after the frame composite in every pipeline (direct, postFX, ultraPost), not in photo mode:
+        //    render target null, viewport and scissor to the cached rect (CSS px, GL y-flip), clearDepth (in the picker's
+        //    framed cell a colour clear to a dark slate too, so the live world never shows behind the figure: a clear, not a
+        //    draw), render, then the viewport, scissor, scissor test and clear colour put back. The rect is measured only when a ResizeObserver, a window resize,
+        //    a scroll inside the picker or an open marks it dirty, never per frame. The camera (fov 30) is fitted to the
+        //    rect's aspect so a 2.15 m figure box plus margins is always framed.
+        //  - Lifecycle: contexts 'menu' (mainMenu.show / hide), 'picker' (toggleAgentPicker open / close, 'locked' from
+        //    onAgentLocked) and 'mvp' (renderPose). The stage is active while any context is; the per-frame guard drops a
+        //    context whose owner is no longer open. Closing the last one cancels the intro and the preview (pool released,
+        //    the preview bus ramped to 0 by V23.audio.preview(null)), releases pointer capture, restores the lights and the
+        //    gun's visibility; after that update returns after one flag check (and only lets V23.core.stagedStep, which
+        //    gates itself to the menu, picker, post-round, death and killcam states, build in the background) and render
+        //    returns at once: 0 stage draws. A lock-in plays the look's flourish (at most 400 ms) after the lock, from a
+        //    holder outside the showcase root, so the lock is never delayed and mainMenu.showcase hides at once.
+        //  - Previews (stage.preview(slot)): the slot's gesture as a full-body clip; the recipe from the look
+        //    (previews[slot].recipe, else the look tags' base) chained to the second tag's impact; sized from
+        //    previews[slot].scale (AGENT_TUNING x 0.35, clamped to 2.2 m by the resolver), coloured from palette.glow and
+        //    themeColor; 1.2-2.4 s (an ultimate up to 2.8 s); the sound is V23.audio.preview(agent, slot) (the slot's
+        //    PREVIEW_SOUNDS calls and the palette layer on WP10's preview bus, inside V23.seeded). A new preview or a
+        //    highlight interrupts it. Previews never call castAbility and never touch agentSystem, abilityLook,
+        //    abilityLights, fxKit or gameNow, so they work with the sim paused or live.
+        //  - Input is scoped to the picker (H11, H12) and consumed before the gameplay switch; see onKey and onPad.
+        V23.stage = (function () {
+            const DEG = Math.PI / 180;
+            const FOV = 30, TAN = Math.tan(FOV * 0.5 * DEG);
+            const TILT_MAX = 8 * DEG, ZOOM_MIN = 0.85, ZOOM_MAX = 1.3, BASE_YAW = 0.32, BASE_PITCH = 2.5 * DEG;
+            const FADE_S = 0.12, RESET_S = 0.25, INERTIA = 6, BEAT_DELAY = 0.6, BEAT_S = 1.6;
+            const SLOTS = ['c', 'q', 'e', 'x'];
+            const ROLES = ['ALL', 'DUELIST', 'INITIATOR', 'CONTROLLER', 'SENTINEL'];
+            const POOL_SIZES = { cards: 24, shells: 4, rings: 4, slabs: 6, beams: 2, devices: 3 };
+            // V2.3: the look's detail anchors in figure space (the standard rig's numbers; the bone carries them with the pose)
+            const ANCHOR = {
+                face: [2, 0, 1.88, -0.165], head: [2, 0, 2.06, 0], sternum: [1, 0, 1.44, -0.185], chestL: [1, -0.13, 1.42, -0.18], chestR: [1, 0.13, 1.42, -0.18],
+                chestDiagL: [1, -0.08, 1.3, -0.19], chestDiagR: [1, 0.08, 1.3, -0.19], belt: [0, 0, 0.99, -0.14], hipL: [0, -0.3, 0.9, 0.01], hipR: [0, 0.3, 0.9, 0.01],
+                thighL: [11, -0.25, 0.72, 0], thighR: [9, 0.25, 0.72, 0], kneeL: [12, -0.17, 0.5, -0.09], kneeR: [10, 0.17, 0.5, -0.09], shinL: [12, -0.175, 0.3, -0.08],
+                shinR: [10, 0.175, 0.3, -0.08], back: [1, 0, 1.36, 0.18], backLow: [1, 0, 1.08, 0.16], shoulderL: [5, -0.42, 1.56, 0], shoulderR: [3, 0.42, 1.56, 0],
+                wristL: [6, -0.45, 0.97, -0.02], wristR: [4, 0.45, 0.97, -0.02]
+            };
+            const S = {
+                built: false, v22Build: false, v22: null, menu: null,
+                active: false, ctx: { menu: false, picker: false, mvp: false },
+                scene: null, cam: null, hemi: null, sun: null, root: null, turn: null, holder: null, fx: null, intro: null, linger: null,
+                dress: null, pool: null, rift: null,
+                fig: null, agentId: null, wantId: 'jett', look: null, glowMat: null,
+                // motion (display clock, seconds)
+                time: 0, clip: 'idle', clipT: 0, clipDur: 0, idleT: 0, fadeT: 1, introEnd: -1, beatT0: -1, beatW: 0,
+                poseT: null, poseCur: null, poseFrom: null, fxGlow: 1, fxHide: false,
+                lock: null,
+                // view
+                yaw: 0, yawVel: 0, tilt: 0, zoom: 1, spin: 0, spinUntil: 0, reset: null, ws: false,
+                ptrs: [], capEl: null, dragVel: 0, lastUp: { t: -1, x: 0, y: 0 }, pinch0: 0, zoom0: 1, moved: 0,
+                padRX: 0, padRY: 0, padSlot: -1, padActive: null,
+                // the rect (CSS px, relative to the canvas) and the elements it comes from
+                rect: { x: 0, y: 0, w: 0, h: 0, ok: false }, canvas: { w: 1, h: 1 }, rectDirty: true, ro: null, el: null,
+                // preview and MVP pose
+                pv: null, pose: null,
+                // DOM
+                cards: null, cardById: {}, rows: null, tap: { id: null, t: -1, x: 0, y: 0 }, lockedAt: -1, tagId: null, selId: null,
+                manual: false,
+                stats: { renders: 0, frames: 0, previews: 0, interrupted: 0, swaps: 0, builds: 0, lastDraws: 0, opens: 0, closes: 0 }
+            };
+            // scratch (no allocation in the per-frame paths)
+            const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _camL = new THREE.Vector3();
+            const _q = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qFlat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+            const _zAx = new THREE.Vector3(0, 0, 1), _yAx = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _c = new THREE.Color(), _vp0 = new THREE.Vector4(), _sc0 = new THREE.Vector4();
+            const _cc0 = new THREE.Color(), _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3();
+            const IDN = new Float32Array([0, 0, 0, 0, 0, 0, 1, 1]);
+            const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+            const sm = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+            const env = (t, a, b, c, d) => (t <= a || t >= d ? 0 : t < b ? sm((t - a) / (b - a)) : t <= c ? 1 : 1 - sm((t - c) / (d - c)));
+            const easeOut = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+            const hasDom = () => typeof document !== 'undefined';
+            // the Workshop's gun shows in place of the figure only in the main menu (not in its agent select)
+            const wsOn = () => S.ws && S.ctx.menu && !S.ctx.picker;
+            // the picker's framed cell (and its lock-in flourish) gets a solid dark base under the backdrop card
+            const solidBack = () => !!(S.ctx.picker || (S.lock && S.lock.solid));
+
+            // ---- poses: our own pose objects (the V23.motion pose shape), blended and put on the figure ------------------
+            function newPose() {
+                return { bones: new Float32Array(39), root: new Float32Array(4), scale: 1, glow: 1, nodes: {}, _keys: [], hands: { L: 'open', R: 'open' },
+                    fx: { rift: { open: 0, x: 0, y: 0, z: 0, w: 0, h: 0 } } };
+            }
+            function nodeOf(o, k) { let n = o.nodes[k]; if (!n) { n = new Float32Array(8); n[6] = 1; n[7] = 1; o.nodes[k] = n; o._keys.push(k); } return n; }
+            function poseCopy(d, s) {
+                d.bones.set(s.bones); d.root.set(s.root);
+                d.scale = s.scale === undefined ? 1 : s.scale; d.glow = s.glow === undefined ? 1 : s.glow;
+                d.hands.L = s.hands.L; d.hands.R = s.hands.R;
+                const a = s.fx.rift, b = d.fx.rift;
+                b.open = a.open; b.x = a.x; b.y = a.y; b.z = a.z; b.w = a.w; b.h = a.h;
+                for (let i = 0; i < d._keys.length; i++) d.nodes[d._keys[i]].set(IDN);
+                const K = s._keys || Object.keys(s.nodes);
+                for (let i = 0; i < K.length; i++) nodeOf(d, K[i]).set(s.nodes[K[i]]);
+                return d;
+            }
+            // V2.3: out = a (1 - k) + b k: angles, root, scale and glow lerp; hand shapes and node visibility switch at the
+            // half; the rift fades with its opening
+            function poseBlend(o, a, b, k) {
+                const j = 1 - k;
+                for (let i = 0; i < 39; i++) o.bones[i] = a.bones[i] * j + b.bones[i] * k;
+                for (let i = 0; i < 4; i++) o.root[i] = a.root[i] * j + b.root[i] * k;
+                o.scale = (a.scale || 1) * j + (b.scale || 1) * k;
+                o.glow = (a.glow === undefined ? 1 : a.glow) * j + (b.glow === undefined ? 1 : b.glow) * k;
+                o.hands.L = k < 0.5 ? a.hands.L : b.hands.L; o.hands.R = k < 0.5 ? a.hands.R : b.hands.R;
+                const ra = a.fx.rift, rb = b.fx.rift, ro = o.fx.rift, src = rb.open > 0 ? rb : ra;
+                ro.open = ra.open * j + rb.open * k; ro.x = src.x; ro.y = src.y; ro.z = src.z; ro.w = src.w; ro.h = src.h;
+                for (let i = 0; i < o._keys.length; i++) o.nodes[o._keys[i]].set(IDN);
+                const KB = b._keys, KA = a._keys;
+                for (let i = 0; i < KB.length; i++) {
+                    const key = KB[i], nb = b.nodes[key], na = a.nodes[key] || IDN, n = nodeOf(o, key);
+                    for (let c = 0; c < 7; c++) n[c] = na[c] * j + nb[c] * k;
+                    n[7] = k < 0.5 ? na[7] : nb[7];
+                }
+                for (let i = 0; i < KA.length; i++) {
+                    const key = KA[i];
+                    if (b.nodes[key] && KB.indexOf(key) >= 0) continue;
+                    const na = a.nodes[key], n = nodeOf(o, key);
+                    for (let c = 0; c < 7; c++) n[c] = na[c] * j + IDN[c] * k;
+                    n[7] = k < 0.5 ? na[7] : 1;
+                }
+                return o;
+            }
+            // V2.3: put a pose on a show root (the figure format of the PARTS header: bones, nodes, hand shapes, glow), as
+            // V23.motion.sample does for a root, plus the preview's glow pulse; allocates nothing
+            function applyPose(root, o) {
+                const info = root && root.userData && root.userData.v23;
+                if (!info || info.released) return;
+                for (let b = 0; b < 13; b++) { const n = info.bones[b]; if (n) n.rotation.set(o.bones[b * 3], o.bones[b * 3 + 1], o.bones[b * 3 + 2], 'YXZ'); }
+                const pel = info.bones[0];
+                if (pel) {
+                    const r = info.rest.pelvis;
+                    pel.position.set(r[0] + o.root[0], r[1] + o.root[1], r[2] + o.root[2]);
+                    pel.rotation.y += o.root[3];
+                    pel.scale.setScalar(o.scale || 1);
+                }
+                const nl = info.nodeList, mir = info.nodeMirror;
+                for (let i = 0; i < nl.length; i++) {
+                    const name = nl[i], node = info.nodes[name], r = info.rest[name], v = o.nodes[name], sx = mir ? mir[i] : 1;
+                    if (!node) continue;
+                    if (v) { node.position.set(r[0] + v[0], r[1] + v[1], r[2] + v[2]); node.rotation.set(v[3], v[4], v[5]); node.scale.set(sx * v[6], v[6], v[6]); node.visible = v[7] > 0.5; }
+                    else { node.position.set(r[0], r[1], r[2]); node.rotation.set(0, 0, 0); node.scale.set(sx, 1, 1); node.visible = true; }
+                }
+                const H = info.hands;
+                if (H && o.hands) {
+                    const G = H.set.geoms, gR = G[o.hands.R] || G[H.idle], gL = G[o.hands.L] || G[H.idle];
+                    if (H.R && gR && H.R.geometry !== gR) H.R.geometry = gR;
+                    if (H.L && gL && H.L.geometry !== gL) H.L.geometry = gL;
+                }
+                const gm = S.glowMat;
+                if (gm) { if (info.glowBase === undefined) info.glowBase = gm.emissiveIntensity; gm.emissiveIntensity = info.glowBase * (o.glow === undefined ? 1 : o.glow) * S.fxGlow; }
+            }
+
+            // ---- building the stage (once, H10.1, inside V23.core._quiet) ----------------------------------------------------
+            function buildStage() {
+                V23.core._quiet(function () {   // V2.3: no draw from the game's Math.random stream for these uuids
+                    const sc = new THREE.Scene();
+                    // V2.3: the environment is the game scene's, read at every draw (the warm-up's stage draw and the pass), so
+                    // the stage's MeshStandard key always equals the viewmodel's
+                    Object.defineProperty(sc, 'environment', { configurable: true, enumerable: true, get: function () { return scene.environment; }, set: function () {} });
+                    sc.background = null;
+                    sc.fog = null;
+                    const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x20242c, 0.62);
+                    const sun = new THREE.DirectionalLight(0xffffff, 0.95);
+                    sun.position.set(2.6, 4.6, -3.6);   // V2.3: a 3/4 key from the camera's upper left, no shadow
+                    sc.add(hemi, sun);
+                    const cam = new THREE.PerspectiveCamera(FOV, 0.6, 0.1, 60);
+                    sc.add(cam);
+                    const root = new THREE.Group(); root.name = 'v23:stage'; root.visible = false;
+                    const turn = new THREE.Group(); turn.name = 'v23:turntable';
+                    const holder = new THREE.Group(); holder.name = 'v23:figure';
+                    const fx = new THREE.Group(); fx.name = 'v23:previewFx';
+                    const intro = new THREE.Group(); intro.name = 'v23:intro';
+                    const linger = new THREE.Group(); linger.name = 'v23:lockIn'; linger.visible = false;
+                    turn.add(holder, fx, intro);
+                    root.add(turn);
+                    sc.add(root, linger);
+                    const plane = new THREE.PlaneGeometry(1, 1);
+                    // dressing: floor disc (vm), two rings (flat), the backdrop vignette card on the camera, the contact blob
+                    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.78, 0.05, 56), V23.mat.vm({ c: 0x121a24, r: 0.72, m: 0.3 }));
+                    disc.position.y = -0.026;
+                    const ringA = new THREE.Mesh(new THREE.RingGeometry(0.8, 0.83, 72), V23.mat.flat(0x38f6ff, 0.85));
+                    ringA.quaternion.copy(_qFlat); ringA.position.y = 0.004;
+                    const ringB = new THREE.Mesh(new THREE.RingGeometry(0.9, 0.91, 72), V23.mat.flat(0x38f6ff, 0.45));
+                    ringB.quaternion.copy(_qFlat); ringB.position.y = 0.003;
+                    const blob = new THREE.Mesh(plane, V23.mat.card(0x000000, false));
+                    blob.quaternion.copy(_qFlat); blob.position.y = 0.006; blob.scale.set(1.25, 1.0, 1); blob.material.opacity = 0.75;
+                    const back = new THREE.Mesh(plane, V23.mat.card(0x070b12, false));
+                    back.renderOrder = -10;
+                    back.material.depthWrite = false;
+                    cam.add(back);
+                    root.add(disc, ringA, ringB, blob);
+                    // the intro node: the rift slit (dark card) and its two additive edges (design 4.2)
+                    const slit = new THREE.Mesh(plane, V23.mat.card(0x020205, false)), edgeL = new THREE.Mesh(plane, V23.mat.card(0xffffff, true)), edgeR = new THREE.Mesh(plane, V23.mat.card(0xffffff, true));
+                    intro.add(slit, edgeL, edgeR);
+                    // the preview pool (design 6.8), built once and warmed with the stage
+                    const pool = { cards: [], shells: [], rings: [], slabs: [], beams: [], devices: [] };
+                    const entry = (o, mat, extra) => Object.assign({ o: o, mat: mat, busy: false, p: new Float32Array(12) }, extra || {});
+                    for (let i = 0; i < POOL_SIZES.cards; i++) { const m = new THREE.Mesh(plane, V23.mat.card(0xffffff, true)); fx.add(m); pool.cards.push(entry(m, m.material)); }
+                    const sphere = new THREE.SphereGeometry(1, 24, 16);
+                    for (let i = 0; i < POOL_SIZES.shells; i++) { const m = new THREE.Mesh(sphere, V23.mat.flat(0xffffff, 0.4)); m.material.depthWrite = false; fx.add(m); pool.shells.push(entry(m, m.material)); }
+                    const ring = new THREE.RingGeometry(0.88, 1.0, 56);
+                    for (let i = 0; i < POOL_SIZES.rings; i++) { const m = new THREE.Mesh(ring, V23.mat.flat(0xffffff, 0.8)); m.material.depthWrite = false; fx.add(m); pool.rings.push(entry(m, m.material)); }
+                    const box = new THREE.BoxGeometry(1, 1, 1);
+                    for (let i = 0; i < POOL_SIZES.slabs; i++) { const m = new THREE.Mesh(box, V23.mat.flat(0xffffff, 0.5)); m.material.depthWrite = false; fx.add(m); pool.slabs.push(entry(m, m.material)); }
+                    const beamGeo = new THREE.PlaneGeometry(1, 1); beamGeo.translate(0, 0.5, 0);
+                    for (let i = 0; i < POOL_SIZES.beams; i++) { const m = new THREE.Mesh(beamGeo, V23.mat.card(0xffffff, true)); fx.add(m); pool.beams.push(entry(m, m.material)); }
+                    const devBody = new THREE.CylinderGeometry(0.1, 0.13, 0.11, 18), devCap = new THREE.CylinderGeometry(0.05, 0.05, 0.035, 14);
+                    for (let i = 0; i < POOL_SIZES.devices; i++) {
+                        const g = new THREE.Group(), body = new THREE.Mesh(devBody, V23.mat.vm({ c: 0x1a2230, r: 0.5, m: 0.6 })), cap = new THREE.Mesh(devCap, V23.mat.vm({ c: 0xffffff, e: 0xffffff, ei: 1.2 }));
+                        body.position.y = 0.055; cap.position.y = 0.125;
+                        g.add(body, cap); fx.add(g);
+                        pool.devices.push(entry(g, cap.material, { cap: cap }));
+                    }
+                    sc.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (o.parent === fx || o.parent === intro) o.visible = false; } });
+                    for (const d of pool.devices) d.o.visible = false;
+                    S.scene = sc; S.cam = cam; S.hemi = hemi; S.sun = sun; S.root = root; S.turn = turn; S.holder = holder; S.fx = fx; S.intro = intro; S.linger = linger;
+                    S.dress = { disc: disc, ringA: ringA, ringB: ringB, blob: blob, back: back };
+                    S.rift = { slit: slit, edgeL: edgeL, edgeR: edgeR };
+                    S.pool = pool;
+                });
+                S.poseT = newPose(); S.poseCur = newPose(); S.poseFrom = newPose();
+                S.built = true;
+                bindDom();
+            }
+
+            // ---- DOM: stage cells, the observer, the pointer handlers, the cards and the rows ---------------------------------
+            function stageEls() { return hasDom() ? [document.getElementById('agent-stage'), document.getElementById('mm-stage')].filter(Boolean) : []; }
+            function bindDom() {
+                if (!hasDom()) return;
+                const dirty = () => { S.rectDirty = true; };
+                if (typeof ResizeObserver === 'function') {
+                    S.ro = new ResizeObserver(dirty);
+                    for (const el of stageEls()) S.ro.observe(el);
+                    for (const sel of ['.agent-picker-panel', '#main-menu', '#agent-picker-overlay']) { const el = document.querySelector(sel); if (el) S.ro.observe(el); }
+                }
+                window.addEventListener('resize', dirty);
+                const ov = document.getElementById('agent-picker-overlay');
+                if (ov) ov.addEventListener('scroll', dirty, true);
+                for (const el of stageEls()) {
+                    if (el.dataset.v23) continue;
+                    el.dataset.v23 = '1';
+                    el.addEventListener('pointerdown', onPtrDown);
+                    el.addEventListener('pointermove', onPtrMove);
+                    el.addEventListener('pointerup', onPtrUp);
+                    el.addEventListener('pointercancel', onPtrUp);
+                    el.addEventListener('lostpointercapture', onPtrLost);
+                    el.addEventListener('dblclick', (e) => { e.stopPropagation(); if (S.active) resetView(true); });
+                    el.addEventListener('mousedown', (e) => e.stopPropagation());
+                    el.addEventListener('click', (e) => e.stopPropagation());
+                }
+                buildRows();
+            }
+            // V2.3: the 29 cards, built once (H9): V2.2's card markup plus role=button, tabindex and aria-pressed; one
+            // delegated listener (click highlights, a pointer double-tap locks in)
+            function buildCards(grid) {
+                S.cards = [];
+                grid.innerHTML = '';
+                for (let idx = 0; idx < AGENT_ORDER.length; idx++) {
+                    const id = AGENT_ORDER[idx], def = AGENT_DEFS[id];
+                    if (!def) continue;
+                    const accent = def.themeColor || def.accent || '#38f6ff', passive = def.passiveText || def.passiveTitle || '';
+                    const card = document.createElement('div');
+                    card.className = 'agent-picker-card';
+                    card.style.setProperty('--card-accent', accent);
+                    card.setAttribute('data-agent-id', id);
+                    card.setAttribute('data-role', def.role);
+                    card.setAttribute('role', 'button');
+                    card.setAttribute('tabindex', '0');
+                    card.setAttribute('aria-pressed', 'false');
+                    card.setAttribute('aria-label', def.name + ', ' + def.role);
+                    const ab = def.abilities;
+                    card.innerHTML = `
+                        <div class="agent-card-top">
+                            <span class="agent-card-num">#${String(idx + 1).padStart(2, '0')}</span>
+                            <span class="agent-card-role">${def.role}</span>
+                        </div>
+                        <div class="agent-card-name" style="color:${accent}">${def.name}</div>
+                        <div class="agent-card-passive">${passive}</div>
+                        <div class="agent-card-kit">
+                            <span title="[C] ${ab.c.name}">${ab.c.svg || 'C'}</span>
+                            <span title="[Q] ${ab.q.name}">${ab.q.svg || 'Q'}</span>
+                            <span title="[E] ${ab.e.name}">${ab.e.svg || 'E'}</span>
+                            <span title="[X] ${ab.x.name}">${ab.x.svg || 'X'}</span>
+                        </div>
+                        <div class="agent-card-locked-badge">LOCKED IN</div>`;
+                    grid.appendChild(card);
+                    S.cards.push(card);
+                    S.cardById[id] = card;
+                }
+                grid.addEventListener('click', onGridClick);
+                grid.addEventListener('pointerup', onGridUp);
+            }
+            function cardOf(e) { const t = e.target; return t && t.closest ? t.closest('.agent-picker-card') : null; }
+            function onGridClick(e) {
+                const card = cardOf(e);
+                if (!card) return;
+                e.stopPropagation();
+                if (S.lockedAt >= 0 && performance.now() - S.lockedAt < 450) return;   // the click that follows a double-tap lock
+                tacticalDirector.inspectAgentInPicker(card.getAttribute('data-agent-id'));
+            }
+            // V2.3: a pointer double-tap (mouse, touch or pen; no dblclick) on the same card locks that agent in
+            function onGridUp(e) {
+                const card = cardOf(e);
+                if (!card) return;
+                const id = card.getAttribute('data-agent-id'), now = performance.now(), T = S.tap;
+                if (T.id === id && now - T.t < 380 && Math.abs(e.clientX - T.x) < 30 && Math.abs(e.clientY - T.y) < 30) {
+                    T.id = null;
+                    S.lockedAt = now;
+                    e.stopPropagation();
+                    tacticalDirector.lockInPickerAgent(id);
+                    return;
+                }
+                T.id = id; T.t = now; T.x = e.clientX; T.y = e.clientY;
+            }
+            // V2.3: the inspector's 4 rows, built once next to V2.2's list (which V2.2 still fills; CSS hides it once these
+            // exist) and updated in place on every highlight. Each row is a preview button at least 44 px tall.
+            function buildRows() {
+                const list = document.getElementById('inspector-abilities-list');
+                if (!list || S.rows) return;
+                const box = document.createElement('div');
+                box.className = 'v23-ability-rows';
+                box.setAttribute('role', 'group');
+                box.setAttribute('aria-label', 'Ability previews');
+                S.rows = {};
+                for (const s of SLOTS) {
+                    const b = document.createElement('button');
+                    b.className = 'v23-ability-row inspector-ability-row';
+                    b.setAttribute('data-slot', s);
+                    b.setAttribute('type', 'button');
+                    b.innerHTML = `<span class="inspector-ability-icon"></span><span class="inspector-ability-info"><span class="inspector-ability-title"></span>` +
+                        `<span class="inspector-ability-meta"></span><span class="inspector-ability-desc"></span></span><span class="v23-play" aria-hidden="true">&#9654;</span>` +
+                        `<span class="v23-key" aria-hidden="true">${s.toUpperCase()}</span><span class="v23-pad-hint" aria-hidden="true"></span>`;
+                    b.addEventListener('click', (e) => { e.stopPropagation(); A.preview(s); });
+                    box.appendChild(b);
+                    S.rows[s] = { el: b, icon: b.querySelector('.inspector-ability-icon'), title: b.querySelector('.inspector-ability-title'), meta: b.querySelector('.inspector-ability-meta'),
+                        desc: b.querySelector('.inspector-ability-desc'), hint: b.querySelector('.v23-pad-hint'), id: null };
+                }
+                const hints = document.createElement('div');
+                hints.className = 'v23-pad-hints';
+                box.appendChild(hints);
+                S.rows._hints = hints;
+                list.parentNode.insertBefore(box, list.nextSibling);
+                const panel = document.getElementById('agent-inspector-panel');
+                if (panel) panel.classList.add('v23-rows');
+            }
+            // V2.3: the rows' texts, V2.2's own (cooldown and charges, the ultimate's cost, the description), in place
+            function fillRows(id) {
+                const def = AGENT_DEFS[id];
+                if (!S.rows || !def) return;
+                const accent = def.themeColor || def.accent || '#38f6ff', dsc = (typeof ABILITY_DESC !== 'undefined' && ABILITY_DESC[id]) || [];
+                const meta = (ab, dflt) => { const cd = ab.cooldownSec || (ab.cooldownMs ? Math.round(ab.cooldownMs / 1000) : 0); return cd ? `${cd}s CD • ${ab.maxCharges || 1} Charge${(ab.maxCharges || 1) > 1 ? 's' : ''}` : dflt; };
+                const dflt = { c: 'Tactical Utility', q: 'Strike Utility', e: 'Signature Ability' };
+                for (let i = 0; i < 4; i++) {
+                    const s = SLOTS[i], R = S.rows[s], ab = def.abilities[s];
+                    if (!R || !ab) continue;
+                    if (R.id !== id) {
+                        R.icon.innerHTML = ab.svg || s.toUpperCase();
+                        R.icon.style.color = accent;
+                        R.el.style.borderLeftColor = accent;
+                        R.title.textContent = `[${s.toUpperCase()}] ${ab.name}`;
+                        R.meta.textContent = s === 'x' ? `${ab.ultCost || 6} Ult Points • Ultimate` : meta(ab, dflt[s]);
+                        R.desc.textContent = dsc[i] || '';
+                        R.el.setAttribute('aria-label', `Preview ${ab.name}`);
+                        R.id = id;
+                    }
+                }
+            }
+            function markSelected(id) {
+                if (!S.cards || S.selId === id) return;
+                const prev = S.cardById[S.selId], cur = S.cardById[id];
+                if (prev) prev.setAttribute('aria-pressed', 'false');
+                if (cur) cur.setAttribute('aria-pressed', 'true');
+                S.selId = id;
+            }
+            // V2.3: controller glyph hints on the rows (shown while the pad is in use; CSS reads body.v23-pad)
+            function padHints() {
+                const on = typeof gamepadController !== 'undefined' && !!gamepadController.active;
+                if (on === S.padActive) return;
+                S.padActive = on;
+                document.body.classList.toggle('v23-pad', on);
+                if (!on || !S.rows) return;
+                const g = (k) => gamepadController.glyph(k);
+                for (const s of SLOTS) S.rows[s].hint.textContent = g('X');
+                S.rows._hints.textContent = `${g('LB')}/${g('RB')} ROLES • RS ROTATE • R3 RESET • ${g('LT')}/${g('RT')} PREVIEWS • ${g('MENU')}/${g('Y')} LOCK IN`;
+            }
+
+            // ---- the rect: measured only when marked dirty (ResizeObserver, resize, scroll, open) -----------------------------
+            function targetEl() {
+                if (!hasDom()) return null;
+                if (S.ctx.picker || (S.ctx.menu && typeof game !== 'undefined' && game.agentPickerOpen && typeof mainMenu !== 'undefined' && mainMenu.selecting)) return document.getElementById('agent-stage');
+                if (S.ctx.menu) return document.getElementById('mm-stage');
+                if (S.ctx.mvp && S.pose) return S.pose.el || null;
+                return null;
+            }
+            function measure() {
+                S.rectDirty = false;
+                const R = S.rect;
+                if (S.lock) return;   // the flourish keeps the rect it started in (its cell is already hidden)
+                if (S.ctx.mvp && S.pose && !S.pose.el && S.pose.box) {
+                    const b = S.pose.box;
+                    R.x = b.left; R.y = b.top; R.w = b.width; R.h = b.height;
+                } else {
+                    const el = targetEl();
+                    S.el = el;
+                    if (!el) { R.ok = false; return; }
+                    const r = el.getBoundingClientRect();
+                    R.x = r.left; R.y = r.top; R.w = r.width; R.h = r.height;
+                }
+                const cr = renderer.domElement.getBoundingClientRect();
+                S.canvas.w = cr.width || window.innerWidth; S.canvas.h = cr.height || window.innerHeight;
+                R.x -= cr.left; R.y -= cr.top;
+                // clipped to the canvas
+                const x0 = Math.max(0, R.x), y0 = Math.max(0, R.y), x1 = Math.min(S.canvas.w, R.x + R.w), y1 = Math.min(S.canvas.h, R.y + R.h);
+                R.x = Math.floor(x0); R.y = Math.floor(y0); R.w = Math.floor(x1 - x0); R.h = Math.floor(y1 - y0);
+                R.ok = R.w >= 8 && R.h >= 8;
+            }
+
+            // ---- the figure ----------------------------------------------------------------------------------------------
+            function tint(look) {
+                const gl = (look && look.palette && look.palette.glow) || { c: 0x38f6ff };
+                // V2.3: the hemisphere's sky 20% toward the glow (raw hex, as the viewmodel's lights); only values change
+                S.hemi.color.setHex(0xbfd4ff); _c.setHex(gl.c); S.hemi.color.lerp(_c, 0.2);
+                S.dress.ringA.material.color.setHex(gl.c).convertSRGBToLinear();
+                S.dress.ringB.material.color.setHex(gl.e === undefined ? gl.c : gl.e).convertSRGBToLinear();
+                S.rift.edgeL.material.color.setHex(gl.c).convertSRGBToLinear();
+                S.rift.edgeR.material.color.setHex(gl.c).convertSRGBToLinear();
+                S.dress.back.userData.solid = null;   // the backdrop recolours at the next camera step
+            }
+            function restoreLights() {
+                S.hemi.color.setHex(0xbfd4ff); S.hemi.groundColor.setHex(0x20242c); S.hemi.intensity = 0.62;
+                S.sun.color.setHex(0xffffff); S.sun.intensity = 0.95;
+            }
+            // V2.3: show an agent's figure: the cached show LOD, or built (and upload-drawn) now, in this frame
+            function showAgent(id, intro) {
+                if (!AGENT_DEFS[id]) return;
+                let root = null;
+                try { root = V23.core.build(id, 'show'); } catch (err) { root = null; }
+                if (!root) return;
+                if (S.fig !== root) {
+                    if (S.fig && S.fig.parent === S.holder) S.holder.remove(S.fig);
+                    if (root.parent) root.parent.remove(root);
+                    root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
+                    S.holder.add(root);
+                    S.fig = root;
+                    S.stats.swaps++;
+                }
+                S.agentId = id;
+                S.look = V23.core.resolve(id);
+                const info = root.userData.v23, gi = info ? info.slots.indexOf('glow') : -1;
+                S.glowMat = gi >= 0 ? info.materials[gi] : null;
+                tint(S.look);
+                cancelPreview(false);
+                resetView(false);
+                S.beatT0 = -1; S.beatW = 0;
+                if (intro) startIntro(); else startClip('idle', false);
+                if (S.ctx.menu && !S.ctx.picker) menuTag(id);
+            }
+            function menuTag(id) {
+                if (S.tagId === id || !hasDom()) return;
+                S.tagId = id;
+                const def = AGENT_DEFS[id], n = document.getElementById('mm-agent-name'), r = document.getElementById('mm-agent-role');
+                if (n) n.textContent = def ? def.name : '';
+                if (r) r.textContent = def ? def.role : '';
+            }
+            function startIntro(fade) {
+                const I = V23.motion.idle(S.agentId);
+                if (fade && S.fig) { poseCopy(S.poseFrom, S.poseCur); S.fadeT = 0; } else S.fadeT = 1;
+                S.clip = 'intro'; S.clipT = 0; S.clipDur = Math.min(1.4, ((I && I.introMs) || 1000) / 1000);
+                S.idleT = 0; S.introEnd = -1;
+                // V2.3: the intro's cues (WP10: Sage's gather and chime, Omen's rift tear and plate clacks) in the picker only
+                if (S.ctx.picker) V23.audio && V23.audio.preview(S.agentId, 'intro');
+            }
+            // V2.3: change clip, cross-fading from the pose on screen (FADE_S)
+            function startClip(clip, fade) {
+                if (fade && S.fig) { poseCopy(S.poseFrom, S.poseCur); S.fadeT = 0; } else S.fadeT = 1;
+                if (S.clip === 'intro' && clip !== 'intro') { S.idleT = Math.max(S.idleT, S.clipT); S.introEnd = S.time; }
+                S.clip = clip; S.clipT = 0;
+                S.clipDur = clip === 'idle' ? 0 : clip === 'lockIn' ? Math.min(0.4, lockMs() / 1000) : clip === 'mvp' ? ((S.pose && S.pose.dur) || 2.5) : clip === 'x' ? 1.6 : 1.1;
+            }
+            function lockMs() { const K = S.look && V23.motion.LOCKIN[S.look.showroom.lockIn]; return K ? K.ms : 350; }
+            // V2.3: one frame of motion: advance the clip, sample it, cross-fade, put it on the figure, the rift cards
+            function motionStep(dt) {
+                if (!S.fig) return;
+                S.clipT += dt;
+                S.idleT += dt;
+                if (S.clip === 'intro' && S.clipT >= S.clipDur) startClip('idle', true);
+                else if ((S.clip !== 'idle' && S.clip !== 'intro') && S.clipDur > 0 && S.clipT >= S.clipDur && !(S.lock && S.clip === 'lockIn') && !(S.pose && S.clip !== 'idle')) startClip('idle', true);
+                const clip = S.clip, t = clip === 'idle' ? S.idleT : S.clipT;
+                V23.motion.sample(S.agentId, clip === 'mvp' ? 'mvp' : clip, clip === 'mvp' && S.pose ? Math.min(S.clipT, S.pose.dur) : t, S.poseT);
+                if (S.fadeT < 1) { S.fadeT = Math.min(1, S.fadeT + dt / FADE_S); poseBlend(S.poseCur, S.poseFrom, S.poseT, sm(S.fadeT)); }
+                else poseCopy(S.poseCur, S.poseT);
+                applyPose(S.fig, S.poseCur);
+                S.holder.visible = !wsOn() && !S.fxHide;
+                // the rift of an intro (pose.fx.rift: a slit and two additive edges, facing the camera about y)
+                const R = S.poseCur.fx.rift, rf = S.rift;
+                if (R.open > 0.01) {
+                    const ang = Math.atan2(_camL.x - R.x, _camL.z - R.z), w = Math.max(0.01, R.w * R.open), h = R.h * (0.55 + 0.45 * R.open);
+                    rf.slit.position.set(R.x, R.y, R.z); rf.slit.rotation.set(0, ang, 0); rf.slit.scale.set(w * 1.6, h, 1); rf.slit.material.opacity = 0.95 * R.open; rf.slit.visible = true;
+                    const cx = Math.cos(ang), cz = -Math.sin(ang);
+                    for (let s = -1; s <= 1; s += 2) {
+                        const e = s < 0 ? rf.edgeL : rf.edgeR;
+                        e.position.set(R.x + cx * s * w * 0.55, R.y, R.z + cz * s * w * 0.55); e.rotation.set(0, ang, 0); e.scale.set(0.09, h * 1.05, 1);
+                        e.material.opacity = Math.min(1, 1.4 * R.open); e.visible = true;
+                    }
+                } else if (rf.slit.visible) { rf.slit.visible = false; rf.edgeL.visible = false; rf.edgeR.visible = false; }
+            }
+
+            // ---- view: inertia, keyboard spin, the stick, the reset, the camera fit and the detail beat ------------------------
+            function resetView(animated) {
+                if (animated) { S.reset = { t: 0, yaw: S.yaw, tilt: S.tilt, zoom: S.zoom }; S.yawVel = 0; S.spin = 0; return; }
+                S.reset = null; S.yaw = 0; S.yawVel = 0; S.tilt = 0; S.spin = 0;
+            }
+            function viewStep(dt) {
+                if (S.reset) {
+                    S.reset.t += dt;
+                    const k = sm(S.reset.t / RESET_S);
+                    S.yaw = S.reset.yaw * (1 - k); S.tilt = S.reset.tilt * (1 - k); S.zoom = S.reset.zoom + (1 - S.reset.zoom) * k;
+                    if (S.reset.t >= RESET_S) S.reset = null;
+                } else {
+                    if (S.spin && S.time < S.spinUntil) S.yawVel = S.spin * 2.4;
+                    else if (S.spin) S.spin = 0;
+                    if (S.padRX) S.yawVel = S.padRX * 3.0;   // V2.3: the right stick, 3 rad/s at full tilt
+                    if (S.padRY) S.tilt = clamp(S.tilt + S.padRY * 0.6 * dt, -TILT_MAX, TILT_MAX);
+                    if (!S.ptrs.length) {
+                        S.yaw += S.yawVel * dt;
+                        if (!S.spin && !S.padRX) S.yawVel *= Math.exp(-INERTIA * dt);   // V2.3: exp(-6t) inertia after a drag
+                        if (Math.abs(S.yawVel) < 1e-3) S.yawVel = 0;
+                    }
+                }
+                S.turn.rotation.set(0, BASE_YAW + S.yaw, 0);
+            }
+            function beatWeight() {
+                if (S.beatT0 < 0) {
+                    if (S.introEnd >= 0 && S.clip === 'idle' && !S.pv && !S.ptrs.length && S.time - S.introEnd >= BEAT_DELAY && (S.ctx.picker || S.ctx.menu)) { S.beatT0 = S.time; S.introEnd = -1; }
+                    else return S.beatW = Math.max(0, S.beatW - 0.1);
+                }
+                const t = S.time - S.beatT0;
+                if (t >= BEAT_S) { S.beatT0 = -1; return S.beatW = 0; }
+                return S.beatW = env(t, 0, 0.45, BEAT_S - 0.5, BEAT_S);
+            }
+            function cameraStep() {
+                const r = S.rect, aspect = r.ok ? r.w / r.h : 0.6;
+                const ws = wsOn(), halfH = ws ? 1.0 : 1.27, halfW = ws ? 1.15 : 0.82, ty = ws ? 1.06 : 1.0;
+                let dist = Math.max(halfH / TAN, halfW / (TAN * aspect)) / clamp(S.zoom, ZOOM_MIN, ZOOM_MAX);
+                let tx = 0, tz = 0, tyy = ty;
+                const w = ws ? 0 : beatWeight();
+                if (w > 0 && S.fig && S.look) {
+                    // V2.3: the detail beat: 8% closer, the aim pulled toward the look's first detail anchor
+                    const a = ANCHOR[S.look.showroom.detail[0]] || ANCHOR.face, info = S.fig.userData.v23, bone = info && info.bones[a[0]];
+                    if (bone) {
+                        const piv = AGENT_RIG.showPivots[a[0]];
+                        _v.set(a[1] - piv[0], a[2] - piv[1], a[3] - piv[2]).applyMatrix4(bone.matrixWorld);
+                        tx += (_v.x - tx) * 0.35 * w; tyy += (_v.y - tyy) * 0.35 * w; tz += (_v.z - tz) * 0.35 * w;
+                    }
+                    dist *= 1 - 0.08 * w;
+                }
+                const pitch = BASE_PITCH + S.tilt;
+                const cam = S.cam;
+                if (Math.abs(cam.aspect - aspect) > 1e-4) { cam.aspect = aspect; cam.updateProjectionMatrix(); }
+                cam.position.set(tx, tyy + Math.sin(pitch) * dist, tz - Math.cos(pitch) * dist);
+                cam.lookAt(tx, tyy, tz);
+                // the backdrop card behind the figure. In the picker's framed cell the pass first clears the rect to a dark
+                // slate (render), so the live world never shows behind the figure, and the card is a soft halo in the look's
+                // glow; in the menu and on the MVP card it is a dark vignette over the world, fading out toward the rect's
+                // edges, so the cell has no hard border there
+                const solid = solidBack(), db = dist + 3, hb = db * TAN, back = S.dress.back, k = solid ? 1.5 : S.ctx.menu ? 1.3 : 1.6;
+                if (back.userData.solid !== solid) {
+                    back.userData.solid = solid;
+                    back.material.blending = solid ? THREE.AdditiveBlending : THREE.NormalBlending;
+                    back.material.color.setHex(solid ? mix((S.look && S.look.palette.glow.c) || 0x38f6ff, 0x0a0f17, 0.82) : 0x070b12).convertSRGBToLinear();
+                }
+                back.position.set(0, 0, -db);
+                back.scale.set(hb * aspect * 2 * k, hb * 2 * k, 1);
+                back.material.opacity = S.lock ? Math.max(0, 1 - S.lock.t / S.lock.dur) : 1;
+                // the camera in turntable space (for billboards and the rift's facing): the turntable only turns about y
+                const a = -(BASE_YAW + S.yaw), ca = Math.cos(a), sa = Math.sin(a), p = cam.position;
+                _camL.set(p.x * ca + p.z * sa, p.y, -p.x * sa + p.z * ca);
+                _q.setFromAxisAngle(_yAx, a);
+                _qB.copy(_q).multiply(cam.quaternion);
+            }
+
+            // ---- previews: the pool, the recipes, the engine ----------------------------------------------------------------
+            function take(kind) {
+                const L = S.pool[kind];
+                for (let i = 0; i < L.length; i++) if (!L[i].busy) { const e = L[i]; e.busy = true; e.o.visible = false; e.p.fill(0); return e; }
+                return null;
+            }
+            function give(e) { if (!e) return; e.busy = false; e.o.visible = false; e.o.scale.set(1, 1, 1); }
+            function colour(e, hex, additive) {
+                if (additive !== undefined && e.mat.blending !== undefined) e.mat.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+                e.mat.color.setHex(hex).convertSRGBToLinear();
+                return e;
+            }
+            // a recipe instance's item: a pool entry of a kind, coloured, remembered by the instance
+            function item(I, kind, hex, additive) {
+                const e = take(kind);
+                I.items.push(e);   // V2.3: a missing entry stays a null slot, so a recipe's item indices never shift
+                if (!e) return null;
+                colour(e, hex, additive);
+                return e;
+            }
+            // billboard card at (x, y, z), size sx x sy, rolled, at an opacity
+            function bill(e, x, y, z, sx, sy, roll, op) {
+                if (!e) return;
+                const o = e.o;
+                o.position.set(x, y, z);
+                o.quaternion.copy(_qB);
+                if (roll) { _q.setFromAxisAngle(_zAx, roll); o.quaternion.multiply(_q); }
+                o.scale.set(Math.max(1e-3, sx), Math.max(1e-3, sy), 1);
+                e.mat.opacity = clamp(op, 0, 1);
+                o.visible = op > 0.004;
+            }
+            // flat card or ring on the floor (or at height y), radius r
+            function flat(e, x, y, z, r, op) {
+                if (!e) return;
+                const o = e.o;
+                o.position.set(x, y, z); o.quaternion.copy(_qFlat); o.scale.set(Math.max(1e-3, r), Math.max(1e-3, r), 1);
+                e.mat.opacity = clamp(op, 0, 1);
+                o.visible = op > 0.004;
+            }
+            // a beam card from (ax, ay, az) to (bx, by, bz), width w, facing the camera about its own axis
+            function beam(e, ax, ay, az, bx, by, bz, w, op) {
+                if (!e) return;
+                const o = e.o;
+                _by.set(bx - ax, by - ay, bz - az);
+                const len = _by.length();
+                if (len < 1e-4) { o.visible = false; return; }
+                _by.multiplyScalar(1 / len);
+                _bz.set(_camL.x - ax, _camL.y - ay, _camL.z - az);
+                _bx.crossVectors(_by, _bz).normalize();
+                _bz.crossVectors(_bx, _by);
+                _m.makeBasis(_bx, _by, _bz);
+                o.quaternion.setFromRotationMatrix(_m);
+                o.position.set(ax, ay, az);
+                o.scale.set(Math.max(1e-3, w), len, 1);
+                e.mat.opacity = clamp(op, 0, 1);
+                o.visible = op > 0.004;
+            }
+            function mix(a, b, k) {
+                const r = ((a >> 16) & 255) * (1 - k) + ((b >> 16) & 255) * k, g = ((a >> 8) & 255) * (1 - k) + ((b >> 8) & 255) * k, bl = (a & 255) * (1 - k) + (b & 255) * k;
+                return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
+            }
+            // V2.3: the recipes (design 6.8), keyed by the look's recipe names: the ten tag recipes and the pilots' overrides.
+            // Each: dur and peak (seconds from its start), chain (when the impact recipe starts at its end point), start(I)
+            // (takes its pool items and sets its end point) and step(I, t). Positions are figure space (feet at y 0, facing
+            // -Z toward the camera, right +X); I.R is the reach in metres, I.G the glow, I.T the theme colour, I.D a dark tone.
+            const RECIPES = {
+                arc: { dur: 0.6, peak: 0.28, chain: 0.5,
+                    start: function (I) {
+                        I.ex = I.ox * 0.3 + I.side * 0.2; I.ey = 0.06; I.ez = -Math.min(1.25, 0.5 + I.R * 0.35);
+                        I.h = 0.3 + 0.12 * I.R;
+                        for (let k = 0; k < 6; k++) item(I, 'cards', k ? I.G : mix(I.G, 0xffffff, 0.6), true);
+                    },
+                    step: function (I, t) {
+                        const u = clamp(t / 0.5, 0, 1), fade = 1 - clamp((t - 0.5) / 0.1, 0, 1);
+                        for (let k = 0; k < I.items.length; k++) {
+                            const uk = clamp(u - k * 0.055, 0, 1);
+                            const x = I.ox + (I.ex - I.ox) * uk, z = I.oz + (I.ez - I.oz) * uk, y = I.oy + (I.ey - I.oy) * uk + 4 * I.h * uk * (1 - uk);
+                            const s = (k ? 0.2 - k * 0.022 : 0.26), op = (k ? 0.75 - k * 0.11 : 1) * fade * (t > 0 ? 1 : 0);
+                            bill(I.items[k], x, y, z, s, s, 0, uk <= 0 && k ? 0 : op);
+                        }
+                    } },
+                smokeShell: { dur: 1.9, peak: 0.6, chain: 0.9,
+                    start: function (I) {
+                        const r = clamp(0.45 + I.R * 0.3, 0.55, 1.15);
+                        I.r = r;
+                        if (I.impact) { I.ex = I.ox; I.ey = r * 0.8; I.ez = I.oz; } else { I.ex = 0; I.ey = r * 0.85; I.ez = 0.55; }
+                        item(I, 'shells', mix(I.G, I.D, 0.6), false);
+                        for (let k = 0; k < 6; k++) item(I, 'cards', mix(I.G, I.D, 0.45), false);
+                    },
+                    step: function (I, t) {
+                        const g = easeOut(t / 0.45), f = 1 - sm((t - 1.4) / 0.5), r = I.r * (0.15 + 0.85 * g);
+                        const sh = I.items[0];
+                        if (sh) { sh.o.position.set(I.ex, I.ey, I.ez); sh.o.scale.set(r, r * 0.92, r); sh.mat.opacity = 0.4 * f; sh.o.visible = f > 0.01; }
+                        for (let k = 1; k < I.items.length; k++) {
+                            const a = k * 1.047 + t * 0.35, rr = r * 0.78;
+                            bill(I.items[k], I.ex + Math.cos(a) * rr, I.ey + Math.sin(a * 1.3) * rr * 0.55 + t * 0.06, I.ez + Math.sin(a) * rr * 0.4, r * 0.95, r * 0.95, a, 0.55 * f * g);
+                        }
+                    } },
+                riseSlabs: { dur: 2.0, peak: 0.8, chain: 0.7,
+                    start: function (I) {
+                        I.n = 6; I.hgt = clamp(0.9 + I.R * 0.35, 1.0, 2.1); I.ex = 0; I.ey = 0; I.ez = 0.95;
+                        for (let k = 0; k < I.n; k++) item(I, 'slabs', I.G, false);
+                    },
+                    step: function (I, t) {
+                        const f = 1 - sm((t - 1.6) / 0.4);
+                        for (let k = 0; k < I.items.length; k++) {
+                            const e = I.items[k], a = -1.05 + 2.1 * (k + 0.5) / I.items.length, u = easeOut((t - k * 0.07) / 0.35), h = I.hgt * (0.85 + 0.15 * Math.cos(a * 2)) * u;
+                            if (!e) continue;
+                            e.o.position.set(Math.sin(a) * 0.95, h / 2, Math.cos(a) * 0.95); e.o.rotation.set(0, a, 0); e.o.scale.set(0.3, Math.max(1e-3, h), 0.09);
+                            e.mat.opacity = 0.5 * f; e.o.visible = u > 0.01 && f > 0.01;
+                        }
+                    } },
+                groundDisc: { dur: 1.9, peak: 0.6, chain: 0.6,
+                    start: function (I) {
+                        I.r = clamp(I.R * 0.5, 0.5, 1.4);
+                        if (I.impact) { I.ex = I.ox; I.ez = I.oz; } else { I.ex = 0; I.ez = -0.5; }
+                        I.ey = 0.012;
+                        item(I, 'cards', I.G, true);
+                        for (let k = 0; k < 3; k++) item(I, 'rings', I.G, false);
+                        for (let k = 0; k < 5; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.3), true);
+                    },
+                    step: function (I, t) {
+                        const g = easeOut(t / 0.3), f = 1 - sm((t - 1.45) / 0.45);
+                        flat(I.items[0], I.ex, I.ey, I.ez, I.r * 2.3 * g, 0.85 * f);
+                        for (let k = 1; k <= 3; k++) { const u = ((t - (k - 1) * 0.35) % 1.05) / 1.05; flat(I.items[k], I.ex, 0.016, I.ez, I.r * (0.25 + 0.75 * u), (t < (k - 1) * 0.35 ? 0 : 0.75 * (1 - u)) * f); }
+                        for (let k = 4; k < I.items.length; k++) { const a = k * 1.7, u = ((t * 0.6 + k * 0.23) % 1); bill(I.items[k], I.ex + Math.cos(a) * I.r * 0.6, 0.05 + u * 0.9, I.ez + Math.sin(a) * I.r * 0.6, 0.08, 0.08, 0, (1 - u) * 0.9 * f * g); }
+                    } },
+                blastRing: { dur: 1.0, peak: 0.12, chain: 0.4,
+                    start: function (I) {
+                        if (I.impact) { I.ex = I.ox; I.ey = Math.max(0.35, I.oy + 0.3); I.ez = I.oz; } else { I.ex = 0; I.ey = 1.05; I.ez = -0.55; }
+                        I.r = clamp(0.5 + I.R * 0.4, 0.6, 1.6);
+                        item(I, 'cards', mix(I.G, 0xffffff, 0.55), true);
+                        item(I, 'rings', I.G, false); item(I, 'rings', I.G, false);
+                        for (let k = 0; k < 5; k++) item(I, 'cards', I.G, true);
+                    },
+                    step: function (I, t) {
+                        const fl = I.items[0];
+                        bill(fl, I.ex, I.ey, I.ez, 1.5 * I.r * easeOut(t / 0.1), 1.5 * I.r * easeOut(t / 0.1), 0, 1 - sm(t / 0.45));
+                        const u = easeOut(t / 0.6);
+                        const rg = I.items[1];
+                        if (rg) { rg.o.position.set(I.ex, I.ey, I.ez); rg.o.quaternion.copy(_qB); const s = I.r * (0.1 + 0.9 * u); rg.o.scale.set(s, s, 1); rg.mat.opacity = 0.85 * (1 - u); rg.o.visible = u < 0.99; }
+                        flat(I.items[2], I.ex, 0.02, I.ez, I.r * 1.2 * u, 0.7 * (1 - u));
+                        for (let k = 3; k < I.items.length; k++) { const a = k * 1.256, d = I.r * 0.9 * u; bill(I.items[k], I.ex + Math.cos(a) * d, I.ey + Math.sin(a) * d * 0.8, I.ez, 0.1, 0.1, 0, 1 - u); }
+                    } },
+                flashBurst: { dur: 1.1, peak: 0.1, chain: 0.4,
+                    start: function (I) {
+                        if (I.impact) { I.ex = I.ox; I.ey = Math.max(0.9, I.oy + 0.7); I.ez = I.oz; } else { I.ex = 0; I.ey = 1.75; I.ez = -0.6; }
+                        // V2.3: clipped to the stage (never the DOM flash wash); x0.4 under Reduce Flashes
+                        I.k = (game.userSettings && game.userSettings.reduceFlashes) ? 0.4 : 1;
+                        item(I, 'cards', 0xffffff, true); item(I, 'cards', I.G, true);
+                        for (let k = 0; k < 6; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.4), true);
+                    },
+                    step: function (I, t) {
+                        const pk = easeOut(t / 0.09), out = 1 - sm((t - 0.08) / 0.5);
+                        bill(I.items[0], I.ex, I.ey, I.ez, 1.4 * pk, 1.4 * pk, 0, out * I.k);
+                        bill(I.items[1], I.ex, I.ey, I.ez, 2.6 * pk, 2.6 * pk, 0, (1 - sm((t - 0.1) / 0.75)) * 0.9 * I.k);
+                        for (let k = 2; k < I.items.length; k++) { const a = (k - 2) * 1.047 + 0.3, l = 0.25 + 0.75 * easeOut(t / 0.3); bill(I.items[k], I.ex, I.ey, I.ez, 0.06, 1.1 * l, a, 0.8 * out * I.k); }
+                    } },
+                beamCard: { dur: 1.3, peak: 0.35, chain: 0.3,
+                    start: function (I) {
+                        I.len = clamp(I.R * 1.0, 0.8, 2.2);
+                        I.ex = I.ox + I.side * 0.15; I.ey = Math.max(0.25, I.oy - 0.25); I.ez = I.oz - I.len;
+                        item(I, 'beams', mix(I.G, 0xffffff, 0.5), true); item(I, 'beams', I.G, true);
+                        item(I, 'cards', I.G, true); item(I, 'cards', I.G, true);
+                    },
+                    step: function (I, t) {
+                        const u = easeOut(t / 0.15), f = 1 - sm((t - 0.95) / 0.35), x = I.ox + (I.ex - I.ox) * u, y = I.oy + (I.ey - I.oy) * u, z = I.oz + (I.ez - I.oz) * u, p = 1 + 0.15 * Math.sin(t * 40);
+                        beam(I.items[0], I.ox, I.oy, I.oz, x, y, z, 0.05 * p, f);
+                        beam(I.items[1], I.ox, I.oy, I.oz, x, y, z, 0.18 * p, 0.7 * f);
+                        bill(I.items[2], I.ox, I.oy, I.oz, 0.35, 0.35, 0, f);
+                        bill(I.items[3], x, y, z, 0.3 * p, 0.3 * p, 0, f * u);
+                    } },
+                pulseRings: { dur: 1.7, peak: 0.45, chain: 0.4,
+                    start: function (I) {
+                        I.r = clamp(I.R * 0.6, 0.6, 2.0);
+                        if (I.impact) { I.ex = I.ox; I.ez = I.oz; } else { I.ex = 0; I.ez = 0; }
+                        I.ey = 0.02;
+                        for (let k = 0; k < 3; k++) item(I, 'rings', I.G, false);
+                        item(I, 'shells', I.G, false);
+                    },
+                    step: function (I, t) {
+                        for (let k = 0; k < 3; k++) { const u = clamp((t - k * 0.22) / 0.95, 0, 1); flat(I.items[k], I.ex, 0.02 + k * 0.004, I.ez, I.r * (0.15 + 0.85 * u), u > 0 ? 0.85 * (1 - u) : 0); }
+                        const d = I.items[3];
+                        if (d) { const u = easeOut(t / 1.0), s = I.r * 0.9 * u; d.o.position.set(I.ex, 0, I.ez); d.o.scale.set(s, s * 0.8, s); d.mat.opacity = 0.22 * (1 - sm((t - 0.4) / 1.0)); d.o.visible = d.mat.opacity > 0.004; }
+                    } },
+                deviceSet: { dur: 2.0, peak: 0.7, chain: 0.8,
+                    start: function (I) {
+                        if (I.impact) { I.ex = I.ox; I.ez = I.oz; } else { I.ex = 0.32; I.ez = -0.62; }
+                        I.ey = 0;
+                        const d = item(I, 'devices', I.G);
+                        if (d) d.mat.emissive.setHex(I.G).convertSRGBToLinear();
+                        item(I, 'cards', I.G, true); item(I, 'rings', I.G, false);
+                    },
+                    step: function (I, t) {
+                        const d = I.items[0], drop = clamp(t / 0.25, 0, 1), sh = 1 - sm((t - 1.7) / 0.3);
+                        if (d) { const b = drop < 1 ? 0.35 * (1 - drop * drop) : 0.03 * Math.max(0, Math.sin((t - 0.25) * 18)) * Math.exp(-(t - 0.25) * 8); d.o.position.set(I.ex, b, I.ez); d.o.rotation.set(0, t * 1.5, 0); d.o.scale.setScalar(Math.max(1e-3, sh)); d.o.visible = sh > 0.01; }
+                        bill(I.items[1], I.ex, 0.19, I.ez, 0.3, 0.3, 0, drop >= 1 ? (0.5 + 0.5 * Math.sin(t * 14)) * sh : 0);
+                        const u = ((t - 0.3) % 0.6) / 0.6;
+                        flat(I.items[2], I.ex, 0.015, I.ez, 0.15 + 0.7 * u, t > 0.3 ? 0.8 * (1 - u) * sh : 0);
+                    } },
+                selfAura: { dur: 1.6, peak: 0.5, chain: 0.3, glow: 0.8,
+                    start: function (I) {
+                        I.ex = 0; I.ey = 1.1; I.ez = 0;
+                        for (let k = 0; k < 6; k++) item(I, 'cards', I.G, true);
+                        for (let k = 0; k < 4; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.35), true);
+                    },
+                    step: function (I, t) {
+                        const e = env(t, 0, 0.25, 1.15, 1.6);
+                        for (let k = 0; k < 6; k++) { const a = k * 1.047 + t * 2.2, y = 0.6 + (k % 3) * 0.5 + 0.08 * Math.sin(t * 3 + k); bill(I.items[k], Math.cos(a) * 0.52, y, Math.sin(a) * 0.4, 0.28, 0.28, 0, 0.8 * e); }
+                        for (let k = 6; k < I.items.length; k++) { const a = k * 1.9, u = ((t * 0.9 + k * 0.27) % 1); bill(I.items[k], Math.cos(a) * 0.38, 0.1 + u * 1.9, Math.sin(a) * 0.3, 0.05, 0.45, 0, (1 - u) * e); }
+                    } },
+                // Sage's barrier (look override): jade segments rise in a shallow arc behind her, a glint on each
+                riseSegments: { dur: 2.1, peak: 0.9, chain: 0.8,
+                    start: function (I) {
+                        I.hgt = clamp(1.1 + I.R * 0.35, 1.2, 2.0); I.ex = 0; I.ey = 0; I.ez = 0.9;
+                        for (let k = 0; k < 5; k++) item(I, 'slabs', mix(I.G, 0xffffff, 0.15), false);
+                        for (let k = 0; k < 5; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.5), true);
+                    },
+                    step: function (I, t) {
+                        const f = 1 - sm((t - 1.7) / 0.4);
+                        for (let k = 0; k < 5; k++) {
+                            const e = I.items[k], a = -0.9 + 1.8 * (k + 0.5) / 5, u = easeOut((t - Math.abs(k - 2) * 0.09) / 0.4), h = I.hgt * (1 - 0.18 * Math.abs(k - 2)) * u;
+                            if (e) { e.o.position.set(Math.sin(a) * 0.9, h / 2, Math.cos(a) * 0.9); e.o.rotation.set(0, a, 0.05 * (k - 2)); e.o.scale.set(0.24, Math.max(1e-3, h), 0.14); e.mat.opacity = 0.62 * f; e.o.visible = u > 0.01 && f > 0.01; }
+                            bill(I.items[5 + k], Math.sin(a) * 0.9, h + 0.04, Math.cos(a) * 0.9 - 0.08, 0.34, 0.34, t * 2 + k, u * f * (0.6 + 0.4 * Math.sin(t * 9 + k)));
+                        }
+                    } },
+                // Sage's mend (look override): three jade rings rise around her, motes and a glow pulse
+                healRings: { dur: 1.8, peak: 0.6, chain: 0.4, glow: 1.0,
+                    start: function (I) {
+                        I.ex = 0; I.ey = 1.0; I.ez = 0;
+                        for (let k = 0; k < 3; k++) item(I, 'rings', I.G, false);
+                        for (let k = 0; k < 8; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.3), true);
+                    },
+                    step: function (I, t) {
+                        for (let k = 0; k < 3; k++) { const u = clamp((t - k * 0.25) / 1.1, 0, 1); flat(I.items[k], 0, 0.08 + u * 1.55, 0, 0.62 - 0.14 * u, u > 0 ? 0.85 * Math.sin(Math.PI * u) : 0); }
+                        const e = env(t, 0, 0.2, 1.3, 1.8);
+                        for (let k = 3; k < I.items.length; k++) { const a = k * 0.785 + t * 1.6, u = ((t * 0.7 + k * 0.17) % 1); bill(I.items[k], Math.cos(a) * 0.48, 0.2 + u * 1.7, Math.sin(a) * 0.36, 0.1, 0.1, 0, (1 - u) * e); }
+                    } },
+                // Sage's ultimate (look override): a column of jade light rises through her with ascending rings
+                riseColumn: { dur: 2.6, peak: 1.0, chain: 1.0, glow: 1.2,
+                    start: function (I) {
+                        I.ex = 0; I.ey = 0; I.ez = 0;
+                        item(I, 'beams', mix(I.G, 0xffffff, 0.45), true); item(I, 'beams', I.G, true);
+                        item(I, 'shells', I.G, false);
+                        for (let k = 0; k < 3; k++) item(I, 'rings', I.G, false);
+                        for (let k = 0; k < 8; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.3), true);
+                    },
+                    step: function (I, t) {
+                        const rise = easeOut(t / 0.6), e = env(t, 0, 0.3, 2.0, 2.6), top = 2.6 * rise;
+                        beam(I.items[0], 0, 0, -0.05, 0, top, -0.05, 0.42, 0.75 * e);
+                        beam(I.items[1], 0, 0, -0.05, 0, top, -0.05, 1.15, 0.45 * e);
+                        const sh = I.items[2];
+                        if (sh) { sh.o.position.set(0, 1.1 * rise, 0); sh.o.scale.set(0.62, Math.max(1e-3, 1.35 * rise), 0.62); sh.mat.opacity = 0.18 * e; sh.o.visible = e > 0.01; }
+                        for (let k = 0; k < 3; k++) { const u = ((t * 0.55 + k / 3) % 1); flat(I.items[3 + k], 0, 0.05 + u * 2.3, 0, 0.7 - 0.25 * u, 0.8 * Math.sin(Math.PI * u) * e); }
+                        for (let k = 6; k < I.items.length; k++) { const a = k * 0.9 + t * 2.4, u = ((t * 0.8 + k * 0.13) % 1); bill(I.items[k], Math.cos(a) * 0.55, 0.1 + u * 2.4, Math.sin(a) * 0.45, 0.1, 0.1, 0, (1 - u) * e); }
+                    } },
+                // Omen's step (look override): a rift opens where he stands, he blinks out, a second rift lets him back in
+                riftBlink: { dur: 1.4, peak: 0.42, chain: 0.6,
+                    start: function (I) {
+                        I.ex = -0.32; I.ey = 1.0; I.ez = -0.85;
+                        for (let k = 0; k < 2; k++) { item(I, 'cards', 0x020205, false); item(I, 'cards', I.G, true); item(I, 'cards', I.G, true); }
+                        for (let k = 0; k < 4; k++) item(I, 'cards', mix(I.G, 0xffffff, 0.4), true);
+                    },
+                    step: function (I, t) {
+                        S.fxHide = t > 0.3 && t < 0.62;
+                        const oa = env(t, 0, 0.18, 0.32, 0.5), ob = env(t, 0.25, 0.42, 0.62, 0.85);
+                        for (let k = 0; k < 2; k++) {
+                            const o = k ? ob : oa, x = k ? I.ex : 0, y = k ? I.ey : 1.0, z = k ? I.ez : 0.05, w = 0.16 * o;
+                            bill(I.items[k * 3], x, y, z, w * 1.6, 2.0 * (0.6 + 0.4 * o), 0, 0.95 * o);
+                            bill(I.items[k * 3 + 1], x - w * 0.55, y, z - 0.01, 0.06, 2.05 * (0.6 + 0.4 * o), 0, o);
+                            bill(I.items[k * 3 + 2], x + w * 0.55, y, z - 0.01, 0.06, 2.05 * (0.6 + 0.4 * o), 0, o);
+                        }
+                        for (let k = 6; k < I.items.length; k++) { const a = k * 1.57 + t * 5, u = clamp((t - 0.55) / 0.5, 0, 1); bill(I.items[k], I.ex + Math.cos(a) * 0.35 * u, I.ey + Math.sin(a) * 0.5 * u, I.ez, 0.12, 0.12, 0, (1 - u) * (t > 0.55 ? 1 : 0)); }
+                    } },
+                // Omen's dread (look override): a dark wave with a glowing crest rolls forward from his hand
+                shadowWave: { dur: 1.3, peak: 0.45, chain: 0.6,
+                    start: function (I) {
+                        I.len = clamp(0.6 + I.R * 0.6, 0.8, 1.6);
+                        I.ex = I.ox * 0.5; I.ey = 1.0; I.ez = I.oz - I.len;
+                        for (let k = 0; k < 3; k++) item(I, 'cards', mix(I.D, I.G, 0.15), false);
+                        for (let k = 0; k < 3; k++) item(I, 'cards', I.G, true);
+                    },
+                    step: function (I, t) {
+                        const f = 1 - sm((t - 0.8) / 0.5);
+                        for (let k = 0; k < 3; k++) {
+                            const u = easeOut((t - k * 0.08) / 0.7), x = I.ox + (I.ex - I.ox) * u, y = I.oy + (I.ey - I.oy) * u, z = I.oz + (I.ez - I.oz) * u, s = 0.3 + 1.1 * u;
+                            bill(I.items[k], x, y, z, s * 1.3, s, k * 0.7, 0.82 * f * (u > 0 ? 1 : 0));
+                            bill(I.items[3 + k], x, y + s * 0.38, z - 0.02, s * 1.2, 0.07, 0, 0.9 * f * (u > 0 ? 1 : 0));
+                        }
+                    } },
+                // Omen's ultimate (look override): shards gather from a wide sphere into him as a dark shell collapses
+                shardReform: { dur: 2.6, peak: 1.3, chain: 1.6, glow: 1.0,
+                    start: function (I) {
+                        I.ex = 0; I.ey = 1.25; I.ez = 0;
+                        item(I, 'shells', I.D, false);
+                        for (let k = 0; k < 10; k++) item(I, 'cards', k % 2 ? I.G : mix(I.G, 0xffffff, 0.45), true);
+                        item(I, 'cards', mix(I.G, 0xffffff, 0.6), true);
+                    },
+                    step: function (I, t) {
+                        const sh = I.items[0], c = easeOut(t / 1.5), e = env(t, 0, 0.2, 2.1, 2.6);
+                        if (sh) { const s = 1.6 - 1.25 * c; sh.o.position.set(0, 1.2, 0); sh.o.scale.set(s, s * 1.1, s); sh.mat.opacity = 0.5 * e * (1 - sm((t - 1.4) / 0.3)); sh.o.visible = sh.mat.opacity > 0.004; }
+                        for (let k = 1; k <= 10; k++) {
+                            const a = k * 2.399, el = ((k * 0.618) % 1) * 2 - 1, r = 1.35 * (1 - c) + 0.08, ca = Math.sqrt(1 - el * el);
+                            bill(I.items[k], Math.cos(a + t * 1.4) * ca * r, 1.25 + el * r, Math.sin(a + t * 1.4) * ca * r, 0.05, 0.3, a + t * 3, 0.95 * e);
+                        }
+                        bill(I.items[11], 0, 1.25, -0.1, 1.6 * env(t, 1.45, 1.55, 1.6, 2.1), 1.6 * env(t, 1.45, 1.55, 1.6, 2.1), 0, env(t, 1.45, 1.55, 1.6, 2.1));
+                    } }
+            };
+            // V2.3: start a preview: the slot's gesture clip, its recipe (and the impact) spawned at the gesture's release,
+            // its sound (WP10) now; returns the preview record
+            function startPreview(slot) {
+                const L = S.look, pv = L.previews[slot];
+                if (!pv) return null;
+                const name = RECIPES[pv.recipe] ? pv.recipe : RECIPES[pv.base] ? pv.base : 'selfAura';
+                const base = RECIPES[name], impName = pv.impact && pv.impact !== name && RECIPES[pv.impact] ? pv.impact : null, imp = impName ? RECIPES[impName] : null;
+                const g = V23.motion.gesture(L.gestures[slot]);
+                const clipDur = slot === 'x' ? 1.6 : 1.1, release = (g ? g.release : 0.12) * clipDur;
+                const cap = slot === 'x' ? 2.8 : 2.4;
+                let body = imp ? Math.max(base.dur, base.chain + imp.dur) : base.dur;
+                const dur = clamp(release + body, 1.2, cap);
+                const ts = Math.min(1, (dur - release) / body);   // V2.3: a long chain plays a little faster to end inside its cap
+                const peak = release + (imp ? base.chain + imp.peak : base.peak) * ts;
+                const pal = L.palette;
+                return { slot: slot, t: 0, dur: dur, release: release, ts: ts, name: name, base: base, impName: impName, imp: imp, peak: peak, hands: g ? g.hands : 1,
+                    G: pal.glow.c, T: parseInt(String(L.themeColor || '#38f6ff').replace('#', ''), 16) || 0x38f6ff, D: mix(pal.dark ? pal.dark.c : 0x0b0c10, 0x05060a, 0.5),
+                    R: pv.scale || 1, inst: [], spawned: false, chained: false };
+            }
+            function spawn(P, r, impact, ox, oy, oz) {
+                const I = { rcp: r, t0: P.t, items: [], impact: impact, ox: ox, oy: oy, oz: oz, ex: ox, ey: oy, ez: oz, side: P.hands === 2 ? 0 : -1, R: P.R, G: P.G, T: P.T, D: P.D, done: false };
+                r.start(I);
+                P.inst.push(I);
+                return I;
+            }
+            // V2.3: the hand a gesture releases from (one-hand gestures are the off (left) arm's; two-hand: between both)
+            function handPoint(out, hands) {
+                const info = S.fig && S.fig.userData.v23, H = info && info.hands;
+                S.turn.updateMatrixWorld(true);
+                if (H && H.L && H.R) {
+                    H.L.getWorldPosition(out);
+                    if (hands === 2) { H.R.getWorldPosition(_v3); out.add(_v3).multiplyScalar(0.5); }
+                } else out.set(0, 1.2, -0.3);
+                return S.turn.worldToLocal(out);
+            }
+            function fxStep(dt) {
+                const P = S.pv;
+                if (!P) return;
+                P.t += dt;
+                if (!P.spawned && P.t >= P.release) {
+                    P.spawned = true;
+                    handPoint(_v2, P.hands);
+                    spawn(P, P.base, false, _v2.x, _v2.y, _v2.z);
+                }
+                if (P.spawned && P.imp && !P.chained && P.inst.length && (P.t - P.inst[0].t0) * (1 / P.ts) >= P.base.chain) {
+                    P.chained = true;
+                    const b = P.inst[0];
+                    spawn(P, P.imp, true, b.ex, b.ey, b.ez);
+                }
+                let glow = 1;
+                for (let i = 0; i < P.inst.length; i++) {
+                    const I = P.inst[i];
+                    if (I.done) continue;
+                    const lt = (P.t - I.t0) / P.ts;
+                    const R = I.rcp;
+                    if (lt >= R.dur) { I.done = true; for (let k = 0; k < I.items.length; k++) give(I.items[k]); if (R === RECIPES.riftBlink) S.fxHide = false; continue; }
+                    R.step(I, lt);
+                    if (R.glow) glow = Math.max(glow, 1 + R.glow * env(lt, 0, 0.25, R.dur * 0.7, R.dur));
+                }
+                S.fxGlow = glow;
+                if (P.t >= P.dur) cancelPreview(false, true);
+            }
+            // V2.3: end the preview: the pool back, the figure's glow and visibility back; silence = ramp WP10's bus to 0
+            function cancelPreview(silence, natural) {
+                const P = S.pv;
+                if (P) {
+                    for (const I of P.inst) for (const e of I.items) if (e && e.busy) give(e);
+                    if (!natural) S.stats.interrupted++;
+                }
+                if (S.pool) for (const k in S.pool) for (const e of S.pool[k]) if (e.busy) give(e);
+                S.pv = null;
+                S.fxGlow = 1;
+                S.fxHide = false;
+                if (silence) V23.audio && V23.audio.preview(null);
+            }
+
+            // ---- lifecycle ---------------------------------------------------------------------------------------------------
+            function anyCtx() { return S.ctx.menu || S.ctx.picker || S.ctx.mvp; }
+            function idFor() {
+                const td = typeof tacticalDirector !== 'undefined' ? tacticalDirector : null;
+                if (S.ctx.picker) return (td && td.agentPickerSelectedId) || S.wantId;
+                if (S.ctx.menu) return (typeof mainMenu !== 'undefined' && mainMenu.selecting && td && td.agentPickerSelectedId) || game.activeAgent || S.wantId;
+                if (S.ctx.mvp && S.pose) return S.pose.id;
+                return S.wantId;
+            }
+            function activate() {
+                if (S.active) return;
+                S.active = true;
+                S.stats.opens++;
+                S.rectDirty = true;
+                S.root.visible = true;
+                if (hasDom()) document.body.classList.add('v23-stage-on');
+                showAgent(idFor(), true);
+            }
+            function hideGun() {
+                // V2.3: in play (the menu closed) the gun is hidden while the picker is open, and restored exactly on close
+                if (S.gunHidden || (typeof mainMenu !== 'undefined' && mainMenu.open)) return;
+                S.gunWas = weaponGroup.visible;
+                S.gunHidden = true;
+                weaponGroup.visible = false;
+            }
+            function restoreGun() {
+                if (!S.gunHidden) return;
+                S.gunHidden = false;
+                if (!(typeof mainMenu !== 'undefined' && mainMenu.open)) weaponGroup.visible = S.gunWas;
+            }
+            function releaseCapture() {
+                for (const p of S.ptrs) { try { if (S.capEl && S.capEl.hasPointerCapture && S.capEl.hasPointerCapture(p.id)) S.capEl.releasePointerCapture(p.id); } catch (err) {} }
+                S.ptrs.length = 0;
+                S.capEl = null;
+            }
+            // V2.3: the last context closed: everything per frame stops (a lock-in flourish finishes first, at most 400 ms)
+            function deactivate() {
+                cancelPreview(false);
+                releaseCapture();
+                restoreGun();
+                restoreLights();
+                S.beatT0 = -1; S.beatW = 0; S.padRX = 0; S.padRY = 0; S.spin = 0; S.reset = null; S.ws = false;
+                if (hasDom()) document.body.classList.remove('v23-stage-on', 'v23-picker');
+                S.root.visible = false;
+                if (S.lock) return;
+                finish();
+            }
+            function finish() {
+                const flourish = !!S.lock;
+                if (S.lock) endLinger();
+                S.active = false;
+                S.stats.closes++;
+                S.root.visible = false;
+                S.rift.slit.visible = S.rift.edgeL.visible = S.rift.edgeR.visible = false;
+                // V2.3: the preview bus ramped to 0 (WP10); after a flourish its short lock-in cue is left to end on its own
+                if (!flourish) V23.audio && V23.audio.preview(null);
+            }
+            // V2.3: the lock-in flourish: the turntable (figure, FX, rift) moves to a holder outside the showcase root and plays
+            // the look's lockIn clip once (at most 400 ms) in the rect it was in; the lock itself has already happened
+            function startLinger() {
+                cancelPreview(false);
+                S.lock = { t: 0, dur: Math.min(0.4, lockMs() / 1000), solid: S.ctx.picker };
+                S.linger.add(S.turn);
+                S.linger.visible = true;
+                startClip('lockIn', true);
+                V23.audio && V23.audio.preview(S.agentId, 'lockIn');
+            }
+            function endLinger() {
+                if (!S.lock) return;
+                S.lock = null;
+                S.root.add(S.turn);
+                S.linger.visible = false;
+                S.rectDirty = true;
+                if (S.clip === 'lockIn') startClip('idle', false);
+            }
+            function guard() {
+                if (S.ctx.menu && !(typeof mainMenu !== 'undefined' && mainMenu.open)) S.ctx.menu = false;
+                if (S.ctx.picker && !game.agentPickerOpen) { S.ctx.picker = false; pickerClosed(); }
+                if (S.ctx.mvp && (!S.pose || S.pose.t >= S.pose.dur)) { S.ctx.mvp = false; S.pose = null; }
+                if (S.lock && S.lock.t >= S.lock.dur) { if (!anyCtx()) { finish(); return; } endLinger(); }
+                if (!anyCtx() && S.active && !S.lock) deactivate();
+            }
+            function pickerOpened() {
+                hideGun();
+                // V2.3: no jump queued behind the picker: Space held when it opened is let go (design 6.5)
+                if (game.keys) game.keys.space = false;
+                if (hasDom()) document.body.classList.add('v23-picker');
+                S.padSlot = -1;
+            }
+            function pickerClosed() {
+                restoreGun();
+                cancelPreview(true);
+                releaseCapture();
+                if (hasDom()) document.body.classList.remove('v23-picker');
+                S.rectDirty = true;
+            }
+
+            // ---- input: pointer (mouse, touch, pen) on the stage cells ----------------------------------------------------
+            function ptrIndex(id) { for (let i = 0; i < S.ptrs.length; i++) if (S.ptrs[i].id === id) return i; return -1; }
+            function interruptIntro() {
+                // V2.3: a drag cross-fades an intro to the idle (120 ms) and drops the detail beat
+                if (S.clip === 'intro') startClip('idle', true);
+                S.beatT0 = -1; S.introEnd = -1;
+            }
+            function onPtrDown(e) {
+                if (!S.active || S.lock || (e.pointerType === 'mouse' && e.button !== 0) || S.ptrs.length >= 2) return;
+                S.ptrs.push({ id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY });
+                S.capEl = e.currentTarget;
+                try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+                S.reset = null; S.yawVel = 0; S.dragVel = 0; S.moved = 0;
+                if (S.ptrs.length === 2) { const a = S.ptrs[0], b = S.ptrs[1]; S.pinch0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; S.zoom0 = S.zoom; }
+                interruptIntro();
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            function onPtrMove(e) {
+                const i = ptrIndex(e.pointerId);
+                if (i < 0 || !S.active) return;
+                const p = S.ptrs[i], dx = e.clientX - p.x, dy = e.clientY - p.y, ts = e.timeStamp || performance.now(), dts = Math.max(0.008, (ts - p.t) / 1000);
+                p.x = e.clientX; p.y = e.clientY; p.t = ts;
+                if (S.ptrs.length === 1) {
+                    S.yaw += dx * 0.011;
+                    S.tilt = clamp(S.tilt + dy * 0.0035, -TILT_MAX, TILT_MAX);
+                    S.dragVel = S.dragVel * 0.5 + (dx * 0.011 / dts) * 0.5;
+                    S.moved += Math.abs(dx) + Math.abs(dy);
+                } else {
+                    const a = S.ptrs[0], b = S.ptrs[1];
+                    S.zoom = clamp(S.zoom0 * (Math.hypot(a.x - b.x, a.y - b.y) / S.pinch0), ZOOM_MIN, ZOOM_MAX);
+                    S.moved += 99;
+                }
+                e.preventDefault();
+            }
+            function onPtrUp(e) {
+                const i = ptrIndex(e.pointerId);
+                if (i < 0) return;
+                const p = S.ptrs[i], ts = e.timeStamp || performance.now();
+                S.ptrs.splice(i, 1);
+                try { if (e.currentTarget.hasPointerCapture && e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch (err) {}
+                if (!S.ptrs.length) {
+                    S.yawVel = ts - p.t < 90 ? clamp(S.dragVel, -12, 12) : 0;   // V2.3: the fling carries on with exp(-6t) inertia
+                    // V2.3: a double-tap or double-click on the stage resets the view in 250 ms (touch does not rely on dblclick)
+                    const still = Math.abs(e.clientX - p.x0) + Math.abs(e.clientY - p.y0) < 12 && S.moved < 12;
+                    const now = performance.now(), L = S.lastUp;
+                    if (still && L.t >= 0 && now - L.t < 350 && Math.abs(e.clientX - L.x) < 30 && Math.abs(e.clientY - L.y) < 30) { L.t = -1; resetView(true); }
+                    else if (still) { L.t = now; L.x = e.clientX; L.y = e.clientY; }
+                    else L.t = -1;
+                } else { const a = S.ptrs[0]; a.t = ts; }
+                e.stopPropagation();
+            }
+            // V2.3: capture lost some other way (the cell hidden mid-drag): the pointer no longer drags
+            function onPtrLost(e) { const i = ptrIndex(e.pointerId); if (i >= 0 && !S.active) S.ptrs.splice(i, 1); }
+
+            // ---- input: keyboard and controller helpers --------------------------------------------------------------------
+            function visibleCards() { return S.cards ? S.cards.filter((c) => !c.classList.contains('v23-hide')) : []; }
+            function gridCols() {
+                const grid = document.getElementById('agent-picker-grid');
+                if (!grid) return 1;
+                const t = getComputedStyle(grid).gridTemplateColumns || '';
+                const n = t.split(' ').filter((x) => x && x !== 'none').length;
+                return Math.max(1, n);
+            }
+            // V2.3: arrows in grid order (columns from the computed grid), Home and End
+            function moveHighlight(kind) {
+                const vis = visibleCards();
+                if (!vis.length) return;
+                const td = tacticalDirector, cur = S.cardById[td.agentPickerSelectedId], cols = gridCols();
+                let i = vis.indexOf(cur);
+                if (i < 0) i = kind === 'end' ? vis.length - 1 : 0;
+                else if (kind === 'left') i = Math.max(0, i - 1);
+                else if (kind === 'right') i = Math.min(vis.length - 1, i + 1);
+                else if (kind === 'up') i = i - cols >= 0 ? i - cols : i;
+                else if (kind === 'down') i = i + cols < vis.length ? i + cols : i;
+                else if (kind === 'home') i = 0;
+                else if (kind === 'end') i = vis.length - 1;
+                const card = vis[i];
+                td.inspectAgentInPicker(card.getAttribute('data-agent-id'));
+                try { card.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (err) {}
+            }
+            // V2.3: the next or previous role tab (V2.2's tab listener sets the filter and redraws the grid)
+            function cycleRole(d) {
+                const tabs = Array.from(document.querySelectorAll('#agent-picker-overlay .agent-role-tab'));
+                if (!tabs.length) return;
+                const cur = (tacticalDirector.agentPickerFilter || 'ALL');
+                let i = tabs.findIndex((t) => (t.getAttribute('data-role') || 'ALL') === cur);
+                if (i < 0) i = 0;
+                tabs[(i + d + tabs.length) % tabs.length].click();
+            }
+            function lockIn(rumble) {
+                const id = tacticalDirector.agentPickerSelectedId || game.activeAgent;
+                if (rumble && typeof gamepadController !== 'undefined') gamepadController.rumble(0.3, 0.55, 140);   // V2.3: the existing helper (gpVibration)
+                tacticalDirector.lockInPickerAgent(id);
+            }
+            const KEY_SLOT = { Digit1: 'c', Digit2: 'q', Digit3: 'e', Digit4: 'x' };
+            // V2.3: keys that would reach gameplay behind the picker: consumed (no cast, weapon switch, mode change, jump)
+            const SWALLOW = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyY', 'KeyV', 'KeyZ', 'KeyU', 'KeyH', 'KeyO', 'KeyN', 'KeyT',
+                'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Tab', 'Space',
+                'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10',
+                'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9']);
+
+            // ---- the frame -------------------------------------------------------------------------------------------------
+            function frame(dt) {
+                S.time += dt;
+                S.stats.frames++;
+                guard();
+                if (!S.active) return;
+                if (S.rectDirty) measure();
+                if (S.lock) S.lock.t += dt;
+                if (S.pose) S.pose.t += dt;
+                // V2.3: the gun stays hidden while the in-game picker is open (a killcam frame re-shows it each frame)
+                if (S.gunHidden && weaponGroup.visible) weaponGroup.visible = false;
+                if (hasDom()) padHints();
+                viewStep(dt);
+                cameraStep();
+                motionStep(dt);
+                fxStep(dt);
+            }
+
+            // ---- the API (V23.CONTRACT.api.stage) ----------------------------------------------------------------------------
+            const A = {
+                // V2.3 (H4): the stage pass, after the frame composite in every pipeline; skipped in photo mode
+                render: function (now) {
+                    if (!S.active) return null;
+                    if (typeof photoMode !== 'undefined' && photoMode.active) return null;
+                    const r = S.rect;
+                    if (!r.ok || !S.scene) return null;
+                    const R = renderer, prevT = R.getRenderTarget(), st0 = R.getScissorTest();
+                    R.getViewport(_vp0); R.getScissor(_sc0);
+                    const calls = R.info.render.calls;
+                    const y = S.canvas.h - r.y - r.h;
+                    try {
+                        R.setRenderTarget(null);
+                        R.setViewport(r.x, y, r.w, r.h);
+                        R.setScissor(r.x, y, r.w, r.h);
+                        R.setScissorTest(true);
+                        if (solidBack()) {
+                            // V2.3: the picker's cell: a dark slate under the halo card (a clear, not a draw)
+                            R.getClearColor(_cc0); const a0 = R.getClearAlpha();
+                            R.setClearColor(0x0a0f17, 1);
+                            R.clear(true, true, false);
+                            R.setClearColor(_cc0, a0);
+                        } else R.clearDepth();
+                        R.render(S.scene, S.cam);
+                    } finally {
+                        R.setScissorTest(st0);
+                        R.setScissor(_sc0);
+                        R.setViewport(_vp0);
+                        if (prevT) R.setRenderTarget(prevT);
+                    }
+                    S.stats.renders++;
+                    S.stats.lastDraws = R.info.render.calls - calls;
+                    return null;
+                },
+                // V2.3 (H5): one flag check when closed (then only the core's self-gated staged builder); else the frame
+                update: function (delta, now) {
+                    if (!S.active) { V23.core.stagedStep(); return null; }
+                    if (!S.manual) frame(Math.min(0.1, Math.max(0, delta || 0)));
+                    V23.core.stagedStep();
+                    return null;
+                },
+                // V2.3 (H7, H12.3 through inspectAgentInPicker): the highlighted agent's own model, now
+                setAgent: function (agentId) {
+                    if (!AGENT_DEFS[agentId]) return null;
+                    S.wantId = agentId;
+                    markSelected(agentId);
+                    fillRows(agentId);
+                    if (S.active && (S.ctx.picker || S.ctx.menu) && !S.lock) {
+                        if (agentId !== S.agentId || !S.fig) showAgent(agentId, true);
+                    }
+                    return null;
+                },
+                // V2.3 (H8.1 'picker', H10.2 'menu'; renderPose uses 'mvp')
+                open: function (ctx) {
+                    if (!S.built) return null;
+                    if (S.lock) { endLinger(); if (!anyCtx()) finish(); }
+                    if (ctx === 'menu') S.ctx.menu = true;
+                    else if (ctx === 'picker') { S.ctx.picker = true; pickerOpened(); }
+                    else if (ctx === 'mvp') S.ctx.mvp = true;
+                    else return null;
+                    if ((ctx === 'menu' || ctx === 'picker') && S.pose) { S.pose = null; S.ctx.mvp = false; }
+                    S.rectDirty = true;
+                    if (!S.active) activate();
+                    else if (ctx === 'picker' || ctx === 'menu') showAgent(idFor(), ctx === 'picker');
+                    return null;
+                },
+                // V2.3 (H8.2 'picker', H10.3 'menu', H10.4 'locked', H10.5 'pickerClosed'; 'mvp'; anything else closes all)
+                close: function (ctx) {
+                    if (!S.built) return null;
+                    if (ctx === 'menu') S.ctx.menu = false;
+                    else if (ctx === 'picker') { if (S.ctx.picker) { S.ctx.picker = false; pickerClosed(); } }
+                    else if (ctx === 'locked') {
+                        const showing = S.active && S.fig && !S.lock && (S.ctx.picker || S.ctx.menu), inPicker = S.ctx.picker;
+                        if (S.ctx.picker) { S.ctx.picker = false; pickerClosed(); }
+                        if (showing) { startLinger(); S.lock.solid = inPicker; }
+                    } else if (ctx === 'pickerClosed') S.rectDirty = true;
+                    else if (ctx === 'mvp') { S.ctx.mvp = false; S.pose = null; }
+                    else { S.ctx.menu = S.ctx.picker = S.ctx.mvp = false; S.pose = null; pickerClosed(); }
+                    if (S.active && !anyCtx()) deactivate();
+                    else if (S.active && S.ctx.menu && !S.ctx.picker && !S.lock) { const id = idFor(); if (id !== S.agentId) showAgent(id, false); }
+                    return null;
+                },
+                // V2.3 (H9): the 29 cards built once; a filter or a lock only toggles classes
+                renderGrid: function (director) {
+                    if (!hasDom() || typeof AGENT_ORDER === 'undefined') return false;
+                    const grid = document.getElementById('agent-picker-grid');
+                    if (!grid) return false;
+                    if (!S.cards) buildCards(grid);
+                    const f = director.agentPickerFilter || 'ALL', sel = director.agentPickerSelectedId || game.activeAgent;
+                    for (const c of S.cards) {
+                        const id = c.getAttribute('data-agent-id'), role = c.getAttribute('data-role');
+                        c.classList.toggle('v23-hide', f !== 'ALL' && role !== f);
+                        c.classList.toggle('selected', id === sel);
+                        c.classList.toggle('active-agent', id === game.activeAgent);
+                        c.setAttribute('aria-pressed', id === sel ? 'true' : 'false');
+                    }
+                    S.selId = sel;
+                    const all = document.querySelector('#agent-picker-overlay .agent-role-tab[data-role="ALL"]');
+                    if (all) all.textContent = `ALL (${S.cards.length})`;   // V2.3: the ALL count is computed
+                    return true;
+                },
+                // V2.3 (H10.1): V2.2's soldier is still constructed (its uuids are in the boot's Math.random stream) and set
+                // aside; the stage root becomes mainMenu.showcase and the figure holder mainMenu.figure
+                buildShowcase: function (menu) {
+                    if (S.v22Build || !menu) return false;
+                    if (!S.built) {
+                        S.v22Build = true;
+                        try { menu.buildShowcase(); } finally { S.v22Build = false; }
+                        const old = menu.showcase;
+                        if (old && old.parent) old.parent.remove(old);
+                        S.v22 = { showcase: old, figure: menu.figure };
+                        buildStage();
+                    }
+                    S.menu = menu;
+                    menu.showcase = S.root;
+                    menu.figure = S.holder;
+                    return true;
+                },
+                // V2.3 (H10.6): every frame the menu is open: the agent only on change, the Workshop gun in place of the figure
+                menuFrame: function (menu, agentId, dt, now) {
+                    if (!S.built) return false;
+                    const ws = menu.view === 'workshop';
+                    S.ws = ws;
+                    if (!S.lock) S.root.visible = true;
+                    if (S.active && !S.lock && !game.agentPickerOpen && agentId && agentId !== S.agentId && AGENT_DEFS[agentId]) showAgent(agentId, true);
+                    if (ws) {
+                        const p = skinWorkshop.ensurePreview(S.root);
+                        if (p) { p.position.set(0, 1.08, -0.15); p.rotation.set(0.25, (menu.t || 0) * 0.8, 0); }
+                    } else if (skinWorkshop.preview) skinWorkshop.removePreview();
+                    S.holder.visible = !wsOn() && !S.fxHide;
+                    if (!game.agentPickerOpen) menuTag(agentId);
+                    return true;
+                },
+                // V2.3 (H11.1, only while the picker is open; after Esc, G and B, before Enter and the gameplay switch)
+                onKey: function (event) {
+                    if (!S.built || !game.agentPickerOpen || game.settingsOpen) return false;
+                    const code = event.code, kb = (game.userSettings && game.userSettings.keybinds) || {};
+                    if (code === 'Enter' || code === 'NumpadEnter') return false;   // V2.2's Lock In
+                    let handled = true;
+                    const shift = event.shiftKey, rep = event.repeat;
+                    if (code === 'ArrowLeft' || code === 'ArrowRight') {
+                        if (shift) { S.spin = code === 'ArrowLeft' ? -1 : 1; S.spinUntil = S.time + 0.16; interruptIntro(); }
+                        else moveHighlight(code === 'ArrowLeft' ? 'left' : 'right');
+                    } else if (code === 'Comma' || code === 'Period') { S.spin = code === 'Comma' ? -1 : 1; S.spinUntil = S.time + 0.16; interruptIntro(); }
+                    else if (code === 'ArrowUp') moveHighlight('up');
+                    else if (code === 'ArrowDown') moveHighlight('down');
+                    else if (code === 'Home') moveHighlight('home');
+                    else if (code === 'End') moveHighlight('end');
+                    else if (code === 'Tab') { if (!rep) cycleRole(shift ? -1 : 1); }
+                    else if (code === 'BracketRight' || code === 'PageDown') { if (!rep) cycleRole(1); }
+                    else if (code === 'BracketLeft' || code === 'PageUp') { if (!rep) cycleRole(-1); }
+                    else if (code === 'Space') { if (!rep && S.active && S.fig && !S.lock) { cancelPreview(true); startIntro(true); } }
+                    else if (code === 'KeyR' || code === kb.reload) { if (!rep) resetView(true); }
+                    else if (KEY_SLOT[code] || code === kb.abilityC || code === kb.abilityQ || code === kb.abilityE || code === kb.abilityX) {
+                        const s = KEY_SLOT[code] || (code === kb.abilityC ? 'c' : code === kb.abilityQ ? 'q' : code === kb.abilityE ? 'e' : 'x');
+                        if (!rep) A.preview(s);
+                    } else if (SWALLOW.has(code) || code === kb.jump || code === kb.crouch || code === kb.inspect) { /* consumed: no gameplay behind the picker */ }
+                    else handled = false;
+                    if (handled) event.preventDefault();
+                    return handled;
+                },
+                // V2.3 (H11.2): the wheel over the stage zooms; over the main menu it never cycles weapons
+                onWheel: function (event) {
+                    if (S.active && S.rect.ok && (S.ctx.picker || S.ctx.menu) && !S.lock) {
+                        const cr = renderer.domElement.getBoundingClientRect(), x = event.clientX - cr.left, y = event.clientY - cr.top, r = S.rect;
+                        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+                            S.zoom = clamp(S.zoom * Math.exp(-(event.deltaY || 0) * 0.0012), ZOOM_MIN, ZOOM_MAX);
+                            S.reset = null;
+                            return true;
+                        }
+                    }
+                    return !!(typeof mainMenu !== 'undefined' && mainMenu.open);
+                },
+                // V2.3 (H12.2): the picker's pad controls; false lets V2.2's navigation (D-pad / stick focus, A, B) run too
+                onPad: function (pad, pressed, left, right, now) {
+                    if (!S.built || !game.agentPickerOpen || game.settingsOpen) { S.padRX = 0; S.padRY = 0; return false; }
+                    const ax = (pad && pad.axes) || [], rx = ax[2] || 0, ry = ax[3] || 0, dz = 0.2;
+                    S.padRX = Math.abs(rx) > dz ? Math.sign(rx) * (Math.abs(rx) - dz) / (1 - dz) : 0;
+                    S.padRY = Math.abs(ry) > dz ? Math.sign(ry) * (Math.abs(ry) - dz) / (1 - dz) : 0;
+                    if (S.padRX) interruptIntro();
+                    if (pressed(GP.MENU) || pressed(GP.Y)) { lockIn(true); return true; }
+                    if (pressed(GP.LB)) cycleRole(-1);
+                    if (pressed(GP.RB)) cycleRole(1);
+                    if (pressed(GP.R3)) resetView(true);
+                    if (pressed(GP.X)) {
+                        const f = gamepadController.navFocus, s = f && f.getAttribute && f.getAttribute('data-slot');
+                        if (s && SLOTS.indexOf(s) >= 0) { S.padSlot = SLOTS.indexOf(s); A.preview(s); }
+                        else { S.padSlot = (S.padSlot + 1) % 4; A.preview(SLOTS[S.padSlot]); }
+                    }
+                    if (pressed(GP.RT)) { S.padSlot = (S.padSlot + 1) % 4; A.preview(SLOTS[S.padSlot]); }
+                    if (pressed(GP.LT)) { S.padSlot = (S.padSlot + 3) % 4; A.preview(SLOTS[S.padSlot]); }
+                    return false;
+                },
+                // V2.3 (H12.3): controller focus on a card highlights it
+                onFocus: function (el) {
+                    if (el && game.agentPickerOpen && el.classList && el.classList.contains('agent-picker-card')) {
+                        const id = el.getAttribute('data-agent-id');
+                        if (id && id !== tacticalDirector.agentPickerSelectedId) tacticalDirector.inspectAgentInPicker(id);
+                    }
+                    return null;
+                },
+                // V2.3: preview a slot of the agent on the stage (c, q, e, x); false when the stage is not showing
+                preview: function (slot) {
+                    if (!S.active || !S.fig || S.lock || SLOTS.indexOf(slot) < 0 || !S.look || !(S.ctx.picker || S.ctx.menu)) return false;
+                    cancelPreview(false);
+                    const P = startPreview(slot);
+                    if (!P) return false;
+                    S.pv = P;
+                    S.stats.previews++;
+                    startClip(slot, true);
+                    S.beatT0 = -1; S.introEnd = -1;
+                    V23.audio && V23.audio.preview(S.agentId, slot);   // V2.3: WP10: the cast's own soundFX calls + the palette layer
+                    return true;
+                },
+                // V2.3: the MVP card's pose (WP9, design 13.3): agentId's figure in a clip ('mvp' by default) for ms (2500)
+                // into rect (an element, a selector, or { left, top, width, height } in client px) through the same pass.
+                // renderPose(null) stops it; it is refused (false) while the menu or the picker has the stage
+                renderPose: function (agentId, rect, clip, ms) {
+                    if (!S.built) return false;
+                    if (!agentId) { if (S.ctx.mvp) A.close('mvp'); return false; }
+                    if (!AGENT_DEFS[agentId] || S.ctx.menu || S.ctx.picker) return false;
+                    let el = null, box = null;
+                    if (typeof rect === 'string' && hasDom()) el = document.querySelector(rect);
+                    else if (rect && rect.nodeType === 1) el = rect;
+                    else if (rect && typeof rect.width === 'number') box = { left: rect.left || rect.x || 0, top: rect.top || rect.y || 0, width: rect.width, height: rect.height };
+                    if (!el && !box) return false;
+                    if (S.lock) { endLinger(); if (!anyCtx()) finish(); }
+                    S.pose = { id: agentId, el: el, box: box, clip: clip || 'mvp', dur: Math.max(0.2, (ms || 2500) / 1000), t: 0 };
+                    if (el && S.ro) { try { S.ro.observe(el); } catch (err) {} }
+                    S.ctx.mvp = true;
+                    S.rectDirty = true;
+                    if (!S.active) activate(); else showAgent(agentId, false);
+                    cancelPreview(false);
+                    startClip(S.pose.clip === 'mvp' ? 'mvp' : S.pose.clip, false);
+                    S.clipDur = S.pose.dur;
+                    return true;
+                },
+                active: function () { return S.active; },
+                // ---- private (tests and tools) ------------------------------------------------------------------------------
+                // V2.3: a ticked display clock: with _manual(true) animate's frames no longer advance the stage, only _step(dt)
+                _manual: function (on) { S.manual = !!on; return S.manual; },
+                _step: function (dt) { if (S.active) frame(dt); return S.active; },
+                // V2.3: the preview FX shown or hidden (the pixel check renders the same frame both ways)
+                _fx: function (on) { if (S.fx) S.fx.visible = !!on; return !!(S.fx && S.fx.visible); },
+                _state: function () {
+                    const P = S.pv, busy = {};
+                    if (S.pool) for (const k in S.pool) busy[k] = S.pool[k].filter((e) => e.busy).length;
+                    const fig = S.fig && S.fig.userData.v23;
+                    return {
+                        built: S.built, active: S.active, ctx: Object.assign({}, S.ctx), agent: S.agentId, want: S.wantId, figAgent: fig ? fig.agentId : null,
+                        figParent: S.fig ? (S.fig.parent === S.holder ? 'holder' : S.fig.parent ? 'other' : null) : null, clip: S.clip, clipT: S.clipT, fade: S.fadeT, idleT: S.idleT,
+                        yaw: S.yaw, yawVel: S.yawVel, tilt: S.tilt, zoom: S.zoom, resetting: !!S.reset, beat: S.beatW, lock: S.lock ? Object.assign({}, S.lock) : null,
+                        rect: Object.assign({}, S.rect), canvas: Object.assign({}, S.canvas), ws: S.ws, holderVisible: S.holder ? S.holder.visible : null, rootVisible: S.root ? S.root.visible : null,
+                        preview: P ? { slot: P.slot, t: P.t, dur: P.dur, release: P.release, peak: P.peak, recipe: P.name, impact: P.impName, spawned: P.spawned, inst: P.inst.length } : null,
+                        busy: busy, fxGlow: S.fxGlow, fxHide: S.fxHide, pose: S.pose ? { id: S.pose.id, clip: S.pose.clip, t: S.pose.t, dur: S.pose.dur } : null,
+                        gunHidden: S.gunHidden, ptrs: S.ptrs.length, padRX: S.padRX, padSlot: S.padSlot, stats: Object.assign({}, S.stats), time: S.time,
+                        lights: { hemi: S.hemi ? S.hemi.color.getHex() : null, sun: S.sun ? S.sun.intensity : null, count: S.scene ? S.scene.children.filter((o) => o.isLight).length : 0 },
+                        v22Kept: !!(S.v22 && S.v22.showcase && !S.v22.showcase.parent)
+                    };
+                },
+                // V2.3: the pose on the figure now (bones and root), for the motion checks
+                _pose: function () { return S.poseCur ? { bones: Array.from(S.poseCur.bones), root: Array.from(S.poseCur.root), glow: S.poseCur.glow, hands: Object.assign({}, S.poseCur.hands) } : null; },
+                _recipes: Object.keys(RECIPES)
+            };
+            return A;
+        })();
         // ===== END V2.3 BLOCK SHOWROOM =====
 
         // ===== V2.3 BLOCK PROTO [WP18] =====
