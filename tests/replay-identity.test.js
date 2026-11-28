@@ -62,6 +62,27 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         // the game's own mousedown handler sees no press on the skip target
         window.__md = 0;
         document.addEventListener('mousedown', () => { __md++; });
+        // the live world a replay frame must leave as it found it: every bot's pose, scale, visibility, death flag, leaf
+        // colours and BOTKIT override state
+        window.__snap = () => JSON.stringify(enemyObjects.map((x) => {
+            const s = V23.bots._state.slots[x.slot | 0];
+            return [x.mesh.position.toArray(), x.mesh.rotation.toArray(), x.mesh.scale.toArray(), x.renderActive, x.mesh.visible, x.hit,
+                x.leaves.map((l) => l.material.color.toArray()), s ? [s.rep, s.arch] : null];
+        }));
+        // independent of SCREENS' own bookkeeping: no BOTKIT slot left with a kit or archetype override, and every live bot
+        // at its live archetype's rest colours (V2.2's enemyPartPalette, linear as activateEnemy sets them) and scale
+        window.__restOf = (arch) => enemyPartPalette(ENEMY_ARCHETYPES[arch]).map((h) => new THREE.Color().setHex(h).convertSRGBToLinear().toArray());
+        window.__restCheck = () => {
+            const bad = [];
+            V23.bots._state.slots.forEach((s, i) => { if (s && (s.rep !== -1 || s.arch !== -1)) bad.push(`slot ${i}: rep ${s.rep} arch ${s.arch}`); });
+            for (const x of enemyObjects) {
+                if (!x.isActive || x.hit) continue;
+                const rest = __restOf(x.archetype), sc = ENEMY_ARCHETYPES[x.archetype].scale;
+                for (let p = 0; p < x.leaves.length && p < 4; p++) if (JSON.stringify(x.leaves[p].material.color.toArray()) !== JSON.stringify(rest[p])) bad.push(`slot ${x.slot}: leaf ${p} ${x.leaves[p].material.color.getHexString()}`);
+                if (x.mesh.scale.x !== sc.x || x.mesh.scale.y !== sc.y || x.mesh.scale.z !== sc.z) bad.push(`slot ${x.slot}: scale ${x.mesh.scale.toArray()}`);
+            }
+            return bad;
+        };
         const L = enemyObjects.filter((x) => x.isActive && !x.hit);
         const p = characterController.position;
         const [a, b] = L;
@@ -134,8 +155,14 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         agentSystem.selectAgent('omen');   // while dead: the ghost stays your agent at the death
         out.nowActive = game.activeAgent;
         window.__afterDeath = { builds: V23.parts.stats.builds, uploads: V23.core.stats.uploads };
+        // the live world before any replay frame (the pending window: no clip has drawn yet)
+        out.baseClip = !!replayDirector.clip;
+        window.__base = __snap();
+        out.baseRest = __restCheck();
         return out;
     });
+    assert.equal(death.baseClip, false, 'the baseline is taken before the clip starts');
+    assert.deepEqual(death.baseRest, [], 'before the clip: no override, every live bot at its rest colours and scale');
     assert.equal(death.health, 0);
     assert.equal(death.pending, true, 'kill cam queued');
     assert.deepEqual(death.clip, death.want, 'the clip records killerAgent, killerGen, killerArch and playerAgent');
@@ -177,32 +204,44 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(mid.name, death.short, '.replay-name is still the archetype shortName');
     assert.ok(mid.tagShown && mid.tag.includes('OMEN') && mid.tag.includes(death.codename), `agent tag: ${mid.tag}`);
     assert.equal(mid.reused, false);
-    // the compact recap during the kill cam: inside the viewport, clear of the skip prompt and the agent tag (once V2.2's
-    // 0.2 s slide to the bottom-left has settled)
-    await page.waitForFunction(() => getComputedStyle(document.getElementById('death-recap')).transform === 'none', null, { timeout: 30000 });
-    await page.waitForTimeout(250);
+    // the compact recap during the kill cam: inside the viewport, bottom-left and narrow, below the replay view's centre,
+    // clear of the progress bar, the skip prompt and the agent tag (once V2.2's 0.2 s slide to the bottom-left and its
+    // fade have finished: waited on the element's own state, no fixed sleep)
+    await page.waitForFunction(() => {
+        const el = document.getElementById('death-recap'), cs = getComputedStyle(el);
+        return cs.transform === 'none' && cs.opacity === '1' && el.getAnimations().length === 0;
+    }, null, { timeout: 30000 });
     const fit = await evaluate(() => {
         const r = (sel) => { const x = document.querySelector(sel).getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; };
         const over = (p, q) => p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b;
-        const rc = r('#death-recap'), sk = r('#replay-overlay .replay-skip'), tg = r('#replay-overlay .replay-agent');
+        const rc = r('#death-recap'), sk = r('#replay-overlay .replay-skip'), tg = r('#replay-overlay .replay-agent'), pr = r('#replay-overlay .replay-progress');
         // nothing in the panel reaches past its edges
         const clipped = [...document.querySelectorAll('#death-recap *')].filter((el) => { const x = el.getBoundingClientRect(); return x.width > 0 && (x.left < rc.l - 1 || x.right > rc.r + 1 || x.top < rc.t - 1 || x.bottom > rc.b + 1); }).length;
-        return { vw: innerWidth, vh: innerHeight, rc, inside: rc.l >= 0 && rc.t >= 0 && rc.r <= innerWidth && rc.b <= innerHeight, skip: over(rc, sk), tag: over(rc, tg), clipped, active: document.body.classList.contains('replay-active') };
+        const shown = (sel) => [...document.querySelectorAll(sel)].some((el) => el.getBoundingClientRect().width > 0);
+        // the replay view between the letterbox bars (each 9vh) is centred on the viewport's middle
+        const barT = document.querySelector('#replay-overlay .replay-bar.top').getBoundingClientRect().bottom, barB = document.querySelector('#replay-overlay .replay-bar.bottom').getBoundingClientRect().top;
+        return { vw: innerWidth, vh: innerHeight, rc, centre: (barT + barB) / 2, inside: rc.l >= 0 && rc.t >= 0 && rc.r <= innerWidth && rc.b <= innerHeight, skip: over(rc, sk), tag: over(rc, tg), progress: over(rc, pr),
+            clipped, active: document.body.classList.contains('replay-active'), text: document.getElementById('death-recap').innerText,
+            how: shown('#death-recap .v23-recap-how'), foot: shown('#death-recap .death-recap-foot'), rows: [...document.querySelectorAll('#death-recap .v23-recap-rows .death-recap-row')].filter((el) => el.getBoundingClientRect().width > 0).length };
     });
     assert.deepEqual([fit.vw, fit.vh, fit.active], [480, 270, true]);
     assert.ok(fit.inside, `the recap fits 480x270: ${JSON.stringify(fit.rc)}`);
+    assert.ok(fit.rc.t > fit.centre, `the recap stays below the replay view's vertical centre (${fit.centre}): ${JSON.stringify(fit.rc)}`);
+    assert.ok(fit.rc.l <= 24 && fit.rc.r <= fit.vw * 0.6 + 13, `bottom-left and narrow during the replay: ${JSON.stringify(fit.rc)}`);
+    assert.equal(fit.progress, false, 'the recap leaves the progress bar clear');
     assert.equal(fit.skip, false, 'the recap leaves the skip prompt clear');
     assert.equal(fit.tag, false, 'the recap leaves the agent tag clear');
     assert.equal(fit.clipped, 0);
+    assert.deepEqual([fit.how, fit.foot, fit.rows], [false, false, 1], 'during the clip: the killer line and one took / dealt row');
+    for (const s of ['KILLED BY', death.short, 'OMEN', 'took', 'dealt']) assert.ok(fit.text.includes(s), `the compact replay recap shows ${s}: ${fit.text}`);
 
     // ---- replay frames: B's old life, its death, its new life; the live world back bit-exact after each ------------
+    // (compared with the baseline taken in the pending window, before any replay frame was drawn, and checked against
+    // the live archetypes independently of SCREENS)
     const frame = await evaluate((oldArch) => {
         const b = __b, slot = b.slot | 0;
-        const snap = () => JSON.stringify(enemyObjects.map((x) => [x.mesh.position.toArray(), x.mesh.rotation.toArray(), x.mesh.scale.toArray(), x.renderActive, x.mesh.visible,
-            x.leaves.map((l) => l.material.color.toArray()), V23.bots._state.slots[x.slot | 0] ? [V23.bots._state.slots[x.slot | 0].rep, V23.bots._state.slots[x.slot | 0].arch] : null]));
-        const live = snap();
         const st = V23.replay._stats, k0 = st.kitOverrides, a0 = st.archOverrides;
-        const out = { live: live.length };
+        const out = { now: __snap() === __base, nowRest: __restCheck(), liveTorso: b.leaves[0].material.color.toArray(), restOld: __restOf(oldArch)[0], restNew: __restOf(b.archetype)[0] };
         const oldA = ENEMY_ARCHETYPES[oldArch];
         // the recorded frames' own times: B's last frame before its death, its first while toppling, its second after
         // the respawn (a bracket at a record's time draws that record)
@@ -215,18 +254,25 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
             replayDirector.beginFrame(performance.now());
             const pg = b.page, k = pg ? pg.members.indexOf(b) : -1, s = V23.bots._state.slots[slot];
             out[name] = { rep: s.rep, arch: s.arch, scale: b.mesh.scale.toArray(), kitY: pg && k >= 0 ? pg.kit.userData.v23.attr.getY(k) : null, shown: b.renderActive,
-                torso: b.leaves[0].material.color.getHex(), sx: oldA.scale.x };
+                torso: b.leaves[0].material.color.toArray(), sx: oldA.scale.x };
             replayDirector.endFrame();
-            out[name].intact = snap() === live;
+            out[name].intact = __snap() === __base;
+            out[name].rest = __restCheck();
         }
         out.kit = st.kitOverrides - k0; out.archN = st.archOverrides - a0; out.liveIntact = st.liveIntact; out.fix = st.restoreFix;
         return out;
     }, setup.bArch);
+    assert.equal(frame.now, true, 'the live world during the clip equals the pre-clip baseline');
+    assert.deepEqual(frame.nowRest, [], 'during the clip (between frames): no override left, rest colours and scale');
     assert.equal(frame.old.shown, true);
     assert.equal(frame.old.rep, AGENT_INDEX('sage'), 'before the respawn: the recorded agent (Sage) is drawn');
     assert.equal(frame.old.kitY, live0.kitY, 'before the respawn: Sage\'s kit colour in the page\'s instanceKit');
     assert.equal(frame.old.arch, ARCH_INDEX(setup.bArch), 'before the respawn: the recorded archetype');
     assert.ok(Math.abs(frame.old.scale[0] - frame.old.sx) < 1e-9, 'and its scale');
+    assert.deepEqual(frame.old.torso, frame.restOld, 'and its rest torso colour (the old archetype\'s, linear as BOTKIT sets it)');
+    assert.notDeepEqual(frame.old.torso, frame.liveTorso, 'which is not the live torso colour');
+    assert.deepEqual(frame.liveTorso, frame.restNew, 'the live torso is the live archetype\'s rest colour');
+    assert.deepEqual(frame.new.torso, frame.restNew, 'after the respawn: the live archetype\'s torso colour');
     assert.ok(frame.times[0] > 0 && frame.times[1] > 0 && frame.times[2] > 1, `records before, during and after: ${frame.times}`);
     assert.equal(frame.dying.shown, true, 'its toppling body is drawn');
     assert.equal(frame.dying.rep, AGENT_INDEX('sage'), 'as the agent it was');
@@ -234,7 +280,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(frame.new.rep, -1, 'after the respawn: its live agent (no override)');
     assert.equal(frame.new.kitY, kitNew, 'after the respawn: Brimstone\'s kit colour');
     assert.deepEqual(frame.new.scale, resp.scale, 'and the new archetype\'s scale');
-    for (const n of ['old', 'dying', 'new']) assert.equal(frame[n].intact, true, `${n}: the live world is restored bit-exact`);
+    for (const n of ['old', 'dying', 'new']) {
+        assert.equal(frame[n].intact, true, `${n}: the live world is restored bit-exact (against the pre-clip baseline)`);
+        assert.deepEqual(frame[n].rest, [], `${n}: no override left, every live bot at its rest colours and scale`);
+    }
     assert.ok(frame.kit >= 1 && frame.archN >= 1);
     assert.equal(frame.liveIntact, true);
     assert.equal(frame.fix, 0);
@@ -245,6 +294,8 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await evaluate(() => { window.__clip = replayDirector.clip; });
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+    const ended = await evaluate(() => ({ same: __snap() === __base, rest: __restCheck() }));
+    assert.deepEqual(ended, { same: true, rest: [] }, 'after the clip: the live world equals the pre-clip baseline, no override left');
     await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
     const done = await evaluate(() => ({ skipped: __clip.skipped === true, lod: V23.replay._state.ghost.lod, kids: replayDirector.ghost.children.every((c) => c.visible), ghost: replayDirector.ghost.visible,
         tag: document.querySelector('.replay-agent').classList.contains('visible') }));
@@ -363,6 +414,58 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
     await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
 
+    // ---- the dissolve: a frame recorded while a bot was alive draws no dissolve, though the bot dissolves live ---------
+    // (design 9.8 and 13.1: the replay shows the recorded death). B dies, its live dissolve passes 0.3, and a replay
+    // frame (a highlight clip, as the director draws one) is drawn from its last record before the death
+    await page.waitForFunction(() => replayRec.recording && replayRec.count > 20, null, { timeout: 60000 });
+    await evaluate(() => { window.__cKilledAt = performance.now(); damageEnemyActor(__b, 9999, performance.now(), Date.now(), 'Vandal', 'torso'); });
+    await page.waitForFunction(() => { const s = V23.bots._state.slots[__b.slot | 0]; return __b.hit && __b.renderActive && s && s.d > 0.3; }, null, { timeout: 240000, polling: 100 });
+    const dz = await evaluate(() => {
+        const b = __b, slot = b.slot | 0, R = replayRec, S = V23.bots._state.slots[slot];
+        const w = () => { const pg = b.page, k = pg ? pg.members.indexOf(b) : -1; return pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null; };
+        const frac = (x) => (x === null ? null : x - Math.floor(x + 1e-4));   // instanceKit w = flags (1, +2 a flash) + the dissolve
+        const recs = [];
+        for (let j = 0; j < R.count; j++) { const i = (R.head - R.count + j + R.N) % R.N; recs.push({ t: R.t[i], q: R.arch[i * R.E + slot] >> 3, a: R.arch[i * R.E + slot] & 7 }); }
+        const before = recs.filter((r) => r.t < __cKilledAt), after = recs.filter((r) => r.t > __cKilledAt);
+        const out = { liveD: S.d, liveW: frac(w()), hit: b.hit, qBefore: before[before.length - 1].q, aBefore: before[before.length - 1].a, archWant: ENEMY_ARCHETYPE_ORDER.indexOf(b.archetype) + 1,
+            qNewest: after[after.length - 1].q, qAfterMax: Math.max(...after.map((r) => r.q)) };
+        const calls = [], kr = V23.bots.kitRep;
+        V23.bots.kitRep = function (e, rec) { if (e === b && rec) calls.push({ lookIdx: rec.lookIdx, d: rec.d }); return kr.apply(this, arguments); };
+        const draw = (t) => {
+            replayDirector.clip = { kind: 'highlight', from: t - 100, to: t + 60000, slowFrom: t + 1e9, slowRate: 1, tag: 'TEST', name: 'TEST', color: '#fff' };
+            replayDirector.pt = t; replayDirector.lastReal = performance.now(); replayDirector.lastShotT = t;
+            replayDirector.beginFrame(performance.now());
+            const r = { shown: b.renderActive, hit: b.hit, w: frac(w()), rep: S.rep, call: calls[calls.length - 1] || null };
+            replayDirector.endFrame();
+            replayDirector.clip = null;
+            r.hitAfter = b.hit;
+            r.same = __snap();
+            return r;
+        };
+        const live = __snap();
+        out.alive = draw(before[before.length - 1].t);
+        out.alive.same = out.alive.same === live;
+        out.dying = draw(after[after.length - 1].t);
+        out.dying.same = out.dying.same === live;
+        V23.bots.kitRep = kr;
+        out.liveIntact = V23.replay._stats.liveIntact;
+        return out;
+    });
+    assert.equal(dz.hit, true);
+    assert.ok(dz.liveW > 0.3, `B dissolves live (instanceKit w fraction ${dz.liveW})`);
+    assert.deepEqual([dz.qBefore, dz.aBefore], [0, dz.archWant], 'the record before the death: a living life (q 0) and the archetype in bits 0-2');
+    assert.ok(dz.qAfterMax > 1 && dz.qNewest >= 1, `the records after the death carry its dissolve (q ${dz.qNewest}, max ${dz.qAfterMax})`);
+    assert.ok((dz.qAfterMax - 1) / 30 <= dz.liveD + 0.04, 'the recorded dissolve never runs ahead of the live one');
+    assert.equal(dz.alive.shown, true, 'the frame recorded alive draws B');
+    assert.ok(Math.abs(dz.alive.w) < 1e-6, `the frame recorded alive draws no dissolve (instanceKit w fraction ${dz.alive.w})`);
+    assert.equal(dz.alive.hit, false, 'its live death is held out of the frame');
+    assert.deepEqual(dz.alive.call, { lookIdx: AGENT_INDEX(await evaluate(() => __b.agentId)), d: 0 }, 'kitRep gets the recorded agent and dissolve 0');
+    assert.ok(dz.dying.call && Math.abs(dz.dying.call.d - (dz.qNewest - 1) / 30) < 1e-9, `a frame recorded while dissolving passes its recorded dissolve to kitRep (${JSON.stringify(dz.dying.call)})`);
+    assert.deepEqual([dz.alive.hitAfter, dz.dying.hitAfter, dz.alive.same, dz.dying.same, dz.liveIntact], [true, true, true, true, true], 'enemy.hit and the live world are back after each frame');
+    await frames(3);
+    const dzLive = await evaluate(() => { const b = __b, pg = b.page, k = pg ? pg.members.indexOf(b) : -1, x = pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null; return x === null ? null : x - Math.floor(x + 1e-4); });
+    assert.ok(dzLive >= dz.liveD - 1e-3, `the live dissolve is packed again after the replay frames (${dzLive})`);
+
     // ---- M2: Match round stats and the MVP pose ----------------------------------------------------------------------
     // push the Match into round `n`'s live phase (buy and post end now, replays stopped)
     const toLive = (n) => page.waitForFunction((n) => {
@@ -407,10 +510,15 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         window.__poses = []; window.__opens = 0; window.__closes = 0;
         st.renderPose = function (agentId, rect, clip, ms) {
             const c = document.querySelector('#match-result .mvp-pose') || document.querySelector('#round-mvp .mvp-pose'), cr = c ? c.getBoundingClientRect() : null;
+            const host = c ? c.parentNode : null;
             __poses.push({ agentId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, clip, ms,
-                cell: cr ? { x: cr.x, y: cr.y, width: cr.width, height: cr.height, round: !!c.closest('#round-mvp'), match: !!c.closest('#match-result') } : null });
-            return true;
+                cell: cr ? { x: cr.x, y: cr.y, width: cr.width, height: cr.height, round: !!c.closest('#round-mvp'), match: !!c.closest('#match-result') } : null,
+                hostPose: host ? host.classList.contains('v23-pose') : null, vw: innerWidth });
+            return __stageAnswer !== false;
         };
+        window.__stageAnswer = true;
+        // the cell's rect once its card has settled (V2.2's slide-in finished)
+        window.__cellRect = (sel) => { const c = document.querySelector(sel); if (!c) return null; const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
         st.open = function (ctx) { if (ctx === 'mvp') __opens++; return __stage.open.call(this, ctx); };
         st.close = function (ctx) { if (ctx === 'mvp') __closes++; return __stage.close.call(this, ctx); };
     });
@@ -433,7 +541,11 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(p2.length, 1, 'renderPose called once');
     assert.deepEqual([p2[0].agentId, p2[0].clip, p2[0].ms], [lost.agentId, lost.clip, 2500], 'renderPose(agentId, rect, the look\'s mvp clip, 2500)');
     assert.ok(p2[0].cell && p2[0].cell.round, 'the .mvp-pose cell is in #round-mvp');
-    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(p2[0].rect[k] - p2[0].cell[k]) < 0.5, `renderPose got the cell's rect (${k})`);
+    assert.equal(p2[0].hostPose, false, 'the card gets v23-pose only after renderPose answers');
+    // the rect is where the cell settles once V2.2's slide-in has finished (waited on the card's own animations)
+    await page.waitForFunction(() => document.getElementById('round-mvp').getAnimations().length === 0, null, { timeout: 30000 });
+    const settled2 = await evaluate(() => __cellRect('#round-mvp .mvp-pose'));
+    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(p2[0].rect[k] - settled2[k]) < 0.5, `renderPose got the cell's settled rect (${k}: ${p2[0].rect[k]} vs ${settled2[k]})`);
     assert.ok(p2[0].rect.width >= 16 && p2[0].rect.height >= 16);
     assert.ok(c2.cls && c2.cell, 'the card shows the pose cell');
     assert.equal(await evaluate(() => __opens), 1, 'the stage opened for \'mvp\'');
@@ -473,6 +585,23 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.deepEqual([pm.agentId, pm.clip, pm.ms], [fin.active, fin.clip, 2500]);
     for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(pm.rect[k] - pm.cell[k]) < 0.5, `renderPose got the result cell's rect (${k})`);
     assert.ok(fin.cls && fin.mvp.posed);
+    assert.equal(pm.hostPose, false, 'the result gets v23-pose only after renderPose answers');
+    // a resize while the match pose shows: the cell measured again and renderPose given its new rect; under 760x420 the
+    // cell is hidden, so the pose hides (the DOM result alone)
+    const n0 = fin.poses.length;
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await page.waitForFunction((n0) => __poses.length > n0, n0, { timeout: 30000 });
+    const rs1 = await evaluate(() => ({ last: __poses[__poses.length - 1], cell: __cellRect('#match-result .mvp-pose'), cls: document.getElementById('match-result').classList.contains('v23-pose') }));
+    assert.equal(rs1.last.vw, 1100);
+    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(rs1.last.rect[k] - rs1.cell[k]) < 0.5, `after a resize renderPose got the result cell's new rect (${k})`);
+    assert.equal(rs1.cls, true);
+    await page.setViewportSize({ width: 700, height: 400 });
+    await page.waitForFunction(() => !document.getElementById('match-result').classList.contains('v23-pose'), null, { timeout: 30000 });
+    const rs2 = await evaluate((n) => ({ calls: __poses.length - n, cell: !!document.querySelector('#match-result .mvp-pose'), text: document.getElementById('match-result').innerText }), n0 + 1);
+    assert.deepEqual([rs2.calls, rs2.cell], [0, false], 'a cell hidden by the small-screen rule: the pose hides, no renderPose call');
+    assert.ok(/VICTORY/.test(rs2.text), 'the result screen stays');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await frames(2);
     // leaving: the mode change hides the pose and empties the ring
     const leave = await evaluate(() => {
         const r0 = V23.replay._stats.ringResets;
@@ -481,6 +610,57 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     });
     assert.deepEqual([leave.resets >= 1, leave.count, leave.cls, leave.cell, leave.closes], [true, 0, false, false, 2], 'a mode change ends the match pose');
     await evaluate(() => { clearInterval(__god); const st = V23.stage; st.renderPose = __stage.rp; st.open = __stage.open; st.close = __stage.close; });
+
+    // ---- the round card: V2.2's slide-in kept on the stub path, a won round with no kill or damage, a resize ------------
+    // (a round's end as roundEndExtras makes it: V2.2's showMvp, then the H30.22 hook, on one test match record)
+    await evaluate(() => {
+        window.__fm = { round: 9, stats: { plants: 0, defuses: 0 }, playerDead: false };
+        window.__fakeRound = (kills, dmg) => {
+            const rs = { kills: Array.from({ length: kills }, () => ({ t: 0, hs: true })), dmg: dmg, killer: null,
+                you: { kills: kills, headshots: kills, damage: 0, firstBlood: kills ? 1 : 0, plants: 0, defuses: 0 }, byEnemy: [], v23: { firstBy: kills ? 'you' : null, plants0: 0, defuses0: 0 } };
+            replayDirector.showMvp('<div class="round-mvp-tag">ROUND 9 MVP</div><div class="round-mvp-name">YOU</div><div class="round-mvp-stats">test</div>', 4500);
+            V23.replay.roundMvp(__fm, true, 'TEST', rs);
+            clearTimeout(replayDirector._mvpT);   // the card stays up for the checks
+            const el = document.getElementById('round-mvp'), X = V23.replay._state;
+            return { who: X.lastMvp.who, posed: X.lastMvp.posed, tally: X.tally && X.tally.stats === __fm.stats ? Object.assign({}, X.tally.n) : null,
+                slide: el.getAnimations().filter((a) => a.transitionProperty === 'transform').length, cls: el.classList.contains('v23-pose'), cell: !!el.querySelector('.mvp-pose') };
+        };
+        window.__hideCard = () => { clearTimeout(replayDirector._mvpT); document.getElementById('round-mvp').classList.remove('visible'); };
+    });
+    const cardIdle = () => page.waitForFunction(() => { const el = document.getElementById('round-mvp'); return !el.classList.contains('visible') && el.getAnimations().length === 0; }, null, { timeout: 30000 });
+    await evaluate(() => __hideCard());
+    await cardIdle();
+    const slide = await evaluate(() => __fakeRound(1, 100));
+    assert.deepEqual([slide.who, slide.posed, slide.cls, slide.cell], ['you', false, false, false], 'the stub: the DOM card alone');
+    assert.equal(slide.slide, 1, 'V2.2\'s 8 px slide-in still runs on the card (no transform change from the pose path)');
+    assert.deepEqual(slide.tally, { you: 1 });
+    await evaluate(() => __hideCard());
+    await cardIdle();
+    const empty = await evaluate(() => __fakeRound(0, 0));
+    assert.deepEqual([empty.who, empty.posed, empty.cell, empty.tally], [null, false, false, { you: 1 }], 'a won round with no kill and no damage has no MVP (V2.2\'s youMvp) and is not tallied');
+    // the stage answering: the pose shows, and a resize gives renderPose the cell's new rect
+    await evaluate(() => {
+        const st = V23.stage;
+        window.__poses = [];
+        st.renderPose = function (agentId, rect, clip, ms) { const c = document.querySelector('#round-mvp .mvp-pose'), r = c ? c.getBoundingClientRect() : null; __poses.push({ agentId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, vw: innerWidth, cell: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null }); return true; };
+        __hideCard();
+    });
+    await cardIdle();
+    const shown = await evaluate(() => __fakeRound(1, 100));
+    assert.deepEqual([shown.posed, shown.cls, shown.cell, shown.slide], [true, true, true, 1], 'the pose on the card, V2.2\'s slide-in kept');
+    await page.waitForFunction(() => document.getElementById('round-mvp').getAnimations().length === 0, null, { timeout: 30000 });
+    const settled = await evaluate(() => ({ first: __poses[0], cell: __cellRect('#round-mvp .mvp-pose') }));
+    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(settled.first.rect[k] - settled.cell[k]) < 0.5, `renderPose got the round cell's settled rect (${k}: ${settled.first.rect[k]} vs ${settled.cell[k]})`);
+    assert.ok(Math.abs(settled.first.rect.y - settled.first.cell.y - 8) < 0.5, 'measured mid-slide (translateY(-8px)), the rect is where the card settles');
+    await page.setViewportSize({ width: 480, height: 270 });
+    await page.waitForFunction(() => __poses.length > 1, null, { timeout: 30000 });
+    const resized = await evaluate(() => ({ last: __poses[__poses.length - 1], cell: __cellRect('#round-mvp .mvp-pose'), cls: document.getElementById('round-mvp').classList.contains('v23-pose') }));
+    assert.equal(resized.last.vw, 480);
+    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(resized.last.rect[k] - resized.cell[k]) < 0.5, `after a resize renderPose got the round cell's new rect (${k})`);
+    assert.equal(resized.cls, true);
+    await evaluate(() => __hideCard());
+    await page.waitForFunction(() => !document.getElementById('round-mvp').classList.contains('v23-pose') && !document.querySelector('#round-mvp .mvp-pose'), null, { timeout: 30000 });
+    await evaluate(() => { V23.stage.renderPose = __stage.rp; });
     await page.setViewportSize({ width: 480, height: 270 });
     await frames(3);
     const [programs, watermark, stalls] = await programState(page);

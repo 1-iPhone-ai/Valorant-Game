@@ -3601,8 +3601,13 @@
         .death-recap.v23 .v23-weapon { font-weight: 800; color: #f8fafc; }
         @media (max-width: 520px), (max-height: 300px) {
             .death-recap.v23 { min-width: 0; max-width: calc(100vw - 24px); padding: 5px 8px; font-size: 10px; line-height: 1.25; }
-            /* V2.3: in a replay, full width above the progress bar and the skip prompt's tap area (the prompt stays clear) */
-            body.replay-active .death-recap.v23 { left: 12px; right: 12px; min-width: 0; max-width: none; bottom: calc(9vh + 36px); }
+            /* V2.3: in a replay, bottom-left and narrow (design 13.2): above the progress bar (its top is 9vh + 19px up),
+               left of the skip prompt's tap area, below the view's centre; the killer line and the largest source's took /
+               dealt only (the two columns come back when the clip ends) */
+            body.replay-active .death-recap.v23 { left: 12px; right: auto; min-width: 0; width: max-content; max-width: min(60vw, calc(100vw - 190px)); bottom: calc(9vh + 22px); }
+            body.replay-active .death-recap.v23 .v23-recap-body { display: block; }
+            body.replay-active .death-recap.v23 .v23-recap-how, body.replay-active .death-recap.v23 .death-recap-foot,
+            body.replay-active .death-recap.v23 .death-recap-row small { display: none; }
             .death-recap.v23 .death-recap-title { font-size: 11px; margin-bottom: 3px; }
             .death-recap.v23 .v23-recap-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); column-gap: 10px; align-items: start; }
             .death-recap.v23 .v23-recap-how { margin-bottom: 0; column-gap: 7px; }
@@ -3612,14 +3617,15 @@
             .death-recap.v23 .v23-recap-rows .death-recap-row:nth-child(n+3), body.replay-active .death-recap.v23 .v23-recap-rows .death-recap-row:nth-child(n+2) { display: none; }
             .death-recap.v23 .death-recap-foot { margin-top: 3px; }
         }
-        /* V2.3: the MVP pose cells. Round card: beside the card, outside its own background; match result: beside the
-           card, the screen's veil drawn around the cell */
-        .round-mvp.v23-pose { transition: opacity 0.25s; transform: translateX(-50%); }
-        .round-mvp.v23-pose .mvp-pose { display: block; position: absolute; right: calc(100% + 8px); top: 50%; width: 92px; height: 116px; margin-top: -58px; box-sizing: border-box; border: 1px solid rgba(255, 209, 102, 0.7); border-radius: 6px; }
-        @media (max-width: 520px), (max-height: 300px) { .round-mvp.v23-pose .mvp-pose { right: calc(100% + 6px); width: 60px; height: 78px; margin-top: -39px; } }
+        /* V2.3: the MVP pose cells, made only while a pose is placed; they show by their own rule, so the cards' classes,
+           transform and 8 px slide-in stay V2.2's. Round card: beside the card, outside its own background; match result:
+           beside the card, the screen's veil drawn around the cell once the stage draws the pose (v23-pose) */
+        .round-mvp > .mvp-pose { display: block; position: absolute; right: calc(100% + 8px); top: 50%; width: 92px; height: 116px; margin-top: -58px; box-sizing: border-box; border: 1px solid rgba(255, 209, 102, 0.7); border-radius: 6px; }
+        @media (max-width: 520px), (max-height: 300px) { .round-mvp > .mvp-pose { right: calc(100% + 6px); width: 60px; height: 78px; margin-top: -39px; } }
         .match-result.v23-pose { background: transparent; }
-        .match-result.v23-pose .mvp-pose { display: block; flex: 0 0 auto; width: 200px; height: 300px; margin-right: 22px; box-sizing: border-box; border: 2px solid rgba(255, 209, 102, 0.7); border-radius: 8px; box-shadow: 0 0 0 200vmax rgba(5, 8, 14, 0.72); }
-        @media (max-width: 760px), (max-height: 420px) { .match-result.v23-pose .mvp-pose { display: none; } }
+        .match-result > .mvp-pose { display: block; flex: 0 0 auto; width: 200px; height: 300px; margin-right: 22px; box-sizing: border-box; border: 2px solid rgba(255, 209, 102, 0.7); border-radius: 8px; }
+        .match-result.v23-pose > .mvp-pose { box-shadow: 0 0 0 200vmax rgba(5, 8, 14, 0.72); }
+        @media (max-width: 760px), (max-height: 420px) { .match-result > .mvp-pose { display: none; } }
         /* ===== END V2.3 CSS SCREENS ===== */
     </style>
 </head>
@@ -63485,17 +63491,28 @@
         //
         // V2.3: how the screens carry the agents (design 13):
         //  - Recording (H30.1-3): replayRec gets three rings next to en, one value per bot per recorded frame: id (Uint8,
-        //    the bot's lookIdx + 1, 0 unknown), gen (Uint16, its generation) and arch (Uint8, its ENEMY_ARCHETYPE_ORDER index
-        //    + 1): 4 bytes per bot per record (600 x E x 4 B), allocated by init and re-allocated with it (a new bot count),
-        //    checked again by _eaAlloc. They are written with Agent Identity on or off (BOTKIT assigns agents either way).
+        //    the bot's lookIdx + 1, 0 unknown), gen (Uint16, its generation) and arch (Uint8: bits 0-2 its
+        //    ENEMY_ARCHETYPE_ORDER index + 1, bits 3-7 its death state q: 0 while its life is alive, else 1 + round(30 x
+        //    dissolve), so 1..31 a dead body with dissolve (q - 1) / 30): 4 bytes per bot per record (600 x E x 4 B),
+        //    allocated by init and re-allocated with it (a new bot count), checked again by _eaAlloc. They are written with
+        //    Agent Identity on or off (BOTKIT assigns agents either way). The dissolve is design 9.8's (the life's 'topple'
+        //    record: 0 until 0.6 s into the lie, then up over 0.9 s, as BOTKIT draws it; dissolveAt mirrors BOTKIT's own
+        //    reading, since BOTKIT has no public read of it).
         //  - Playback (H30.7, H30.10): for each slot, beginSlot reads the identity of the frame the pose is drawn from (the
         //    bracket's earlier frame, or the later one when only it shows the bot: a respawn draws its new life from its
-        //    first recorded frame on) and compares it with the live bot. On a mismatch it asks BOTKIT to draw the recorded
-        //    agent (V23.bots.kitRep) and the recorded archetype's colours and scale (V23.bots.archOverride). The live scale
-        //    and a flags word (1 kit, 2 archetype) are stashed: SAVED = 4 more values per slot, so the saved stride is 14.
-        //    endSlot ends both overrides (BOTKIT puts the leaf colours and the scale back from its float64 save) and checks
-        //    the scale against the stash bit for bit (liveIntact; a difference is put right and counted). With Agent
-        //    Identity off BOTKIT refuses to start an override: the replay draws exactly V2.2's bots.
+        //    first recorded frame on) and compares it with the live bot. On an agent mismatch, or when the recorded frame or
+        //    the live bot is a dead body, it asks BOTKIT to draw the recorded agent with the recorded dissolve
+        //    (V23.bots.kitRep(enemy, { lookIdx, d }); d 0 for a frame of a living life; one scratch object, no allocation),
+        //    and on an archetype mismatch the recorded archetype's colours and scale (V23.bots.archOverride). BOTKIT's
+        //    kitRep does not read d yet (a contract change for WP6), and its dissolve reads the live bot's death, so while
+        //    the live bot is dead (enemy.hit) beginSlot sets enemy.hit false for the replay frame: BOTKIT's dissolve is then
+        //    0 (the recorded pose shows V2.2's topple, never a live dissolve on a frame recorded alive). Between beginSlot
+        //    and endSlot only the pack and the render run (no gameplay reads it), and endSlot sets it back. The live scale
+        //    and a flags word (1 kit, 2 archetype, 4 enemy.hit was true) are stashed: SAVED = 4 more values per slot, so the
+        //    saved stride is 14. endSlot ends both overrides (BOTKIT puts the leaf colours and the scale back from its
+        //    float64 save), puts enemy.hit back and checks the scale and hit against the stash bit for bit (liveIntact; a
+        //    difference is put right and counted); colorDirty makes the next live pack write the live kit and dissolve.
+        //    With Agent Identity off nothing is overridden or flipped: the replay draws exactly V2.2's bots.
         //  - Clip (H30.5, H30.6): onPlayerDeath stores killerAgent, killerGen, killerArch, killerLook and playerAgent in the
         //    clip; the camera still follows the slot (V2.2), and killerGen against the slot's live generation at the clip
         //    start flags a record reused by a respawn inside the window (clip.v23Reused). The overlay's .replay-agent span
@@ -63519,23 +63536,32 @@
         //    codename and role chip show with Agent Identity on (they name what the killcam shows); the rest always.
         //    Locations are shown only for damage you dealt (bot shots are an accuracy roll with no zone: open decision 6).
         //    At 520 px wide or 300 px tall and less (480x270) the CSS lays it out in two columns (killer | rows) with the
-        //    two largest sources (one during a replay, above the progress bar and the skip prompt).
+        //    two largest sources. During a replay at that size it stays bottom-left and narrow, below the view's centre and
+        //    above the progress bar, clear of the skip prompt, with the killer line and the largest source's took / dealt
+        //    only (V2.2's texts); it opens to the two columns when the clip ends.
         //  - Round stats (H30.20-22): roundStart adds rs.you { kills, headshots, damage, firstBlood, plants, defuses } and
         //    rs.byEnemy[slot] { slot, agentIdx, damageToYou, killsOnYou, firstBlood }, fed by onEnemyKilled (roundKill),
         //    takeDamage (recapHit; a utility hit counts for its caster) and the match's plant and defuse counters.
-        //    Score = 150 x kills + damage + 50 x first blood + 100 x (plants + defuses). A won round picks you; a lost one
-        //    the bot V2.2's card names (the killer, or a utility kill's caster), else the bot with the most kills on you,
-        //    then the most damage; none (or a killer that is not a bot): the V2.2 card alone. The pose:
-        //    V23.stage.open('mvp') then renderPose(agentId, the .mvp-pose cell's rect, the look's mvp clip, 2500); while it
-        //    returns false (the stub) the card is V2.2's alone. The cell sits beside the card (outside the card's own
-        //    background, so the stage pass is not covered); the card's texts are V2.2's. It hides with the card (a class
-        //    observer), at the round start and on a mode or map change. matchFinish shows the match MVP (most round MVPs,
-        //    then the higher total score, you on a tie) beside #match-result the same way (the screen's veil is drawn
-        //    around the cell). Identity off or no data: the DOM card alone.
+        //    Score = 150 x kills + damage + 50 x first blood + 100 x (plants + defuses). A won round picks you when V2.2's
+        //    card counts you as its MVP (a kill or damage this round: its youMvp, so the tally agrees with the result's
+        //    'ROUND MVPS'), else nobody; a lost one the bot V2.2's card names (the killer, or a utility kill's caster), else
+        //    the bot with the most kills on you, then the most damage; none (or a killer that is not a bot): the V2.2 card
+        //    alone and no tally. The pose: V23.stage.open('mvp') then renderPose(agentId, the .mvp-pose cell's rect, the
+        //    look's mvp clip, 2500); while it returns false (the stub) the card is V2.2's alone. The cell sits beside the
+        //    card (outside the card's own background, so the stage pass is not covered); the card's texts, transform and
+        //    8 px slide-in are V2.2's: the cell is measured without a class change on the card, and the rect is the one the
+        //    card settles at (the card's current translateY taken out: V2.2's visible card ends at translateY(0)); the
+        //    card's v23-pose class goes on only once renderPose answers true. While a pose shows, a window resize or an
+        //    orientation change measures the cell again and calls renderPose with the new rect (a cell under 16 px, as
+        //    the small-screen rule hides the result's: the pose is hidden, the DOM card alone). It hides with the card (a
+        //    class observer), at the round start and on a mode or map change. matchFinish shows the match MVP (most round
+        //    MVPs, then the higher total score, you on a tie) beside #match-result the same way (the screen's veil is
+        //    drawn around the cell). Identity off or no data: the DOM card alone.
         //  - The ring reset (H30.16, H30.17): a new mode or map empties the ring (head, count, shots and kills; the capture
         //    cadence lastAt is kept, so recording times stay V2.2's), so no killcam replays old-map positions.
         //  - V2.3 code here never calls Math.random and constructs no THREE object (the ghost LOD is CORE's, built inside
-        //    its quiet()); DOM nodes only, made once (the agent span, the tap listeners) or at a round end (the pose cell).
+        //    its quiet()); DOM nodes only, made once (the agent span, the tap and resize listeners) or at a round end (the
+        //    pose cell). The replay frame's update path allocates nothing (one scratch kitRep record).
         (function () {
             // V2.3: archetype index + 1 by id (ENEMY_ARCHETYPE_ORDER), 0 for an unknown archetype
             const ARCH = {};
@@ -63556,17 +63582,24 @@
                 return false;
             };
             const SAVED = 4;   // scale x, y, z and the overrides' flags word
+            const F_KIT = 1, F_ARCH = 2, F_HIT = 4;   // V2.3: the flags word: kitRep started, archOverride started, enemy.hit set false
+            const Q_STEPS = 30;   // V2.3: the recorded dissolve's steps (q = 1 + round(30 d), 5 bits in the arch ring)
             const POSE_MS = 2500;   // design 3.6: MVP clips are 2.5 s
+            // V2.3: the one kitRep record beginSlot passes (BOTKIT reads it at once and keeps no reference): the recorded
+            // agent and its recorded dissolve (d: 0 for a frame of a living life)
+            const REP = { lookIdx: -1, d: 0 };
             const stats = {
                 allocs: 0, captures: 0, kitOverrides: 0, archOverrides: 0, restores: 0, restoreFix: 0, liveIntact: true,
+                hitHolds: 0, deadRecords: 0,
                 ghostBuilds: 0, ghostBuildMs: 0, ghostAttached: 0, ghostFallback: 0, startBuilds: 0, startAt: 0,
-                tapSkips: 0, padPrimed: 0, ringResets: 0, poseCalls: 0, posesShown: 0, poseHides: 0, recaps: 0
+                tapSkips: 0, padPrimed: 0, ringResets: 0, poseCalls: 0, posesShown: 0, poseHides: 0, poseResizes: 0, recaps: 0
             };
             const X = {
                 director: null, tag: null, tapBound: false, stageOpen: false, lastPose: null,
                 ghost: { lod: null, agentId: null, hidden: [] },
-                poses: { round: null, match: null }, observed: [],
-                tally: null, lastMvp: null, lastMatchMvp: null
+                poses: { round: null, match: null }, observed: [], resizeBound: false,
+                tally: null, lastMvp: null, lastMatchMvp: null,
+                topple: []   // per slot: the life's topple record dissolveAt last found (generation-checked)
             };
 
             const enabled = () => !!(V23.core && V23.core.enabled());
@@ -63587,6 +63620,23 @@
                 for (const p of pads) if (p && p.buttons && p.buttons[0] && p.buttons[0].pressed) return true;
                 return false;
             };
+            // V2.3: a bot's dissolve as design 9.8 defines it and BOTKIT draws it: 0 for a living bot; for a dead one its
+            // life's 'topple' record (Enhanced Animations' fall record, else actorAnimations'), 0 until 0.6 s into the lie,
+            // then up over 0.9 s (at most 0.999). Read only (the record is cached per slot, generation-checked)
+            function dissolveAt(e, k) {
+                if (e.hit !== true) return 0;
+                let a = X.topple[k];
+                if (!a || a.actor !== e || a.generation !== e.generation) {
+                    a = (e.eaFall && e.eaFall.anim && e.eaFall.anim.generation === e.generation) ? e.eaFall.anim : null;
+                    if (!a) for (let i = 0; i < actorAnimations.length; i++) { const x = actorAnimations[i]; if (x.actor === e && x.kind === 'topple' && x.generation === e.generation) { a = x; break; } }
+                    X.topple[k] = a;
+                }
+                if (!a || typeof a.t !== 'number' || !(a.lieT >= 0)) return 0;
+                const v = (a.t - a.lieT - 0.6) / 0.9;
+                return v <= 0 ? 0 : Math.min(0.999, v);
+            }
+            // V2.3: the death state recorded in the arch ring's bits 3-7: 0 a living life, else 1 + round(30 x dissolve)
+            const deathQ = (e, k) => (e.hit === true ? 1 + Math.round(dissolveAt(e, k) * Q_STEPS) : 0);
 
             // ---- the ghost ------------------------------------------------------------------------------------------------
             // V2.3: put the agent's world LOD into V2.2's ghost group for the clip (the group's other children hidden)
@@ -63736,7 +63786,9 @@
                 const st = match.stats || {}, b = rs.v23 || {};
                 y.plants = Math.max(0, (st.plants | 0) - (b.plants0 | 0));
                 y.defuses = Math.max(0, (st.defuses | 0) - (b.defuses0 | 0));
-                if (won) return { who: 'you', key: 'you', agentId: game.activeAgent, score: scoreYou(y), slot: -1 };
+                // V2.3: a won round is yours only as V2.2's card counts it (youMvp: a kill or damage this round), so the
+                // match tally agrees with the result's 'ROUND MVPS'; a round won without either has no MVP (the V2.2 card)
+                if (won) return ((rs.kills ? rs.kills.length : 0) > 0 || rs.dmg > 0) ? { who: 'you', key: 'you', agentId: game.activeAgent, score: scoreYou(y), slot: -1 } : null;
                 // V2.3: the bot V2.2's card names (its killer: a shooter or a utility source's caster), else the bot with the
                 // most kills on you, then the most damage to you
                 const last = deathRecap.last && deathRecap.last.info;
@@ -63785,8 +63837,20 @@
                     for (const k of ['round', 'match']) { const P = X.poses[k]; if (P && P.host === host && !host.classList.contains('visible')) poseHide(k); }
                 }).observe(host, { attributes: true, attributeFilter: ['class'] });
             }
-            // V2.3: a pose cell in host (the round card or the match result), its rect, and the stage's renderPose; false
-            // (the stub, no rect, identity off, no clip): the cell goes and the V2.2 DOM stays alone
+            // V2.3: the cell's rect where its card settles: the host's current transform (the round card's V2.2 slide-in,
+            // translateY(-8px) to translateY(0) over 0.25 s) taken out of the measured rect, since V2.2's visible card ends
+            // at translateY(0); the match result has no transform. Measuring changes nothing on the card
+            function settledRect(cell, host) {
+                const r = cell.getBoundingClientRect();
+                let dy = 0;
+                const t = getComputedStyle(host).transform;
+                if (t && t !== 'none' && typeof DOMMatrixReadOnly === 'function') { try { dy = -new DOMMatrixReadOnly(t).f; } catch (e) { dy = 0; } }
+                return { x: r.x, y: r.y + dy, width: r.width, height: r.height };
+            }
+            // V2.3: a pose cell in host (the round card or the match result), its settled rect, and the stage's renderPose;
+            // false (the stub, no rect, identity off, no clip): the cell goes and the V2.2 DOM stays alone. The cell shows by
+            // its own CSS rule, so the card's classes, transform and transition stay V2.2's while it is measured; the
+            // card's v23-pose class goes on only once renderPose answers true
             function posePlace(kind, host, agentId, before) {
                 poseHide(kind, true);
                 if (kind === 'match') poseHide('round', true);
@@ -63796,9 +63860,8 @@
                 const cell = document.createElement('div');
                 cell.className = 'mvp-pose';
                 host.insertBefore(cell, before || host.firstChild);
-                host.classList.add('v23-pose');
-                const r = cell.getBoundingClientRect();
-                const P = { kind: kind, host: host, cell: cell, agentId: agentId, clip: clip, ms: POSE_MS, rect: { x: r.x, y: r.y, width: r.width, height: r.height }, ok: false };
+                const r = settledRect(cell, host);
+                const P = { kind: kind, host: host, cell: cell, agentId: agentId, clip: clip, ms: POSE_MS, rect: r, ok: false };
                 X.poses[kind] = P;
                 observe(kind, host);
                 if (r.width >= 16 && r.height >= 16) {
@@ -63807,9 +63870,35 @@
                     try { P.ok = !!V23.stage.renderPose(agentId, r, clip, POSE_MS); } catch (e) { P.ok = false; }
                 }
                 if (!P.ok) { poseHide(kind); X.lastPose = P; return false; }
+                host.classList.add('v23-pose');
+                bindResize();
                 stats.posesShown++;
                 X.lastPose = P;
                 return true;
+            }
+            // V2.3: a window resize or an orientation change while a pose shows: its cell measured again and renderPose
+            // given the new rect (the stage plays the clip again there); a cell under 16 px (the result's cell is hidden
+            // under 760x420), identity switched off or a stage that declines: the pose hides, the DOM card alone
+            function poseResize() {
+                for (const kind of ['round', 'match']) {
+                    const P = X.poses[kind];
+                    if (!P || !P.ok) continue;
+                    if (!enabled() || !P.cell.isConnected) { poseHide(kind); continue; }
+                    const r = settledRect(P.cell, P.host), o = P.rect;
+                    if (r.x === o.x && r.y === o.y && r.width === o.width && r.height === o.height) continue;
+                    P.rect = r;
+                    stats.poseResizes++;
+                    let ok = false;
+                    if (r.width >= 16 && r.height >= 16) { try { ok = !!V23.stage.renderPose(P.agentId, r, P.clip, P.ms); } catch (e) { ok = false; } }
+                    if (!ok) poseHide(kind);
+                }
+            }
+            // V2.3: the resize listeners, added with the first pose shown (never removed: they do nothing without a pose)
+            function bindResize() {
+                if (X.resizeBound) return;
+                X.resizeBound = true;
+                window.addEventListener('resize', poseResize);
+                window.addEventListener('orientationchange', poseResize);
             }
 
             V23.replay = {
@@ -63825,15 +63914,16 @@
                     }
                     return null;
                 },
-                // V2.3 (H30.3): each bot's agent, generation and archetype at this record
+                // V2.3 (H30.3): each bot's agent, generation, archetype and death state (dissolve) at this record
                 capture: function (rec, i) {
                     if (!rec.id) V23.replay.alloc(rec, 'init');
                     const E = rec.E, base = i * E;
                     for (let k = 0; k < E; k++) {
-                        const e = enemyObjects[k];
+                        const e = enemyObjects[k], q = deathQ(e, k);
                         rec.id[base + k] = e.lookIdx >= 0 ? e.lookIdx + 1 : 0;
                         rec.gen[base + k] = (e.generation | 0) & 0xffff;
-                        rec.arch[base + k] = ARCH[e.archetype] || 0;
+                        rec.arch[base + k] = (ARCH[e.archetype] || 0) | (q << 3);   // V2.3: bits 0-2 archetype + 1, bits 3-7 q
+                        if (q) stats.deadRecords++;
                     }
                     stats.captures++;
                     return null;
@@ -63882,9 +63972,26 @@
                         const shownA = R.en[(a * R.E + k) * S + 6] > 0.5, shownB = R.en[(b * R.E + k) * S + 6] > 0.5;
                         const f = shownA ? a : (shownB ? b : -1);
                         if (f >= 0) {
-                            const j = f * R.E + k, id = R.id[j], ar = R.arch[j];
-                            if (id > 0 && id - 1 !== enemy.lookIdx && V23.bots.kitRep(enemy, { lookIdx: id - 1 })) { flags |= 1; stats.kitOverrides++; }
-                            if (ar > 0 && ar - 1 !== (ARCH[enemy.archetype] || 0) - 1 && V23.bots.archOverride(enemy, ar - 1)) { flags |= 2; stats.archOverrides++; }
+                            const j = f * R.E + k, id = R.id[j], ar = R.arch[j] & 7, q = R.arch[j] >> 3;
+                            const liveDead = enemy.hit === true;
+                            // V2.3: the recorded agent with the recorded dissolve (0 for a living life), on an agent mismatch or
+                            // whenever a dead body is involved (BOTKIT's kitRep takes d once WP6 reads it; see the header)
+                            const li = id > 0 ? id - 1 : enemy.lookIdx;
+                            if (li >= 0 && (li !== enemy.lookIdx || q > 0 || liveDead)) {
+                                REP.lookIdx = li;
+                                REP.d = q > 0 ? Math.min(0.999, (q - 1) / Q_STEPS) : 0;
+                                if (V23.bots.kitRep(enemy, REP)) { flags |= F_KIT; if (li !== enemy.lookIdx) stats.kitOverrides++; }
+                            }
+                            if (ar > 0 && ar - 1 !== (ARCH[enemy.archetype] || 0) - 1 && V23.bots.archOverride(enemy, ar - 1)) { flags |= F_ARCH; stats.archOverrides++; }
+                            // V2.3: the live bot's death is not drawn on a recorded frame: BOTKIT's dissolve reads enemy.hit, so it
+                            // is false for this frame (the dissolve 0) and endSlot sets it back; only the pack and the render run
+                            // in between, and nothing there but BOTKIT's dissolve reads it
+                            if (liveDead) {
+                                enemy.hit = false;
+                                enemy.colorDirty = true;   // V2.3: the slot's instanceKit written with the frame's dissolve
+                                flags |= F_HIT;
+                                stats.hitHolds++;
+                            }
                         }
                     }
                     saved.push(flags);
@@ -63897,11 +64004,15 @@
                     if (G.lod && (G.lod.parent !== ghost || !enabled())) ghostDetach(director);   // V2.3: identity switched off mid-clip: V2.2's figure
                     return null;
                 },
-                // V2.3 (H30.10): end this slot's overrides and check its live scale bit for bit (liveIntact)
+                // V2.3 (H30.10): end this slot's overrides, put enemy.hit back and check its live scale bit for bit (liveIntact)
                 endSlot: function (director, enemy, k, saved, o) {
                     const flags = saved[o + 3] | 0, m = enemy.mesh;
-                    if (flags & 2) V23.bots.archOverride(enemy, -1);
-                    if (flags & 1) V23.bots.kitRep(enemy, null);
+                    if (flags & F_ARCH) V23.bots.archOverride(enemy, -1);
+                    if (flags & F_KIT) V23.bots.kitRep(enemy, null);
+                    if (flags & F_HIT) {
+                        if (enemy.hit !== false) { stats.restoreFix++; stats.liveIntact = false; }   // V2.3: nothing else may write it here
+                        enemy.hit = true;
+                    }
                     if (flags) stats.restores++;
                     if (m.scale.x !== saved[o] || m.scale.y !== saved[o + 1] || m.scale.z !== saved[o + 2]) {
                         m.scale.set(saved[o], saved[o + 1], saved[o + 2]);
