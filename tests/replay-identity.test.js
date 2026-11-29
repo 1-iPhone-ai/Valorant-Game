@@ -194,6 +194,17 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         agentSystem.selectAgent('omen');   // while dead: the ghost stays your agent at the death
         out.nowActive = game.activeAgent;
         window.__afterDeath = { builds: V23.parts.stats.builds, uploads: V23.core.stats.uploads };
+        // V2.3 (coordinator): the staged builder runs while you are dead and while a killcam is pending (design 2.5), so
+        // from here it builds the agent you switched to (and the queue after it) on its per-frame budget; those builds
+        // are counted apart, and everything else (the replay itself) must build and upload nothing until the clip runs
+        const realStep = V23.core.stagedStep;
+        window.__staged = { builds: 0, uploads: 0, steps: 0, overBudget: 0, real: realStep };
+        V23.core.stagedStep = function () {
+            const b0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads, r = realStep.apply(this, arguments), st = window.__staged;
+            st.builds += V23.parts.stats.builds - b0; st.uploads += V23.core.stats.uploads - u0;
+            if (r) { st.steps++; const ls = V23.core.stats.lastStep; if (ls.beforeLast >= ls.budget) st.overBudget++; }
+            return r;
+        };
         // the live world before any replay frame (the pending window: no clip has drawn yet)
         out.baseClip = !!replayDirector.clip;
         window.__base = __snap();
@@ -225,7 +236,8 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         if (lod) lod.traverse((o) => { if (o.isMesh) meshes++; });
         const ov = document.getElementById('replay-overlay');
         return {
-            startBuilds: st.startBuilds, builds: V23.parts.stats.builds - __afterDeath.builds, uploads: V23.core.stats.uploads - __afterDeath.uploads,
+            startBuilds: st.startBuilds, builds: V23.parts.stats.builds - __afterDeath.builds - __staged.builds, uploads: V23.core.stats.uploads - __afterDeath.uploads - __staged.uploads,
+            staged: (() => { const s = __staged; V23.core.stagedStep = s.real; return { builds: s.builds, steps: s.steps, overBudget: s.overBudget }; })(),
             ghost: X.ghost.agentId, inGroup: !!lod && lod.parent === g, v22Hidden: g.children.filter((c) => c !== lod).every((c) => !c.visible), visible: g.visible,
             meshes: meshes, draws: lod ? lod.userData.v23.stats.draws : -1, shadow: lod ? lod.children.every((m) => m.castShadow === true) : null,
             name: ov.querySelector('.replay-name').textContent, tag: ov.querySelector('.replay-agent').textContent, tagShown: ov.querySelector('.replay-agent').classList.contains('visible'),
@@ -233,8 +245,9 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         };
     });
     assert.equal(mid.startBuilds, 0, 'the clip\'s first frame builds nothing');
-    assert.equal(mid.builds, 0, 'no build from the death to the running clip');
-    assert.equal(mid.uploads, 0, 'no upload draw from the death to the running clip');
+    assert.equal(mid.builds, 0, `no build from the death to the running clip outside the staged builder (it built ${mid.staged.builds})`);
+    assert.equal(mid.uploads, 0, 'no upload draw from the death to the running clip outside the staged builder');
+    assert.equal(mid.staged.overBudget, 0, 'each staged step started its last unit under its per-frame budget');
     assert.equal(mid.ghost, 'sage', 'the ghost is your agent at the death, not the current one');
     assert.ok(mid.inGroup && mid.v22Hidden && mid.visible, 'the LOD stands in V2.2\'s ghost group, whose own figure is hidden');
     assert.ok(mid.meshes >= 1 && mid.meshes <= 6, `at most 6 meshes (${mid.meshes})`);
@@ -788,10 +801,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await evaluate(() => __hideCard());
     await cardIdle();
     await frames(2);
-    const off = await evaluate(() => { const s = V23.stage._state(); return { active: s.active, ctx: s.ctx.mvp, renders: s.stats.renders, cell: !!document.querySelector('#round-mvp .mvp-pose') }; });
+    const shut = await evaluate(() => { const s = V23.stage._state(); return { active: s.active, ctx: s.ctx.mvp, renders: s.stats.renders, cell: !!document.querySelector('#round-mvp .mvp-pose') }; });
     await frames(3);
-    const off2 = await evaluate(() => V23.stage._state().stats.renders);
-    assert.deepEqual([off.active, off.ctx, off.cell, off2 - off.renders], [false, false, false, 0], 'the card hidden: the pose stopped, the stage closed, 0 stage passes');
+    const shut2 = await evaluate(() => V23.stage._state().stats.renders);
+    assert.deepEqual([shut.active, shut.ctx, shut.cell, shut2 - shut.renders], [false, false, false, 0], 'the card hidden: the pose stopped, the stage closed, 0 stage passes');
     await page.setViewportSize({ width: 480, height: 270 });
     await frames(3);
     const [programs, watermark, stalls] = await programState(page);
