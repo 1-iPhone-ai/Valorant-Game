@@ -49725,8 +49725,11 @@
                 if (first || this._live <= 0) return;
                 for (let i = 0; i < this._w.length; i++) { const w = this._w[i]; if (w && w.on) this._cancel(w, 'mode'); }
             },
-            // V2.3: Agent Identity (design 16): 'off' restores V2.2's in-match picture, so no windup, flight, tint or cue
-            _identity: function () { return !(game.userSettings && game.userSettings.agentIdentity === 'off'); },
+            // V2.3: Agent Identity (design 16): 'off' restores V2.2's in-match picture, so no windup, flight, tint or cue.
+            // V2.3 (gate, coordinator decision 4): read through V23.core.enabled() (the setting CORE's applySettings
+            // recorded, else the saved one), the one identity check every block uses, so a change made through the
+            // settings path reaches the bots on the same tick as the kits and first person
+            _identity: function () { return !!(V23.core && V23.core.enabled()); },
             // V2.3: when tryCastBotAbility can next cast for this bot: its own timer and the 2600 ms global gap
             _open: function (enemy) {
                 return Math.max(enemy.nextAbilityAt || 0, tacticalDirector.lastBotAbilityCastAt + this._GAP);
