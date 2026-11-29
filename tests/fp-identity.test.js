@@ -35,6 +35,8 @@
 //    no stalls;
 //  - identity off: the V2.2 hands (0xffdbac), no arms, V2.2's castFX and pose;
 //  - a look redefined at runtime: the old forearm halves and cast set are disposed and the new pair is drawn.
+// V2.3 (gate): a second, fresh boot checks the M1 gate's fixes (see its own comment below): no first-use upload after an
+// agent change, the holster ghost outside the draw budget, the reload hand's grip.
 // Crops are written as PNG files when FP_SHOTS=<dir> is set.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -823,6 +825,168 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
         };
     });
     assert.deepEqual(redef, { newPair: true, disposed: 6, of: 6, armOnNew: true, castOnNew: true, applied: true, agent: 'sage' }, 'a redefined look: old halves and cast forearms disposed, the new pair drawn');
+    const [programs, watermark, stalls] = await programState(page);
+    assert.equal(programs, watermark, 'no shader compiled after the warm-up');
+    assert.equal(stalls, 0, 'no first-use stalls');
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (gate): a second boot, fresh (only the boot agent's set has been drawn):
+//  - an agent change upload-draws that agent's whole first-person set at the change (V23.fp.reapply through H6): across
+//    the first cast and ultimate, and the first tactical and empty reloads (rifle and pistol) after it, no gl.bufferData
+//    and no texImage call at all (WP5 found 9 first-use gl.bufferData calls in the first reload after an agent change: the
+//    arm pair, the off-hand forearm halves and the cast forearm); Omen casts before reloading, Sage reloads before
+//    casting; an agent already drawn draws nothing at its next change;
+//  - the holster ghost (VMANIM's gun put away, frozen mid-sink) is not the gun the draw budget measures: the active
+//    weapon's model is, the ghost's identity draws are counted apart, and the cost is the same with the ghost as without;
+//  - the reload hand: while the support hand is away (V23.fp.offHand), castFX's hand shows the cast set's cup pose (its
+//    grip on the magazine), and opens again when the reload ends;
+//  - programs == watermark, no stalls, no page errors.
+test('gate: an agent change uploads its first-person set at the change; the holster ghost is not the budget\'s gun; the reload hand grips', { timeout: 600000 }, async () => {
+    const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: () => {
+        // headless pointer lock leaks renderer memory when play resumes many times
+        Element.prototype.requestPointerLock = function () {};
+        document.exitPointerLock = function () {};
+    } });
+    await evaluate(() => {
+        window.updateEnemies = () => {};
+        try { tacticalEnhancements.toggleWingmanAI(false); } catch (e) {}
+        game.userSettings.weaponAnims = 'v23';
+        game.userSettings.infiniteAmmo = false;
+        // the GL spy: every gl.bufferData and texImage* call while __rec is on, with the point it came at and the array it
+        // uploaded (named afterwards by the geometry that holds it)
+        const gl = renderer.getContext();
+        window.__up = []; window.__rec = false; window.__pt = '';
+        for (const fn of ['bufferData', 'texImage2D', 'texImage3D', 'compressedTexImage2D']) {
+            const f = gl[fn];
+            if (typeof f !== 'function') continue;
+            gl[fn] = function () { if (window.__rec) __up.push({ at: __pt, fn: fn, data: fn === 'bufferData' ? arguments[1] : null }); return f.apply(this, arguments); };
+        }
+        window.__name = (arr) => {
+            if (!arr) return '';
+            const hits = new Set();
+            const look = (g, label) => {
+                if (!g) return;
+                if (g.index && g.index.array === arr) hits.add(label + ':' + (g.name || 'geometry') + ':index');
+                for (const k in g.attributes) if (g.attributes[k].array === arr) hits.add(label + ':' + (g.name || 'geometry') + ':' + k);
+            };
+            for (const sc of [viewmodelScene, scene]) sc.traverse((o) => { if (o.geometry) look(o.geometry, o.name || o.type); });
+            return hits.size ? [...hits].join(' | ') : 'unnamed ' + arr.constructor.name + '(' + arr.length + ')';
+        };
+        // a reload set up and stretched (its clip made 1e8 ms long) so each point is a rendered frame however slow they are
+        window.__reload = (gun, ammo) => {
+            if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            game.reloading = false; equipGun(gun);
+            if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            const w = game.weapons[game.activeWeapon]; w.ammo = ammo; reload();
+            const c = vmAnim.clip; c.dur = 1e8; window.__walk = c;
+        };
+        // a cast's first-person part (castFX.start: H16.2 starts the look's gesture), stretched the same way
+        window.__cast = (key) => {
+            const [a, slot] = key.split('.'), kind = slot === 'x' ? 'ult' : 'cast';
+            if (castFX.active) { castFX.active = null; castFX.hide(); }
+            castFX.start(kind, AGENT_DEFS[a].themeColor, key);
+            castFX.active.dur = 1e8; window.__walk = castFX.active;
+        };
+    });
+    const R_PTS = [0.05, 0.1, 0.18, 0.25, 0.35, 0.5, 0.62, 0.7, 0.8, 0.9];
+    const C_PTS = [0.05, 0.12, 0.2, 0.3, 0.5, 0.7, 0.85];
+    const grips = [];
+    // one walked clip: each point rendered, then the hand's pose read from that frame
+    const walk = async (label, setup, arg, PTS) => {
+        await evaluate(([s, a]) => window[s](...a), [setup, arg]);
+        for (const p of PTS) {
+            await evaluate(([p, l]) => { window.__pt = l + '@' + p; __walk.start = performance.now() - p * 1e8; }, [p, label]);
+            await frames(1);
+            if (setup === '__reload') grips.push(await evaluate(([l, p]) => ({ at: l + '@' + p, hand: V23.vm.state.handOn, spare: !!(V23.vm.state.slots[game.activeWeapon] && V23.vm.state.slots[game.activeWeapon].spare.visible), off: !!V23.vm.state.offModel, pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose }), [label, p]));
+        }
+        await evaluate(() => {
+            window.__pt = 'end';
+            if (vmAnim.clip === __walk) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            if (castFX.active === __walk) { castFX.active = null; castFX.hide(); }
+            game.reloading = false;
+        });
+        await frames(1);
+    };
+    const reloads = async (a) => {
+        await walk(a + ':tactical', '__reload', ['vandal', 1], R_PTS);
+        await walk(a + ':empty', '__reload', ['vandal', 0], R_PTS);
+        await walk(a + ':pistol-tactical', '__reload', ['classic', 1], R_PTS);
+        await walk(a + ':pistol-empty', '__reload', ['classic', 0], R_PTS);
+    };
+    const casts = async (a) => {
+        await walk(a + ':cast', '__cast', [a + '.c'], C_PTS);
+        await walk(a + ':ult', '__cast', [a + '.x'], C_PTS);
+    };
+    // the boot agent first (its set was upload-drawn at the boot build): every V2.2 and VMANIM first use of these walks
+    // (the guns' parts, the magFX drops, the spare magazines) happens here, so what follows measures the agent change only
+    await reloads('jett');
+    await casts('jett');
+    await frames(3);
+    const take = () => evaluate(() => { const r = __up.map((u) => ({ at: u.at, fn: u.fn, what: __name(u.data) })); __up.length = 0; return r; });
+    const change = async (a) => {
+        const u0 = await evaluate(() => V23.fp.state.agentUploads);
+        await evaluate((a) => { window.__up.length = 0; window.__rec = true; window.__pt = 'change'; agentSystem.selectAgent(a); window.__pt = 'after-change'; }, a);
+        await frames(2);
+        const all = await take();
+        return { at: all.filter((u) => u.at === 'change'), rest: all.filter((u) => u.at !== 'change'), sets: (await evaluate(() => V23.fp.state.agentUploads)) - u0 };
+    };
+    const firstUse = {};
+    for (const a of ['omen', 'sage']) {
+        const c = await change(a);
+        assert.equal(c.sets, 1, `${a}: the agent change upload-draws its first-person set once`);
+        assert.ok(c.at.some((u) => u.fn === 'bufferData'), `${a}: its buffers upload at the change (${c.at.length} calls)`);
+        if (a === 'omen') { await casts(a); await reloads(a); } else { await reloads(a); await casts(a); }
+        const after = c.rest.concat(await take());
+        firstUse[a] = { atChange: c.at.length, after: after.length };
+        assert.deepEqual(after, [], `${a}: the first cast, ultimate and tactical and empty reloads after the agent change upload nothing (gl.bufferData, texImage)`);
+        await evaluate(() => { window.__rec = false; });
+    }
+    // an agent already drawn: its next change draws nothing again (and uploads nothing)
+    const again = await change('omen');
+    await evaluate(() => { window.__rec = false; });
+    assert.deepEqual([again.sets, again.at.length, again.rest.length], [0, 0, 0], 'an agent already drawn is not drawn again at its next change');
+    console.log('V23GATEUPLOADS ' + JSON.stringify({ firstUse, again: again.at.length }));
+
+    // the reload hand: the cup pose (the cast set's grip) while the support hand is away, open again after the reload
+    const held = grips.filter((g) => g.hand && g.spare);
+    assert.ok(held.length >= 8, `the walks drew the reload hand holding a magazine (${held.length} frames)`);
+    for (const g of held) assert.deepEqual([g.off, g.pose, g.geo], [true, 'cup', 'cup'], `${g.at}: the support hand away and castFX's hand gripping the magazine (cup pose)`);
+    for (const g of grips.filter((x) => !x.off)) assert.notEqual(g.pose, 'cup', `${g.at}: no grip without the reload hand`);
+    const rest = await evaluate(() => ({ pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose, off: V23.vm.state.offModel }));
+    assert.deepEqual(rest, { pose: 'open', geo: 'open', off: null }, 'after the reload: the support hand back and the cast hand open');
+
+    // the holster ghost and the draw budget: the rifle put away for the pistol, the draw and the ghost frozen mid-sink (the
+    // rifle comes first in attach order, so a first-shown pick measured the ghost); then the ghost snapped away by a shot
+    // (V23.vm.onShot) on the same frozen draw frame: the measured gun and the cost are the same
+    // (Sage: fingerless, so each gun's hands draw glove and tips apart, one over V2.2's single draw)
+    const ghost = await evaluate(() => {
+        agentSystem.selectAgent('sage');
+        if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+        equipGun('vandal');
+        if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+        switchWeapon('pistol');
+        const c = vmAnim.clip, now = performance.now();
+        c.dur = 1e8; c.start = now - 0.05 * 1e8;
+        const G = V23.vm._ghost;
+        G.dur = 0.3 * 1e8; G.start = c.start;
+        return { kind: c.kind, ghost: V23.vm.state.ghost === game.weapons.rifle.model };
+    });
+    assert.deepEqual(ghost, { kind: 'draw', ghost: true }, 'the rifle stays as the holster ghost while the pistol draws');
+    await frames(2);
+    const withGhost = await evaluate(() => Object.assign({ shown: game.weapons.rifle.model.visible && game.weapons.pistol.model.visible }, V23.fp.state.budget));
+    await evaluate(() => V23.vm.onShot());
+    await frames(2);
+    const noGhost = await evaluate(() => Object.assign({ shown: game.weapons.rifle.model.visible }, V23.fp.state.budget));
+    await evaluate(() => { if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]); });
+    console.log('V23GATEGHOST ' + JSON.stringify({ withGhost, noGhost }));
+    assert.equal(withGhost.shown, true, 'both guns drawn while the ghost sinks');
+    assert.deepEqual([withGhost.slot, withGhost.ghostSlot], ['pistol', 'rifle'], 'the budget measures the active weapon (the pistol), the ghost (the rifle) apart');
+    assert.ok(withGhost.ghost >= 1, `the ghost's identity draws are counted apart (${withGhost.ghost}: its hands' glove and tips over V2.2's one)`);
+    assert.deepEqual([noGhost.shown, noGhost.slot, noGhost.ghostSlot, noGhost.ghost], [false, 'pistol', null, 0], 'the ghost snapped away by a shot');
+    assert.equal(withGhost.cost, noGhost.cost, `the ghost is not in the cap: the same cost with and without it (${withGhost.cost}, ${noGhost.cost})`);
+    assert.ok(withGhost.cost <= withGhost.cap, `within the cap (${withGhost.cost} <= ${withGhost.cap})`);
+
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'no shader compiled after the warm-up');
     assert.equal(stalls, 0, 'no first-use stalls');

@@ -20821,7 +20821,10 @@
         //   allocates nothing).
         //   After that, an agent change, a tier swap or a setting change only swaps geometry, group and material
         //   references, writes material values and the cast hand's bare-forearm index slot (no allocation, no compile:
-        //   every material is a V23.mat.vm, the gun and hands program).
+        //   every material is a V23.mat.vm, the gun and hands program). V2.3 (gate): the first time an agent's set is
+        //   applied (the boot agent at the build, any other at its agent change: picker, menu, round start or Tab), its
+        //   buffers are upload-drawn there through the warm set (_uploadActive), so its first reload, cast or view after
+        //   the change makes no gl.bufferData call; an agent already drawn is never drawn again.
         //  - Hands (H13, H15): each of the 4 gun models' hands mesh draws a grouped variant of the V2.2 geometry it would
         //    draw (simple, or Low's two-finger simple, High Detail, Ultra with its cuff): the same parts at the same places,
         //    with the fingertips (and thumb tips) as their own parts, in 4 groups: [hand A glove, hand A tips, hand B glove,
@@ -20863,7 +20866,9 @@
         //    sleeve's draw, the accent into the sleeve's draw, the skin into the glove's draw. The cast hands come first:
         //    a two-hand gesture with the gun under the frame keeps every palette run (Sage +6: both wrists keep their jade
         //    ampoules); aiming down sights while casting puts the gun's hands on one material and hides its arms for the
-        //    gesture.
+        //    gesture. V2.3 (gate): the gun measured is the active weapon's model; VMANIM's holster ghost (the gun put away,
+        //    shown for at most 30% of a draw) is left out of the cap and its identity draws are counted apart
+        //    (budget.ghost, budget.ghostSlot), as transient as design 15's magazines in flight.
         //  - Gestures: V23.fp.pose drives castFX._pose (Enhanced Animations off) and eaFP.castPose (on) from the look's
         //    gesture (V23.motion.gesture: its first-person keys), with the look's tempo, snap, sway and asym. Every gesture
         //    is wound up at once and reaches its release key at p 0.10-0.16 (the effect spawned at t 0); the core flare
@@ -20873,7 +20878,8 @@
         //    sit wholly under the view); applied to the key before the blend from rest. With no gesture playing (a clip cut
         //    off by a clock jump, Enhanced Animations' off hand on a ledge, a plant, a rope or a door), hand2 is hidden (its
         //    visible flag reads false as soon as the clip that showed it is gone) and the cast hand is open with its
-        //    forearm (checked once per viewmodel render, before three culls).
+        //    forearm (checked once per viewmodel render, before three culls); V2.3 (gate): closed to the cup pose (the
+        //    grip) instead while a gun's support hand is away through offHand (the reload hand holding the magazine).
         //  - Ultimates (H18): the look's own gesture; at t0 #ult-cue (an edge vignette: the centre 55% of the short side
         //    clear, at most 0.35 opacity over 700 ms, half in Competitive, thin and dim under Reduce Flashes, below the
         //    crosshair, no pointer) and V23.audio.ultSting; the hands keep 0.3 NDC off the vertical centre line after p 0.2,
@@ -20889,7 +20895,9 @@
         //    A: setDrawRange(half, n - half)) when Left-Handed is on (V2.2 mirrors every viewmodel motion there), and with
         //    it the same side's forearm (the arm draws only the other forearm's half of its sleeve and detail: no cuff or
         //    wrist module is left without its hand); the side is fixed at the call and kept until offHand(model, false),
-        //    which draws both hands and both forearms again. It works with Agent Identity on or off (V2.2's merged hands
+        //    which draws both hands and both forearms again. V2.3 (gate): while a model's support hand is away, castFX's
+        //    hand (VMANIM's reloading hand) shows the cast set's cup pose, a grip, when no gesture plays (the signature
+        //    is unchanged; no new API). It works with Agent Identity on or off (V2.2's merged hands
         //    keep hand A first too), returns false for a model V23.fp.attach never saw, and the state is kept per model:
         //    every hands geometry swap (tier changes, identity on or off, also while identity is off from boot) re-applies
         //    it on the new geometry and resets the old one. (Design 7.1's "the left hand is the first half,
@@ -20915,14 +20923,15 @@
                 pose: ['open', 'open'],      // the pose the cast hand [0] and hand2 [1] show
                 lv: [0, 0],                  // their budget levels (0 full, 1 cuff folded, 2 accent folded too, 3 skin folded too)
                 Dp: { L: new Int8Array(4), R: new Int8Array(4) }, Df: { L: new Int8Array(4), R: new Int8Array(4) },   // draws per level
-                budget: { cap: 0, cost: 0, gunHands: 'two', gunArm: 'full', l1: 0, l2: 0, castOn: false, two: false, gun: false },
+                budget: { cap: 0, cost: 0, gunHands: 'two', gunArm: 'full', l1: 0, l2: 0, castOn: false, two: false, gun: false, slot: null, ghostSlot: null, ghost: 0 },
                 hand2: null, hand2Fore: null, cloneStub: null, warmSet: null, warm: null,
                 G: { glove: null, tip: null, two: false, mode: 'gl' },   // the agent's glove (written in place on every agent change)
                 agent: null, skip: null,     // skip: a cast that started before the set was built (it keeps V2.2's gesture)
                 cur: { active: null, kind: null, key: null, agent: null, slot: null, name: null, g: null, pr: 0.12, h2: 0.7, pHold: 0.7, two: false,
                     released: false, releasedAt: -1, motion: null, energy: new THREE.Vector3(), lastP: -1, holdUntil: 0, motif: true },
                 tapKey: null, tapLast: -1e9,   // the last tap posed (its ability key and when): one palette layer per burst
-                castN: 0, rng: null, cue: null   // rng: made at first use (CORE, which defines V23.rand, loads after this block)
+                castN: 0, rng: null, cue: null,   // rng: made at first use (CORE, which defines V23.rand, loads after this block)
+                inFrame: false, agentUploads: 0   // V2.3 (gate): inside the per-render check; the agent sets upload-drawn (_uploadActive)
             };
             let api = null;   // the object returned below (the per-render check reapplies through it)
             // ---- scratch (no allocation while a gesture plays) -------------------------------------------------------------
@@ -21494,6 +21503,23 @@
             function _upload() {
                 if (S.warmSet && V23.core && V23.core.uploadDraw) V23.core.uploadDraw(S.warmSet);
             }
+            // V2.3 (gate): the active agent's whole first-person set upload-drawn once, at the agent change (design 2.5 and
+            // 7.2: nothing uploads in combat): the warm set follows the agent (_applyAgent re-points it), so one draw of it
+            // uploads the agent's arm pair, both forearm halves (the off hand VMANIM takes away) and both cast forearms
+            // (castFX's sleeve and hand2's), and flushes the pose geometries' skin slot. Once per arm set (A.up holds the
+            // cast entry drawn with it), so an agent already drawn never draws again; from inside a render (_frame's
+            // redefined-look path) it waits for the end of that task
+            function _uploadActive() {
+                const A = S.armA, ca = S.castA;
+                if (!A || !ca || A.up === ca || !S.warmSet || !S.applied) return;
+                if (S.inFrame) {
+                    if (typeof queueMicrotask === 'function') queueMicrotask(_uploadActive); else Promise.resolve().then(_uploadActive);
+                    return;
+                }
+                _upload();
+                A.up = ca;
+                S.agentUploads++;
+            }
             // V2.3: the first application queued for the end of the current task (after initGame at boot; after the frame
             // whose cast found the set unbuilt): built and applied there if identity is still on and nothing built it since
             function _queueBuild() {
@@ -21636,8 +21662,18 @@
                 const fx = S.cast, C = S.cur;
                 if (!S.applied || !fx || !fx.hand || !S.cs) { if (S.hand2) S.hand2.visible = false; return; }
                 // V2.3: the active look redefined since it was applied (V23.core.define): re-indexed and re-pointed now
-                if (S.armA && V23.core.resolve(S.armA.id) !== S.armA.look && !S.inApply) api.reapply();
-                if (!(fx.active && C.active === fx.active && C.g)) { S.hand2.visible = false; S.pose[0] = S.pose[1] = 'open'; }
+                // (V2.3 (gate): inside a render, so its upload draw waits for the end of the task: _uploadActive)
+                if (S.armA && V23.core.resolve(S.armA.id) !== S.armA.look && !S.inApply) { S.inFrame = true; try { api.reapply(); } finally { S.inFrame = false; } }
+                if (!(fx.active && C.active === fx.active && C.g)) {
+                    S.hand2.visible = false;
+                    // V2.3 (gate): while a gun's support hand is away (offHand: VMANIM's reload, where castFX is the hand
+                    // that takes, holds and seats the magazine), the cast hand closes to the cast set's cup pose, its grip;
+                    // otherwise it rests open
+                    let away = false;
+                    for (let i = 0; i < S.models.length; i++) if (S.models[i].offSide) { away = true; break; }
+                    S.pose[0] = away ? 'cup' : 'open';
+                    S.pose[1] = 'open';
+                }
                 // this render's frustum, as WebGLRenderer.render makes it (viewmodelCamera has no parent: three updates it
                 // after the scene, so it is brought up to date here)
                 viewmodelCamera.updateMatrixWorld();
@@ -21645,9 +21681,18 @@
                 _fr.setFromProjectionMatrix(_pm);
                 const B = _B, lh = _lefty();
                 B.s1 = lh ? 'R' : 'L'; B.s2 = lh ? 'L' : 'R';
-                // the gun in view: its hands (over V2.2's own geometry for the tier at the same place) and its arm
-                let E = null;
-                for (const m of S.models) if (m.arm && _shown(m.model)) { E = m; break; }
+                // the gun in view: its hands (over V2.2's own geometry for the tier at the same place) and its arm.
+                // V2.3 (gate): the gun is the active weapon's model; another model shown with it is VMANIM's holster ghost
+                // (the gun put away, at most 30% of a draw: 114 ms), which is not the gun: it is left out of the cap and
+                // counted apart (budget.ghost, its identity draws over V2.2's hands: transient, as design 15's magazines
+                // in flight). Before, the first model shown in attach order was taken, so a rifle put away for the pistol
+                // was measured (and folded) in the live gun's place
+                const lw = game.weapons[game.activeWeapon], lm = lw && lw.model;
+                let E = null, Eg = null;
+                for (const m of S.models) {
+                    if (!m.arm || !_shown(m.model)) continue;
+                    if (!lm || m.model === lm) { if (!E) E = m; } else if (!Eg) Eg = m;
+                }
                 B.gTwo = 0; B.g22 = 0; B.arm = 0;
                 if (E) {
                     if (_inView(E.hands)) {
@@ -21686,8 +21731,16 @@
                 S.lv[0] = l1; S.lv[1] = l2;
                 _show(0);
                 _show(1);
+                // V2.3 (gate): the holster ghost's identity draws (its hands' draws over V2.2's one, its arm's), apart
+                let gd = 0;
+                if (Eg) {
+                    if (_inView(Eg.hands)) gd += (Array.isArray(Eg.hands.material) ? _groupsIn(Eg.hands.geometry) : 1) - (_inView(Eg.hands, Eg.src) ? 1 : 0);
+                    if (Eg.arm.visible && _inView(Eg.sleeve)) gd += _drawn(Eg.sleeve);
+                    if (Eg.arm.visible && _inView(Eg.detail)) gd += _drawn(Eg.detail);
+                }
                 const bu = S.budget;
                 bu.cap = cap; bu.cost = c; bu.gunHands = gh ? 'two' : 'mono'; bu.gunArm = ga ? 'full' : 'hidden'; bu.l1 = l1; bu.l2 = l2; bu.castOn = B.castOn; bu.two = B.two; bu.gun = !!E;
+                bu.slot = E ? E.slot : null; bu.ghostSlot = Eg ? Eg.slot : null; bu.ghost = gd;
             }
             // V2.3: castFX under identity: the cast hand on the open pose geometry and its forearm (the agent's materials),
             // hand2 hidden; off: V2.2's own cast hand and sleeve (geometry, material, place) back, hand2 hidden
@@ -21816,7 +21869,10 @@
                         _applyCast(on, A);
                         S.applied = on;
                         if (on) S.everApplied = true;
-                        if (first) _upload();   // V2.3: the buffers upload now (the build's own), not in play
+                        // V2.3: the buffers upload now (the build's own), not in play; V2.3 (gate): and on every agent change,
+                        // the new agent's set the first time it is applied (WP5 found 9 first-use gl.bufferData calls in the
+                        // first reload after an agent change)
+                        if (on) _uploadActive();
                     } finally { S.inApply = false; }
                     return null;
                 },
@@ -22033,7 +22089,8 @@
                     get castArr() { return S.castArr; }, get pose() { return S.pose.slice(); }, get levels() { return S.lv.slice(); },
                     get budget() { return Object.assign({}, S.budget); }, get v22() { return S.v22 ? { hand: S.v22.handGeom, sleeve: S.v22.sleeveGeom } : null; },
                     get cast() { return S.cs ? { pg: S.cs.pg, gc: S.cs.gc, tc: S.cs.tc, maxF: S.cs.maxF, nv: S.cs.nv, castXf: S.castXf } : null; },
-                    get skip() { return S.skip; }, get warmSet() { return S.warmSet; }, get grouped() { return S.grouped.size; }
+                    get skip() { return S.skip; }, get warmSet() { return S.warmSet; }, get grouped() { return S.grouped.size; },
+                    get agentUploads() { return S.agentUploads; }   // V2.3 (gate): the agent sets upload-drawn so far (boot's included)
                 },
                 // V2.3 (private, the tests): a grouped hands geometry built apart (kind 'simple' | 'detailed' | 'ultra'), an
                 // agent's arm set
@@ -22076,8 +22133,10 @@
         //    transform, so the hand and the magazine in it ride the gun exactly), while the gun's own support hand and its
         //    forearm are taken away through WP4's V23.fp.offHand(model, hidden) (the LEFT hand, or the right one left-handed;
         //    it works with Agent Identity off too). A spare magazine (a child of castFX.group) draws the live magazine's
-        //    geometry and material at its kit scale, taken by its front face (GRIP: the open cast hand's palm side toward the
-        //    camera, the fingertips over its top edge); shell guns carry shells (the slot's accent material). The hand and
+        //    geometry and material at its kit scale, taken by its front face (GRIP: the cast hand's palm side toward the
+        //    camera, the fingertips over its top edge; V2.3 (gate): WP4 closes the hand to the cast set's cup pose while
+        //    the support hand is away, so the fingers hook over that edge); shell guns carry shells (the slot's accent
+        //    material). The hand and
         //    the magazine move on smoothstep keys timed for the shortest clip (the Ghost's 1.5 s), and the slap is a strike
         //    up into the magazine at the seat with the release 0.095 of the clip after it, so the hand never moves more than
         //    0.08 m nor turns more than 0.35 rad per 16 ms frame (the weapon-anims test checks every gun). A cast or Enhanced
@@ -22675,9 +22734,11 @@
             // V2.3: the grip: where the magazine sits in the reload hand, in castFX.group's space before its 1.3 scale
             // (right-handed; h mirrors it). A is how far it is set off per unit of the magazine's own size at the live kit
             // scale (rows x, y, z; columns its width, height, depth), B a fixed offset, r its turn (Euler XYZ).
-            // The cast hand is always open while no cast plays (WP4 opens it each render), so the hand takes the magazine
-            // by its front face: the palm side toward the camera, the magazine in the fingers and in front of them, the
-            // fingertips over its top edge and the thumb along its side (turned half a turn about the hand's long axis)
+            // While no cast plays, WP4 shows the cast hand in its cup pose whenever the support hand is away
+            // (V23.fp.offHand; V2.3 (gate): before, it stayed open, as no grip pose was used), so the hand takes the
+            // magazine by its front face: the palm side toward the camera, the magazine in the fingers and in front of them,
+            // the curled fingertips hooked over its top edge and the thumb along its side (turned half a turn about the
+            // hand's long axis)
             const GRIP = { A: [[0, 0, 0], [0, 0.18, 0], [0, 0, -0.5]], B: [0, 0, -0.012], r: [0, Math.PI, 0] };
             const _gp = new THREE.Vector3(), _gq = new THREE.Quaternion();
             function _gripOf(R, h) {
