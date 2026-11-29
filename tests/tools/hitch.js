@@ -1169,8 +1169,12 @@ async function main() {
     if (stopped || report.totals.eventsFailed || report.totals.sessionsFailed) process.exitCode = 1;
 }
 
-main().catch(async (e) => {
-    console.error(e && e.stack || e);
-    await harness.closeBrowser().catch(() => {});
-    process.exit(1);
-});
+// the pure parts, for tests/hitch-tool.test.js (no browser); run as a command, the tool starts here
+module.exports = { parseArgs, planSessions, judge, rule, fileInfo, ALL_PROBES, V23_ONLY, CAST_AIM };
+if (require.main === module) {
+    main().catch(async (e) => {
+        console.error(e && e.stack || e);
+        await harness.closeBrowser().catch(() => {});
+        process.exit(1);
+    });
+}
