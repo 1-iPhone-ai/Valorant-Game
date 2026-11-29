@@ -28277,8 +28277,10 @@
         //    stage scene (the scene that holds mainMenu.showcase, when it is not one of the game's) once into the 4x4
         //    target and leaves mainMenu.showcase hidden (V2.2 left it visible after the warm-up).
         //  - onAgentChanged(id) queues the agent's world and show LODs and calls V23.fp.reapply() so the first-person set
-        //    follows; applySettings(cfg, 'agentIdentity') builds the boot set the first time identity is switched on and
-        //    calls V23.fp.reapply() too.
+        //    follows (and upload-draws it the first time: FP's _uploadActive); V2.3 (gate): in the menu or the picker (the
+        //    Lock In paths, which leave for play in the same call) it builds the world LOD there and then, so the first
+        //    death after a lock-in builds nothing; applySettings(cfg, 'agentIdentity') builds the boot set the first time
+        //    identity is switched on and calls V23.fp.reapply() too.
         //  - Bots: BOT_POOLS (archetype -> agents) and assignLook(...), a pure function; V23.bots.assign (WP6) steps forward
         //    from its result to avoid duplicates (the result carries index, size and members).
         //  - Math.random and object construction (coordinator sign-off): three.js draws a uuid from Math.random (four calls)
@@ -28924,6 +28926,16 @@
                     if (!S.booted) return null;
                     enqueue(agentId + '|world', true);
                     enqueue(agentId + '|show');
+                    // V2.3 (gate): an agent changed in the menu or the picker gets its world LOD (the killcam ghost) here,
+                    // in the menu (design 13.1): every Lock In path leaves for play in the same call (lockInPickerAgent:
+                    // selectAgent, onAgentLocked, toggleAgentPicker(false)), so no staged step came between the change and
+                    // play, and the first death built it synchronously in onPlayerDeath (2-40 ms at the death). A change in
+                    // play (Tab) keeps the queue (first) and the pending-window build at a death
+                    const menuOrPicker = (typeof mainMenu !== 'undefined' && !!mainMenu.open) || !!(typeof game !== 'undefined' && game.agentPickerOpen);
+                    if (enabledNow() && menuOrPicker && !(S.built[agentId] && S.built[agentId].world)) {
+                        if (S.retired.length) sweepRetired();
+                        buildNow(agentId, 'world');
+                    }
                     if (enabledNow()) V23.fp && V23.fp.reapply();
                     return null;
                 },

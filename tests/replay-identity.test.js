@@ -34,6 +34,8 @@
 //    its last frame held while the card stays, the stage closed (0 draws) when the card hides;
 //  - the ring reset on a mode change and on a map change;
 //  - zero Math.random calls while a V23.replay function runs; programs == watermark, 0 stalls, no page errors.
+// V2.3 (gate): a second, fresh boot: a picker Lock In builds your world LOD there, so the first death after it builds
+// nothing; a change in play builds it in the pending window only; no clip's first frame builds (see its comment below).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
@@ -821,6 +823,80 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.deepEqual([map.map, map.resets >= 1, map.count], ['bind', true, 0], 'a map change empties the replay ring');
     const rr = await evaluate(() => ({ calls: __rr.calls, sites: __rr.sites }));
     assert.equal(rr.calls, 0, `no Math.random call while a V23.replay function runs: ${rr.sites.join(' | ')}`);
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (gate): your agent's world LOD (the killcam ghost) around an agent change, in normal play (a fresh boot, Agent
+// Identity on, the bots frozen, the wingmen off):
+//  - a Lock In through the in-game picker (lockInPickerAgent: selectAgent, onAgentLocked, toggleAgentPicker(false), so
+//    play resumes in the same call and no staged step comes between) builds that agent's world LOD at the lock-in (CORE's
+//    onAgentChanged, in the picker: design 13.1), so the first death after it, in the first frames of play, builds
+//    nothing (ghostBuilds, V23.parts builds and CORE upload draws unchanged at the death) and the clip's first frame
+//    builds nothing (startBuilds 0) with that agent as the ghost;
+//  - an agent changed in play (Tab's cycleAgent) only queues its world LOD (first: the staged builder never steps in
+//    combat), so a death right after it builds the LOD in the 650 ms pending window (ghostBuilds 1, in onPlayerDeath) and
+//    the clip's first frame still builds nothing.
+test('gate: a picker lock-in builds your world LOD there; the first death after it builds nothing; a change in play builds it in the pending window only', { timeout: 600000 }, async () => {
+    const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: INIT });
+    const setup = await evaluate(() => {
+        tacticalEnhancements.toggleWingmanAI(false);
+        window.updateEnemies = () => {};
+        const L = enemyObjects.filter((x) => x.isActive && !x.hit), p = characterController.position;
+        window.__k = L[0];
+        __k.mesh.position.set(p.x + 3.5, 0, p.z - 8.5); __k.poseDirty = true; syncEnemyBroadphase(__k);
+        window.__die = () => { game.shield = 0; for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __k.mesh.position, { enemy: __k, weapon: V23.replay.weaponLabel(__k) }); };
+        const W = (id) => (V23.core.stats.built[id] || []).indexOf('world') >= 0;
+        window.__W = W;
+        return { n: L.length, active: game.activeAgent, worlds: ['jett', 'omen', 'raze'].map(W), identity: V23.core.enabled() };
+    });
+    assert.deepEqual([setup.n >= 1, setup.active, setup.worlds, setup.identity], [true, 'jett', [true, false, false], true], 'the boot agent\'s world LOD is built at boot; Omen\'s and Raze\'s are not');
+    await frames(3);
+    // the Lock In
+    const lock = await evaluate(() => {
+        const p0 = V23.parts.stats.builds;
+        tacticalDirector.toggleAgentPicker(true);
+        tacticalDirector.inspectAgentInPicker('omen');
+        const open = game.agentPickerOpen, before = __W('omen');
+        tacticalDirector.lockInPickerAgent('omen');
+        return { open, before, after: __W('omen'), closed: !game.agentPickerOpen, active: game.activeAgent, allowed: V23.core.stats.allowed, builds: V23.parts.stats.builds - p0 };
+    });
+    assert.deepEqual([lock.open, lock.before, lock.after, lock.closed, lock.active, lock.allowed], [true, false, true, true, 'omen', false],
+        'the picker Lock In builds the agent\'s world LOD there and leaves for play in the same call (the staged builder off again)');
+    assert.ok(lock.builds >= 1, `built at the lock-in (${lock.builds} V23.parts builds: the highlight's show LOD, the world LOD)`);
+    // the first death, in the first frames of play
+    await frames(2);
+    const d1 = await evaluate(() => {
+        const g0 = V23.replay._stats.ghostBuilds, p0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads;
+        __die();
+        const c = replayDirector.pending && replayDirector.pending.clip;
+        return { dead: game.health <= 0, kind: c && c.kind, player: c && c.playerAgent, ghostBuilds: V23.replay._stats.ghostBuilds - g0, builds: V23.parts.stats.builds - p0, uploads: V23.core.stats.uploads - u0 };
+    });
+    assert.deepEqual(d1, { dead: true, kind: 'killcam', player: 'omen', ghostBuilds: 0, builds: 0, uploads: 0 }, 'the first death after a lock-in builds and uploads nothing (the LOD was built at the lock-in)');
+    await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
+    const c1 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId }));
+    assert.deepEqual(c1, { startBuilds: 0, ghost: 'omen' }, 'the clip\'s first frame builds nothing; Omen is the ghost');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+    await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
+    // an agent changed in play (Tab: cycleAgent), then a death at once
+    const d2 = await evaluate(() => {
+        agentSystem.cycleAgent();
+        const id = game.activeAgent, queued = V23.core.stats.queue[0], atChange = __W(id), allowed = V23.core.stats.allowed;
+        const g0 = V23.replay._stats.ghostBuilds;
+        __die();
+        const c = replayDirector.pending && replayDirector.pending.clip;
+        return { id, queued, atChange, allowed, player: c && c.playerAgent, ghostBuilds: V23.replay._stats.ghostBuilds - g0, after: __W(id) };
+    });
+    assert.deepEqual(d2, { id: 'raze', queued: 'raze|world', atChange: false, allowed: false, player: 'raze', ghostBuilds: 1, after: true },
+        'a change in play only queues the world LOD (first); the death right after builds it in the pending window');
+    await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
+    const c2 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId }));
+    assert.deepEqual(c2, { startBuilds: 0, ghost: 'raze' }, 'that clip\'s first frame builds nothing either');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+    const [programs, watermark, stalls] = await programState(page);
+    assert.equal(programs, watermark, 'programs == watermark');
+    assert.equal(stalls, 0, 'no first-use stall');
     assert.deepEqual(errors, []);
 });
 
