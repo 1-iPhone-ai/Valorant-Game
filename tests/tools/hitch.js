@@ -70,6 +70,11 @@ const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
   --allow-load       run even while other browsers or test jobs are running (those sessions are flagged)
   --wait-idle <s>    without --allow-load: how long to wait before each session for them to finish (default 600); a
                      session that still finds them is refused
+  --trace            attribute each event frame's animate time with a Chrome trace taken over the event (CDP
+                     Tracing, devtools.timeline + v8): per frame the callback's wall time, its main-thread CPU time
+                     (tdur) and the garbage collection inside it, so a slow frame reads as work, GC or time the OS
+                     took the renderer off the CPU (a loaded machine). Tracing costs time of its own: use it to explain
+                     a failure, not for the measurement itself
   --min-health <n>   damage to you is clamped to keep this much health (default 25), except the forced death
   --seed <n>         Math.random seed for the boot (default 20221; 0 leaves Math.random alone)
 
@@ -87,7 +92,7 @@ function parseArgs(argv) {
     const o = {
         build: '(V2.3) valorant-fps.html', only: ALL_PROBES.slice(), agents: ['sage', 'omen'], slots: SLOTS.slice(), casts: 'fresh', castInput: 'key', agent: 'sage',
         directAgent: false, previewAgents: 'all', interrupts: 30, rounds: 3, tail: 2, baseline: 60, viewport: { width: 480, height: 270 },
-        repeat: 1, keepGoing: false, out: null, runDir: null, allowLoad: false, waitIdle: 600, minHealth: 25, seed: 20221
+        repeat: 1, keepGoing: false, out: null, runDir: null, allowLoad: false, waitIdle: 600, minHealth: 25, seed: 20221, trace: false
     };
     const list = (v) => String(v).split(',').map((s) => s.trim()).filter(Boolean);
     for (let i = 0; i < argv.length; i++) {
@@ -115,6 +120,7 @@ function parseArgs(argv) {
             case '--run-dir': o.runDir = val(); break;
             case '--allow-load': o.allowLoad = true; break;
             case '--wait-idle': o.waitIdle = Math.max(0, parseFloat(val())); break;
+            case '--trace': o.trace = true; break;
             case '--min-health': o.minHealth = Math.max(1, parseInt(val(), 10)); break;
             case '--seed': o.seed = parseInt(val(), 10) || 0; break;
             case '-h': case '--help': console.log(HELP); process.exit(0); break;
@@ -255,6 +261,7 @@ const PAGE_LIB = (cfg) => {
     const hk = window.__hitchHooks;
     hk.pre = (t) => {
         H.cur = H.k; H.inCb = true;
+        if (H.traceOn) console.timeStamp('hitch:' + H.k);   // --trace: the callback's mark in the trace
         if (H.pvc && H.lastTs !== null) H.pvc.t += Math.min(0.1, Math.max(0, (t - H.lastTs) / 1000));   // the stage's display clock (animate's delta, capped)
         H.lastTs = t;
         // A cast fired as a task (the keyboard path) whose next frame's rAF timestamp predates it: castFX stamps its clip
@@ -845,18 +852,77 @@ const rule = (m) => (typeof m === 'number' ? Math.max(2 * m, m + 12) : null);
 // page; the result read once its last frame's figures are written. Judged here.
 async function runEvent(S, kind, a, label, opts) {
     const { page, args } = S;
+    const tr = args.trace ? await traceStart(S) : null;
     const armed = await page.evaluate(([k, a, o]) => __hitch.arm(k, a, o), [kind, a || {}, opts || {}]);
     if (armed.error) throw new Error(label + ': ' + armed.error);
     await waitUntil(page, (id) => __hitch.isDone(id), armed.id, label, 20 * 60000);
     const r = await page.evaluate(([id, B]) => __hitch.result(id, B), [armed.id, args.baseline]);
     const ev = judge(r, args);
+    if (tr) ev.trace = traceFrames(await traceEnd(S, tr), r);
     ev.label = label; ev.session = S.name; ev.run = S.run; ev.load1 = os.loadavg()[0]; ev.at = new Date().toISOString();
     S.events.push(ev);
-    S.say(`  ${pad(label, 30)} ${ev.control ? '(control) ' : ''}${ev.pass ? 'pass' : 'FAIL'}  base iv ${fmt(ev.base.iv)} cpu ${fmt(ev.base.cpu)} | worst iv ${fmt(ev.worst.iv.v)}${ev.worst.iv.v === null ? '' : ' @+' + ev.worst.iv.at} (rule ${fmt(ev.rule.iv)}) cpu ${fmt(ev.worst.cpu.v)}${ev.worst.cpu.v === null ? '' : ' @+' + ev.worst.cpu.at} (rule ${fmt(ev.rule.cpu)})` +
+    S.say(`  ${pad(label, 30)} ${ev.control ? '(control) ' : ''}${ev.pass ? 'pass' : 'FAIL'}  base iv ${fmt(ev.base.iv)} cpu ${fmt(ev.base.cpu)} | worst iv ${fmt(ev.worst.iv.v)}${at(ev.worst.iv)} (rule ${fmt(ev.rule.iv)}) cpu ${fmt(ev.worst.cpu.v)}${at(ev.worst.cpu)} (rule ${fmt(ev.rule.cpu)})` +
         ` | ${ev.frames.length} fr, stalls ${ev.stalls}, prog ${ev.programsMax}/${ev.watermark}, bufferData ${(ev.bufferDataBytes / 1024).toFixed(1)} KB/${ev.bufferDataCalls}, load ${ev.load1.toFixed(2)}` + (ev.fails.length ? '  [' + ev.fails.join('; ') + ']' : '') +
         (ev.warnings.length ? '  (warning: ' + ev.warnings.join('; ') + ')' : ''));
+    if (ev.trace) S.say('    ' + traceLine(ev));
     return ev;
 }
+
+// ---- --trace: a Chrome trace over one event ------------------------------------------------------------------------
+// The page marks each animate callback (console.timeStamp 'hitch:<k>'); the trace's FireAnimationFrame span holding
+// the mark gives the callback's wall time (dur) and main-thread CPU time (tdur), and the main thread's MinorGC, MajorGC
+// and V8.GCIncrementalMarking spans inside it its garbage collection
+const GC_NAMES = new Set(['MinorGC', 'MajorGC', 'V8.GCIncrementalMarking']);
+async function traceStart(S) {
+    if (!S.cdp) S.cdp = await S.page.context().newCDPSession(S.page);
+    const T = { events: [] };
+    T.onData = ({ value }) => { for (const e of value) if (e.name === 'FireAnimationFrame' || e.name === 'TimeStamp' || GC_NAMES.has(e.name)) T.events.push(e); };
+    S.cdp.on('Tracing.dataCollected', T.onData);
+    await S.cdp.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'v8'], recordMode: 'recordAsMuchAsPossible' }, transferMode: 'ReportEvents' });
+    await S.page.evaluate(() => { __hitch.traceOn = true; });
+    return T;
+}
+async function traceEnd(S, T) {
+    await S.page.evaluate(() => { __hitch.traceOn = false; });
+    const done = new Promise((r) => S.cdp.once('Tracing.tracingComplete', r));
+    await S.cdp.send('Tracing.end');
+    await done;
+    S.cdp.off('Tracing.dataCollected', T.onData);
+    return T.events;
+}
+function traceFrames(events, r) {
+    const marks = new Map();
+    let tid = null;
+    for (const e of events) {
+        const m = e.name === 'TimeStamp' && e.args && e.args.data && /^hitch:(\d+)$/.exec(e.args.data.message || '');
+        if (m) { marks.set(+m[1], e.ts); tid = e.tid; }
+    }
+    if (tid === null) return { error: 'no callback marks in the trace' };
+    const faf = events.filter((e) => e.name === 'FireAnimationFrame' && e.ph === 'X' && e.tid === tid);
+    const gc = events.filter((e) => GC_NAMES.has(e.name) && e.ph === 'X' && e.tid === tid);
+    const frames = [];
+    for (const f of r.frames) {
+        const k = r.k0 + f[0], ts = marks.get(k);
+        if (ts === undefined) { frames.push([f[0], null, null, null]); continue; }
+        const span = faf.find((e) => e.ts <= ts && ts <= e.ts + e.dur);
+        if (!span) { frames.push([f[0], null, null, null]); continue; }
+        let g = 0;
+        for (const e of gc) { const a = Math.max(e.ts, span.ts), b = Math.min(e.ts + e.dur, span.ts + span.dur); if (b > a) g += b - a; }
+        frames.push([f[0], +(span.dur / 1000).toFixed(2), typeof span.tdur === 'number' ? +(span.tdur / 1000).toFixed(2) : null, +(g / 1000).toFixed(2)]);
+    }
+    return { basis: '[offset, rAF span wall ms, its main-thread CPU ms (tdur), GC ms inside it]', frames };
+}
+// the worst animate-CPU frame, read through the trace: work on the thread, GC, or off the CPU
+function traceLine(ev) {
+    const T = ev.trace;
+    if (!T || T.error) return 'trace: ' + (T ? T.error : 'none');
+    const w = T.frames.find((f) => f[0] === ev.worst.cpu.at);
+    if (!w || w[1] === null) return 'trace: the worst frame is not in the trace';
+    const off = w[2] === null ? null : Math.max(0, w[1] - w[2]);
+    return `trace, worst cpu frame ${at(ev.worst.cpu).trim()}: rAF span ${fmt(w[1])} ms, on the main thread ${fmt(w[2])} ms (GC ${fmt(w[3])} ms), off the CPU ${fmt(off)} ms`;
+}
+// a frame's offset from the trigger, as printed (' @+1', ' @-1')
+const at = (w) => (w.v === null ? '' : ' @' + (w.at >= 0 ? '+' : '') + w.at);
 function judge(r, args) {
     const fails = [];
     const R = { iv: rule(r.base.iv), cpu: rule(r.base.cpu) };
@@ -873,8 +939,8 @@ function judge(r, args) {
     if (r.err) fails.push('error: ' + r.err);
     if (r.base.n < Math.min(30, args.baseline)) fails.push(`baseline has ${r.base.n} frames`);
     if (!r.frames.length || missing === r.frames.length) fails.push('no measured frame');
-    if (R.iv !== null && worst.iv.v !== null && worst.iv.v > R.iv) fails.push(`interval ${worst.iv.v.toFixed(1)} ms at +${worst.iv.at} over ${R.iv.toFixed(1)}`);
-    if (R.cpu !== null && worst.cpu.v !== null && worst.cpu.v > R.cpu) fails.push(`animate CPU ${worst.cpu.v.toFixed(1)} ms at +${worst.cpu.at} over ${R.cpu.toFixed(1)}`);
+    if (R.iv !== null && worst.iv.v !== null && worst.iv.v > R.iv) fails.push(`interval ${worst.iv.v.toFixed(1)} ms at ${at(worst.iv).slice(2)} over ${R.iv.toFixed(1)}`);
+    if (R.cpu !== null && worst.cpu.v !== null && worst.cpu.v > R.cpu) fails.push(`animate CPU ${worst.cpu.v.toFixed(1)} ms at ${at(worst.cpu).slice(2)} over ${R.cpu.toFixed(1)}`);
     if (r.stalls !== 0) fails.push(`${r.stalls} first-use stall(s)`);
     if (r.programsMax > r.watermark || r.programsAtEnd !== r.watermark) fails.push(`programs ${r.programsMax}/${r.watermark}`);
     // the probe's own preconditions (the event really happened)
@@ -1071,7 +1137,7 @@ function makeReport(ctx, status) {
         tool: 'tests/tools/hitch.js (V2.3 hitch probes, DESIGN.md 18)', status, startedAt: ctx.startedAt, updatedAt: new Date().toISOString(),
         build: { source: build.source, copy: build.copy, sha256: build.sha256, size: build.size, versionLabel: build.versionLabel, hasV23: build.hasV23 },
         viewport: args.viewport, options: { only: args.only, agents: args.agents, slots: args.slots, casts: args.casts, castInput: args.castInput, agent: args.agent, directAgent: args.directAgent,
-            previewAgents: args.previewAgents, interrupts: args.interrupts, rounds: args.rounds, tail: args.tail, baseline: args.baseline, repeat: args.repeat, minHealth: args.minHealth, seed: args.seed },
+            previewAgents: args.previewAgents, interrupts: args.interrupts, rounds: args.rounds, tail: args.tail, baseline: args.baseline, repeat: args.repeat, minHealth: args.minHealth, seed: args.seed, trace: args.trace },
         skippedProbes: ctx.skipped.map((p) => ({ probe: p, why: 'the build has no V2.3 namespace (no such event)' })),
         rule: 'every event frame at most max(2 x median, median + 12 ms) of the ' + args.baseline + ' recorded frames before the trigger, on the frame interval and on animate CPU; first-use stalls 0; programs == watermark',
         frameBasis: 'iv: perfTelemetry frame interval following the frame (rAF timestamps); cpu: that frame\'s animate() CPU (perfTelemetry); the event\'s action runs inside animate right after gamepadController.poll',
