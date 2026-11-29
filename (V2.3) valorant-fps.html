@@ -3627,6 +3627,9 @@
         /* V2.3: touch: the on-screen controls are hidden while the picker is open; a large LOCK IN (sticky where it sits in a
            scrolling list: the small layouts) */
         body.v23-picker .touch-controls, body.v23-picker .action-buttons { display: none !important; }
+        /* V2.3 (gate): V2.2's touch look area (a body child, z-index 999, the top-right 70% x 70%) is an on-screen control too:
+           it lay over the roster and the inspector, which now stand on the right, and took every tap meant for a card or a row */
+        body.v23-picker .look-area { display: none !important; }
         body.touch-ui .agent-picker-lock-btn { min-height: 52px; font-size: 15px; position: sticky; bottom: 0; }
         /* V2.3: Agent Select from the main menu (large screens): the stage stands left of the roster, where V2.2's figure was */
         @media (min-width: 761px) and (min-height: 481px) {
@@ -70226,14 +70229,17 @@
                 const card = cardOf(e);
                 if (!card) return;
                 e.stopPropagation();
-                if (S.lockedAt >= 0 && performance.now() - S.lockedAt < 450) return;   // the click that follows a double-tap lock
+                // V2.3 (gate): event times (as the double-tap's), so a slow frame between the taps does not decide it
+                if (S.lockedAt >= 0 && (e.timeStamp || performance.now()) - S.lockedAt < 450) return;   // the click that follows a double-tap lock
                 tacticalDirector.inspectAgentInPicker(card.getAttribute('data-agent-id'));
             }
             // V2.3: a pointer double-tap (mouse, touch or pen; no dblclick) on the same card locks that agent in
             function onGridUp(e) {
                 const card = cardOf(e);
                 if (!card) return;
-                const id = card.getAttribute('data-agent-id'), now = performance.now(), T = S.tap;
+                // V2.3 (gate): the taps' own event times: measured when the handler ran, a slow frame between two quick taps
+                // (a busy device) read them as too far apart
+                const id = card.getAttribute('data-agent-id'), now = e.timeStamp || performance.now(), T = S.tap;
                 if (T.id === id && now - T.t < 380 && Math.abs(e.clientX - T.x) < 30 && Math.abs(e.clientY - T.y) < 30) {
                     T.id = null;
                     S.lockedAt = now;
@@ -71211,7 +71217,7 @@
                     S.yawVel = ts - p.t < 90 ? clamp(S.dragVel, -12, 12) : 0;   // V2.3: the fling carries on with exp(-6t) inertia
                     // V2.3: a double-tap or double-click on the stage resets the view in 250 ms (touch does not rely on dblclick)
                     const still = Math.abs(e.clientX - p.x0) + Math.abs(e.clientY - p.y0) < 12 && S.moved < 12;
-                    const now = performance.now(), L = S.lastUp;
+                    const now = ts, L = S.lastUp;   // V2.3 (gate): the event's own time (as the fling's), not the handler's
                     if (still && L.t >= 0 && now - L.t < 350 && Math.abs(e.clientX - L.x) < 30 && Math.abs(e.clientY - L.y) < 30) { L.t = -1; resetView(true); }
                     else if (still) { L.t = now; L.x = e.clientX; L.y = e.clientY; }
                     else L.t = -1;
