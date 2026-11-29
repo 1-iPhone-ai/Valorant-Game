@@ -782,10 +782,11 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await frames(2);
     const real = await evaluate(() => {
         const r = __fakeRound(1, 100), s = V23.stage._state();
-        return Object.assign(r, { active: s.active, ctx: s.ctx.mvp, fig: s.figAgent, clip: s.clip, agent: game.activeAgent, r0: s.stats.renders });
+        return Object.assign(r, { active: s.active, ctx: s.ctx.mvp, fig: s.figAgent, clip: s.clip, agent: game.activeAgent, look: V23.core.resolve(game.activeAgent).mvp, r0: s.stats.renders });
     });
-    assert.deepEqual([real.posed, real.cls, real.cell, real.active, real.ctx, real.fig, real.clip], [true, true, true, true, true, real.agent, 'mvp'],
-        'the real stage: the card shows the pose cell and the stage poses your agent in its MVP clip');
+    assert.ok(typeof real.look === 'string' && real.look.length > 0, `your look names its MVP clip (${real.look})`);
+    assert.deepEqual([real.posed, real.cls, real.cell, real.active, real.ctx, real.fig, real.clip], [true, true, true, true, true, real.agent, real.look],
+        'the real stage: the card shows the pose cell and the stage poses your agent in its look\'s MVP clip');
     await page.waitForFunction(() => document.getElementById('round-mvp').getAnimations().length === 0, null, { timeout: 30000 });
     await frames(3);
     const drawn = await evaluate(() => { const s = V23.stage._state(); return { rect: s.rect, cell: __cellRect('#round-mvp .mvp-pose'), renders: s.stats.renders, draws: s.stats.lastDraws }; });
@@ -797,7 +798,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     const held = await evaluate(() => { const s = V23.stage._state(), b = JSON.stringify(V23.stage._pose().bones); return { active: s.active, ctx: s.ctx.mvp, clip: s.clip, b, draws: s.stats.lastDraws }; });
     await frames(2);
     const held2 = await evaluate(() => JSON.stringify(V23.stage._pose().bones));
-    assert.deepEqual([held.active, held.ctx, held.clip, held.draws > 0, held.b === held2], [true, true, 'mvp', true, true], 'after the clip, its last frame is held while the card stays');
+    assert.deepEqual([held.active, held.ctx, held.clip, held.draws > 0, held.b === held2], [true, true, real.look, true, true], 'after the clip, its last frame is held while the card stays');
     await evaluate(() => __hideCard());
     await cardIdle();
     await frames(2);

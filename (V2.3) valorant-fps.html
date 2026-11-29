@@ -70578,7 +70578,10 @@
                 if (S.clip === 'intro' && S.clipT >= S.clipDur) startClip('idle', true);
                 else if ((S.clip !== 'idle' && S.clip !== 'intro') && S.clipDur > 0 && S.clipT >= S.clipDur && !(S.pose && S.clip !== 'idle')) startClip('idle', true);
                 const clip = S.clip, t = clip === 'idle' ? S.idleT : S.clipT;
-                V23.motion.sample(S.agentId, clip === 'mvp' ? 'mvp' : clip, clip === 'mvp' && S.pose ? Math.min(S.clipT, S.pose.dur) : t, S.poseT);
+                // V2.3 (coordinator): an MVP pose holds its clip's last frame whatever the clip is called ('mvp', or the
+                // look's own clip that SCREENS passes, e.g. 'riftEmerge'), so its clock stops at the pose's duration
+                const posed = !!(S.pose && S.ctx.mvp && clip === S.pose.clip);
+                V23.motion.sample(S.agentId, clip, posed ? Math.min(S.clipT, S.pose.dur) : t, S.poseT);
                 if (S.fadeT < 1) { S.fadeT = Math.min(1, S.fadeT + dt / FADE_S); poseBlend(S.poseCur, S.poseFrom, S.poseT, sm(S.fadeT)); }
                 else poseCopy(S.poseCur, S.poseT);
                 applyPose(S.fig, S.poseCur);
