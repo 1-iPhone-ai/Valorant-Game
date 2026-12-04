@@ -1046,11 +1046,11 @@ function traceFrames(events, r) {
     out.profile = { basis: 'per frame: the callback span\'s sampled ms, then the top functions by self and by inclusive ms (function:line in the build)', frames: [] };
     for (const o of pick.sort((x, y) => x - y)) {
         const sp = spans.get(o);
-        if (sp) out.profile.frames.push(Object.assign({ at: o, window: 'callback', wallMs: +(sp.dur / 1000).toFixed(2) }, profileWindow(prof, sp.ts, sp.ts + sp.dur, 8)));
+        if (sp) out.profile.frames.push(Object.assign({ at: o, window: 'callback', wallMs: +(sp.dur / 1000).toFixed(2) }, profileWindow(prof, sp.ts, sp.ts + sp.dur, 16)));
     }
     // a task event (a keydown or click's place): its own task, between the callback before the trigger and the trigger's
     const pre = spans.get(-1), first = spans.get(0);
-    if (r.mode === 'task' && pre && first) out.profile.task = Object.assign({ window: 'task (between the callbacks -1 and 0)', wallMs: +((first.ts - pre.ts - pre.dur) / 1000).toFixed(2) }, profileWindow(prof, pre.ts + pre.dur, first.ts, 8));
+    if (r.mode === 'task' && pre && first) out.profile.task = Object.assign({ window: 'task (between the callbacks -1 and 0)', wallMs: +((first.ts - pre.ts - pre.dur) / 1000).toFixed(2) }, profileWindow(prof, pre.ts + pre.dur, first.ts, 16));
     return out;
 }
 // the worst animate-CPU frame, read through the trace: work on the thread, GC, or off the CPU; then where it went
@@ -1346,7 +1346,7 @@ async function main() {
     const build = prepareBuild(args);
     const plan = planSessions(args, build);
     const ctx = { args, build, skipped: plan.skipped, sessions: [], startedAt: new Date().toISOString(), loadAtStart: foreignLoad() };
-    say(`hitch probes on ${build.source} (${build.versionLabel || '?'}${build.hasV23 ? '' : ', no V2.3 namespace: ' + plan.skipped.join(', ') + ' not run'}) at ${args.viewport.width}x${args.viewport.height}, ` +
+    say(`hitch probes on ${build.source} (${build.versionLabel || '?'}${build.hasV23 ? '' : ', no V2.3 namespace' + (plan.skipped.length ? ': ' + plan.skipped.join(', ') + ' not run' : '')}) at ${args.viewport.width}x${args.viewport.height}, ` +
         `${plan.sessions.length} session(s) x ${args.repeat}; copy in ${build.copy}`);
     let stopped = false;
     for (let run = 1; run <= args.repeat && !stopped; run++) {
