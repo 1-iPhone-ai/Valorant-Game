@@ -13,9 +13,9 @@
 // Bandit; not the Sheriff, not 'classic') until a refill; the spare magazine is the live one (its geometry and material)
 // at its kit scale; ADS positions unchanged; 'classic' equals the V2.2 clips (the hooks with V23.vm absent) and shows
 // none of V2.3's objects; no Math.random inside V23.vm; no first-use upload in play (the boot agent; an agent picked
-// after boot, from its first reload on, V2.3 (gate): WP4 upload-draws its first-person set at the agent change; High
-// Detail turned on after boot, once WP4's own first use of the new hands is out of the way); programs == watermark,
-// 0 stalls.
+// after boot, from its first reload on, V2.3 (gate): WP4 upload-draws every agent's first-person set outside combat, in
+// the boot's warm-up; High Detail turned on after boot, once WP4's own first use of the new hands is out of the way);
+// programs == watermark, 0 stalls.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
@@ -112,9 +112,9 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     // an agent picked after boot: its first V2.3 reload draws WP4's geometry of that agent for the first time. Before the
     // M1 gate that was 9 gl.bufferData calls here (its arm pair the first time the gun is raised into view with both hands
     // on it, p 0.05; the support-forearm half once the reload hand is out, p 0.1; its cast forearm with the magazine in the
-    // hand, p 0.35; the other forearm half after the hand, p 0.9). V2.3 (gate): V23.fp.reapply now upload-draws the
-    // agent's whole first-person set at the agent change, so this first reload adds no GL buffer either (fp-identity's
-    // gate test covers casts and every reload kind). After that, V2.3's reloads (a drop, the spare, the shells, the hand)
+    // hand, p 0.35; the other forearm half after the hand, p 0.9). V2.3 (gate): WP4 now upload-draws every agent's whole
+    // first-person set outside combat (in the boot's warm-up), so this first reload adds no GL buffer either (fp-identity's
+    // gate test covers the change itself, casts and every reload kind). After that, V2.3's reloads (a drop, the spare, the shells, the hand)
     // add nothing (the magFX meshes, spare magazines and shells are the same for every agent)
     const firstUsePts = [0.05, 0.1, 0.35, 0.9];
     const other = await evaluate(() => { const a = game.activeAgent === 'omen' ? 'sage' : 'omen'; agentSystem.selectAgent(a); return a; });

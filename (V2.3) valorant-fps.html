@@ -20821,10 +20821,12 @@
         //   allocates nothing).
         //   After that, an agent change, a tier swap or a setting change only swaps geometry, group and material
         //   references, writes material values and the cast hand's bare-forearm index slot (no allocation, no compile:
-        //   every material is a V23.mat.vm, the gun and hands program). V2.3 (gate): the first time an agent's set is
-        //   applied (the boot agent at the build, any other at its agent change: picker, menu, round start or Tab), its
-        //   buffers are upload-drawn there through the warm set (_uploadActive), so its first reload, cast or view after
-        //   the change makes no gl.bufferData call; an agent already drawn is never drawn again.
+        //   every material is a V23.mat.vm, the gun and hands program). V2.3 (gate): every agent's set is upload-drawn
+        //   outside combat: the boot agent's at the build (the warm set), every agent's in the boot's warm-up (the rest set,
+        //   tagged for its viewmodel step; at the build itself when that comes after the warm-up), so no agent change (the
+        //   picker, the menu, a round start or a Tab in play) and no first reload, cast or view after it makes a
+        //   gl.bufferData call. A set made again later (a look redefined) is upload-drawn at its agent's next application
+        //   (_uploadActive); an agent already drawn is never drawn again.
         //  - Hands (H13, H15): each of the 4 gun models' hands mesh draws a grouped variant of the V2.2 geometry it would
         //    draw (simple, or Low's two-finger simple, High Detail, Ultra with its cuff): the same parts at the same places,
         //    with the fingertips (and thumb tips) as their own parts, in 4 groups: [hand A glove, hand A tips, hand B glove,
@@ -20867,8 +20869,9 @@
         //    a two-hand gesture with the gun under the frame keeps every palette run (Sage +6: both wrists keep their jade
         //    ampoules); aiming down sights while casting puts the gun's hands on one material and hides its arms for the
         //    gesture. V2.3 (gate): the gun measured is the active weapon's model; VMANIM's holster ghost (the gun put away,
-        //    shown for at most 30% of a draw) is left out of the cap and its identity draws are counted apart
-        //    (budget.ghost, budget.ghostSlot), as transient as design 15's magazines in flight.
+        //    shown for at most 30% of a draw) is counted in the cap too, and yields first, as a yielded gun does: its hands
+        //    to one material, then its arm hidden (budget.ghost is its share, budget.ghostSlot / ghostHands / ghostArm its
+        //    state), so the caps hold during its sink as well.
         //  - Gestures: V23.fp.pose drives castFX._pose (Enhanced Animations off) and eaFP.castPose (on) from the look's
         //    gesture (V23.motion.gesture: its first-person keys), with the look's tempo, snap, sway and asym. Every gesture
         //    is wound up at once and reaches its release key at p 0.10-0.16 (the effect spawned at t 0); the core flare
@@ -20923,7 +20926,7 @@
                 pose: ['open', 'open'],      // the pose the cast hand [0] and hand2 [1] show
                 lv: [0, 0],                  // their budget levels (0 full, 1 cuff folded, 2 accent folded too, 3 skin folded too)
                 Dp: { L: new Int8Array(4), R: new Int8Array(4) }, Df: { L: new Int8Array(4), R: new Int8Array(4) },   // draws per level
-                budget: { cap: 0, cost: 0, gunHands: 'two', gunArm: 'full', l1: 0, l2: 0, castOn: false, two: false, gun: false, slot: null, ghostSlot: null, ghost: 0 },
+                budget: { cap: 0, cost: 0, gunHands: 'two', gunArm: 'full', l1: 0, l2: 0, castOn: false, two: false, gun: false, slot: null, ghostSlot: null, ghost: 0, ghostHands: null, ghostArm: null },
                 hand2: null, hand2Fore: null, cloneStub: null, warmSet: null, warm: null,
                 G: { glove: null, tip: null, two: false, mode: 'gl' },   // the agent's glove (written in place on every agent change)
                 agent: null, skip: null,     // skip: a cast that started before the set was built (it keeps V2.2's gesture)
@@ -20931,7 +20934,8 @@
                     released: false, releasedAt: -1, motion: null, energy: new THREE.Vector3(), lastP: -1, holdUntil: 0, motif: true },
                 tapKey: null, tapLast: -1e9,   // the last tap posed (its ability key and when): one palette layer per burst
                 castN: 0, rng: null, cue: null,   // rng: made at first use (CORE, which defines V23.rand, loads after this block)
-                inFrame: false, agentUploads: 0   // V2.3 (gate): inside the per-render check; the agent sets upload-drawn (_uploadActive)
+                inFrame: false, agentUploads: 0,   // V2.3 (gate): inside the per-render check; the agent sets upload-drawn (_uploadActive)
+                rest: null, restDrop: false, restDrawn: 0   // V2.3 (gate, review): every agent's set for the warm-up's draw (_build), and how many it marked
             };
             let api = null;   // the object returned below (the per-render check reapplies through it)
             // ---- scratch (no allocation while a gesture plays) -------------------------------------------------------------
@@ -21446,7 +21450,7 @@
                     // V2.3: the warm set (hidden; tagged for the warm-up's vm step, and drawn once by V23.core.uploadDraw at
                     // the end of the build): one mesh per buffer set the first-person set draws later by reference (the 12
                     // pose geometries, which upload the cast set's shared buffer, the active agent's pair, forearm halves and
-                    // cast forearms, the 4 grouped hands); the other agents' index sets upload at their first draw (a few KB)
+                    // cast forearms, the 4 grouped hands); V2.3 (gate): the other agents' sets are drawn by the rest set below
                     const W = new THREE.Group();
                     W.name = 'v23FpWarm';
                     W.visible = false;
@@ -21461,6 +21465,31 @@
                         hands: S.models.map((E) => wm(E.hands.geometry, S.handArr))
                     };
                     S.warmSet = W;
+                    // V2.3 (gate): the rest set: every agent's own first-person buffers (its arm pair, both forearm halves and
+                    // both cast forearms: the agent part of the warm set, 8 meshes each), hidden and tagged for the warm-up's
+                    // viewmodel step (H3b), so the boot's warm-up draws, and so uploads, every agent's set outside combat: a
+                    // Tab in play to an agent never chosen then uploads nothing (review: 12 gl.bufferData calls, 26-28 KB, at
+                    // that key press). A build after the warm-up (identity switched on later) draws it at the build
+                    // (_uploadActive). Each mesh drawn marks its agent's set as drawn (_restDrawn) and the set is dropped at
+                    // the end of that task, so it costs no per-frame matrix update afterwards
+                    const R = new THREE.Group();
+                    R.name = 'v23FpWarmRest';
+                    R.visible = false;
+                    R.userData.v23Warm = 'vm';
+                    for (const id of AGENT_ORDER) {
+                        const B = S.arms[id], cb = S.cs.agents[id];
+                        if (!B || !cb) continue;
+                        const up = [B, cb];
+                        for (const [g, mat] of [[B.res.sleeve, S.sleeveArr], [B.res.detail, S.detailArr], [B.half.L.sleeve, S.sleeveArr], [B.half.L.detail, S.detailArr],
+                            [B.half.R.sleeve, S.sleeveArr], [B.half.R.detail, S.detailArr], [cb.cf.L, S.castArr], [cb.cf.R, S.castArr]]) {
+                            const m = new THREE.Mesh(g, mat);
+                            m.frustumCulled = false;
+                            m.userData.v23Up = up;
+                            m.onAfterRender = _restDrawn;
+                            R.add(m);
+                        }
+                    }
+                    S.rest = R;
                 });
                 S.built = true;
                 _buildCast();
@@ -21484,6 +21513,7 @@
                     S.hand2.add(S.hand2Fore);
                     fx.group.add(S.hand2);
                     if (S.warmSet) fx.group.add(S.warmSet);
+                    if (S.rest) fx.group.add(S.rest);   // V2.3 (gate): in the viewmodel scene for the warm-up's vm step
                 });
                 // V2.3: hand2 is shown only while the gesture that showed it plays: its visible flag reads false as soon as
                 // castFX's clip is gone (ended by a clock jump with no last pose) or is another one
@@ -21509,16 +21539,41 @@
             // (castFX's sleeve and hand2's), and flushes the pose geometries' skin slot. Once per arm set (A.up holds the
             // cast entry drawn with it), so an agent already drawn never draws again; from inside a render (_frame's
             // redefined-look path) it waits for the end of that task
+            // V2.3 (gate, review): the rest set (every agent's set, _build) is drawn by the boot's warm-up; a set built after
+            // the warm-up (identity switched on later: a settings change, outside combat) draws it here, at its build, so no
+            // agent change in play ever finds a set undrawn. This path remains the fallback for a set re-made since (a look
+            // redefined through V23.core.define)
             function _uploadActive() {
                 const A = S.armA, ca = S.castA;
-                if (!A || !ca || A.up === ca || !S.warmSet || !S.applied) return;
+                if (!A || !ca || !S.warmSet || !S.applied) return;
+                const rest = !!S.rest && typeof perfTelemetry !== 'undefined' && perfTelemetry.programWatermark > 0;
+                if (A.up === ca && !rest) return;
                 if (S.inFrame) {
                     if (typeof queueMicrotask === 'function') queueMicrotask(_uploadActive); else Promise.resolve().then(_uploadActive);
                     return;
                 }
+                if (rest && V23.core && V23.core.uploadDraw) V23.core.uploadDraw(S.rest);
+                if (A.up === ca) return;
                 _upload();
                 A.up = ca;
                 S.agentUploads++;
+            }
+            // V2.3 (gate): a rest-set mesh drawn (three's onAfterRender: its buffers are on the GPU now): its agent's set counts
+            // as drawn, as _uploadActive marks it, and the rest set is dropped at the end of the task (each of an agent's 8
+            // meshes is drawn in that same render)
+            function _restDrawn() {
+                const u = this.userData.v23Up;
+                if (u[0].up !== u[1]) { u[0].up = u[1]; S.restDrawn++; }
+                if (!S.restDrop) {
+                    S.restDrop = true;
+                    if (typeof queueMicrotask === 'function') queueMicrotask(_dropRest); else Promise.resolve().then(_dropRest);
+                }
+            }
+            function _dropRest() {
+                const R = S.rest;
+                S.rest = null;
+                S.restDrop = false;
+                if (R && R.parent) R.parent.remove(R);
             }
             // V2.3: the first application queued for the end of the current task (after initGame at boot; after the frame
             // whose cast found the set unbuilt): built and applied there if identity is still on and nothing built it since
@@ -21645,7 +21700,13 @@
                 return n;
             }
             const _drawn = (mesh) => (Array.isArray(mesh.material) ? _groupsIn(mesh.geometry) : 1);
-            const _B = { gTwo: 0, g22: 0, arm: 0, castOn: false, pIn: false, fIn: false, c22: 0, two: false, s1: 'L', s2: 'R' };
+            const _B = { gTwo: 0, g22: 0, arm: 0, castOn: false, pIn: false, fIn: false, c22: 0, two: false, s1: 'L', s2: 'R', hTwo: 0, h22: 0, harm: 0 };
+            // V2.3 (gate, review): the holster ghost's draws over V2.2's hands (hh 1: its hands on [glove, tip]; ha 1: its arm
+            // shown), counted like the gun's: hTwo its hands' draws with [glove, tip], h22 V2.2's hands in view there, harm its arm
+            function _gcost(hh, ha) {
+                const B = _B;
+                return (B.hTwo ? (hh ? B.hTwo : 1) : 0) - B.h22 + (ha ? B.harm : 0);
+            }
             // V2.3: the first-person draws over V2.2's at the given levels (gh 1: the gun hands on [glove, tip]; ga 1: the gun
             // arm shown; l1 / l2: the cast hand's and hand2's levels)
             function _cost(gh, ga, l1, l2) {
@@ -21683,9 +21744,8 @@
                 B.s1 = lh ? 'R' : 'L'; B.s2 = lh ? 'L' : 'R';
                 // the gun in view: its hands (over V2.2's own geometry for the tier at the same place) and its arm.
                 // V2.3 (gate): the gun is the active weapon's model; another model shown with it is VMANIM's holster ghost
-                // (the gun put away, at most 30% of a draw: 114 ms), which is not the gun: it is left out of the cap and
-                // counted apart (budget.ghost, its identity draws over V2.2's hands: transient, as design 15's magazines
-                // in flight). Before, the first model shown in attach order was taken, so a rifle put away for the pistol
+                // (the gun put away, at most 30% of a draw: 114 ms), which is not the gun: it is measured apart and folded
+                // first (below). Before, the first model shown in attach order was taken, so a rifle put away for the pistol
                 // was measured (and folded) in the live gun's place
                 const lw = game.weapons[game.activeWeapon], lm = lw && lw.model;
                 let E = null, Eg = null;
@@ -21693,7 +21753,7 @@
                     if (!m.arm || !_shown(m.model)) continue;
                     if (!lm || m.model === lm) { if (!E) E = m; } else if (!Eg) Eg = m;
                 }
-                B.gTwo = 0; B.g22 = 0; B.arm = 0;
+                B.gTwo = 0; B.g22 = 0; B.arm = 0; B.hTwo = 0; B.h22 = 0; B.harm = 0;
                 if (E) {
                     if (_inView(E.hands)) {
                         B.gTwo = S.G.two ? _groupsIn(E.hands.geometry) : 1;
@@ -21702,6 +21762,15 @@
                     if (_inView(E.sleeve)) B.arm += _drawn(E.sleeve);
                     if (_inView(E.detail)) B.arm += _drawn(E.detail);
                 }
+                // V2.3 (gate, review): the holster ghost measured the same way (its arm whatever the last render left it)
+                if (Eg) {
+                    if (_inView(Eg.hands)) {
+                        B.hTwo = S.G.two ? _groupsIn(Eg.hands.geometry) : 1;
+                        B.h22 = _inView(Eg.hands, Eg.src) ? 1 : 0;
+                    }
+                    if (_inView(Eg.sleeve)) B.harm += _drawn(Eg.sleeve);
+                    if (_inView(Eg.detail)) B.harm += _drawn(Eg.detail);
+                }
                 // the cast hand (over V2.2's hand and sleeve geometries at castFX's places) and hand2
                 B.castOn = _shown(fx.group);
                 B.pIn = B.castOn && _inView(fx.hand);
@@ -21709,38 +21778,41 @@
                 B.c22 = B.castOn ? (_inView(fx.hand, S.v22.handGeom) ? 1 : 0) + (_inView(fx.sleeve, S.v22.sleeveGeom) ? 1 : 0) : 0;
                 B.two = B.castOn && S.hand2.visible;
                 const cap = S.G.two ? 6 : 3;
-                let gh = 1, ga = 1, l1 = 0, l2 = 0;
-                // V2.3: the gun's hands and arm yield first (they are in view only when aiming down sights or raised), judged
+                let gh = 1, ga = 1, l1 = 0, l2 = 0, hh = 1, ha = 1;
+                // V2.3 (gate, review): the holster ghost is in the cap with everything else (design 15's caps hold in every
+                // view, also for the up to 114 ms of its sink) and yields first, as a yielded gun does: its hands to one
+                // material (the tips in the glove's colour), then its arm hidden (V2.2's own hands, as identity off draws
+                // them). It is the gun put away and leaving the view, so it goes before the gun in hand and the cast hands
+                let c = _cost(1, 1, 0, 0) + B.c22 + _gcost(1, 1);
+                if (c > cap && S.G.two && B.hTwo > 1) { hh = 0; c = _cost(1, 1, 0, 0) + B.c22 + _gcost(hh, ha); }
+                if (c > cap && B.harm > 0) { ha = 0; c = _cost(1, 1, 0, 0) + B.c22 + _gcost(hh, ha); }
+                const gd = _gcost(hh, ha);
+                // V2.3: the gun's hands and arm yield next (they are in view only when aiming down sights or raised), judged
                 // against the cast hand's whole draws (V2.2's own gesture may hold its hand out of view where this one is in
                 // it: Enhanced Animations' place and throw), then hand2 and the cast hand fold a run at a time against the
                 // V2.2 objects they stand for
-                let c = _cost(1, 1, 0, 0) + B.c22;
-                if (c > cap && S.G.two && B.gTwo > 1) { gh = 0; c = _cost(gh, ga, 0, 0) + B.c22; }
+                if (c > cap && S.G.two && B.gTwo > 1) { gh = 0; c = _cost(gh, ga, 0, 0) + B.c22 + gd; }
                 if (c > cap && B.arm > 0) ga = 0;
-                c = _cost(gh, ga, l1, l2);
+                c = _cost(gh, ga, l1, l2) + gd;
                 for (let k = 1; k <= 3 && c > cap; k++) {
-                    if (B.two) { l2 = k; c = _cost(gh, ga, l1, l2); if (c <= cap) break; }
-                    if (B.castOn) { l1 = k; c = _cost(gh, ga, l1, l2); }
+                    if (B.two) { l2 = k; c = _cost(gh, ga, l1, l2) + gd; if (c <= cap) break; }
+                    if (B.castOn) { l1 = k; c = _cost(gh, ga, l1, l2) + gd; }
                 }
                 for (const m of S.models) {
-                    const hm = !S.G.two || (m === E && !gh) ? S.mats.glove : S.handArr;
+                    const hm = !S.G.two || (m === E && !gh) || (m === Eg && !hh) ? S.mats.glove : S.handArr;
                     if (m.hands.material !== hm) m.hands.material = hm;
-                    const av = !(m === E && !ga);
+                    const av = !(m === E && !ga) && !(m === Eg && !ha);
                     if (m.arm && m.arm.visible !== av) m.arm.visible = av;
                 }
                 S.lv[0] = l1; S.lv[1] = l2;
                 _show(0);
                 _show(1);
-                // V2.3 (gate): the holster ghost's identity draws (its hands' draws over V2.2's one, its arm's), apart
-                let gd = 0;
-                if (Eg) {
-                    if (_inView(Eg.hands)) gd += (Array.isArray(Eg.hands.material) ? _groupsIn(Eg.hands.geometry) : 1) - (_inView(Eg.hands, Eg.src) ? 1 : 0);
-                    if (Eg.arm.visible && _inView(Eg.sleeve)) gd += _drawn(Eg.sleeve);
-                    if (Eg.arm.visible && _inView(Eg.detail)) gd += _drawn(Eg.detail);
-                }
+                // V2.3 (gate): cost is the whole first person over V2.2 (the ghost's share included); ghost its share, after
+                // its folds (ghostHands, ghostArm)
                 const bu = S.budget;
                 bu.cap = cap; bu.cost = c; bu.gunHands = gh ? 'two' : 'mono'; bu.gunArm = ga ? 'full' : 'hidden'; bu.l1 = l1; bu.l2 = l2; bu.castOn = B.castOn; bu.two = B.two; bu.gun = !!E;
-                bu.slot = E ? E.slot : null; bu.ghostSlot = Eg ? Eg.slot : null; bu.ghost = gd;
+                bu.slot = E ? E.slot : null; bu.ghostSlot = Eg ? Eg.slot : null; bu.ghost = Eg ? gd : 0;
+                bu.ghostHands = Eg ? (hh ? 'two' : 'mono') : null; bu.ghostArm = Eg ? (ha ? 'full' : 'hidden') : null;
             }
             // V2.3: castFX under identity: the cast hand on the open pose geometry and its forearm (the agent's materials),
             // hand2 hidden; off: V2.2's own cast hand and sleeve (geometry, material, place) back, hand2 hidden
@@ -22090,7 +22162,11 @@
                     get budget() { return Object.assign({}, S.budget); }, get v22() { return S.v22 ? { hand: S.v22.handGeom, sleeve: S.v22.sleeveGeom } : null; },
                     get cast() { return S.cs ? { pg: S.cs.pg, gc: S.cs.gc, tc: S.cs.tc, maxF: S.cs.maxF, nv: S.cs.nv, castXf: S.castXf } : null; },
                     get skip() { return S.skip; }, get warmSet() { return S.warmSet; }, get grouped() { return S.grouped.size; },
-                    get agentUploads() { return S.agentUploads; }   // V2.3 (gate): the agent sets upload-drawn so far (boot's included)
+                    get agentUploads() { return S.agentUploads; },   // V2.3 (gate): the agent sets upload-drawn so far (boot's included)
+                    // V2.3 (gate, review): the rest set while it waits for its draw (null once drawn), the sets it marked, and the
+                    // agents whose current set has been drawn by either path
+                    get rest() { return S.rest; }, get restDrawn() { return S.restDrawn; },
+                    get setsDrawn() { return S.cs ? AGENT_ORDER.filter((id) => S.arms[id] && S.cs.agents[id] && S.arms[id].up === S.cs.agents[id]) : []; }
                 },
                 // V2.3 (private, the tests): a grouped hands geometry built apart (kind 'simple' | 'detailed' | 'ultra'), an
                 // agent's arm set
