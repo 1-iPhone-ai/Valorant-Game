@@ -63833,9 +63833,10 @@
         //    materials, castShadow and receiveShadow true as V2.2's figure) drawn as a child of V2.2's ghost group, whose
         //    own four meshes are hidden for the clip: the group keeps V2.2's placement, topple and visibility, and the LOD
         //    at the group's 0.82 scale stands as tall as V2.2's figure (1.69 m against 1.77 m). The LOD is CORE's (built
-        //    at boot for the active agent; for a changed agent by the staged builder or, when it is still missing at the
-        //    death, synchronously in onPlayerDeath, which opens the 650 ms pending window): the clip's first frame only
-        //    attaches it, never builds. It is detached in finish. Identity off: V2.2's tinted figure.
+        //    at boot for the active agent; for a changed agent by the staged builder, V2.3 (gate): or at a menu or picker
+        //    Lock In (CORE's onAgentChanged), or, when it is still missing at the death, synchronously in onPlayerDeath,
+        //    which opens the 650 ms pending window): the clip's first frame only attaches it, never builds. It is detached
+        //    in finish. Identity off: V2.2's tinted figure.
         //  - Skip (H30.6, H30.19): Space / Enter and pad A as V2.2; A's edge state is primed at the clip start, so an A
         //    held into the clip does not skip its first frame; .replay-skip is a click / tap target (pointer events on that
         //    element only, the game never sees the press). The killCam setting and stop() are V2.2's.
