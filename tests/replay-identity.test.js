@@ -204,6 +204,8 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         V23.core.stagedStep = function () {
             const b0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads, r = realStep.apply(this, arguments), st = window.__staged;
             st.builds += V23.parts.stats.builds - b0; st.uploads += V23.core.stats.uploads - u0;
+            // V2.3 (gate): beforeLast is the spend the builder decided its last unit's start on (CORE records its own check, so
+            // a thread preempted between that check and the unit no longer reads as a late start: review 2)
             if (r) { st.steps++; const ls = V23.core.stats.lastStep; if (ls.beforeLast >= ls.budget) st.overBudget++; }
             return r;
         };

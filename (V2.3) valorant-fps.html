@@ -29138,7 +29138,7 @@
                             S.job = { key: k, id: id, tier: tier, j: V23.parts._job(resolveImpl(id), tier, id), up: false };
                         }
                         const J = S.job, u0 = performance.now();
-                        before = u0 - t0;
+                        before = spent;   // V2.3 (gate): the spend this unit's start was decided on (the loop's check), not re-read from the clock after it (a preempted thread read past the budget: review 2)
                         key = J.key;
                         if (!J.up) { if (V23.parts._jobStep(J.j)) { register(J.id, J.tier, J.j.root); J.up = true; } }
                         else { V23.core.uploadDraw(J.j.root); S.job = null; S.steps++; }
@@ -29149,7 +29149,7 @@
                     }
                     S.units += units;
                     if (maxU > S.maxUnitMs) S.maxUnitMs = maxU;
-                    // the last step's record (tests): its spend, units, budget, its longest unit, and the spend before its last unit
+                    // the last step's record (tests): its spend, units, budget, its longest unit, and the spend its last unit was started on
                     S.lastStep = { ms: spent, units: units, budget: budget, maxUnitMs: maxU, beforeLast: before, key: key };
                     return units > 0;
                 },
