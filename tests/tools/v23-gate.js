@@ -1071,6 +1071,8 @@ const COMBAT = String.raw`
             if (c.agentId === agent) { how = 'assign'; e = c; break; }
             if (c !== e0) drop(c);
         }
+        // (the given slot, left showing another agent at this spot when a later slot took the agent, is put away too)
+        if (how === 'assign' && e !== e0) drop(e0);
         if (how === 'forced') { activateEnemy(e0, x, 0, z, arch); e0.agentId = agent; e0.lookIdx = AGENT_ORDER.indexOf(agent); e = e0; }
         e.colorDirty = true; e.poseDirty = true;
         e.health = Math.max(e.health, 1e6);
@@ -1366,19 +1368,24 @@ async function combat(P, pilot, bag) {
             if (!sp) return { omen: {}, sage: {}, spot: null };
             while (enemyObjects.length < 3) createEnemyActor('standard');
             for (const x of enemyObjects) { x.isActive = false; x.hit = true; x.renderActive = false; x.mesh.visible = false; if (x.broadKeys) actorBroadphase.remove(x); }
-            // side by side across the sight line, 7 m away, facing you
+            // side by side across the sight line, 7 m away, facing you. The variant that is not your own agent first: assign
+            // skips your own agent (design 9.1), so that one is set directly whatever the order, and going first gives
+            // the other every free slot to reach it through the real assign
             const px = Math.cos(sp[2]) * 1.2, pz = Math.sin(sp[2]) * 1.2;
-            const omen = __G.variant(enemyObjects[0], 'standard', 'omen', sp[0] + px, sp[1] + pz);
-            const a = __G.lastVariant;
-            const sage = __G.variant(enemyObjects[1] === a ? enemyObjects[0] : enemyObjects[1], 'armored', 'sage', sp[0] - px, sp[1] - pz, [a]);
-            const b = __G.lastVariant;
+            const spec = { omen: ['standard', 1], sage: ['armored', -1] }, res = {}, bot = {}, used = [];
+            for (const ag of game.activeAgent === 'omen' ? ['sage', 'omen'] : ['omen', 'sage']) {
+                const [arch, side] = spec[ag];
+                res[ag] = __G.variant(enemyObjects.find((x) => used.indexOf(x) < 0), arch, ag, sp[0] + side * px, sp[1] + side * pz, used);
+                bot[ag] = __G.lastVariant; used.push(bot[ag]);
+            }
             __G.face(sp[0], sp[1], -0.08);
-            window.__va = a; window.__vb = b;
-            return { omen, sage, spot: sp, mode: game.userSettings.enemyHighlightColor };
+            window.__va = bot.omen; window.__vb = bot.sage;
+            return { omen: res.omen, sage: res.sage, spot: sp, mode: game.userSettings.enemyHighlightColor, liveSlots: enemyObjects.filter((x) => x.isActive && !x.hit).map((x) => x.slot + ':' + x.agentId) };
         });
         s.ev('variants', v);
         s.expect(v.omen.agent === 'omen' && v.omen.arch === 'standard' && v.omen.pool === 'standard', 'an Omen bot of the standard pool', v.omen);
         s.expect(v.sage.agent === 'sage' && v.sage.arch === 'armored' && v.sage.pool === 'armored', 'a Sage bot of the armored pool', v.sage);
+        s.expect(v.liveSlots.length === 2 && v.liveSlots.indexOf(v.omen.slot + ':omen') >= 0 && v.liveSlots.indexOf(v.sage.slot + ':sage') >= 0, 'the two variants are the only live bots', v.liveSlots);
         const mk = await mark(P, 'first variant');
         await P.frames(3);
         await firstEvent(P, s, mk, 3);
@@ -1460,10 +1467,11 @@ async function combat(P, pilot, bag) {
             e.health = e.maxHealth;
             window.__killer = e;
             game.health = 100; game.shield = 25;
-            return v;
+            return Object.assign(v, { liveSlots: enemyObjects.filter((x) => x.isActive && !x.hit).map((x) => x.slot + ':' + x.agentId) });
         });
         s.ev('killer', set);
         s.expect(set.agent === 'omen', 'the Omen bot stands in front of you', set);
+        s.expect(set.liveSlots.length === 1 && set.liveSlots[0] === set.slot + ':omen', 'the Omen bot is the only live bot', set.liveSlots);
         // the replay ring records the killer's life for longer than the kill cam's window before you die
         await P.evaluate(() => {
             window.__killerAt = performance.now();
