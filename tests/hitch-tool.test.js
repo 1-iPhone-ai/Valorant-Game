@@ -16,6 +16,10 @@
 //  - the report: per-label verdicts over runs, the totals and the exit decision; the options' refusals;
 //  - the session plan, and the V2.2 baseline (a build without the V2.3 namespace runs only the cast, chunk, killcam and
 //    showroom-open probes);
+//  - V2.3 (review round 2): the showroom plan (the open heads highlight round 1's chain, probed or as its context, round
+//    1 expected unbuilt, rounds 2..N settled) and the MVP session's viewport; a task event's own uploads on frame -1;
+//    the 'pack' mode's trigger frame; the killcam's on-demand world LOD in its death frame and its shares line; and
+//    --trace's main-thread verdict with a task event's own task (its marks and span) and a chained event's baseline;
 //  - no Node test pattern picks the tool up (CI's `npm test` is `node --test` in tests/).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -78,6 +82,9 @@ test('judge: every event frame within both rules, stalls 0, programs == watermar
     assert.match(gap.warnings.join(), /1 event frame\(s\) without a perfTelemetry record \(at \+1\)/);
     assert.equal(hitch.judge(result({ stalls: 1 }), ARGS).pass, false, 'a first-use stall fails');
     assert.equal(hitch.judge(result({ programsMax: 151, programsAtEnd: 151 }), ARGS).pass, false, 'a program over the watermark fails');
+    // V2.3 (review round 2): programs == watermark at the window's end, even when the count never went over it
+    const rel = hitch.judge(result({ programsMax: 150, programsAtEnd: 149 }), ARGS);
+    assert.deepEqual([rel.pass, rel.fails], [false, ['programs 150/150 (149 at the window\'s end)']], 'a program released in the window fails');
     assert.equal(hitch.judge(result({ base: { n: 12, iv: 33, cpu: 5 } }), ARGS).pass, false, 'a short baseline fails');
     const none = hitch.judge(result({ frames: [[0, null, null, 5, 200, 0, 0, '']] }), ARGS);
     assert.equal(none.pass, false, 'no measured frame fails');
@@ -142,9 +149,11 @@ test('judge: near the rule (a failure on the frame figures alone, within 15% of 
 });
 
 test('--trace: each event frame\'s span, GC and the functions its time went to (a synthetic trace)', () => {
-    // V2.3: two callbacks (k 100 and 101, marked hitch:<k>) and a task between them; V8's profile of the main thread
+    // V2.3: two callbacks (k 99 and 100, marked hitch:<k>) and a task between them; V8's profile of the main thread
     // (tid 7, chunks on another thread joined by id) samples every 1 ms: the task in a click handler, then frame +0 in
-    // a V2.3 build function under animate, with 2 ms of garbage collection
+    // a V2.3 build function under animate, with 2 ms of garbage collection. V2.3 (review round 2): the task's fire is
+    // marked (hitch:task:100:start / :end) inside the message handler's FunctionCall span (6 ms wall, 5.2 ms of thread
+    // time)
     const url = 'file:///x/(V2.3)%20valorant-fps.html', T0 = 1e6;
     const node = (id, parent, functionName, lineNumber) => ({ id, parent, callFrame: functionName === '(root)' || functionName === '(garbage collector)' ? { functionName, scriptId: 0 } : { functionName, url, lineNumber, columnNumber: 0 } });
     const nodes = [node(1, undefined, '(root)'), node(2, 1, 'animate', 71744), node(3, 2, 'buildShow', 40000), node(4, 1, 'onClick', 18000), node(5, 1, '(garbage collector)')];
@@ -162,22 +171,87 @@ test('--trace: each event frame\'s span, GC and the functions its time went to (
         ev('FireAnimationFrame', T0 + 100000, { dur: 10000, tdur: 9000 }), ev('TimeStamp', T0 + 100010, { ph: 'I', args: { data: { message: 'hitch:100' } } }),
         ev('MinorGC', T0 + 108000, { dur: 2000 })
     ];
+    const taskMarks = [ev('FunctionCall', T0 + 19500, { dur: 6000, tdur: 5200, args: { data: { functionName: '' } } }),
+        ev('TimeStamp', T0 + 19600, { ph: 'I', tts: 41000, args: { data: { message: 'hitch:task:100:start' } } }), ev('TimeStamp', T0 + 25200, { ph: 'I', tts: 46000, args: { data: { message: 'hitch:task:100:end' } } })];
+    events.push(...taskMarks);
     const r = { k0: 100, mode: 'task', frames: [[-1, 50, 6, 6, 0, 0, 0, ''], [0, 50, 10, 10, 0, 0, 0, 'open']], worst: { cpu: { at: 0, v: 10 }, iv: { at: -1, v: 50 } }, framesOver: [0] };
     const t = hitch.traceFrames(events, r);
-    assert.deepEqual(t.frames, [[-1, 6, 5, 0], [0, 10, 9, 2]]);
+    assert.deepEqual(t.frames, [[-1, 6, 5, 0, 5.2], [0, 10, 9, 2, 0]], 'the task\'s thread time on frame -1 (fifth column)');
+    assert.deepEqual(t.task, { source: 'the FunctionCall span holding the hitch:task marks', wallMs: 6, threadMs: 5.2, gcMs: 0 });
     const f0 = t.profile.frames.find((f) => f.at === 0);
     assert.equal(f0.sampledMs, 10);
     assert.deepEqual(f0.self, [['animate:71745', 4], ['buildShow:40001', 4], ['(garbage collector)', 2]]);
     assert.deepEqual(f0.inclusive.slice(0, 2), [['animate:71745', 8], ['buildShow:40001', 4]], 'inclusive time counts the callee in its callers');
     assert.ok(t.profile.frames.find((f) => f.at === -1), 'the worst interval frame is attributed too');
-    assert.equal(t.profile.task.wallMs, 94);
-    assert.deepEqual(t.profile.task.self, [['onClick:18001', 5]], 'a task event\'s own task, between the two callbacks');
-    // time with no sample (the thread off the CPU), with the stacks on both sides; none inside the busy frame
+    // V2.3 (review round 2): the task's profile covers the task's span alone, not the 94 ms between the two callbacks
+    assert.deepEqual([t.profile.task.wallMs, t.profile.task.sampledMs, t.profile.task.gaps, t.profile.task.gapMs], [6, 5, [], 0]);
+    assert.match(t.profile.task.window, /FunctionCall span/);
+    assert.deepEqual(t.profile.task.self, [['onClick:18001', 5]], 'a task event\'s own task');
+    // time with no sample (the thread off the CPU), with the stacks on both sides; none inside the busy frame: the
+    // gap's own window (frame -1's span end to frame +0's start) shows the unsampled time around the task
     assert.deepEqual(f0.gaps, []);
-    assert.deepEqual(t.profile.task.gaps, [[76, 'onClick:18001', '(window end)'], [14, '(window start)', 'onClick:18001']]);
-    assert.equal(t.profile.task.gapMs, 90);
+    const gapWin = hitch.profileWindow(hitch.traceProfile(events, 7), T0 + 6000, T0 + 100000, 16);
+    assert.deepEqual([gapWin.gaps, gapWin.gapMs], [[[76, 'onClick:18001', '(window end)'], [14, '(window start)', 'onClick:18001']], 90]);
+    // marks without a FunctionCall span around them: the marks' own window and thread clocks (tts)
+    const noSpan = hitch.traceFrames(events.filter((e) => e.name !== 'FunctionCall'), r);
+    assert.deepEqual(noSpan.task, { source: 'the hitch:task marks (no FunctionCall span holds them)', wallMs: 5.6, threadMs: 5, gcMs: 0 });
+    assert.equal(noSpan.frames[0][4], 5);
+    // no marks: the task is not in the trace, and says so (never the whole gap in its place)
+    const noMarks = hitch.traceFrames(events.filter((e) => taskMarks.indexOf(e) < 0), r);
+    assert.deepEqual([noMarks.task, noMarks.profile.task, noMarks.frames[0][4]], [{ error: 'no hitch:task marks for frame 100 in the trace' }, { error: 'no hitch:task marks for frame 100 in the trace' }, 0]);
+    assert.equal(hitch.traceFrames(events, Object.assign({}, r, { mode: 'animate' })).task, undefined, 'an event inside animate has no task');
     assert.deepEqual(hitch.traceFrames([], r), { error: 'no callback marks in the trace' });
     assert.deepEqual(hitch.traceFrames(events.filter((e) => !/^Profile/.test(e.name)), r).profile, { error: 'no CPU profile in the trace' });
+});
+
+test('--trace: a task event\'s own task counts with frame -1 in the main-thread verdict (review round 2)', () => {
+    // V2.3: 12 traced baseline callbacks at 5 ms of thread time, frame -1 at 5 ms, then a 30 ms task (a first-use stall
+    // in the cast's own call) in the message handler's FunctionCall span between frame -1 and frame +0, frame +0 at 5 ms.
+    // perfTelemetry's judge adds callMs to frame -1: the thread verdict adds the task's tdur the same way
+    const events = [];
+    const frame = (k, ts, tdur) => { events.push({ name: 'FireAnimationFrame', ph: 'X', pid: 1, tid: 7, ts, dur: tdur * 1000 + 300, tdur: tdur * 1000 }, { name: 'TimeStamp', ph: 'I', pid: 1, tid: 7, ts: ts + 1, args: { data: { message: 'hitch:' + k } } }); };
+    for (let k = 86; k < 99; k++) frame(k, k * 1e5, 5);
+    frame(99, 99e5, 5);
+    events.push({ name: 'FunctionCall', ph: 'X', pid: 1, tid: 7, ts: 99e5 + 20000, dur: 30500, tdur: 30000 },
+        { name: 'TimeStamp', ph: 'I', pid: 1, tid: 7, ts: 99e5 + 20100, tts: 1000, args: { data: { message: 'hitch:task:100:start' } } },
+        { name: 'TimeStamp', ph: 'I', pid: 1, tid: 7, ts: 99e5 + 50300, tts: 30900, args: { data: { message: 'hitch:task:100:end' } } });
+    frame(100, 100e5, 5);
+    // V8's profile: the task's 30 ms in castAbility, sampled every 1 ms
+    const url = 'file:///x/(V2.3)%20valorant-fps.html', samples = [], deltas = [];
+    let last = 86e5;
+    for (let t = 99e5 + 20250; t < 99e5 + 50250; t += 1000) { samples.push(2); deltas.push(t - last); last = t; }
+    const nodes = [{ id: 1, callFrame: { functionName: '(root)', scriptId: 0 } }, { id: 2, parent: 1, callFrame: { functionName: 'castAbility', url, lineNumber: 51000 } }];
+    events.push({ name: 'Profile', ph: 'P', pid: 1, tid: 7, id: '0x3', ts: 86e5, args: { data: { startTime: 86e5 } } }, { name: 'ProfileChunk', ph: 'P', pid: 1, tid: 9, id: '0x3', ts: 86e5 + 1, args: { data: { cpuProfile: { nodes, samples }, timeDeltas: deltas } } });
+    const r = hitch.judge({ id: 1, kind: 'cast', args: {}, mode: 'task', k0: 100, end: 100, err: null, notes: [], marks: [], extra: { started: true }, callMs: 30, stalls: 0, programsMax: 155, watermark: 155, programsAtEnd: 155,
+        bufferDataBytes: 0, base: { n: 13, iv: 100, cpu: 5, from: -14, to: -2 }, frames: [[-1, 100, 5, 5, 0, 0, 0, '', 0, 0, 30], [0, 100, 5, 5, 0, 0, 0, 'cast', 0, 0, 0]] }, { baseline: 12 });
+    assert.match(r.fails.join(), /animate CPU 35\.0 ms at -1 \(with the trigger task's 30\.0 ms\) over 17\.0/);
+    const t = hitch.traceFrames(events, r);
+    assert.deepEqual([t.thread.base, t.thread.rule, t.thread.worst, t.thread.over, t.thread.pass], [5, 17, { at: -1, v: 35 }, [-1], false], 'frame -1 with its 30 ms task: over the rule, as perfTelemetry says');
+    assert.equal(t.thread.note, undefined);
+    assert.deepEqual(t.task, { source: 'the FunctionCall span holding the hitch:task marks', wallMs: 30.5, threadMs: 30, gcMs: 0 });
+    assert.deepEqual([t.profile.task.wallMs, t.profile.task.sampledMs, t.profile.task.self], [30.5, 30, [['castAbility:51001', 30]]], 'the task\'s profile: the task alone');
+    const line = hitch.traceLine(Object.assign({}, r, { trace: t }));
+    assert.match(line, /worst 35\.0 @-1 \(rule 17\.0\): OVER at -1;/);
+    assert.match(line, /its trigger task 30\.0 ms on the main thread \(GC 0\.0 ms\), 30\.5 ms wall/);
+    assert.match(line, /its trigger task: sampled 30\.0 ms; inclusive: \n?\s*self: castAbility:51001 30\.0/);
+    // the same trace without the task's marks: frame -1 is judged without it, and the verdict says so
+    const bare = hitch.traceFrames(events.filter((e) => !(e.name === 'TimeStamp' && /hitch:task/.test(e.args.data.message))), r);
+    assert.deepEqual([bare.thread.pass, bare.thread.note], [true, 'the trigger task is not in the trace: frame -1 is judged without it']);
+    assert.match(hitch.traceLine(Object.assign({}, r, { trace: bare })), /within \(the trigger task is not in the trace: frame -1 is judged without it\)/);
+});
+
+test('--trace: a chained event\'s thread baseline is the frames before its chain (base.to)', () => {
+    // V2.3: 12 baseline callbacks (k 88..99) at 5 ms; the chain head (the open, k 100..103) at 20 ms; round 1 from k 104
+    // at 6 ms. Its baseline (base.from -16 .. base.to -5) leaves the open's frames out: n 12, median 5
+    const events = [];
+    const frame = (k, tdur) => { events.push({ name: 'FireAnimationFrame', ph: 'X', pid: 1, tid: 7, ts: k * 1e5, dur: tdur * 1000 + 300, tdur: tdur * 1000 }, { name: 'TimeStamp', ph: 'I', pid: 1, tid: 7, ts: k * 1e5 + 1, args: { data: { message: 'hitch:' + k } } }); };
+    for (let k = 88; k < 100; k++) frame(k, 5);
+    for (let k = 100; k < 104; k++) frame(k, 20);
+    for (let k = 104; k < 107; k++) frame(k, 6);
+    const r = { k0: 104, mode: 'animate', base: { n: 12, iv: 50, cpu: 5, from: -16, to: -5, beforeChain: true }, frames: [[0, 50, 6, 6, 0, 0, 0, ''], [1, 50, 6, 6, 0, 0, 0, ''], [2, 50, 6, 6, 0, 0, 0, '']],
+        worst: { cpu: { at: 0, v: 6 }, iv: { at: 0, v: 50 } }, framesOver: [] };
+    const t = hitch.traceFrames(events, r);
+    assert.deepEqual([t.thread.n, t.thread.base, t.thread.rule, t.thread.pass], [12, 5, 17, true], 'the chain head\'s frames are not the baseline');
 });
 
 test('--trace: the main-thread CPU verdict (traced baseline median, the same rule)', () => {
@@ -230,6 +304,47 @@ test('the session plan: a fresh boot per cast; V2.2 runs the baseline probes onl
     const shared = hitch.planSessions(hitch.parseArgs(['--casts', 'shared', '--only', 'casts']), { hasV23: true });
     assert.deepEqual(shared.sessions.map((s) => [s.name, s.slots.join('')]), [['casts sage.cqex', 'cqex'], ['casts omen.cqex', 'cqex']]);
     assert.deepEqual(Object.keys(hitch.CAST_AIM).sort(), ['omen.c', 'omen.e', 'omen.q', 'omen.x', 'sage.c', 'sage.e', 'sage.q', 'sage.x'], 'every pilot cast has the bench route\'s aim');
+});
+
+test('the showroom plan: the open heads round 1\'s chain (probed or as its context); rounds 2..N settled (review round 2)', () => {
+    const ORDER = ['jett', 'sage', 'omen'];
+    const shape = (e) => [e.kind, e.opts.mode || 'animate', e.a.round || null, !!e.a.expectUnbuilt, e.a.context || null, e.opts.baseEnd === undefined ? null : e.opts.baseEnd];
+    const all = hitch.showroomPlan(hitch.parseArgs([]), ['open', 'highlights', 'previews', 'interrupted'], true, ORDER);
+    // one chain: the open (a keydown task), then round 1 straight after it, expected to find agents unbuilt
+    assert.deepEqual(all.head.map(shape), [['open', 'task', null, false, null, null], ['highlights', 'animate', 1, true, null, null]]);
+    assert.deepEqual(all.head[1].a.ids, ORDER);
+    assert.deepEqual(all.head.map((e) => e.label), ['open (in-game picker, first)', 'highlights round 1 (29 frames, unsettled)']);
+    // rounds 2 and 3: one event each, after a settle, cached swaps (nothing expected unbuilt)
+    assert.deepEqual(all.settled.map(shape), [['highlights', 'animate', 2, false, null, null], ['highlights', 'animate', 3, false, null, null]]);
+    assert.deepEqual(all.settled.map((e) => e.label), ['highlights round 2 (29 frames, settled)', 'highlights round 3 (29 frames, settled)']);
+    // highlights without the open: the same chain, the open as round 1's context (reported, not counted)
+    const hl = hitch.showroomPlan(hitch.parseArgs(['--rounds', '2']), ['highlights'], true, ORDER);
+    assert.deepEqual(hl.head.map(shape), [['open', 'task', null, false, 'highlight round 1', null], ['highlights', 'animate', 1, true, null, null]]);
+    assert.equal(hl.head[0].label, 'open (in-game picker, first; round 1\'s context)');
+    assert.deepEqual(hl.settled.map(shape), [['highlights', 'animate', 2, false, null, null]]);
+    assert.deepEqual(hitch.showroomPlan(hitch.parseArgs(['--rounds', '1']), ['highlights'], true, ORDER).settled, [], '--rounds 1: round 1 only');
+    // the open alone (V2.2's baseline: no highlights there); previews or interrupts alone: no head (opened unmeasured)
+    for (const has of [false, true]) assert.deepEqual(hitch.showroomPlan(hitch.parseArgs([]), ['open', 'highlights'].slice(0, has ? 1 : 2), has, has ? ORDER : null).head.map(shape), [['open', 'task', null, false, null, null]]);
+    assert.deepEqual(hitch.showroomPlan(hitch.parseArgs([]), ['previews', 'interrupted'], true, ORDER), { head: [], settled: [] });
+    // the context open is reported, not counted
+    const ctx = hitch.judge(result({ kind: 'open', args: { context: 'highlight round 1' }, extra: { open: true }, frames: [[0, 34, 40, 40, 200, 0, 0, 'open']] }), ARGS);
+    assert.deepEqual([ctx.pass, ctx.control, hitch.notCounted(ctx)], [false, true, 'context of highlight round 1']);
+    assert.match(hitch.eventLine(Object.assign(ctx, { label: 'open', load1: 0 })), /^\s+open\s+\(context of highlight round 1, not counted\) FAIL/);
+    const rep = hitch.makeReport({ args: hitch.parseArgs([]), build: { source: 'b', copy: 'c', sha256: '0'.repeat(64), size: 1, versionLabel: 'V2.3', hasV23: true }, skipped: [], startedAt: 'now', loadAtStart: null,
+        sessions: [{ name: 'showroom', def: { kind: 'showroom' }, run: 1, events: [ctx], notes: [], errors: [], contaminated: false, summary: { stalls: 0, programs: 150, watermark: 150, hookErrors: 0, overflow: false } }] }, 'complete');
+    assert.deepEqual([rep.totals.events, rep.totals.eventsFailed, rep.totals.controls, rep.byLabel[0].verdict, hitch.exitCode(rep, false)], [0, 0, 1, 'context of highlight round 1, not counted', 0]);
+});
+
+test('the session viewport: the MVP session boots at 640x360 at 520x300 and less (review round 2)', () => {
+    const vp = (kind, argv) => hitch.sessionViewport({ kind }, hitch.parseArgs(argv));
+    const mvp = vp('mvp', []);
+    assert.deepEqual(mvp.viewport, { width: 640, height: 360 });
+    assert.match(mvp.note, /^booted at 640x360: at 480x270 the round card's pose cell is hidden/);
+    assert.deepEqual(vp('mvp', ['--res']), { viewport: { width: 960, height: 540 }, note: null });
+    assert.deepEqual(vp('mvp', ['--viewport', '520x400']).viewport, { width: 640, height: 360 }, '520 wide is still the small layout');
+    assert.deepEqual(vp('mvp', ['--viewport', '800x300']).viewport, { width: 640, height: 360 }, '300 tall is still the small layout');
+    assert.deepEqual(vp('mvp', ['--viewport', '521x301']), { viewport: { width: 521, height: 301 }, note: null });
+    for (const kind of ['casts', 'world', 'killcam', 'showroom']) assert.deepEqual(vp(kind, []), { viewport: { width: 480, height: 270 }, note: null }, kind);
 });
 
 test('options: defaults, sizes, and refusals', () => {
@@ -297,10 +412,21 @@ const GAME = `
 var frameIndex = 0, __prev = null, __prevCpu = null;
 var game = { agentPickerOpen: false, health: 100, keys: {}, ultAgent: null, activeAgent: 'jett', userSettings: {} };
 var camera = { rotation: { set() {} }, position: { x: 0, y: 0, z: 0 } };
-var characterController = { targetRotation: null };
+var characterController = { targetRotation: null, position: { x: 0, y: 0, z: 0 } };
 var renderer = { info: { programs: new Array(150), render: { calls: 200 } } };
 var enemyObjects = [];
-var replayDirector = { busy() { return false; } };
+var replayDirector = { pending: false, clip: null, played: 0, busy() { return this.pending || !!this.clip; } };
+// V2.3 (review round 2): a death (the killcam probe's forced one) leaves the killcam pending, its clip starting three
+// frames later; an agent whose world LOD is not built yet has it built in the death call, on demand (300 KB)
+function takeDamage(amount) {
+    game.health -= amount;
+    if (game.health > 0 || replayDirector.busy()) return;
+    replayDirector.pending = true; __sim.deathFrame = frameIndex;
+    const b = __st.built[game.activeAgent] || (__st.built[game.activeAgent] = []);
+    if (b.indexOf('world') < 0) { __sim.now += 6; __st.uploads++; perfTelemetry.glBufferDataBytes += 300 * 1024; b.push('world'); }
+}
+// the frame's bot batches: what the pack saw (its frame and whether the picker was open: a 'pack' event fires right before it)
+function packEnemyBatches() { __sim.packSaw.push([frameIndex, game.agentPickerOpen]); }
 var gamepadController = { poll() {} };
 var castFX = { active: null, start(kind) { this.active = { kind, start: performance.now(), dur: 100 }; } };
 var agentSystem = { castAbility(slot) { __sim.now += __sim.castMs; castFX.start('cast'); } };
@@ -309,7 +435,11 @@ var perfTelemetry = { capacity: 600, intervals: new Float32Array(600), cpu: new 
     record(iv, cpu) { this.intervals[this.head] = iv; this.cpu[this.head] = cpu; this.head = (this.head + 1) % this.capacity; if (this.count < this.capacity) this.count++; this.runCount++; } };
 var __st = { queue: [], built: { jett: ['show', 'world'] }, uploads: 0, job: null, lastStep: null };
 var tacticalDirector = { botHazardsPool: [], agentPickerSelectedId: null,
-    toggleAgentPicker(open) { __sim.now += __sim.openMs; game.agentPickerOpen = open !== false; },
+    toggleAgentPicker(open) {
+        __sim.now += __sim.openMs; game.agentPickerOpen = open !== false;
+        // V2.3 (review round 2): the open's highlight of an agent whose show LOD is not built builds it in this call
+        if (game.agentPickerOpen && __sim.openBytes) { __sim.now += 3; __st.uploads++; perfTelemetry.glBufferDataBytes += __sim.openBytes; }
+    },
     inspectAgentInPicker(id) {
         this.agentPickerSelectedId = id;
         const b = __st.built[id];
@@ -334,6 +464,8 @@ function animate(t) {
     frameIndex++;
     gamepadController.poll();
     if (castFX.active) { const p = (t - castFX.active.start) / castFX.active.dur; if (p < 0 || p >= 1) castFX.active = null; }
+    if (replayDirector.pending && frameIndex >= __sim.deathFrame + 3) { replayDirector.pending = false; replayDirector.clip = { kind: 'kill' }; replayDirector.played++; }
+    packEnemyBatches();
     if (game.agentPickerOpen) { V23.stage.renders++; V23.core.stagedStep(); }
     __sim.now += __sim.work[frameIndex - 1] !== undefined ? __sim.work[frameIndex - 1] : 5;
     if (iv > 0 && __prevCpu !== null) perfTelemetry.record(iv, __prevCpu);
@@ -341,7 +473,7 @@ function animate(t) {
 }
 `;
 function stubPage(sim) {
-    sim = Object.assign({ now: 0, raf: [], tasks: [], work: {}, castMs: 0, openMs: 0, staged: {} }, sim);
+    sim = Object.assign({ now: 0, raf: [], tasks: [], work: {}, castMs: 0, openMs: 0, openBytes: 0, staged: {}, packSaw: [], deathFrame: null }, sim);
     const sb = {
         console, __sim: sim, localStorage: { setItem() {} }, Element: function Element() {}, document: {},
         performance: { now: () => sim.now },
@@ -442,6 +574,90 @@ test('the in-page core: a keydown cast whose next frame\'s timestamp predates it
     for (const k0 = k; !H.isDone(b.id) && k < k0 + 20; k++) { P.frame(k); P.tasks(); }
     const ro = P.result(b.id, 4);
     assert.deepEqual([ro.frames[0][0], ro.frames[0][10], ro.mode], [0, 0, 'animate']);
+});
+
+test('the in-page core: a task event\'s own uploads are on frame -1, where its time is (review round 2)', () => {
+    // V2.3: the open (a keydown task) builds the active agent's show LOD in its own call (300 KB) while the staged builder
+    // has one 1 KB job left: frame -1's post hook sampled the counters before the task ran, so they put the task's bytes
+    // on frame +0; the result moves them to frame -1, beside its task time
+    const P = stubPage({ openMs: 2, openBytes: 300 * 1024 });
+    P.st().queue = ['x1'];
+    for (let k = 0; k < 30; k++) { P.frame(k); P.tasks(); }
+    const H = P.H();
+    const { id } = P.arm('open', {}, { mode: 'task' });
+    let k = 30;
+    for (; !H.isDone(id) && k < 60; k++) { P.frame(k); P.tasks(); }
+    const r = P.result(id, 4);
+    // [offset, bufferData, bufferSubData, staged bytes, task ms]
+    assert.deepEqual(r.frames.map((f) => [f[0], f[5], f[6], f[8], f[10]]), [[-1, 300 * 1024, 0, 0, 5], [0, 1024, 0, 1024, 0], [1, 0, 0, 0, 0], [2, 0, 0, 0, 0]]);
+    assert.deepEqual([r.bufferDataBytes, r.stagedBufferDataBytes], [301 * 1024, 1024], 'the window\'s totals are unchanged');
+    assert.deepEqual([r.extra.uploadsInTrigger, r.extra.onDemandFrames], [1, [-1]], 'the on-demand build is frame -1\'s');
+    const j = hitch.judge(r, { baseline: 4 });
+    assert.deepEqual(j.warnings, [], 'a 300 KB on-demand build in frame -1 is within design 15\'s 512 KB');
+    assert.deepEqual([j.maxFrameBufferData.at, j.maxFrameBufferData.own], [-1, 300 * 1024]);
+    // the same open inside animate (a controller's path): its build is frame +0's, its bytes there
+    const Q = stubPage({ openMs: 2, openBytes: 300 * 1024 });
+    for (let k = 0; k < 30; k++) { Q.frame(k); Q.tasks(); }
+    const b = Q.arm('open', {}, {});
+    for (k = 30; !Q.H().isDone(b.id) && k < 60; k++) { Q.frame(k); Q.tasks(); }
+    const ra = Q.result(b.id, 4);
+    assert.deepEqual([ra.frames[0][0], ra.frames[0][5], ra.extra.onDemandFrames], [0, 300 * 1024, [0]]);
+});
+
+test('the in-page core: a \'pack\' event fires inside animate right before the frame packs its bots', () => {
+    // V2.3 (review round 2): the chunk probe's mode (the open stands in for it here): armed now, it fires in the next
+    // callback's packEnemyBatches, before the real one runs, so that frame packs and draws what it did; its first frame
+    // is that callback (no frame -1), whose animate CPU holds the trigger call
+    const P = stubPage({ openMs: 4 });
+    for (let k = 0; k < 30; k++) { P.frame(k); P.tasks(); }
+    const H = P.H();
+    const { id } = P.arm('open', {}, { mode: 'pack' });
+    let k = 30;
+    for (; !H.isDone(id) && k < 60; k++) { P.frame(k); P.tasks(); }
+    const r = P.result(id, 4);
+    assert.deepEqual([r.k0, r.mode, r.callMs, r.frames[0][0], r.frames[0][2]], [30, 'pack', 4, 0, 9], 'the trigger frame: 5 ms of animate and the 4 ms call');
+    assert.match(r.frames[0][7], /\bopen\b/);
+    assert.deepEqual(r.marks, [['stage', 30]], 'the stage pass in the same frame');
+    const saw = JSON.parse(JSON.stringify(P.sim.packSaw));   // pushed by the page's realm
+    assert.deepEqual(saw.filter((s) => s[0] >= r.frame0 - 1 && s[0] <= r.frame0), [[r.frame0 - 1, false], [r.frame0, true]], 'the pack of the trigger frame saw the event, the one before did not');
+    assert.equal(hitch.judge(r, { baseline: 4 }).pass, true);
+});
+
+test('the in-page core: the killcam (a forced death, the pending window, the clip) and its on-demand world LOD', () => {
+    // V2.3 (review round 2): after an agent change (sage: show LOD only), the death call builds the world LOD on demand
+    // (300 KB, 6 ms) in frame +0; the clip starts three frames later; its window runs 3 frames past the clip
+    const P = stubPage({});
+    vm.runInContext("game.activeAgent = 'sage'; __st.built.sage = ['show']; enemyObjects.push({ slot: 3, agentId: 'omen', isActive: true, hit: false, renderActive: true, " +
+        "mesh: { visible: true, position: { x: 5, y: 0, z: 0, distanceTo(p) { return Math.hypot(this.x - p.x, this.z - p.z); } } } });", P.ctx);
+    for (let k = 0; k < 30; k++) { P.frame(k); P.tasks(); }
+    const H = P.H();
+    H.prepare('killcam', {});
+    const { id } = P.arm('killcam', { agentChange: true }, { maxFrames: 900 });
+    let k = 30;
+    for (; !H.isDone(id) && k < 80; k++) { P.frame(k); P.tasks(); }
+    const r = P.result(id, 4);
+    const x = r.extra;
+    assert.deepEqual([x.killer, x.killerAgent, x.dead, x.pending, x.worldLodBefore, x.worldLodBuiltAtDeath, x.uploadsAtDeath, x.played], [3, 'omen', true, true, false, true, 1, 1]);
+    assert.deepEqual(x.onDemandFrames, [0], 'the death frame made an on-demand build');
+    assert.deepEqual(r.marks, [['clip', 33]]);
+    assert.deepEqual([r.k0, r.end, x.pendingFrames, r.frames[0][5], r.frames[0][2]], [30, 36, 3, 300 * 1024, 11]);
+    const j = hitch.judge(r, { baseline: 4 });
+    assert.equal(j.pass, true, j.fails.join('; '));
+    assert.deepEqual(j.warnings, [], 'the death frame\'s 300 KB build is held to the on-demand 512 KB');
+    // the shares line names the trigger call once
+    j.label = 'killcam'; j.stagedMs = 0;
+    const line = hitch.killcamShares(j);
+    assert.match(line, /world LOD built on demand in the death frame, inside its trigger call \(frame \+0\); trigger call 6\.0 ms;/);
+    assert.equal((line.match(/trigger call \d/g) || []).length, 1, 'the trigger call\'s time is printed once (round 2 printed it twice)');
+    // the boot agent (jett: its world LOD built at boot): no on-demand build, nothing in frame +0
+    const Q = stubPage({});
+    vm.runInContext("enemyObjects.push({ slot: 1, agentId: 'sage', isActive: true, hit: false, renderActive: true, mesh: { visible: true, position: { x: 2, y: 0, z: 0, distanceTo(p) { return Math.hypot(this.x - p.x, this.z - p.z); } } } });", Q.ctx);
+    for (let k = 0; k < 30; k++) { Q.frame(k); Q.tasks(); }
+    const b = Q.arm('killcam', { agentChange: false }, { maxFrames: 900 });
+    for (k = 30; !Q.H().isDone(b.id) && k < 80; k++) { Q.frame(k); Q.tasks(); }
+    const rb = Q.result(b.id, 4);
+    assert.deepEqual([rb.extra.worldLodBefore, rb.extra.worldLodBuiltAtDeath, rb.extra.onDemandFrames, rb.frames[0][5]], [true, false, [], 0]);
+    assert.match(hitch.killcamShares(Object.assign(hitch.judge(rb, { baseline: 4 }), { stagedMs: 0 })), /world LOD built before the death; trigger call \d+\.\d ms;/);
 });
 
 // ---- V2.3: the report's verdicts, totals and exit decision ----------------------------------------------------------

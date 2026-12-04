@@ -29,6 +29,11 @@
 // unbuilt agents, and rounds 2 on run settled (cached swaps); the killcam runs after an agent change and, in a session
 // of its own, with the boot agent; the staged builder's per-frame time is held to design 2.5's budget plus one unit and
 // design 15's upload bounds to the event's whole window (its own uploads and the staged builder's), both as warnings.
+// V2.3 (review round 2): --trace marks a task event's own task (console.timeStamp around its fire), so the main-thread
+// verdict adds the task's thread time to frame -1 as judge adds callMs, and the task's profile covers the task alone; a
+// task's own gl.bufferData is reported on frame -1 (the counters, sampled before the task ran, put it on frame +0); the
+// picker's open heads highlight round 1's chain whether or not it is probed (reported as round 1's context, not counted,
+// when it is not); the showroom plan and the session viewport are pure functions the unit test pins.
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -68,7 +73,8 @@ const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
   --interrupts <n>   interrupted previews (default 30); --rounds <n> highlight rounds (default 3): round 1 runs
                      straight after the picker's open (chained to it: no settle), while the staged builder still has
                      agents queued (design 2.5: a highlighted agent that is not built yet is built in its frame; the
-                     round fails when none was left unbuilt), rounds 2 on after a settle (cached swaps)
+                     round fails when none was left unbuilt), rounds 2 on after a settle (cached swaps); the open heads
+                     that chain even without --only open (then reported as round 1's context, not counted)
   --tail <n>         frames after each trigger and onset that still count as the event's (default 2)
   --baseline <n>     recorded frames before a trigger whose median sets the rule (default 60, at least 10)
   --res              960x540 instead of 480x270 (dpr 1); --viewport WxH for any other size. The MVP session needs a
@@ -91,13 +97,15 @@ const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
                      (tdur) and the garbage collection inside it, so a slow frame reads as work, GC or time the OS
                      took the renderer off the CPU; and, from V8's sampled CPU profile in the same trace, the
                      functions (with their line in the build) the deciding frames' time went to: the worst frame on
-                     each figure, every frame over the rule and a task event's own task. Each traced event also gets a
-                     main-thread verdict: every event frame's tdur held to the same rule, from the median of the traced
-                     baseline frames (informative; pass and fail stay perfTelemetry's). tdur is less sensitive to load
-                     than wall time, not free of it: thread CPU time also grows under contention (cache and memory
-                     bandwidth shared with other jobs) and with the sampling profiler on, so a margin of a few ms over
-                     the rule does not separate the page's work from the machine. Tracing costs time of its own: use
-                     it to explain a failure; confirm one with --repeat 3, untraced, on a quiet machine
+                     each figure, every frame over the rule and a task event's own task (marked in the trace around its
+                     fire: the message handler's span). Each traced event also gets a main-thread verdict: every event
+                     frame's tdur held to the same rule, from the median of the traced baseline frames, a task event's
+                     frame -1 with its task's tdur added (informative; pass and fail stay perfTelemetry's). tdur is less
+                     sensitive to load than wall time, not free of it: thread CPU time also grows under contention
+                     (cache and memory bandwidth shared with other jobs) and with the sampling profiler on, so a
+                     margin of a few ms over the rule does not separate the page's work from the machine. Tracing
+                     costs time of its own: use it to explain a failure; confirm one with --repeat 3, untraced, on a
+                     quiet machine
   --min-health <n>   damage to you is clamped to keep this much health (default 25), except the forced death
   --seed <n>         Math.random seed for the boot (default 20221; 0 leaves Math.random alone)
 
@@ -106,9 +114,9 @@ const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
   main thread only). base = medians of the --baseline recorded frames before the trigger (for highlight round 1, the
   frames before the picker opened); rule = max(2 x base, base + 12 ms), separately for iv and cpu. A task event (a
   cast fired as a keydown is, the picker's open) runs its trigger as its own task between frame -1 and frame +0: that
-  task's time (callMs) is added to frame -1's cpu, the frame period it ran in, and judged with it. An event passes
-  when every one of its frames is within both rules, its trigger frame (and frame -1 of a task event) has a
-  perfTelemetry record, no first-use stall was counted and no program was compiled.
+  task's time (callMs) is added to frame -1's cpu, the frame period it ran in, and judged with it; its gl.bufferData is
+  reported on frame -1 too. An event passes when every one of its frames is within both rules, its trigger frame (and
+  frame -1 of a task event) has a perfTelemetry record, no first-use stall was counted and no program was compiled.
   Warnings (reported, not judged): design 15's upload bounds on the event's whole window, its own uploads and the
   staged builder's together (256 KB per event, 512 KB with an on-demand build; any single frame over 256 KB, 512 KB
   in a frame that made an on-demand build), and the staged builder's time in any frame over design 2.5's budget
@@ -380,14 +388,24 @@ const PAGE_LIB = (cfg) => {
     // (offset -1) is judged with the event's frames: its interval holds the task, and (V2.3) the task's own time
     // (callMs), which perfTelemetry's animate CPU leaves out, is added to that frame's animate CPU, the frame period's
     // main-thread work (H.result's task column)
+    // V2.3 (review round 2): the task's own gl.bufferData (and bufferSubData, and any staged-builder bytes) is counted
+    // around its fire: frame -1's post hook sampled the counters before the task ran, so they would put it in frame +0's
+    // row; H.result moves it to frame -1, the frame period it ran in, as its time is. With --trace the fire is marked
+    // (console.timeStamp 'hitch:task:<k0>:start' / ':end'), so the trace's main-thread verdict can add the task's own
+    // thread time to frame -1 and its profile can be bounded to the task itself
     const mc = new MessageChannel();
     mc.port1.onmessage = () => {
         const c = H.armed;
         if (!c || c.mode !== 'task') return;
         start(c, H.k); H.cur = H.k;
+        const P = perfTelemetry, b0 = P.glBufferDataBytes, u0 = P.glUploadBytes, s0 = H.stagedBytes;
+        if (H.traceOn) console.timeStamp('hitch:task:' + c.k0 + ':start');
         const t = realPerf();
         try { PROBES[c.kind].fire(c, H.k); } catch (e) { c.err = 'fire: ' + e.message; }
         c.callMs = realPerf() - t;
+        if (H.traceOn) console.timeStamp('hitch:task:' + c.k0 + ':end');
+        // a perfTelemetry.reset inside the task would zero the counters: never a negative share
+        c.task = { bdb: Math.max(0, P.glBufferDataBytes - b0), upb: Math.max(0, P.glUploadBytes - u0), sbb: Math.max(0, H.stagedBytes - s0) };
     };
     hk.post = (t, t0) => {
         const k = H.k, P = perfTelemetry;
@@ -772,8 +790,12 @@ const PAGE_LIB = (cfg) => {
             prepare: () => { H.hold = [-0.04, 0]; return { open: !!game.agentPickerOpen, stage: hasV23 ? V23.stage.active() : null, agent: game.activeAgent }; },
             fire: (c) => {
                 c.r0 = hasV23 ? V23.stage._state().stats.renders : 0;
+                const u0 = hasV23 ? V23.core.stats.uploads : null;
                 tacticalDirector.toggleAgentPicker(true);
                 c.extra.open = !!game.agentPickerOpen;
+                // V2.3 (review round 2): the open highlights the active agent (inspectAgentInPicker): a show LOD not built
+                // yet is built in this call, on demand (design 2.5)
+                c.extra.uploadsInTrigger = hasV23 ? V23.core.stats.uploads - u0 : null;
                 c.stageK = hasV23 ? -1 : c.k0;
             },
             watch: (c, k) => {
@@ -783,7 +805,10 @@ const PAGE_LIB = (cfg) => {
                     else if (k - c.k0 > 30) { c.notes.push('no stage pass within 30 frames'); return true; }
                 }
                 return c.stageK >= 0 && k >= c.stageK + tail();
-            }
+            },
+            // V2.3 (review round 2): an on-demand build in the trigger call is in frame -1 for a task event (its task ran
+            // in that frame period; H.result moves its bytes there), in frame +0 when it fired inside animate
+            finish: (c) => { c.extra.onDemandFrames = c.extra.uploadsInTrigger > 0 ? [c.mode === 'task' ? -1 : 0] : []; }
         },
         // 29 highlights, one at the start of each of 29 animate frames (H7 through inspectAgentInPicker); a highlight
         // that had to build the agent's show LOD there (design 2.5: never a stand-in) is marked 'built'
@@ -899,12 +924,16 @@ const PAGE_LIB = (cfg) => {
         for (let k = bEnd - 1; k >= 0 && base.length < B; k--) if (Number.isFinite(L.iv[k]) && Number.isFinite(L.cpu[k])) base.push(k);
         const med = (a) => { if (!a.length) return null; const s = Float64Array.from(a).sort(), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
         const frames = [];
+        // V2.3 (review round 2): a task event's own bytes (counted around its fire) belong to frame -1, the frame period
+        // its task ran in; the counters, sampled in frame -1's post hook before the task ran, put them in frame +0
+        const tk = c.mode === 'task' && c.task && c.k0 > 0 && first === c.k0 - 1 ? c.task : null;
+        const mv = (k, key) => (!tk ? 0 : k === c.k0 - 1 ? tk[key] : k === c.k0 ? -tk[key] : 0);
         // [offset from the trigger, interval, animate CPU, callback wall ms, draw calls, gl.bufferData bytes, bufferSubData bytes, tags]
         // [..., tags, the staged builder's gl.bufferData bytes in the frame, its ms in the frame (V2.3)]
         // V2.3: [..., the trigger task's ms (a task event's frame -1: the task ran in that frame period), the staged
         // builder's budget in the frame, its longest unit in the frame]
-        for (let k = first; k <= c.end; k++) frames.push([k - c.k0, r6(L.iv[k]), r6(L.cpu[k]), r6(L.wall[k]), L.dc[k], k > 0 ? L.bdb[k] - L.bdb[k - 1] : 0, k > 0 ? L.upb[k] - L.upb[k - 1] : 0, (H.tags[k] || []).join(' '),
-            k > 0 ? L.sbb[k] - L.sbb[k - 1] : 0, k > 0 ? r6(L.sms[k] - L.sms[k - 1]) : 0,
+        for (let k = first; k <= c.end; k++) frames.push([k - c.k0, r6(L.iv[k]), r6(L.cpu[k]), r6(L.wall[k]), L.dc[k], (k > 0 ? L.bdb[k] - L.bdb[k - 1] : 0) + mv(k, 'bdb'), (k > 0 ? L.upb[k] - L.upb[k - 1] : 0) + mv(k, 'upb'), (H.tags[k] || []).join(' '),
+            (k > 0 ? L.sbb[k] - L.sbb[k - 1] : 0) + mv(k, 'sbb'), k > 0 ? r6(L.sms[k] - L.sms[k - 1]) : 0,
             c.mode === 'task' && k === c.k0 - 1 ? r6(c.callMs) || 0 : 0, r6(L.sbg[k]), r6(L.smu[k])]);
         const before = first > 0 ? first - 1 : first;
         let pgMax = 0;
@@ -1028,12 +1057,16 @@ function eventLine(ev) {
     if (w.task) share.push(`animate ${fmt(w.animate)} + trigger task ${fmt(w.task)}`);
     if (w.staged) share.push(`staged builder ${fmt(w.staged)} of it`);
     const x = ev.extra || {};
-    return `  ${pad(ev.label, 30)} ${ev.control ? '(control) ' : ''}${ev.pass ? 'pass' : 'FAIL'}  base iv ${fmt(ev.base.iv)} cpu ${fmt(ev.base.cpu)}${ev.base.beforeChain ? ' (before the chain)' : ''} | worst iv ${fmt(ev.worst.iv.v)}${at(ev.worst.iv)} (rule ${fmt(ev.rule.iv)}) cpu ${fmt(w.v)}${at(w)}${share.length ? ' (' + share.join(', ') + ')' : ''} (rule ${fmt(ev.rule.cpu)})` +
+    return `  ${pad(ev.label, 30)} ${ev.control ? '(' + notCounted(ev) + ', not counted) ' : ''}${ev.pass ? 'pass' : 'FAIL'}  base iv ${fmt(ev.base.iv)} cpu ${fmt(ev.base.cpu)}${ev.base.beforeChain ? ' (before the chain)' : ''} | worst iv ${fmt(ev.worst.iv.v)}${at(ev.worst.iv)} (rule ${fmt(ev.rule.iv)}) cpu ${fmt(w.v)}${at(w)}${share.length ? ' (' + share.join(', ') + ')' : ''} (rule ${fmt(ev.rule.cpu)})` +
         ` | ${ev.frames.length} fr${ev.missingFrames ? ` (${ev.missingFrames} unmeasured)` : ''}, stalls ${ev.stalls}, prog ${ev.programsMax}/${ev.watermark}, bufferData ${(ev.bufferDataBytes / 1024).toFixed(1)} KB/${ev.bufferDataCalls}` +
         (ev.stagedBufferDataBytes || ev.stagedMs ? ` (staged builder ${(ev.stagedBufferDataBytes / 1024).toFixed(1)} KB, ${fmt(ev.stagedMs)} ms)` : '') + (ev.mode === 'task' ? `, task ${fmt(ev.callMs)} ms` : '') + `, load ${ev.load1.toFixed(2)}` +
         (ev.fails.length ? '  [' + ev.fails.join('; ') + ']' : '') + (ev.warnings.length ? '  (warning: ' + ev.warnings.join('; ') + ')' : '') +
         (ev.kind === 'highlights' ? `\n    round ${ev.args.round || '?'}: staged queue ${x.queueAtStart} at its start (job ${x.jobAtStart || '-'}), ${(x.unbuiltAtStart || []).length} agent(s) unbuilt; built in their highlight frame (design 2.5): ${(x.builtNow || []).join(', ') || 'none'}; built by the staged builder meanwhile: ${(x.builtByStaged || []).length}; queue ${x.queueAtEnd} at its end` : '');
 }
+
+// V2.3 (review round 2): why an event is reported but not counted: a control (the variant's respawn) or another
+// event's context (the open heading highlight round 1 when the open is not probed)
+function notCounted(ev) { return ev.args && ev.args.context ? 'context of ' + ev.args.context : 'control'; }
 
 // ---- --trace: a Chrome trace over one event ------------------------------------------------------------------------
 // The page marks each animate callback (console.timeStamp 'hitch:<k>'); the trace's FireAnimationFrame span holding
@@ -1042,8 +1075,10 @@ function eventLine(ev) {
 // profile of the main thread (disabled-by-default-v8.cpu_profiler, about one sample per 0.2 ms), so the frames that
 // decide the verdict (the worst on each figure and every frame over the rule, plus a task event's own task between two
 // frames) list the functions their time went to, with their line in the build: the cause of a hitch, not only its size
+// V2.3 (review round 2): and a task event's own task: marked 'hitch:task:<k0>:start' / ':end' around its fire, held by
+// the FunctionCall span of the message handler that runs it (its tdur: the task's main-thread time)
 const GC_NAMES = new Set(['MinorGC', 'MajorGC', 'V8.GCIncrementalMarking']);
-const TRACE_KEEP = new Set(['FireAnimationFrame', 'TimeStamp', 'Profile', 'ProfileChunk']);
+const TRACE_KEEP = new Set(['FireAnimationFrame', 'TimeStamp', 'Profile', 'ProfileChunk', 'FunctionCall']);
 async function traceStart(S) {
     if (!S.cdp) S.cdp = await S.page.context().newCDPSession(S.page);
     const T = { events: [] };
@@ -1149,19 +1184,41 @@ function traceFrames(events, r) {
     if (tid === null) return { error: 'no callback marks in the trace' };
     const faf = events.filter((e) => e.name === 'FireAnimationFrame' && e.ph === 'X' && e.tid === tid);
     const gc = events.filter((e) => GC_NAMES.has(e.name) && e.ph === 'X' && e.tid === tid);
+    const gcIn = (a0, b0) => { let g = 0; for (const e of gc) { const a = Math.max(e.ts, a0), b = Math.min(e.ts + e.dur, b0); if (b > a) g += b - a; } return g; };
+    // V2.3 (review round 2): a task event's own task (a keydown or click's place), from its marks: the outermost
+    // FunctionCall span on the main thread that holds both (the message handler that ran it: its tdur is the task's
+    // main-thread time), else the marks themselves (their thread clocks, tts); its time is frame -1's, as judge adds
+    // callMs to that frame's animate CPU
+    let task = null;
+    if (r.mode === 'task') {
+        let a = null, z = null;
+        for (const e of events) {
+            const m = e.name === 'TimeStamp' && e.tid === tid && e.args && e.args.data && /^hitch:task:(\d+):(start|end)$/.exec(e.args.data.message || '');
+            if (m && +m[1] === r.k0) { if (m[2] === 'start') a = e; else z = e; }
+        }
+        if (a && z && z.ts >= a.ts) {
+            const span = events.filter((e) => e.name === 'FunctionCall' && e.ph === 'X' && e.tid === tid && e.ts <= a.ts && z.ts <= e.ts + e.dur).sort((x, y) => y.dur - x.dur)[0] || null;
+            const w0 = span ? span.ts : a.ts, w1 = span ? span.ts + span.dur : z.ts;
+            const thr = span && typeof span.tdur === 'number' ? span.tdur : typeof a.tts === 'number' && typeof z.tts === 'number' ? z.tts - a.tts : null;
+            task = { source: span ? 'the FunctionCall span holding the hitch:task marks' : 'the hitch:task marks (no FunctionCall span holds them)', window: [w0, w1],
+                wallMs: +((w1 - w0) / 1000).toFixed(2), threadMs: thr === null ? null : +(thr / 1000).toFixed(2), gcMs: +(gcIn(w0, w1) / 1000).toFixed(2) };
+        }
+    }
     const frames = [], spans = new Map();
     for (const f of r.frames) {
         const k = r.k0 + f[0], ts = marks.get(k);
-        if (ts === undefined) { frames.push([f[0], null, null, null]); continue; }
+        // V2.3 (review round 2): the fifth column, a task event's trigger task on its frame -1 (main-thread ms)
+        const tk = task && f[0] === -1 && task.threadMs !== null ? task.threadMs : 0;
+        if (ts === undefined) { frames.push([f[0], null, null, null, tk]); continue; }
         const span = faf.find((e) => e.ts <= ts && ts <= e.ts + e.dur);
-        if (!span) { frames.push([f[0], null, null, null]); continue; }
+        if (!span) { frames.push([f[0], null, null, null, tk]); continue; }
         spans.set(f[0], span);
-        let g = 0;
-        for (const e of gc) { const a = Math.max(e.ts, span.ts), b = Math.min(e.ts + e.dur, span.ts + span.dur); if (b > a) g += b - a; }
-        frames.push([f[0], +(span.dur / 1000).toFixed(2), typeof span.tdur === 'number' ? +(span.tdur / 1000).toFixed(2) : null, +(g / 1000).toFixed(2)]);
+        frames.push([f[0], +(span.dur / 1000).toFixed(2), typeof span.tdur === 'number' ? +(span.tdur / 1000).toFixed(2) : null, +(gcIn(span.ts, span.ts + span.dur) / 1000).toFixed(2), tk]);
     }
-    const out = { basis: '[offset, rAF span wall ms, its main-thread CPU ms (tdur), GC ms inside it]', frames };
+    const out = { basis: '[offset, rAF span wall ms, its main-thread CPU ms (tdur), GC ms inside it, the trigger task\'s main-thread ms (a task event\'s frame -1)]', frames };
+    if (r.mode === 'task') out.task = task ? { source: task.source, wallMs: task.wallMs, threadMs: task.threadMs, gcMs: task.gcMs } : { error: 'no hitch:task marks for frame ' + r.k0 + ' in the trace' };
     // V2.3: the main-thread CPU verdict: the baseline frames' tdur median, the same rule, every event frame held to it
+    // (V2.3, review round 2: frame -1 of a task event with its trigger task's thread time added)
     const tdurOf = (k) => { const ts = marks.get(k); if (ts === undefined) return null; const sp = faf.find((e) => e.ts <= ts && ts <= e.ts + e.dur); return sp && typeof sp.tdur === 'number' ? sp.tdur / 1000 : null; };
     const firstOff = r.frames.length ? r.frames[0][0] : 0, bt = [];
     // V2.3: the baseline's own frames (base.from .. base.to: before the chain for a chained event), else up to the event
@@ -1170,10 +1227,12 @@ function traceFrames(events, r) {
     if (bt.length >= 10) {
         bt.sort((x, y) => x - y);
         const med = bt.length % 2 ? bt[(bt.length - 1) / 2] : (bt[bt.length / 2 - 1] + bt[bt.length / 2]) / 2, rl = rule(med);
+        const judged = frames.filter((f) => f[2] !== null).map((f) => ({ at: f[0], v: +(f[2] + f[4]).toFixed(2) }));
         let worst = null;
-        for (const f of frames) if (f[2] !== null && (!worst || f[2] > worst.v)) worst = { v: f[2], at: f[0] };
-        out.thread = { basis: 'main-thread CPU (tdur) of each event frame against max(2 x median, median + 12 ms) of the traced baseline frames (informative: the verdict is perfTelemetry\'s)',
-            base: +med.toFixed(2), n: bt.length, rule: +rl.toFixed(2), worst, over: frames.filter((f) => f[2] !== null && f[2] > rl).map((f) => f[0]) };
+        for (const f of judged) if (!worst || f.v > worst.v) worst = f;
+        out.thread = { basis: 'main-thread CPU (tdur) of each event frame, a task event\'s frame -1 with its trigger task\'s, against max(2 x median, median + 12 ms) of the traced baseline frames (informative: the verdict is perfTelemetry\'s)',
+            base: +med.toFixed(2), n: bt.length, rule: +rl.toFixed(2), worst, over: judged.filter((f) => f.v > rl).map((f) => f.at) };
+        if (r.mode === 'task' && (!task || task.threadMs === null)) out.thread.note = 'the trigger task is not in the trace: frame -1 is judged without it';
         out.thread.pass = out.thread.over.length === 0;
     } else out.thread = { error: 'the trace holds ' + bt.length + ' baseline frames' };
     // V2.3: where the deciding frames' time went (the judged result: worst frames and frames over the rule)
@@ -1189,10 +1248,17 @@ function traceFrames(events, r) {
         const sp = spans.get(o);
         if (sp) out.profile.frames.push(Object.assign({ at: o, window: 'callback', wallMs: +(sp.dur / 1000).toFixed(2) }, profileWindow(prof, sp.ts, sp.ts + sp.dur, 16)));
     }
-    // a task event (a keydown or click's place): its own task, between the callback before the trigger and the trigger's
-    const pre = spans.get(-1), first = spans.get(0);
-    if (r.mode === 'task' && pre && first) out.profile.task = Object.assign({ window: 'task (between the callbacks -1 and 0)', wallMs: +((first.ts - pre.ts - pre.dur) / 1000).toFixed(2) }, profileWindow(prof, pre.ts + pre.dur, first.ts, 16));
+    // a task event (a keydown or click's place): its own task. V2.3 (review round 2): bounded to the task itself (the
+    // span holding its marks), not the whole gap between the callbacks -1 and 0, which holds whatever else the thread
+    // ran or waited for there
+    if (task) out.profile.task = Object.assign({ window: 'task (' + task.source + ')', wallMs: task.wallMs }, profileWindow(prof, task.window[0], task.window[1], 16));
+    else if (r.mode === 'task') out.profile.task = { error: out.task.error };
     return out;
+}
+// V2.3 (review round 2): one profiled window, as printed: its sampled ms, top inclusive and self functions, unsampled gaps
+function profileText(name, pf) {
+    return `\n      ${name}: sampled ${fmt(pf.sampledMs)} ms; inclusive: ` + pf.inclusive.filter((x) => x[1] < 0.95 * pf.sampledMs).slice(0, 6).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') + '\n      self: ' + pf.self.slice(0, 5).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') +
+        (pf.gaps.length ? `\n      no samples for ${fmt(pf.gapMs)} ms: ` + pf.gaps.slice(0, 2).map((g) => `${fmt(g[0])} ms between [${g[1]}] and [${g[2]}]`).join('; ') : '');
 }
 // the worst animate-CPU frame, read through the trace: work on the thread, GC, or off the CPU; then where it went
 function traceLine(ev) {
@@ -1202,15 +1268,18 @@ function traceLine(ev) {
     if (!w || w[1] === null) return 'trace: the worst frame is not in the trace';
     const off = w[2] === null ? null : Math.max(0, w[1] - w[2]);
     const th = T.thread;
-    let s = (th && !th.error ? `main-thread CPU (trace): base ${fmt(th.base)}, worst ${fmt(th.worst && th.worst.v)} @${th.worst && th.worst.at >= 0 ? '+' : ''}${th.worst ? th.worst.at : '-'} (rule ${fmt(th.rule)}): ${th.pass ? 'within' : 'OVER at ' + th.over.join(',')}; ` : '') +
+    let s = (th && !th.error ? `main-thread CPU (trace): base ${fmt(th.base)}, worst ${fmt(th.worst && th.worst.v)} @${th.worst && th.worst.at >= 0 ? '+' : ''}${th.worst ? th.worst.at : '-'} (rule ${fmt(th.rule)}): ${th.pass ? 'within' : 'OVER at ' + th.over.join(',')}${th.note ? ' (' + th.note + ')' : ''}; ` : '') +
         `worst cpu frame ${at(ev.worst.cpu).trim()}: rAF span ${fmt(w[1])} ms, on the main thread ${fmt(w[2])} ms (GC ${fmt(w[3])} ms), off the CPU ${fmt(off)} ms`;
+    // V2.3 (review round 2): frame -1 of a task event holds its trigger task too: the task's own thread and wall time
+    const tk = T.task;
+    if (ev.worst.cpu.at === -1 && tk) s += tk.error ? ` (its trigger task: ${tk.error})` : `; its trigger task ${fmt(tk.threadMs)} ms on the main thread (GC ${fmt(tk.gcMs)} ms), ${fmt(tk.wallMs)} ms wall`;
     // V2.3: the profile shown is the main-thread verdict's worst frame when it is over the rule (the page's own work),
-    // otherwise the worst animate-CPU frame's
+    // otherwise the worst animate-CPU frame's; for frame -1 of a task event, the task's own profile with it
     const pAt = th && !th.error && !th.pass && th.worst ? th.worst.at : ev.worst.cpu.at;
     const pf = T.profile && T.profile.frames && T.profile.frames.find((f) => f.at === pAt);
-    if (pf) s += `\n      frame ${pAt >= 0 ? '+' : ''}${pAt}: sampled ${fmt(pf.sampledMs)} ms; inclusive: ` + pf.inclusive.filter((x) => x[1] < 0.95 * pf.sampledMs).slice(0, 6).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') + '\n      self: ' + pf.self.slice(0, 5).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') +
-        (pf.gaps.length ? `\n      no samples for ${fmt(pf.gapMs)} ms: ` + pf.gaps.slice(0, 2).map((g) => `${fmt(g[0])} ms between [${g[1]}] and [${g[2]}]`).join('; ') : '');
+    if (pf) s += profileText(`frame ${pAt >= 0 ? '+' : ''}${pAt}`, pf);
     else if (T.profile && T.profile.error) s += ' (' + T.profile.error + ')';
+    if (pAt === -1 && T.profile && T.profile.task && !T.profile.task.error) s += profileText('its trigger task', T.profile.task);
     return s;
 }
 // a frame's offset from the trigger, as printed (' @+1', ' @-1')
@@ -1249,7 +1318,8 @@ function judge(r, args) {
     if (R.cpu !== null && worst.cpu.v !== null && worst.cpu.v > R.cpu) figure.push(`animate CPU ${worst.cpu.v.toFixed(1)} ms at ${at(worst.cpu).slice(2)}` + (worst.cpu.task ? ` (with the trigger task's ${worst.cpu.task.toFixed(1)} ms)` : '') + ` over ${R.cpu.toFixed(1)}`);
     fails.push(...figure);
     if (r.stalls !== 0) fails.push(`${r.stalls} first-use stall(s)`);
-    if (r.programsMax > r.watermark || r.programsAtEnd !== r.watermark) fails.push(`programs ${r.programsMax}/${r.watermark}`);
+    // V2.3 (review round 2): the count at the window's end named when it is what differs (a program released)
+    if (r.programsMax > r.watermark || r.programsAtEnd !== r.watermark) fails.push(`programs ${r.programsMax}/${r.watermark}` + (r.programsAtEnd !== r.programsMax ? ` (${r.programsAtEnd} at the window's end)` : ''));
     // the probe's own preconditions (the event really happened)
     const x = r.extra || {};
     if (r.kind === 'cast' && !x.started) fails.push('the cast did not start its gesture');
@@ -1294,9 +1364,11 @@ function judge(r, args) {
     const pass = fails.length === 0;
     // V2.3: a failure on the frame figures alone, each within NEAR_RULE of its rule
     const nearRule = !pass && figure.length > 0 && figure.length === fails.length && margin !== null && margin <= NEAR_RULE;
-    // a control event (the variant's respawn with a drawn kit) is reported, not counted: it shows the spawn's own cost
+    // a control event (the variant's respawn with a drawn kit) is reported, not counted: it shows the spawn's own cost.
+    // V2.3 (review round 2): so is a context event (args.context: the picker's open heading highlight round 1's chain
+    // when the open is not probed)
     return Object.assign(r, { rule: R, worst, framesOver: over, missingFrames: missing, missingAt, pass, fails, warnings, margin: margin === null ? null : +margin.toFixed(3), nearRule,
-        maxFrameBufferData: maxFrame, stagedOver, control: r.kind === 'respawn' });
+        maxFrameBufferData: maxFrame, stagedOver, control: r.kind === 'respawn' || !!(r.args && r.args.context) });
 }
 
 async function bootSession(S, build, viewport) {
@@ -1373,12 +1445,17 @@ async function killcamEvent(S, change) {
     const what = !change ? 'boot agent ' + p.agent : pick.path === 'already active' ? S.args.agent + ' already active' : 'after a change to ' + S.args.agent;
     const ev = await runEvent(S, 'killcam', { agentChange: !!change }, `killcam (first, ${what})`, { maxFrames: 900 });
     ev.prepared = p;
-    const x = ev.extra, w = ev.worst.cpu;
-    const lod = x.worldLodBefore === null || x.worldLodBefore === undefined ? 'none (no V2.3 namespace)' : x.worldLodBuiltAtDeath ? 'built on demand in the death frame (its trigger call ' + fmt(ev.callMs) + ' ms, in frame +0)' : x.worldLodBefore ? 'built before the death' : 'not built';
-    S.say(`    shares: world LOD ${lod}; trigger call ${fmt(ev.callMs)} ms; ` +
-        `staged builder ${fmt(ev.stagedMs)} ms and ${(ev.stagedBufferDataBytes / 1024).toFixed(0)} KB over the ${ev.frames.length} frames; worst cpu frame ${at(w).trim()}: ${fmt(w.v)} ms, staged builder ${fmt(w.staged)} ms of it` +
-        (ev.stagedOver.length ? `; frames over the staged budget plus one unit: ${ev.stagedOver.map((s) => offStr(s[0])).join(', ')}` : ''));
+    S.say(killcamShares(ev));
     return ev;
+}
+// V2.3: the killcam's shares line: where its world LOD came from, its trigger call (once: review round 2), and the
+// staged builder's time and uploads over its frames
+function killcamShares(ev) {
+    const x = ev.extra || {}, w = ev.worst.cpu;
+    const lod = x.worldLodBefore === null || x.worldLodBefore === undefined ? 'none (no V2.3 namespace)' : x.worldLodBuiltAtDeath ? 'built on demand in the death frame, inside its trigger call (frame +0)' : x.worldLodBefore ? 'built before the death' : 'not built';
+    return `    shares: world LOD ${lod}; trigger call ${fmt(ev.callMs)} ms; ` +
+        `staged builder ${fmt(ev.stagedMs)} ms and ${((ev.stagedBufferDataBytes || 0) / 1024).toFixed(0)} KB over the ${ev.frames.length} frames; worst cpu frame ${at(w).trim()}: ${fmt(w.v)} ms, staged builder ${fmt(w.staged)} ms of it` +
+        (ev.stagedOver && ev.stagedOver.length ? `; frames over the staged budget plus one unit: ${ev.stagedOver.map((s) => offStr(s[0])).join(', ')}` : '');
 }
 async function sessionKillcam(S) { await killcamEvent(S, false); }
 async function sessionMvp(S) {
@@ -1391,32 +1468,44 @@ async function sessionMvp(S) {
     const ev = await runEvent(S, 'mvp', {}, 'mvp (first pose, round won)', { maxFrames: 300 });
     ev.prepared = p;
 }
+// V2.3 (review round 2): the showroom session's open and highlight rounds, as data (the unit test pins it). The head is
+// one chain: the picker's open (the G key: a keydown task), then highlight round 1 straight after it, while the staged
+// builder still holds unbuilt agents (design 2.5 builds a highlighted one in its frame): it fires at the frame after
+// the open's window (the open's own first stage pass stays in the open's frames), with no settle, and its baseline is
+// the frames before the picker opened. The open heads that chain whether or not it is probed: without 'open' it is
+// reported as round 1's context, not counted, so round 1 is measured the same way (and, with --trace, the trace starts
+// before the open). The rounds after it run settled, one event each (cached swaps). An empty head (previews or
+// interrupts alone) opens the picker unmeasured.
+function showroomPlan(args, probes, hasV23, order) {
+    const wantOpen = probes.indexOf('open') >= 0, wantHl = !!hasV23 && probes.indexOf('highlights') >= 0;
+    const round = (r) => ({ kind: 'highlights', a: { ids: order, round: r + 1, expectUnbuilt: r === 0 }, label: `highlights round ${r + 1} (29 frames, ${r === 0 ? 'unsettled' : 'settled'})`, opts: {} });
+    const head = [];
+    if (wantOpen || wantHl) head.push({ kind: 'open', a: wantOpen ? {} : { context: 'highlight round 1' }, label: wantOpen ? 'open (in-game picker, first)' : 'open (in-game picker, first; round 1\'s context)', opts: { mode: 'task' } });
+    if (wantHl) head.push(round(0));
+    const settled = [];
+    if (wantHl) for (let r = 1; r < args.rounds; r++) settled.push(round(r));
+    return { head, settled };
+}
+// V2.3 (review round 2): a session's viewport (the unit test pins it): the MVP session needs a view over 520x300, as the
+// round card's pose cell is hidden below that (SCREENS' small-screen rule), so it boots at 640x360 then and says so
+function sessionViewport(def, args) {
+    const v = args.viewport;
+    if (def.kind === 'mvp' && (v.width <= 520 || v.height <= 300)) return { viewport: { width: 640, height: 360 }, note: `booted at 640x360: at ${v.width}x${v.height} the round card's pose cell is hidden (SCREENS' small-screen rule), so no pose is drawn` };
+    return { viewport: v, note: null };
+}
 async function sessionShowroom(S) {
     const P = S.def.probes, page = S.page;
     const hasV23 = S.info.hasV23;
     await prepare(S, 'open');
     await settle(S);
     const ORDER = hasV23 ? await page.evaluate(() => AGENT_ORDER.slice()) : null;
-    const wantHl = hasV23 && P.indexOf('highlights') >= 0;
-    // V2.3: highlight round 1 runs straight after the open, while the staged builder still holds unbuilt agents (design
-    // 2.5 builds a highlighted one in its frame): chained to the open (it fires at the frame after the open's window, no
-    // settle), its baseline the frames before the picker opened; the rounds after it run settled (cached swaps)
-    const round = (r) => ({ kind: 'highlights', a: { ids: ORDER, round: r + 1, expectUnbuilt: r === 0 }, label: `highlights round ${r + 1} (29 frames, ${r === 0 ? 'unsettled' : 'settled'})` });
-    if (P.indexOf('open') >= 0) {
-        const list = [{ kind: 'open', a: {}, label: 'open (in-game picker, first)', opts: { mode: 'task' } }];   // the G key: a keydown task
-        if (wantHl) list.push(Object.assign(round(0), { opts: {} }));
-        await runEvents(S, list);
-    } else {
-        const k = await page.evaluate(() => { const k = __hitch.k; tacticalDirector.toggleAgentPicker(true); return k; });
-        // the open ran as a task after callback k - 1: round 1's baseline ends before that frame
-        if (wantHl) await runEvents(S, [Object.assign(round(0), { opts: { baseEnd: Math.max(0, k - 1) } })]);
-    }
+    const plan = showroomPlan(S.args, P, hasV23, ORDER);
+    if (plan.head.length) await runEvents(S, plan.head);
+    else await page.evaluate(() => { tacticalDirector.toggleAgentPicker(true); });
     if (!hasV23) return;
-    if (wantHl) {
-        for (let r = 1; r < S.args.rounds; r++) {
-            await settle(S);
-            await runEvent(S, 'highlights', round(r).a, round(r).label);
-        }
+    for (const e of plan.settled) {
+        await settle(S);
+        await runEvents(S, [e]);
     }
     // a highlight for the previews: the agent shown, its intro played out (the stage back on its idle)
     const show = async (id) => {
@@ -1450,9 +1539,9 @@ async function sessionShowroom(S) {
 }
 
 async function runSession(S, build) {
-    const vp = S.def.kind === 'mvp' && (S.args.viewport.width <= 520 || S.args.viewport.height <= 300) ? { width: 640, height: 360 } : S.args.viewport;
-    if (vp !== S.args.viewport) S.notes.push(`booted at ${vp.width}x${vp.height}: at ${S.args.viewport.width}x${S.args.viewport.height} the round card's pose cell is hidden (SCREENS' small-screen rule), so no pose is drawn`);
-    await bootSession(S, build, vp);
+    const V = sessionViewport(S.def, S.args);
+    if (V.note) S.notes.push(V.note);
+    await bootSession(S, build, V.viewport);
     if (S.def.kind === 'casts') await sessionCasts(S);
     else if (S.def.kind === 'world') await sessionWorld(S);
     else if (S.def.kind === 'killcam') await sessionKillcam(S);
@@ -1482,7 +1571,7 @@ function makeReport(ctx, status) {
     // per event label over the runs (--repeat): how many runs it failed in
     const byLabel = {};
     for (const S of ctx.sessions) for (const e of S.events) {
-        const b = byLabel[e.label] = byLabel[e.label] || { label: e.label, kind: e.kind, control: !!e.control, runs: 0, failed: 0, worstIvOverRule: null, worstCpuOverRule: null, traced: 0, threadOver: 0,
+        const b = byLabel[e.label] = byLabel[e.label] || { label: e.label, kind: e.kind, control: !!e.control, notCounted: e.control ? notCounted(e) : null, runs: 0, failed: 0, worstIvOverRule: null, worstCpuOverRule: null, traced: 0, threadOver: 0,
             tracedRuns: 0, loadedRuns: 0, failedLoaded: 0, failedTraced: 0, nearRuleFails: 0 };
         b.runs++;
         // V2.3: what each run was measured under: other jobs on the machine (its session flagged) and --trace (the
@@ -1521,8 +1610,8 @@ function makeReport(ctx, status) {
 function verdictOf(b) {
     const reproducible = b.runs > 1 && b.failed === b.runs;
     const confirmed = reproducible && b.runs >= 3 && b.loadedRuns === 0 && b.tracedRuns === 0;
-    // a control (the variant's respawn with a drawn kit) is reported, never counted
-    const verdict = b.control ? 'control, not counted' : b.failed === 0 ? 'pass' : confirmed ? 'confirmed' : b.nearRuleFails === b.failed ? 'near the rule, not shown'
+    // a control (the variant's respawn with a drawn kit) or a context event (V2.3) is reported, never counted
+    const verdict = b.control ? (b.notCounted || 'control') + ', not counted' : b.failed === 0 ? 'pass' : confirmed ? 'confirmed' : b.nearRuleFails === b.failed ? 'near the rule, not shown'
         : reproducible ? 'reproducible, not confirmed' : b.runs === 1 ? 'failed once, not confirmed' : 'intermittent';
     return { reproducible, confirmed, verdict };
 }
@@ -1550,7 +1639,7 @@ function printTable(report) {
     for (const e of report.events) {
         console.log([pad(e.label.slice(0, 34), 34), lpad(e.run, 3), lpad(fmt(e.load1, 2), 5), lpad(e.frames.length, 3), lpad(fmt(e.base.iv), 7), lpad(fmt(e.rule.iv), 7), lpad(fmt(e.worst.iv.v), 8), lpad(e.worst.iv.at === null ? '-' : e.worst.iv.at, 3),
             lpad(fmt(e.base.cpu), 7), lpad(fmt(e.rule.cpu), 7), lpad(fmt(e.worst.cpu.v), 8), lpad(e.worst.cpu.at === null ? '-' : e.worst.cpu.at, 3), lpad(e.stalls, 5), lpad(e.programsMax + '/' + e.watermark, 8),
-            lpad(fmt(e.bufferDataBytes / 1024), 7), lpad(fmt(e.callMs, 2), 7), '  ' + (e.control ? '(control, not counted) ' : '') + (e.pass ? 'pass' : 'FAIL: ' + e.fails.join('; '))].join(' '));
+            lpad(fmt(e.bufferDataBytes / 1024), 7), lpad(fmt(e.callMs, 2), 7), '  ' + (e.control ? '(' + notCounted(e) + ', not counted) ' : '') + (e.pass ? 'pass' : 'FAIL: ' + e.fails.join('; '))].join(' '));
     }
     for (const e of report.events) for (const w of e.warnings || []) console.log(`WARNING ${e.label} (run ${e.run}): ${w}`);
     console.log('(fr: the event\'s frames; base: medians of the frames before the trigger; @: the worst frame\'s offset from the trigger; worstCpu: animate CPU, plus the trigger task for a task event\'s frame -1; bufKB: gl.bufferData in the event\'s frames, its own and the staged builder\'s; callMs: the trigger call itself, inside animate or (a task event) its own task)');
@@ -1631,8 +1720,9 @@ async function main() {
 
 // the pure parts, for tests/hitch-tool.test.js (no browser); run as a command, the tool starts here
 // V2.3: and the in-page parts (PRE_INIT, PAGE_LIB), which the test runs against a stub page in a vm context
+// V2.3 (review round 2): and the session plans (showroomPlan, sessionViewport) and the killcam's shares line
 module.exports = { parseArgs, planSessions, judge, rule, fileInfo, traceFrames, traceLine, traceProfile, profileWindow, makeReport, verdictOf, exitCode, writeReport, outIsRegular, eventLine,
-    PRE_INIT, PAGE_LIB, NEAR_RULE, ALL_PROBES, V23_ONLY, CAST_AIM };
+    showroomPlan, sessionViewport, killcamShares, notCounted, PRE_INIT, PAGE_LIB, NEAR_RULE, ALL_PROBES, V23_ONLY, CAST_AIM };
 if (require.main === module) {
     main().catch(async (e) => {
         console.error(e && e.stack || e);
