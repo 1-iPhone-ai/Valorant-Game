@@ -24917,10 +24917,9 @@
         //    only other V2.3 context is prebuild's, at the gesture. Accepted deviation (design 2.7): with identity on, the
         //    context exists from the first gesture rather than from V2.2's first sound, so the V2.2 systems that wait for
         //    soundFX.ctx (enemyAudio's steps, one Math.random each; the weather's rain and wind buffers; acoustics) start
-        //    at that gesture in unseeded play. The
-        //    drivers and the boot probe make the context and the buffers themselves, so their streams are unchanged. With
-        //    identity off nothing is built at a gesture (V2.2's timing); the listeners stay and build at the first gesture
-        //    once it is on.
+        //    at that gesture in unseeded play. The drivers and the boot probe make the context and the buffers themselves,
+        //    so their streams are unchanged. With identity off nothing is built at a gesture (V2.2's timing); the
+        //    listeners stay and build at the first gesture once it is on.
         //  - Surface steps (design 12.4): surfAt(e) finds the collisionIndex box under the bot's (x, z) whose top is within
         //    0.3 m of its feet (the nearest; the higher on a tie): a map piece gives its surf % 10 (concrete, stone, metal,
         //    wood); a box that is no piece (a prop, door or breakable) gives undefined, so V2.2's step plays; no box gives the
