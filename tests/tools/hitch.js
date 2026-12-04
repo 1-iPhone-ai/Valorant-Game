@@ -75,8 +75,11 @@ const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
                      (tdur) and the garbage collection inside it, so a slow frame reads as work, GC or time the OS
                      took the renderer off the CPU (a loaded machine); and, from V8's sampled CPU profile in the same
                      trace, the functions (with their line in the build) the deciding frames' time went to: the worst
-                     frame on each figure, every frame over the rule and a task event's own task. Tracing costs time of
-                     its own: use it to explain a failure, not for the measurement itself
+                     frame on each figure, every frame over the rule and a task event's own task. Each traced event
+                     also gets a main-thread verdict: every event frame's tdur held to the same rule, from the median of
+                     the traced baseline frames (informative; pass and fail stay perfTelemetry's): over it is the page's
+                     own work, within it a wall-clock failure was the machine. Tracing costs time of its own: use it
+                     to explain a failure, not for the measurement itself
   --min-health <n>   damage to you is clamped to keep this much health (default 25), except the forced death
   --seed <n>         Math.random seed for the boot (default 20221; 0 leaves Math.random alone)
 
