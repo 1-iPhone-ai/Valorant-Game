@@ -125,3 +125,20 @@ test('no Node test pattern matches the tools (CI runs node --test in tests/)', (
     assert.deepEqual(tools.filter((f) => PATTERNS.some((p) => p.test(f))), [], 'no tool is a test file');
     assert.ok(PATTERNS.some((p) => p.test('hitch-tool.test.js')), 'this file is one');
 });
+
+test('the files `node --test` runs in tests/ (its own default pattern, expanded): this file, not the tools', () => {
+    // V2.3: the list node --test itself would build (Node 22 has no --list): its runner's kDefaultPattern, globbed from
+    // tests/ with node_modules left out, as createTestFileList does. That pattern is internal (--expose-internals); a
+    // Node without it reports why and the documented patterns above still decide
+    const { execFileSync } = require('child_process');
+    const script = "const u = require('internal/test_runner/utils'); const fs = require('fs');" +
+        "process.stdout.write(JSON.stringify({ pattern: u.kDefaultPattern, files: fs.globSync(u.kDefaultPattern, { exclude: (n) => n === 'node_modules' }) }));";
+    let got = null, why = null;
+    try { got = JSON.parse(execFileSync(process.execPath, ['--expose-internals', '-e', script], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); }
+    catch (e) { why = String(e && e.message || e).split('\n')[0]; }
+    if (!got) { console.log('node --test pattern not readable on ' + process.version + ': ' + why); return; }
+    const files = got.files.map((f) => f.split(path.sep).join('/'));
+    assert.ok(files.includes('hitch-tool.test.js'), got.pattern + ' finds this file');
+    assert.ok(files.includes('v23-static.test.js'), got.pattern + ' finds the static test');
+    assert.deepEqual(files.filter((f) => f.startsWith('tools/')), [], 'no file under tests/tools/ is run by node --test (' + got.pattern + ')');
+});
