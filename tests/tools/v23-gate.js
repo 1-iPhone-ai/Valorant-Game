@@ -5,7 +5,8 @@
 //
 // It plays each pilot (Sage, then Omen) from selection through combat in the V2.3 build (GAME_FILE overrides), on
 // Medium quality and content tier High (--tier), in headless Chromium (SwiftShader) at deviceScaleFactor 2 (the
-// screenshots a person will see), and exits 1 when any step fails. Every evaluate, wait and screenshot of the gate goes
+// screenshots a person will see: every capture is a CDP clip at scale DPR times its zoom, and its PNG must measure the
+// CSS size times that scale), and exits 1 when any step fails. Every evaluate, wait and screenshot of the gate goes
 // through CDP without a user gesture (pageEval, Page.captureScreenshot): only the input methods' own events give a page a
 // user activation, as a player's do. Before the pilots, V2.2's build is played with the mouse to the Lock In in a page of
 // its own (v22Baseline; --no-v22 skips it): its game-stream Math.random draws on the start screen and in Agent Select are
@@ -45,7 +46,7 @@
 //  3. Wave on Ascent (rebuildMapPreset('ascent'), Bot Ability AI on): first person shows the pilot's sleeves, gloves
 //     and wrist (V23.fp.state against the look, plus screenshots: the first-person, cast and reload captures are taken at
 //     --vm-viewport (800x450) with the HUD hidden for the capture, the full frame and the viewmodel's band, the bottom
-//     60% of the view at 2x, '-crop'; at the hip the rifle's hands sit under the frame, V2.2's framing, so a second
+//     60% of the view, '-crop', both at the DPR; at the hip the rifle's hands sit under the frame, V2.2's framing, so a second
 //     first-person capture raises the rifle into view for the shot, as tests/tools/fp-shots.js does); C, Q, E and X (U grants the ultimate) are cast by
 //     their bound keys through the game's keydown handler and agentSystem.castAbility, each stepped on a 16 ms clock
 //     (castFX and vmAnim run on the real clock, longer than a cast clip in software frames): the look's gesture plays,
@@ -55,7 +56,10 @@
 //     comparison, with the same Math.random draws);
 //  4. Vandal and Classic, weaponAnims 'v23': a tactical (ammo 1) and an empty (ammo 0) reload of each, started by the
 //     bound reload key and stepped at 16 ms: the magazine leaves into the off hand, the empty one drops a magazine
-//     into magFX, the gun returns to rest (drift under 1e-6), the game's refill lands;
+//     into magFX, the gun returns to rest (drift under 1e-6), the game's refill lands. You stand at the map's start, the
+//     view level toward an open line; each clip is held for its capture where the off hand and the magazine in it are in
+//     the frame (tactical at 0.3, empty at 0.62: both checked through the viewmodel camera), and the empty one's dropped
+//     magazine is shown on the floor by the drop view (a step back, the view tipped down; its magFX instance in the frame);
 //  5. bot variants: an Omen bot from the standard pool and a Sage bot from the armored pool in front of you (the real
 //     V23.bots.assign is tried first, by respawning each free slot in turn up to 6 lives: outside a match a slot's pool
 //     index moves by 3 a life, so one slot reaches only some of a pool; where its rule skips the agent (the player's own
@@ -66,7 +70,8 @@
 //     scene.background set aside for the read, under half the buffer, drawn with uRimBase on and off, decoded to the scene's linear light through sRGB and r128's ACES filmic fit, the curve's
 //     shoulder left out) add the accent's hue; a rusher
 //     held 12 m away winds up and throws its flash (classic Bot Utility: windup, release, orb flight), with the
-//     positional windup cue (one gain and one panner per event at the bot);
+//     positional windup cue (one gain and one panner per event at the bot). Each colour's capture adds a crop at the two
+//     variants' box on screen (twice the DPR);
 //  6. you die to the Omen bot (takeDamage with its source and weapon label, as its shots arrive): the kill cam shows
 //     the Omen kit (every replay frame sampled as drawn, at endFrame) and the agent name; then the killer's slot is
 //     reused by a respawn as another agent while the clip plays, and every later frame that shows the killer draws the
@@ -75,7 +80,12 @@
 //     chip, archetype badge, distance, health and armour, weapon, 'took' with the shield / health split and 'dealt'
 //     with zones: its text, and each field drawn on screen inside its panel at death (the kill cam's 650 ms pending
 //     window held while it is checked and shot, then released) and, in the kill cam, the compact replay layout's fields
-//     (design 13.2: at 520 px wide or 300 px tall and less, the killer line and the largest source's took / dealt);
+//     (design 13.2: at 520 px wide or 300 px tall and less, the killer line and the largest source's took / dealt).
+//     The compact recap covers the killer's body in the kill cam, so each kill cam capture adds one of the clip held on its
+//     frame (the replay clock stopped) with the recap hidden for it, cropped at the killer's box through that frame's
+//     replay camera; after the clip, the reused slot's live kit is captured from your view (the contrast to kitRep). The
+//     kit proof itself is the per-frame record (instanceKit and kitRep as drawn); the report's shotNotes say what each
+//     image shows;
 //  7. a Match round won by you (the bots killed in round 1's live phase): the round MVP card poses your pilot through
 //     V23.stage.renderPose (spied: SCREENS calls it with your pilot, the cell's settled rect and the look's MVP clip, it
 //     answers true, and renderPose(null) stops it when the card hides; the stage pass draws in the card's cell, the
@@ -87,10 +97,12 @@
 //  stalls, and no Math.random call while a V23 function is on the stack (every function of every V23 module wrapped
 //  with a depth counter, as tests/replay-identity.test.js and tests/agent-previews.test.js do; V23.core._quiet's own
 //  V23.rand stream is not Math.random), plus the direct callers of every Math.random checked against the V2.3 block
-//  line ranges, and no game-stream draw filling V2.2's shared noise buffer or reverb IR (V2.3 builds both quietly when
-//  it makes the AudioContext: design 2.7). Each step records its wall time and frames, its game-stream draws (randomTotal,
-//  draws, and the top sites by direct caller and line), and the frame times around its first events (the perfTelemetry
-//  ring: intervals and animate CPU before and after).
+//  line ranges, and no game-stream draw filling V2.2's shared noise buffer or reverb IR (the AUDIO block builds both
+//  quietly when V2.3 makes the AudioContext: its header's prebuild and _prep, the noise from a V23.rand stream and the
+//  reverb inside V23.core._quiet; design 2.7 asks for V2.2's Math.random content, only earlier, and the quiet build is
+//  the AUDIO block's own reading, accepted by the coordinator). Each step records its wall time and frames, its
+//  game-stream draws (randomTotal, draws, and the top sites by direct caller and line), and the frame times around its
+//  first events (the perfTelemetry ring: intervals and animate CPU before and after).
 //
 // Usage (from the repository root):
 //   NODE_PATH=tests/node_modules node tests/tools/v23-gate.js [--agents sage,omen] [--inputs mouse,keyboard,pad,touch]
@@ -160,10 +172,12 @@ const RANGES = [];
     });
 }
 // V2.3 (gate): the lines where V2.2's soundFX fills its two shared buffers from Math.random (the 1 s noise buffer, in
-// playNoise and noiseLayer, and the 2 s stereo reverb IR, in _ensureReverb). With Agent Identity on, V2.3 builds both
-// quietly when it makes the AudioContext (design 2.7: the noise from V23.rand, the reverb inside V23.core._quiet), so a
-// game-stream draw on one of these lines in a V2.3 page means V2.2 code filled a buffer after V2.3 made the context
-// (review round 1: a preview's context left the reverb to V2.2's acoustics.update, 176,400 draws)
+// playNoise and noiseLayer, and the 2 s stereo reverb IR, in _ensureReverb). With Agent Identity on, the AUDIO block
+// builds both quietly when V2.3 makes the AudioContext (its header: prebuild and _prep, the noise from a V23.rand stream,
+// the reverb inside V23.core._quiet; the AUDIO block's own reading of design 2.7, which asks for V2.2's Math.random
+// content only earlier, accepted by the coordinator), so a game-stream draw on one of these lines in a V2.3 page means
+// V2.2 code filled a buffer after V2.3 made the context (review round 1: a preview's context left the reverb to V2.2's
+// acoustics.update, 176,400 draws)
 const V22_FILE = path.resolve(REPO, '(V2.2) valorant-fps.html');
 function bufferLines(src) {
     const out = {};
@@ -468,7 +482,7 @@ const saveReport = () => fs.writeFileSync(REPORT, JSON.stringify(report, null, 1
 let V22B = null;   // V2.3 (gate): V2.2's game-stream draws on the same screens (v22Baseline), null with --no-v22
 
 class Step {
-    constructor(pilot, input, id, name) { this.pilot = pilot; this.input = input; this.id = id; this.name = name; this.problems = []; this.evidence = {}; this.firsts = []; this.shots = []; this.t0 = Date.now(); }
+    constructor(pilot, input, id, name) { this.pilot = pilot; this.input = input; this.id = id; this.name = name; this.problems = []; this.evidence = {}; this.firsts = []; this.shots = []; this.shotPx = {}; this.t0 = Date.now(); }
     expect(cond, msg, detail) { if (!cond) this.problems.push(detail === undefined ? msg : msg + ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')'); return !!cond; }
     ev(k, v) { this.evidence[k] = v; return v; }
 }
@@ -537,16 +551,28 @@ async function openGame(browser, input, opt) {
     await pageRun(cdp, PAGE);
     const wrapped = await evaluate(() => __G.wrapV23());
     const P = { ctx, page, errors, evaluate, frames, until, cdp, input, bootMs, wrapped, errSeen: 0, file: path.basename(file) };
-    // a screenshot (CDP Page.captureScreenshot: no page code runs); clip, in CSS pixels with a scale, saves a zoomed crop
-    P.shot = async (step, name, clip) => {
+    // a screenshot (CDP Page.captureScreenshot: no page code runs) of the view, or of crop ({ x, y, width, height } in the
+    // view's CSS pixels, zoom 1 by default) at zoom times the DPR
+    // V2.3 (gate, review round 2): Page.captureScreenshot without a clip captures CSS pixels, the page's deviceScaleFactor
+    // ignored (480x270 at DPR 2), so every capture passes a clip in document CSS pixels (the visual viewport's page offset
+    // added) with scale DPR x zoom, and the PNG's own size (IHDR) must be the CSS size times that scale: a 1x capture
+    // fails the step
+    P.shot = async (step, name, crop) => {
         if (NO_SHOTS) return null;
         const file = path.join(SHOTS, `${step.pilot}-${step.input}-${step.id}-${name}.png`);
         try {
-            const q = { format: 'png' };
-            if (clip) q.clip = clip;
-            const r = await withTimeout(cdp.send('Page.captureScreenshot', q), 240000, 'screenshot');
-            fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+            const vp = P.page.viewportSize(), lm = await withTimeout(cdp.send('Page.getLayoutMetrics'), 60000, 'layout metrics');
+            const vv = lm.cssVisualViewport || lm.visualViewport || { pageX: 0, pageY: 0 };
+            const c = crop || { x: 0, y: 0, width: vp.width, height: vp.height }, scale = DPR * (c.zoom || 1);
+            const clip = { x: vv.pageX + Math.round(c.x), y: vv.pageY + Math.round(c.y), width: Math.round(c.width), height: Math.round(c.height), scale };
+            const r = await withTimeout(cdp.send('Page.captureScreenshot', { format: 'png', clip }), 240000, 'screenshot');
+            const buf = Buffer.from(r.data, 'base64');
+            const png = buf.length > 24 && buf.toString('latin1', 12, 16) === 'IHDR', W = png ? buf.readUInt32BE(16) : 0, H = png ? buf.readUInt32BE(20) : 0;
+            const want = [Math.round(clip.width * scale), Math.round(clip.height * scale)];
+            step.expect(W === want[0] && H === want[1], `screenshot ${name}: ${W}x${H} px, ${want[0]}x${want[1]} wanted (${clip.width}x${clip.height} CSS px at ${scale}x)`);
+            fs.writeFileSync(file, buf);
             step.shots.push(path.relative(OUT, file));
+            step.shotPx[name] = [W, H, scale];
             return file;
         } catch (e) { step.problems.push('screenshot ' + name + ': ' + e.message.split('\n')[0]); return null; }
     };
@@ -570,7 +596,7 @@ async function finishStep(P, step, bag) {
         step.expect(chk.inBlock.calls === (P.blockSeen || 0), `Math.random calls made from a V2.3 block: ${chk.inBlock.calls - (P.blockSeen || 0)}`, chk.inBlock.sites);
         P.randSeen = chk.rand.calls; P.blockSeen = chk.inBlock.calls;
         // V2.3 (gate): the game stream as a whole, not only the draws a V23 function or a V2.3 block line makes: the step's
-        // draws by site, and none on V2.2's shared audio buffer lines (V2.3 builds both buffers quietly: design 2.7)
+        // draws by site, and none on V2.2's shared audio buffer lines (the AUDIO block builds both quietly: its header)
         const bufN = Object.values(chk.buf).reduce((a, x) => a + x, 0);
         if (STACKS) step.expect(bufN === (P.bufSeen || 0), `game-stream draws filling soundFX's shared noise buffer or reverb IR: ${bufN - (P.bufSeen || 0)} (V2.3 builds both quietly when it makes the AudioContext)`, chk.buf);
         P.bufSeen = bufN;
@@ -579,7 +605,7 @@ async function finishStep(P, step, bag) {
     }
     step.ms = Date.now() - step.t0;
     if (chk && step.frame0 !== undefined) step.frames = chk.frame - step.frame0;
-    const rec = { id: step.id, name: step.name, ok: step.problems.length === 0, problems: step.problems, ms: step.ms, frames: step.frames, checks: step.checks, evidence: step.evidence, firstEvents: step.firsts, shots: step.shots };
+    const rec = { id: step.id, name: step.name, ok: step.problems.length === 0, problems: step.problems, ms: step.ms, frames: step.frames, checks: step.checks, evidence: step.evidence, firstEvents: step.firsts, shots: step.shots, shotPx: step.shotPx };
     bag.push(rec);
     if (!rec.ok) { report.ok = false; report.failures.push(`${step.pilot} ${step.input} step ${step.id} (${step.name}): ${step.problems.join('; ')}`); }
     say(`${rec.ok ? 'PASS' : 'FAIL'} ${step.pilot} ${step.input} ${step.id} ${step.name} (${(step.ms / 1000).toFixed(1)} s${step.frames !== undefined ? ', ' + step.frames + ' frames' : ''})${rec.ok ? '' : ': ' + step.problems.join('; ')}`);
@@ -910,9 +936,11 @@ async function step2(P, pilot, bag) {
 // V2.3 (gate): V2.2 booted in a page of its own (the same INIT, with V2.2's own shared-buffer lines), played with the
 // mouse: the draws on the start screen, opening Agent Select, highlighting each pilot, then the Lock In and its first
 // frames, by site. Every V2.3 page's draws before the Lock In must equal V2.2's (none: nothing on these screens draws).
-// At the Lock In V2.2's first sound fills its noise buffer and reverb IR from Math.random (220,500 draws); a V2.3 page
-// built both quietly at the first gesture (design 2.7), so after the Lock In the two builds' streams differ by those
-// buffers by design, and the gate checks instead that no V2.3 page ever fills them from the game stream (finishStep)
+// At the Lock In V2.2's first sound fills its reverb IR from Math.random (176,400 draws, all on _ensureReverb's line; the
+// noise buffer is not filled there: the baseline measures it); a V2.3 page built both buffers quietly at the first
+// gesture (the AUDIO block's prebuild, inside V23.core._quiet: its header), so after the Lock In the two builds' streams
+// differ by that IR by design, and the gate checks instead that no V2.3 page ever fills a buffer from the game stream
+// (finishStep)
 async function v22Baseline(browser) {
     const B = { file: path.basename(V22_FILE), ok: false, highlight: {} };
     let P = null;
@@ -1279,6 +1307,108 @@ const COMBAT = String.raw`
         out.after = { off: V23.vm.state.offModel, hand: castFX.group.visible, spare: R ? R.spare.visible : false };
         return out;
     };
+    // V2.3 (gate, review round 2): what a held reload capture shows, read from the frame it holds: the reload hand
+    // (castFX.group) and the magazine in it (the slot's spare, shown while the clip's holder phase is 'H'; the tactical's
+    // own magazine is the spare from 0.18), each projected through the viewmodel camera as last drawn (in the frame: x and
+    // y within -1..1, in front of the camera)
+    G.vmSeen = function (slot) {
+        const R = V23.vm.state.slots[slot], v = new THREE.Vector3();
+        const at = (o) => {
+            if (!o || !o.visible) return null;
+            for (let p = o.parent; p; p = p.parent) if (!p.visible) return null;
+            v.setFromMatrixPosition(o.matrixWorld).project(viewmodelCamera);
+            return [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
+        };
+        const inF = (q) => !!q && Math.abs(q[0]) <= 1 && Math.abs(q[1]) <= 1 && q[2] < 1;
+        const hand = at(castFX.group), spare = at(R && R.spare);
+        return { phase: V23.vm.state.phase, hand, spare, handIn: inF(hand), magIn: inF(spare) };
+    };
+    // V2.3 (gate, review round 2): the drop view (tests/tools/vm-shots.js's drop): a step of 0.7 m back from where you
+    // stand and the view tipped down 0.95 rad, at the floor where the empty reload's magazine fell (about 0.4 m in front of
+    // the feet); on false, the place and the pitch put back
+    G.dropView = function (on) {
+        const cc = characterController;
+        if (on) {
+            const yaw = camera.rotation.y;
+            G._dv = { x: cc.position.x, y: cc.position.y, z: cc.position.z, rx: camera.rotation.x };
+            cc.position.x += Math.sin(yaw) * 0.7; cc.position.z += Math.cos(yaw) * 0.7;
+            cc.prevSimPosition.copy(cc.position); camera.position.copy(cc.position);
+            camera.rotation.x = -0.95;
+        } else if (G._dv) {
+            const d = G._dv;
+            cc.position.set(d.x, d.y, d.z); cc.prevSimPosition.copy(cc.position); camera.position.copy(cc.position);
+            camera.rotation.x = d.rx;
+            G._dv = null;
+        }
+        camera.updateMatrixWorld();
+        return true;
+    };
+    // V2.3 (gate, review round 2): the magFX magazines of a class as last drawn, projected through the game camera (in the
+    // frame: x and y within -0.95..0.95, in front of the camera)
+    G.dropSeen = function (cls) {
+        const M = V23.vm.state.meshes, mesh = M && M[cls], out = { cls, count: mesh ? mesh.count : 0, visible: !!(mesh && mesh.visible), at: [], inFrame: false };
+        if (!mesh) return out;
+        const m = new THREE.Matrix4(), v = new THREE.Vector3();
+        for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, m);
+            v.setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld).project(camera);
+            out.at.push([+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)]);
+        }
+        const q = out.visible ? out.at.find((q) => Math.abs(q[0]) <= 0.95 && Math.abs(q[1]) <= 0.95 && q[2] < 1) : null;
+        out.inFrame = !!q;
+        // a 16:9 window a quarter of the view wide, centred on it (clamped to the view), for the '-focus' crop
+        if (q) {
+            const w = Math.round(innerWidth / 4), h = Math.round(w * 9 / 16), cx = (q[0] + 1) / 2 * innerWidth, cy = (1 - q[1]) / 2 * innerHeight;
+            out.focus = { x: Math.round(Math.min(Math.max(0, cx - w / 2), innerWidth - w)), y: Math.round(Math.min(Math.max(0, cy - h / 2), innerHeight - h)), width: w, height: h };
+        }
+        return out;
+    };
+    // V2.3 (gate, review round 2): the bots' box on screen (the view's CSS px) through cam as last drawn, for a crop: each
+    // bot's feet, waist and head points 0.45 m either side across the view, padded by a fifth and clamped to the view;
+    // null when no point is in front of the camera or the box is under 8 px
+    G.botBox = function (bots, cam) {
+        const v = new THREE.Vector3(), r = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+        r.y = 0;
+        if (r.lengthSq() < 1e-6) r.set(1, 0, 0);
+        r.normalize();
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const e of bots) {
+            const m = e.mesh, sy = m.scale ? m.scale.y : 1;
+            for (const hgt of [0, 1, 2]) for (const k of [-0.45, 0.45]) {
+                v.set(m.position.x + r.x * k, m.position.y + hgt * sy, m.position.z + r.z * k).project(cam);
+                if (!(v.z > -1 && v.z < 1)) continue;
+                const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight;
+                x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            }
+        }
+        if (!(x1 > x0 && y1 > y0)) return null;
+        const w = x1 - x0, h = y1 - y0;
+        x0 = Math.max(0, Math.floor(x0 - w * 0.2)); x1 = Math.min(innerWidth, Math.ceil(x1 + w * 0.2));
+        y0 = Math.max(0, Math.floor(y0 - h * 0.2)); y1 = Math.min(innerHeight, Math.ceil(y1 + h * 0.2));
+        return x1 - x0 >= 8 && y1 - y0 >= 8 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+    };
+    // V2.3 (gate, review round 2): you d m in front of a bot, the bot turned toward the map's start (the line you came
+    // along), the view on its chest
+    G.meetBot = function (e, d) {
+        const cc = characterController, L = mapLayout(), m = e.mesh;
+        const ry = Math.atan2(L.start.x - m.position.x, L.start.z - m.position.z);
+        m.rotation.set(0, ry, 0); e.poseDirty = true;
+        cc.position.set(m.position.x + Math.sin(ry) * d, cc.standHeight, m.position.z + Math.cos(ry) * d);
+        cc.prevSimPosition.copy(cc.position); if (cc.velocity) cc.velocity.set(0, 0, 0);
+        camera.position.copy(cc.position);
+        return G.face(m.position.x, m.position.z, -Math.atan2(cc.position.y - (m.position.y + 1.05), d));
+    };
+    // V2.3 (gate, review round 2): the game camera d m in front of a bot (along its facing, mesh.rotation.y), at chest
+    // height, looking at it (fov 50): the evidence view of the kill cam's held frame (replayDirector restores the camera at
+    // endFrame)
+    G.frontOf = function (e, d) {
+        const m = e.mesh, ry = m.rotation.y;
+        camera.position.set(m.position.x + Math.sin(ry) * d, m.position.y + 1.45, m.position.z + Math.cos(ry) * d);
+        camera.lookAt(m.position.x, m.position.y + 1.05, m.position.z);
+        camera.fov = 50;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+    };
     // ---- bots ---------------------------------------------------------------------------------------------------------
     G.live = () => enemyObjects.filter((x) => x.isActive && !x.hit);
     // a bot of archetype arch shown as agent: the real assign first (V23.bots.assign, run by activateEnemy: each free slot
@@ -1465,11 +1595,13 @@ const COMBAT = String.raw`
 
 // V2.3 (gate): the first-person, cast and reload captures (review round 1: at 480x270 the HUD covers the viewmodel, so the
 // shots showed no sleeve, glove or wrist kit). Taken at --vm-viewport (800x450) with the HUD hidden for that capture
-// (every child of #ui-root but the #ult-cue vignette and the screen-effect overlays), the full frame and a 2x crop of the
-// viewmodel's band (the bottom 60% of the view, full width: a cast hand may rise on either side of the gun), then the
-// play viewport and the HUD put back
-async function vmShot(P, step, name) {
-    if (NO_SHOTS) return;
+// (every child of #ui-root but the #ult-cue vignette and the screen-effect overlays), the full frame and a crop of the
+// viewmodel's band (the bottom 60% of the view, full width: a cast hand may rise on either side of the gun), both at the
+// DPR, then the play viewport and the HUD put back. With at (a page function, run once the capture's frames are drawn),
+// its answer is returned: what the capture shows, read from the frame the capture holds; a focus rect in its answer
+// (the view's CSS px) adds a '-focus' crop there at twice the DPR
+async function vmShot(P, step, name, at, arg) {
+    if (NO_SHOTS) return null;
     await P.page.setViewportSize({ width: VMW, height: VMH });
     await P.evaluate(() => {
         const st = document.createElement('style');
@@ -1478,11 +1610,53 @@ async function vmShot(P, step, name) {
         document.head.appendChild(st);
     });
     await P.frames(3);
+    const seen = at ? await P.evaluate(at, arg) : null;
     await P.shot(step, name);
-    await P.shot(step, name + '-crop', { x: 0, y: Math.round(VMH * 0.4), width: VMW, height: Math.round(VMH * 0.6), scale: 2 });
+    await P.shot(step, name + '-crop', { x: 0, y: Math.round(VMH * 0.4), width: VMW, height: Math.round(VMH * 0.6) });
+    if (seen && seen.focus) await P.shot(step, name + '-focus', Object.assign({ zoom: 2 }, seen.focus));
     await P.evaluate(() => { const st = document.getElementById('v23-gate-nohud'); if (st) st.remove(); });
     await P.page.setViewportSize({ width: VW, height: VH });
     await P.frames(3);
+    return seen;
+}
+
+// V2.3 (gate, review round 2): the kill cam's killer for the eye (review round 2: in the compact replay layout the recap
+// panel covers the killer's body, and V2.2's camera sees its back, so its kit could not be seen): the clip held on its
+// frame (__G.kcHold), the recap hidden for the capture: the full frame as the kill cam draws it, then the same held frame
+// from the evidence camera in front of the killer (__G.kcFront; the replay overlay hidden too), cropped at the killer's
+// box (twice the DPR). The recap and the overlay are shown again after, the player's camera is back on the next frame,
+// and the hold is kept on with keep. Returns the frames' boxes and replay time
+async function killerShot(P, s, name, keep) {
+    if (NO_SHOTS) return null;
+    const hide = (sel) => P.evaluate((sel) => {
+        const st = document.createElement('style');
+        st.className = 'v23-gate-hide';
+        st.textContent = sel + ' { visibility: hidden !important; }';
+        document.head.appendChild(st);
+    }, sel);
+    const read = () => P.evaluate(() => {
+        const f = __G.kcFrames[__G.kcFrames.length - 1] || null, c = replayDirector.clip;
+        return { box: __G.kcBox, clip: !!c, t: c ? Math.round(replayDirector.pt - c.from) : null, shown: f ? f.shown : null, mask: f ? f.mask : null, rep: f ? f.rep : null };
+    });
+    await P.evaluate(() => { __G.kcHold = true; __G.kcBox = null; });
+    await hide('#death-recap');
+    await P.frames(3);
+    const k = await read();
+    await P.shot(s, name);
+    await P.evaluate(() => { __G.kcFront = true; __G.kcBox = null; });
+    await hide('#replay-overlay');
+    await P.frames(3);
+    const f = await read();
+    if (f.box) await P.shot(s, name + '-front-crop', Object.assign({ zoom: 2 }, f.box));
+    await P.evaluate((keep) => {
+        __G.kcFront = false;
+        if (!keep) __G.kcHold = false;
+        for (const st of document.querySelectorAll('style.v23-gate-hide')) st.remove();
+    }, !!keep);
+    await P.frames(1);
+    s.expect(k.clip && k.shown && !!k.box, `${name}: the kill cam shows the killer in its frame (its box on screen)`, k);
+    s.expect(f.clip && f.shown && !!f.box && f.t === k.t, `${name}: the held frame from the evidence camera shows the killer (its box on screen, the same replay time)`, f);
+    return { t: k.t, box: k.box, front: f.box, mask: f.mask, rep: f.rep };
 }
 
 async function combat(P, pilot, bag) {
@@ -1593,19 +1767,41 @@ async function combat(P, pilot, bag) {
     });
     // ---- 4. Vandal and Classic reloads -----------------------------------------------------------------------------------
     if (STEPS.has(4)) await runStep(P, pilot, 4, 'Vandal and Classic tactical and empty reloads (weaponAnims v23)', bag, async (s) => {
-        await P.evaluate(() => { __G.freeze(true); __G.god(true); tacticalEnhancements.toggleWingmanAI(false); });
+        // V2.3 (gate, review round 2): you put back at the map's start, the view level (-0.05) toward an open line 7 m
+        // long, as tests/tools/vm-shots.js frames its reloads: step 3's casts leave you turned, Omen toward a wall
+        const view = await P.evaluate(() => {
+            __G.freeze(true); __G.god(true); tacticalEnhancements.toggleWingmanAI(false);
+            const at = __G.atStart(), sp = __G.spot(7);
+            return { at, spot: sp, yaw: sp ? __G.face(sp[0], sp[1], -0.05) : null };
+        });
+        s.ev('view', view);
+        s.expect(!!view.spot, 'the reloads face an open line from the start', view);
         for (const gun of ['vandal', 'classic']) {
             await P.evaluate((g) => { if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]); game.reloading = false; equipGun(g); }, gun);
             await P.until(() => !vmAnim.clip, null, 30000).catch(() => {});
             await P.frames(2);
             for (const ammo of [1, 0]) {
                 const mk = await mark(P, `first ${gun} ${ammo ? 'tactical' : 'empty'} reload`);
-                const b = await P.evaluate(([g, a]) => __G.reloadBegin(g, a, 0.35), [gun, ammo]);
+                const tag = `${gun} ${ammo ? 'tactical (ammo 1)' : 'empty (ammo 0)'}`, kind = ammo ? 'tactical' : 'empty';
+                // V2.3 (gate, review round 2): each clip held for its capture where the off hand and the magazine in it are in
+                // the frame (vm-shots' tac@0.3 and empty@0.62): the tactical at 0.3, the gun's magazine out in the off hand;
+                // the empty at 0.62, the fresh magazine brought up to the well (at 0.35 both were under the frame)
+                const holdP = ammo ? 0.3 : 0.62;
+                const b = await P.evaluate(([g, a, hp]) => __G.reloadBegin(g, a, hp), [gun, ammo, holdP]);
                 // the frame times around the first reload at the play viewport, before the capture's resize
                 await firstEvent(P, s, mk, 6);
-                if (ammo === 0) await vmShot(P, s, `reload-${gun}-empty`);
+                const seen = await vmShot(P, s, `reload-${gun}-${kind}`, (sl) => __G.vmSeen(sl), b.slot);
+                if (seen) s.expect(seen.handIn && seen.magIn, `${tag}: the capture at p ${holdP} shows the off hand and the magazine in it (viewmodel camera)`, seen);
+                // V2.3 (gate, review round 2): the empty reload's dropped magazine on the floor, the clip still held: the drop
+                // view (a step back, the view tipped down), its magFX instance in the frame; then the place and pitch put back
+                let drop = null;
+                if (ammo === 0 && !NO_SHOTS) {
+                    await P.evaluate(() => __G.dropView(true));
+                    drop = await vmShot(P, s, `reload-${gun}-drop`, (sl) => __G.dropSeen(sl), b.slot);
+                    await P.evaluate(() => __G.dropView(false));
+                    s.expect(!!drop && drop.inFrame, `${tag}: the drop view shows the dropped magazine (magFX '${b.slot}') in the frame`, drop);
+                }
                 const r = await P.evaluate(() => __G.reloadEnd());
-                const tag = `${gun} ${ammo ? 'tactical (ammo 1)' : 'empty (ammo 0)'}`;
                 s.expect(r.kind === 'reload' && r.empty === (ammo === 0) && r.reloading, `${tag}: the bound reload key starts the ${ammo ? 'tactical' : 'empty'} clip`, { kind: r.kind, empty: r.empty, reloading: r.reloading });
                 s.expect(r.off && r.magHid, `${tag}: the magazine leaves the gun into the off hand`, { off: r.off, magHid: r.magHid, phases: r.phases });
                 s.expect(r.spare && r.hand, `${tag}: the reload hand brings the magazine in`, { spare: r.spare, hand: r.hand });
@@ -1616,7 +1812,7 @@ async function combat(P, pilot, bag) {
                 await P.until((g) => { const w = game.weapons[GUN_DEFS[g].slot]; return !game.reloading && w.ammo === w.maxAmmo; }, gun, 60000).catch(() => {});
                 const ref = await P.evaluate((g) => { const w = game.weapons[GUN_DEFS[g].slot]; return { ammo: w.ammo, max: w.maxAmmo, reloading: game.reloading }; }, gun);
                 s.expect(ref.ammo === ref.max && !ref.reloading, `${tag}: the refill lands (${ref.ammo}/${ref.max})`);
-                s.ev(`${gun}.${ammo ? 'tactical' : 'empty'}`, { dur: r.dur, phases: r.phases, drops: r.drops, magFXalive: r.alive, rest: r.rest, held: r.held });
+                s.ev(`${gun}.${kind}`, { dur: r.dur, phases: r.phases, drops: r.drops, magFXalive: r.alive, rest: r.rest, held: r.held, capture: seen, dropView: drop });
             }
         }
         await P.evaluate(() => equipGun('vandal'));
@@ -1675,6 +1871,13 @@ async function combat(P, pilot, bag) {
             s.expect(r.rim.px > 30 && hueDist(hue, want) < 25, `${mode}: the rim's own pixels add the accent's light (hue ${hue.toFixed(1)} vs ${want.toFixed(1)} linear, ${r.rim.px} px)`, colours[mode]);
             await P.frames(1);
             await P.shot(s, 'variants-' + mode);
+            // V2.3 (gate, review round 2): the two variants cropped at twice the DPR (in the full frame at 480x270 each is
+            // about 30 CSS px tall)
+            if (!NO_SHOTS) {
+                const vb = await P.evaluate(() => __G.botBox([__va, __vb], camera));
+                s.expect(!!vb, `${mode}: the two variants are in the view (their box on screen)`, vb);
+                if (vb) await P.shot(s, 'variants-' + mode + '-crop', Object.assign({ zoom: 2 }, vb));
+            }
         }
         s.ev('colours', colours);
         await P.evaluate(() => { game.userSettings.enemyHighlightColor = 'red'; settingsManager.applyEnemyHighlightColor(); });
@@ -1786,11 +1989,25 @@ async function combat(P, pilot, bag) {
         const km = await mark(P, 'first killcam');
         await P.evaluate(() => {
             if (replayDirector.pending && __G.kcAt !== undefined) replayDirector.pending.startAt = __G.kcAt;
-            const ef = replayDirector.endFrame, out = __G.kcFrames = [];
-            __G.kcUndo = () => { replayDirector.endFrame = ef; };
+            const ef = replayDirector.endFrame, bf = replayDirector.beginFrame, out = __G.kcFrames = [];
+            __G.kcUndo = () => { replayDirector.endFrame = ef; replayDirector.beginFrame = bf; __G.kcHold = false; };
+            // V2.3 (gate, review round 2): the killer's box on screen through the replay camera of the frame just drawn (the
+            // world and the camera are put back by endFrame), for the killer's crop
             replayDirector.endFrame = function () {
                 if (this.clip && out.length < 400) { const e = __killer, slot = V23.bots._state.slots[e.slot | 0]; out.push(Object.assign(__G.kitOf(e), { shown: e.renderActive, rep: slot ? slot.rep : null, pt: this.pt })); }
+                if (this.clip) __G.kcBox = __killer.renderActive ? __G.botBox([__killer], camera) : null;
                 return ef.apply(this, arguments);
+            };
+            // V2.3 (gate, review round 2): the clip held on its frame for a capture (__G.kcHold): the replay clock's last
+            // reading kept at now, so the frame's real dt is 0 and pt stands still while the game keeps drawing it. With
+            // __G.kcFront the held frame is drawn from an evidence camera 2.6 m in front of the killer, looking at it (V2.2's
+            // kill cam looks over its shoulder); endFrame puts the player's camera back as it does after every replay frame
+            __G.kcHold = false; __G.kcFront = false;
+            replayDirector.beginFrame = function (now) {
+                if (__G.kcHold && this.clip) this.lastReal = now;
+                const r = bf.apply(this, arguments);
+                if (__G.kcFront && this.clip && this.clip.kind === 'killcam') __G.frontOf(__killer, 2.6);
+                return r;
             };
         });
         await P.until(() => !!replayDirector.clip, null, 60000).catch(() => {});
@@ -1816,6 +2033,8 @@ async function combat(P, pilot, bag) {
         s.expect(mid.inGroup && mid.v22Hidden && mid.visible && mid.meshes >= 1 && mid.meshes <= 6, `the ghost stands in V2.2's ghost group, at most 6 meshes (${mid.meshes})`);
         await P.shot(s, 'killcam');
         await firstEvent(P, s, km, 3);
+        // V2.3 (gate, review round 2): the killer for the eye: in the kill cam as drawn the compact recap covers its body
+        const kk = await killerShot(P, s, 'killcam-killer', false);
         const kc = await P.evaluate(() => ({ frames: __G.kcFrames.length, drawn: __G.kcFrames.filter((f) => f.shown && f.page && f.visible && f.mask === f.want && f.count > f.k && Math.floor(f.flags + 1e-4) % 2 === 1).length,
             hidden: __G.kcFrames.filter((f) => !f.shown).length }));
         s.ev('killcamFrames', kc);
@@ -1836,7 +2055,9 @@ async function combat(P, pilot, bag) {
             __G.kcReuse = { n0: __G.kcFrames.length, k0: V23.replay._stats.kitOverrides };
             return { how, tries, live: e.agentId, liveIdx: e.lookIdx, omenIdx: AGENT_ORDER.indexOf('omen'), omenMask: V23.bots._kitMask('omen', tier), liveMask: V23.bots._kitMask(e.agentId, tier), n0: __G.kcReuse.n0, clip: !!replayDirector.clip };
         });
-        await P.until((n0) => __G.kcFrames.filter((f, i) => i >= n0 && f.shown).length >= 4 || !replayDirector.clip, ru.n0, 90000).catch(() => {});
+        // (V2.3 (gate, review round 2): once 4 frames after the reuse have shown the killer the clip is held on its frame,
+        // so the reused captures and the recap's check below still find it playing; Space ends it as before)
+        await P.until((n0) => { const ok = __G.kcFrames.filter((f, i) => i >= n0 && f.shown).length >= 4; if (ok) __G.kcHold = true; return ok || !replayDirector.clip; }, ru.n0, 90000).catch(() => {});
         const rr = await P.evaluate((o) => {
             const F = __G.kcFrames.slice(__G.kcReuse.n0), shown = F.filter((f) => f.shown);
             return { frames: F.length, shown: shown.length, reps: [...new Set(shown.map((f) => f.rep))], masks: [...new Set(shown.map((f) => f.mask))],
@@ -1847,6 +2068,7 @@ async function combat(P, pilot, bag) {
         s.expect(ru.clip && ru.live !== 'omen' && ru.omenMask !== ru.liveMask, `the killer's slot reused as ${ru.live} (${ru.how}) while the kill cam plays, a kit unlike Omen's`, ru);
         s.expect(rr.shown >= 1 && rr.omenKit === rr.shown && rr.overrides >= rr.shown, `every replay frame after the reuse draws the recorded Omen kit through kitRep (${rr.omenKit} of ${rr.shown} frames: rep ${rr.reps}, mask ${rr.masks}; ${rr.overrides} kit overrides)`, rr);
         await P.shot(s, 'killcam-reused');
+        const kr = await killerShot(P, s, 'killcam-reused-killer', true);
         // the recap during the clip (V2.2's fade and slide finished)
         await P.until(() => { const el = document.getElementById('death-recap'); return el && el.classList.contains('visible') && getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0; }, null, 30000).catch(() => {});
         // during the clip, at the compact size (520 px wide or 300 px tall and less), the recap keeps the killer line and the
@@ -1871,6 +2093,36 @@ async function combat(P, pilot, bag) {
         const liveKit = await P.evaluate(() => { const k = __G.kitOf(__killer), st = V23.bots._state.slots[__killer.slot | 0]; return { agent: __killer.agentId, rep: st ? st.rep : null, mask: k.mask, want: k.want, visible: k.visible }; });
         s.ev('killcamReusedAfter', liveKit);
         s.expect(liveKit.rep === -1 && liveKit.mask === liveKit.want, `after the clip the reused slot draws its live agent's kit (${liveKit.agent}: rep ${liveKit.rep}, mask ${liveKit.mask})`, liveKit);
+        // V2.3 (gate, review round 2): the same slot after the clip, met face to face (you 2.6 m in front of it, the bot
+        // turned toward the map's start, the HUD hidden for the capture): its live agent's kit, the contrast to the kill
+        // cam's front crops, where that slot draws the recorded Omen kit through kitRep
+        let after = null;
+        if (!NO_SHOTS) {
+            await P.evaluate(() => {
+                __G.meetBot(__killer, 2.6);
+                const st = document.createElement('style');
+                st.className = 'v23-gate-hide';
+                st.textContent = '#ui-root > *:not(#ult-cue):not(.screen-fx-overlay) { visibility: hidden !important; }';
+                document.head.appendChild(st);
+            });
+            await P.frames(3);
+            after = await P.evaluate(() => ({ box: __G.botBox([__killer], camera), agent: __killer.agentId, shown: __killer.renderActive && __killer.mesh.visible, kit: __G.kitOf(__killer) }));
+            await P.shot(s, 'killcam-after-live');
+            if (after.box) await P.shot(s, 'killcam-after-live-crop', Object.assign({ zoom: 2 }, after.box));
+            await P.evaluate(() => { for (const st of document.querySelectorAll('style.v23-gate-hide')) st.remove(); });
+            s.expect(!!after.box && after.shown && after.kit.mask === after.kit.want, `after the clip the reused slot (${after.agent}) is in your view for its capture, drawing its own kit`, after);
+        }
+        // V2.3 (gate, review round 2): what each capture of this step shows (the kit checks above are the per-frame records:
+        // instanceKit and kitRep as each replay frame drew the killer; the images are for the eye)
+        s.ev('shotNotes', {
+            'recap-at-death': 'the death recap as drawn at death (the kill cam held in its 650 ms pending window)',
+            killcam: "the kill cam as drawn: the killer's agent named in the overlay, your pilot's ghost ahead; at 480x270 the compact recap covers the killer's body",
+            'killcam-killer': `the same clip held on one frame (${kk && kk.t} ms into it) with the recap hidden for the capture: the killer's body from V2.2's over-the-shoulder camera; '-front-crop': that held frame drawn from the evidence camera 2.6 m in front of the killer (the overlay hidden too): the Omen kit as drawn on the killer's slot`,
+            'killcam-reused': `the clip after the killer's slot was reused as ${ru.live}: the slot still draws the recorded Omen kit (through V23.bots.kitRep), so it looks like killcam by design; the proof that the kit came through kitRep is the per-frame record (killcamReused: rep, instanceKit mask, kit overrides)`,
+            'killcam-reused-killer': `the reused clip held (${kr && kr.t} ms into it), the recap hidden, and its front crop: the recorded Omen kit on a slot whose live agent is ${ru.live}`,
+            recap: 'the recap during the kill cam (its compact replay layout at 480x270)',
+            'killcam-after-live': `the same slot after the clip, met face to face (the HUD hidden), and its crop: its live agent's kit (${after ? after.agent : ru.live}), not Omen's`
+        });
     });
     // ---- 7. a Match round won by you: the MVP card poses your pilot --------------------------------------------------------
     if (STEPS.has(7)) await runStep(P, pilot, 7, 'a Match round won by you: the round MVP card poses your pilot through renderPose', bag, async (s) => {
