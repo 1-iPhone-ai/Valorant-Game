@@ -18,7 +18,8 @@
 //                 clicks on the ability rows, a click on LOCK IN
 //       keyboard  arrows to the card, the bound C/Q/E/X keys, Shift+arrows turn, R resets, Enter locks in
 //       pad       a simulated standard pad (as tests/controller.test.js makes one): D-pad focus, X and the triggers
-//                 preview, the right stick turns, R3 resets, Start locks in (rumble through gamepadController.rumble);
+//                 preview, the right stick turns, R3 resets, Start locks in (rumble only through gamepadController.rumble:
+//                 the pad's playEffect calls equal the helper's calls);
 //                 a button press lasts exactly one gamepadController.poll, as a quick press does at 60 fps (held across
 //                 two of the slow software frames it would be a long press: V2.2's D-pad auto-repeat after 380 ms)
 //       touch     a hasTouch page: a tap on the card, a one-finger drag, a pinch, a double-tap reset, taps on the ability
@@ -742,7 +743,9 @@ async function step2(P, pilot, bag) {
         s.expect(L.agent === pilot, `game.activeAgent is ${pilot} (${L.agent})`);
         s.expect(!L.picker && !L.menu && !L.selecting, 'the picker and the start screen closed: play starts', L);
         s.expect(!L.stage && !L.showcase, 'the stage closed with the lock (nothing drawn over play)', L);
-        if (P.input === 'pad') s.expect(L.rumbleCalls >= 1 && (!L.gpVibration || L.rumble >= 1), 'Start locks in with rumble through gamepadController.rumble', L);
+        // (the helper plays one effect per call while gpVibration is on: as many effects as helper calls means no rumble
+        // went to the pad's vibrationActuator any other way)
+        if (P.input === 'pad') s.expect(L.rumbleCalls >= 1 && (!L.gpVibration || L.rumble === L.rumbleCalls), `Start locks in with rumble, only through gamepadController.rumble (${L.rumbleCalls} helper calls, ${L.rumble} effects)`, L);
         await firstEvent(P, s, lk);
         const r0 = await P.evaluate(() => V23.stage._state().stats.renders);
         await P.frames(3);
