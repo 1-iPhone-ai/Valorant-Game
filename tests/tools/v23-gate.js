@@ -44,8 +44,9 @@
 //  what a step looks at), and you are kept alive where you are not meant to die.
 //  3. Wave on Ascent (rebuildMapPreset('ascent'), Bot Ability AI on): first person shows the pilot's sleeves, gloves
 //     and wrist (V23.fp.state against the look, plus screenshots: the first-person, cast and reload captures are taken at
-//     --vm-viewport (800x450) with the HUD hidden for the capture, the full frame and a 2x crop of the viewmodel's
-//     corner, '-crop'); C, Q, E and X (U grants the ultimate) are cast by
+//     --vm-viewport (800x450) with the HUD hidden for the capture, the full frame and the viewmodel's band, the bottom
+//     60% of the view at 2x, '-crop'; at the hip the rifle's hands sit under the frame, V2.2's framing, so a second
+//     first-person capture raises the rifle into view for the shot, as tests/tools/fp-shots.js does); C, Q, E and X (U grants the ultimate) are cast by
 //     their bound keys through the game's keydown handler and agentSystem.castAbility, each stepped on a 16 ms clock
 //     (castFX and vmAnim run on the real clock, longer than a cast clip in software frames): the look's gesture plays,
 //     the palette motif plays at its release key (the AudioContext nodes made there are spied, as
@@ -1465,7 +1466,8 @@ const COMBAT = String.raw`
 // V2.3 (gate): the first-person, cast and reload captures (review round 1: at 480x270 the HUD covers the viewmodel, so the
 // shots showed no sleeve, glove or wrist kit). Taken at --vm-viewport (800x450) with the HUD hidden for that capture
 // (every child of #ui-root but the #ult-cue vignette and the screen-effect overlays), the full frame and a 2x crop of the
-// viewmodel's corner (the right 60% and bottom 60% of the view), then the play viewport and the HUD put back
+// viewmodel's band (the bottom 60% of the view, full width: a cast hand may rise on either side of the gun), then the
+// play viewport and the HUD put back
 async function vmShot(P, step, name) {
     if (NO_SHOTS) return;
     await P.page.setViewportSize({ width: VMW, height: VMH });
@@ -1477,7 +1479,7 @@ async function vmShot(P, step, name) {
     });
     await P.frames(3);
     await P.shot(step, name);
-    await P.shot(step, name + '-crop', { x: Math.round(VMW * 0.4), y: Math.round(VMH * 0.4), width: Math.round(VMW * 0.6), height: Math.round(VMH * 0.6), scale: 2 });
+    await P.shot(step, name + '-crop', { x: 0, y: Math.round(VMH * 0.4), width: VMW, height: Math.round(VMH * 0.6), scale: 2 });
     await P.evaluate(() => { const st = document.getElementById('v23-gate-nohud'); if (st) st.remove(); });
     await P.page.setViewportSize({ width: VW, height: VH });
     await P.frames(3);
@@ -1506,6 +1508,20 @@ async function combat(P, pilot, bag) {
         await P.evaluate(() => { const cc = characterController; camera.rotation.set(-0.35, cc.targetRotation ? cc.targetRotation.y : camera.rotation.y, 0, 'YXZ'); });
         await P.frames(2);
         await vmShot(P, s, 'first-person');
+        // V2.3 (gate): at the hip the rifle keeps V2.2's framing, its hands under the frame's edge (tests/tools/fp-shots.js
+        // says the same), so a second capture raises it into view for the shot only, as fp-shots.js's rifle-raised does
+        // (hipPos 30 cm up and 6 cm in, pitched up 0.25 rad, the model put there at once), then puts the pose back exactly
+        await P.evaluate(() => {
+            const w = game.weapons[game.activeWeapon], m = w.model, h = w.hipPos || { x: 0.3, y: -0.3, z: -0.5 }, sx = (game.userSettings && game.userSettings.leftHanded) ? -1 : 1;
+            window.__gateRaise = { w, hip: w.hipPos, pos: { x: m.position.x, y: m.position.y, z: m.position.z }, rx: m.rotation.x };
+            w.hipPos = { x: h.x - 0.06, y: h.y + 0.3, z: h.z + 0.04 };
+            m.position.set((h.x - 0.06) * sx, h.y + 0.3, h.z + 0.04);
+            m.rotation.x += 0.25;
+        });
+        await P.frames(2);
+        await vmShot(P, s, 'first-person-raised');
+        await P.evaluate(() => { const r = window.__gateRaise; r.w.hipPos = r.hip; r.w.model.position.set(r.pos.x, r.pos.y, r.pos.z); r.w.model.rotation.x = r.rx; window.__gateRaise = null; });
+        await P.frames(2);
         const kb = await P.evaluate(() => Object.assign({}, game.userSettings.keybinds));
         for (const slot of ['c', 'q', 'e', 'x']) {
             const mk = await mark(P, 'first cast ' + slot);
