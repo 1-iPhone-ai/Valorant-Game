@@ -118,3 +118,140 @@ test('Agent Identity off from boot: nothing built, the off-hand drawRange follow
     assert.equal(stalls, 0, 'no stalls');
     assert.deepEqual(errors, []);
 });
+
+// V2.3 (gate, review 2): a second boot with Agent Identity saved 'off', switched on in live play through the settings pill
+// after the warm-up (V23.core.applySettings(cfg, 'agentIdentity'): the first switch-on builds the set there, design 2.5).
+// The build after the warm-up upload-draws the rest set (every agent's arm pair, forearm halves and cast forearms) and the
+// active agent's warm set (the cast pose geometries and the guns' grouped hands, which the rest set does not hold), so
+// nothing uploads in play afterwards: 0 gl.bufferData and 0 texImage calls across the first cast and ultimate, the
+// tactical and empty reloads on the rifle and the pistol, the first sniper equip with its reload (the sniper's hands are
+// outside the view at rest) and the first knife equip (review 2 found 10 gl.bufferData calls there: the cup pose's index
+// at the first tactical reload and the pistol, sniper and knife grouped hands at each gun's first view, when the rest
+// set's draw marked the active set drawn and its warm draw was skipped).
+// Every V2.2 first use of these walks (the guns' parts, magFX drops, spare magazines) runs with identity off before the
+// switch, so what is recorded after it is the switch's own. Programs == watermark, no stalls, no page errors.
+test('gate: identity switched on after the warm-up upload-draws the whole first-person set at the switch; nothing uploads in play', { timeout: 600000 }, async () => {
+    const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initArg: SETTINGS_KEY, initScript: (key) => {
+        // headless pointer lock leaks renderer memory when play resumes many times
+        Element.prototype.requestPointerLock = function () {};
+        document.exitPointerLock = function () {};
+        try { const o = JSON.parse(localStorage.getItem(key) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(key, JSON.stringify(o)); } catch (e) {}
+    } });
+    const pre = await evaluate(() => ({ enabled: V23.core.enabled(), built: V23.fp.state.built, watermark: perfTelemetry.programWatermark }));
+    assert.deepEqual([pre.enabled, pre.built, pre.watermark > 0], [false, false, true], 'identity off from boot, nothing built, the warm-up done');
+    await evaluate(() => {
+        window.updateEnemies = () => {};
+        try { tacticalEnhancements.toggleWingmanAI(false); } catch (e) {}
+        game.userSettings.weaponAnims = 'v23';
+        game.userSettings.infiniteAmmo = false;
+        // the GL spy: every gl.bufferData and texImage* call while __rec is on, with the point it came at and the array it
+        // uploaded (named afterwards by the geometry that holds it)
+        const gl = renderer.getContext();
+        window.__up = []; window.__rec = false; window.__pt = '';
+        for (const fn of ['bufferData', 'texImage2D', 'texImage3D', 'compressedTexImage2D']) {
+            const f = gl[fn];
+            if (typeof f !== 'function') continue;
+            gl[fn] = function () { if (window.__rec) __up.push({ at: __pt, fn: fn, data: fn === 'bufferData' ? arguments[1] : null }); return f.apply(this, arguments); };
+        }
+        window.__name = (arr) => {
+            if (!arr || typeof arr === 'number') return String(arr);
+            const hits = new Set();
+            const look = (g, label) => {
+                if (!g) return;
+                if (g.index && g.index.array === arr) hits.add(label + ':' + (g.name || 'geometry') + ':index');
+                for (const k in g.attributes) if (g.attributes[k].array === arr) hits.add(label + ':' + (g.name || 'geometry') + ':' + k);
+            };
+            for (const sc of [viewmodelScene, scene]) sc.traverse((o) => { if (o.geometry) look(o.geometry, o.name || o.type); });
+            return hits.size ? [...hits].join(' | ') : 'unnamed ' + arr.constructor.name + '(' + arr.length + ')';
+        };
+        // a reload set up and stretched (its clip made 1e8 ms long) so each point is a rendered frame however slow they are
+        window.__reload = (gun, ammo) => {
+            if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            game.reloading = false; equipGun(gun);
+            if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            const w = game.weapons[game.activeWeapon]; w.ammo = ammo; reload();
+            const c = vmAnim.clip; c.dur = 1e8; window.__walk = c;
+            return { active: game.activeWeapon, clip: c.kind };
+        };
+        // a cast's first-person part (castFX.start: H16.2 starts the look's gesture), stretched the same way
+        window.__cast = (key) => {
+            const [a, slot] = key.split('.'), kind = slot === 'x' ? 'ult' : 'cast';
+            if (castFX.active) { castFX.active = null; castFX.hide(); }
+            castFX.start(kind, AGENT_DEFS[a].themeColor, key);
+            castFX.active.dur = 1e8; window.__walk = castFX.active;
+        };
+        // the knife taken out, its draw stretched the same way
+        window.__equip = (slot) => {
+            if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            game.reloading = false;
+            switchWeapon(slot);
+            const c = vmAnim.clip;
+            if (c) c.dur = 1e8;
+            window.__walk = c || { start: 0 };
+            return { active: game.activeWeapon, clip: c ? c.kind : null };
+        };
+    });
+    const PTS = [0.05, 0.12, 0.2, 0.3, 0.5, 0.7, 0.85];
+    const equips = [];
+    const walk = async (label, setup, arg) => {
+        const r = await evaluate(([s, a]) => window[s](...a), [setup, arg]);
+        if (/sniper|knife/.test(label)) equips.push(Object.assign({ label }, r));
+        for (const p of PTS) {
+            await evaluate(([p, l]) => { window.__pt = l + '@' + p; __walk.start = performance.now() - p * 1e8; }, [p, label]);
+            await frames(1);
+        }
+        await evaluate(() => {
+            window.__pt = 'end';
+            if (vmAnim.clip === __walk) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            if (castFX.active === __walk) { castFX.active = null; castFX.hide(); }
+            game.reloading = false;
+        });
+        await frames(1);
+    };
+    const walks = async (pfx) => {
+        await walk(pfx + ':cast', '__cast', ['jett.c']);
+        await walk(pfx + ':ult', '__cast', ['jett.x']);
+        await walk(pfx + ':tactical', '__reload', ['vandal', 1]);
+        await walk(pfx + ':empty', '__reload', ['vandal', 0]);
+        await walk(pfx + ':pistol-tactical', '__reload', ['classic', 1]);
+        await walk(pfx + ':pistol-empty', '__reload', ['classic', 0]);
+        // the sniper's first equip with its first reload (at rest its hands are outside the view: the reload brings them in)
+        await walk(pfx + ':sniper', '__reload', ['operator', 1]);
+        await walk(pfx + ':knife', '__equip', ['knife']);
+    };
+    // V2.2's own first uses, identity off
+    await walks('off');
+    await evaluate(() => { equipGun('vandal'); if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]); });
+    await frames(3);
+    const take = () => evaluate(() => { const r = __up.map((u) => ({ at: u.at, fn: u.fn, what: __name(u.data) })); __up.length = 0; return r; });
+    // the switch-on, in live play, through the settings pill (applySettings(cfg, 'agentIdentity'))
+    const sw = await evaluate(() => {
+        window.__up.length = 0; window.__rec = true; window.__pt = 'switch';
+        document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click();
+        window.__pt = 'after-switch';
+        const st = V23.fp.state;
+        return { enabled: V23.core.enabled(), built: st.built, applied: st.applied, builds: st.builds, restDrawn: st.restDrawn, sets: st.setsDrawn.length, uploads: st.agentUploads, n: AGENT_ORDER.length,
+            play: !game.paused && !game.agentPickerOpen && !mainMenu.open };
+    });
+    await frames(3);
+    const atSwitch = await take();
+    const rest = await evaluate(() => V23.fp.state.rest);
+    assert.deepEqual([sw.enabled, sw.built, sw.applied, sw.builds, sw.play], [true, true, true, 1, true], 'the pill turned identity on in live play: built and applied once, at the switch');
+    // identity on, the same walks: the first cast and ultimate, the reloads, the sniper and the knife
+    await walks('on');
+    await frames(3);
+    const after = await take();
+    await evaluate(() => { window.__rec = false; });
+    console.log('V23SWITCHON ' + JSON.stringify({ sw, atSwitch: atSwitch.length, after: after.length, equips }));
+    for (const e of equips) assert.equal(e.active, e.label.endsWith('knife') ? 'knife' : 'sniper', `${e.label}: the gun is out`);
+    assert.deepEqual(after, [], 'after the switch-on: the first cast and ultimate, the tactical and empty reloads (rifle and pistol) and the first sniper and knife equips upload nothing (gl.bufferData, texImage)');
+    assert.ok(atSwitch.length > 0, `the switch's build uploaded its set there (${atSwitch.length} calls)`);
+    assert.deepEqual([sw.restDrawn, sw.sets, rest], [sw.n, sw.n, null], `the switch's build drew every agent's set (the rest set: ${sw.restDrawn} of ${sw.n}), then dropped it`);
+    assert.equal(sw.uploads, 1, 'and drew the active agent\'s warm set (the cast pose geometries and the guns\' grouped hands), which the rest set does not hold');
+    const ga = await evaluate(() => ({ grouped: !!game.weapons.rifle.model.children.find((c) => c.userData.isHands).geometry.userData.v23Src, arm: game.weapons.rifle.model.children.some((c) => c.userData.isAgentArm) }));
+    assert.deepEqual(ga, { grouped: true, arm: true }, 'identity applied: the grouped hands and the arms');
+    const [programs, watermark, stalls] = await programState(page);
+    assert.equal(programs, watermark, 'no shader compiled after the warm-up');
+    assert.equal(stalls, 0, 'no first-use stalls');
+    assert.deepEqual(errors, []);
+});

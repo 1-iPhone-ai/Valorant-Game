@@ -21547,13 +21547,18 @@
                 const A = S.armA, ca = S.castA;
                 if (!A || !ca || !S.warmSet || !S.applied) return;
                 const rest = !!S.rest && typeof perfTelemetry !== 'undefined' && perfTelemetry.programWatermark > 0;
-                if (A.up === ca && !rest) return;
+                // V2.3 (gate, review 2): whether the active agent's warm set still needs its draw is read before the rest
+                // set's draw: that draw marks every agent's set drawn (_restDrawn), the active one's included, but the warm
+                // set also holds the cast pose geometries and the guns' grouped hands, which the rest set does not (review 2:
+                // a switch-on after the warm-up skipped this draw, and 10 gl.bufferData calls landed in play)
+                const need = A.up !== ca;
+                if (!need && !rest) return;
                 if (S.inFrame) {
                     if (typeof queueMicrotask === 'function') queueMicrotask(_uploadActive); else Promise.resolve().then(_uploadActive);
                     return;
                 }
                 if (rest && V23.core && V23.core.uploadDraw) V23.core.uploadDraw(S.rest);
-                if (A.up === ca) return;
+                if (!need) return;
                 _upload();
                 A.up = ca;
                 S.agentUploads++;
