@@ -239,14 +239,14 @@ const PAGE_LIB = (cfg) => {
     const N = cfg.capacity || 60000;
     // One row per animate callback, preallocated (the log allocates nothing per frame, so it adds no GC work to the
     // frames it measures). iv / cpu of row k are written by callback k + 1 (perfTelemetry pairs them there).
-    const COLS = ['fr', 'ts', 'iv', 'cpu', 'wall', 'st', 'pg', 'wm', 'dc', 'bdb', 'bdc', 'upb', 'hz', 'dmg'];
+    const COLS = ['fr', 'ts', 'iv', 'cpu', 'wall', 'st', 'pg', 'wm', 'dc', 'bdb', 'bdc', 'upb', 'hz', 'dmg', 'sbb', 'sms'];
     const L = {};
     for (const c of COLS) L[c] = new Float64Array(N).fill(NaN);
     const H = window.__hitch = {
         hasV23, L, N, k: 0, cur: -1, tags: {}, armed: null, open: null, done: {}, ids: 0, tail: cfg.tail | 0, errors: [],
         lastRun: -1, lastHead: -1, raw: { st: 0, bdb: 0, bdc: 0, upb: 0 }, off: { st: 0, bdb: 0, bdc: 0, upb: 0 }, resets: 0,
         hold: null, pvc: null, lastTs: null, worn: {}, wornAtStart: null, pagesCreated: 0, damage: 0, damageCalls: 0, clamped: 0, allowDeath: false,
-        minHealth: cfg.minHealth || 25, overflow: false, castStarts: 0
+        minHealth: cfg.minHealth || 25, overflow: false, castStarts: 0, stagedBytes: 0, stagedMs: 0
     };
     const tag = (k, s) => { (H.tags[k] = H.tags[k] || []).push(s); };
     H.tag = tag;
@@ -341,6 +341,7 @@ const PAGE_LIB = (cfg) => {
         L.st[k] = cum('st', P.firstUseStalls); L.bdb[k] = cum('bdb', P.glBufferDataBytes); L.bdc[k] = cum('bdc', P.glBufferDataCalls); L.upb[k] = cum('upb', P.glUploadBytes);
         L.pg[k] = renderer.info.programs ? renderer.info.programs.length : 0; L.wm[k] = P.programWatermark; L.dc[k] = renderer.info.render.calls;
         L.hz[k] = hazards(); L.dmg[k] = H.damage;
+        L.sbb[k] = H.stagedBytes; L.sms[k] = H.stagedMs;
         if (hasV23) for (let i = 0; i < enemyObjects.length; i++) { const e = enemyObjects[i]; if (e.agentId && shown(e) && !H.worn[e.agentId]) H.worn[e.agentId] = k + 1; }
         const c = H.open;
         if (c && c.k0 >= 0) {
@@ -383,6 +384,17 @@ const PAGE_LIB = (cfg) => {
     if (has('castFX') && typeof castFX.start === 'function') {
         const real = castFX.start;
         castFX.start = function () { H.castStarts++; return real.apply(this, arguments); };
+    }
+    // V2.3: the staged builder's share of each frame (design 2.5: V23.core.stagedStep, each frame from V23.stage.update,
+    // builds the LOD queue while the menu or picker is open, in post-round, while you are dead or a killcam is pending):
+    // its time and the gl.bufferData bytes its upload draws made, so an event's own uploads and work read apart from it
+    if (hasV23 && V23.core && typeof V23.core.stagedStep === 'function') {
+        const real = V23.core.stagedStep;
+        V23.core.stagedStep = function () {
+            const b0 = perfTelemetry.glBufferDataBytes, t0 = realPerf();
+            try { return real.apply(this, arguments); }
+            finally { H.stagedMs += realPerf() - t0; const d = perfTelemetry.glBufferDataBytes - b0; if (d > 0) H.stagedBytes += d; }
+        };
     }
     // V2.3's release-key sounds mark the gesture's release frame (FP calls V23.audio.motif there, ultSting at an
     // ultimate's t0)
@@ -773,7 +785,9 @@ const PAGE_LIB = (cfg) => {
         const med = (a) => { if (!a.length) return null; const s = Float64Array.from(a).sort(), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
         const frames = [];
         // [offset from the trigger, interval, animate CPU, callback wall ms, draw calls, gl.bufferData bytes, bufferSubData bytes, tags]
-        for (let k = first; k <= c.end; k++) frames.push([k - c.k0, r6(L.iv[k]), r6(L.cpu[k]), r6(L.wall[k]), L.dc[k], k > 0 ? L.bdb[k] - L.bdb[k - 1] : 0, k > 0 ? L.upb[k] - L.upb[k - 1] : 0, (H.tags[k] || []).join(' ')]);
+        // [..., tags, the staged builder's gl.bufferData bytes in the frame, its ms in the frame (V2.3)]
+        for (let k = first; k <= c.end; k++) frames.push([k - c.k0, r6(L.iv[k]), r6(L.cpu[k]), r6(L.wall[k]), L.dc[k], k > 0 ? L.bdb[k] - L.bdb[k - 1] : 0, k > 0 ? L.upb[k] - L.upb[k - 1] : 0, (H.tags[k] || []).join(' '),
+            k > 0 ? L.sbb[k] - L.sbb[k - 1] : 0, k > 0 ? r6(L.sms[k] - L.sms[k - 1]) : 0]);
         const before = first > 0 ? first - 1 : first;
         let pgMax = 0;
         for (let k = first; k <= c.end; k++) if (L.pg[k] > pgMax) pgMax = L.pg[k];
@@ -784,6 +798,7 @@ const PAGE_LIB = (cfg) => {
             frames,
             stalls: L.st[c.end] - L.st[before], programsMax: pgMax, watermark: L.wm[c.end], programsAtEnd: L.pg[c.end],
             bufferDataBytes: L.bdb[c.end] - L.bdb[before], bufferDataCalls: L.bdc[c.end] - L.bdc[before], uploadBytes: L.upb[c.end] - L.upb[before],
+            stagedBufferDataBytes: L.sbb[c.end] - L.sbb[before], stagedMs: r6(L.sms[c.end] - L.sms[before]),
             hazardsMax: Math.max(...frames.map((f, i) => L.hz[first + i])), damageInWindow: L.dmg[c.end] - L.dmg[before]
         };
     };
@@ -859,6 +874,9 @@ async function runEvent(S, kind, a, label, opts) {
     // held to the same rule as the animate CPU, from a median of the same frames: a hitch that is the game's work shows
     // there; time the renderer spent descheduled on a loaded machine does not
     if (tr) await waitFrames(page, args.baseline + 2, label + ': traced baseline');
+    // V2.3: an interrupted preview needs one running to cut: the traced baseline outlasts the preview the previous event
+    // started, so that one is started again here when it has ended (untraced, the event follows it while it runs)
+    if (opts && opts.restart) await page.evaluate((s) => { if (!__hitch.previewRunning()) __hitch.startPreview(s); }, opts.restart);
     const armed = await page.evaluate(([k, a, o]) => __hitch.arm(k, a, o), [kind, a || {}, opts || {}]);
     if (armed.error) throw new Error(label + ': ' + armed.error);
     await waitUntil(page, (id) => __hitch.isDone(id), armed.id, label, 20 * 60000);
@@ -868,7 +886,8 @@ async function runEvent(S, kind, a, label, opts) {
     ev.label = label; ev.session = S.name; ev.run = S.run; ev.load1 = os.loadavg()[0]; ev.at = new Date().toISOString();
     S.events.push(ev);
     S.say(`  ${pad(label, 30)} ${ev.control ? '(control) ' : ''}${ev.pass ? 'pass' : 'FAIL'}  base iv ${fmt(ev.base.iv)} cpu ${fmt(ev.base.cpu)} | worst iv ${fmt(ev.worst.iv.v)}${at(ev.worst.iv)} (rule ${fmt(ev.rule.iv)}) cpu ${fmt(ev.worst.cpu.v)}${at(ev.worst.cpu)} (rule ${fmt(ev.rule.cpu)})` +
-        ` | ${ev.frames.length} fr, stalls ${ev.stalls}, prog ${ev.programsMax}/${ev.watermark}, bufferData ${(ev.bufferDataBytes / 1024).toFixed(1)} KB/${ev.bufferDataCalls}, load ${ev.load1.toFixed(2)}` + (ev.fails.length ? '  [' + ev.fails.join('; ') + ']' : '') +
+        ` | ${ev.frames.length} fr, stalls ${ev.stalls}, prog ${ev.programsMax}/${ev.watermark}, bufferData ${(ev.bufferDataBytes / 1024).toFixed(1)} KB/${ev.bufferDataCalls}` +
+        (ev.stagedBufferDataBytes || ev.stagedMs ? ` (staged builder ${(ev.stagedBufferDataBytes / 1024).toFixed(1)} KB, ${fmt(ev.stagedMs)} ms)` : '') + `, load ${ev.load1.toFixed(2)}` + (ev.fails.length ? '  [' + ev.fails.join('; ') + ']' : '') +
         (ev.warnings.length ? '  (warning: ' + ev.warnings.join('; ') + ')' : ''));
     if (ev.trace) S.say('    ' + traceLine(ev));
     return ev;
@@ -1016,8 +1035,11 @@ function traceFrames(events, r) {
     // V2.3: where the deciding frames' time went (the judged result: worst frames and frames over the rule)
     const prof = traceProfile(events, tid);
     if (!prof) { out.profile = { error: 'no CPU profile in the trace' }; return out; }
-    const pick = [];
-    for (const o of [r.worst && r.worst.cpu && r.worst.cpu.at, r.worst && r.worst.iv && r.worst.iv.at].concat(r.framesOver || [])) if (typeof o === 'number' && pick.indexOf(o) < 0 && pick.length < 5) pick.push(o);
+    const pick = [], th = out.thread && !out.thread.error ? out.thread : null;
+    // V2.3: the main-thread verdict's own frames first (its worst, then those over its rule): the frames whose time was
+    // the page's own work, so the ones whose functions name a hitch's cause
+    const cand = th ? [th.worst && th.worst.at].concat(th.over) : [];
+    for (const o of cand.concat([r.worst && r.worst.cpu && r.worst.cpu.at, r.worst && r.worst.iv && r.worst.iv.at], r.framesOver || [])) if (typeof o === 'number' && pick.indexOf(o) < 0 && pick.length < 6) pick.push(o);
     out.profile = { basis: 'per frame: the callback span\'s sampled ms, then the top functions by self and by inclusive ms (function:line in the build)', frames: [] };
     for (const o of pick.sort((x, y) => x - y)) {
         const sp = spans.get(o);
@@ -1038,8 +1060,11 @@ function traceLine(ev) {
     const th = T.thread;
     let s = (th && !th.error ? `main-thread CPU (trace): base ${fmt(th.base)}, worst ${fmt(th.worst && th.worst.v)} @${th.worst && th.worst.at >= 0 ? '+' : ''}${th.worst ? th.worst.at : '-'} (rule ${fmt(th.rule)}): ${th.pass ? 'within' : 'OVER at ' + th.over.join(',')}; ` : '') +
         `worst cpu frame ${at(ev.worst.cpu).trim()}: rAF span ${fmt(w[1])} ms, on the main thread ${fmt(w[2])} ms (GC ${fmt(w[3])} ms), off the CPU ${fmt(off)} ms`;
-    const pf = T.profile && T.profile.frames && T.profile.frames.find((f) => f.at === ev.worst.cpu.at);
-    if (pf) s += `\n      sampled ${fmt(pf.sampledMs)} ms; inclusive: ` + pf.inclusive.filter((x) => x[1] < 0.95 * pf.sampledMs).slice(0, 6).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') + '\n      self: ' + pf.self.slice(0, 5).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') +
+    // V2.3: the profile shown is the main-thread verdict's worst frame when it is over the rule (the page's own work),
+    // otherwise the worst animate-CPU frame's
+    const pAt = th && !th.error && !th.pass && th.worst ? th.worst.at : ev.worst.cpu.at;
+    const pf = T.profile && T.profile.frames && T.profile.frames.find((f) => f.at === pAt);
+    if (pf) s += `\n      frame ${pAt >= 0 ? '+' : ''}${pAt}: sampled ${fmt(pf.sampledMs)} ms; inclusive: ` + pf.inclusive.filter((x) => x[1] < 0.95 * pf.sampledMs).slice(0, 6).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') + '\n      self: ' + pf.self.slice(0, 5).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') +
         (pf.gaps.length ? `\n      no samples for ${fmt(pf.gapMs)} ms: ` + pf.gaps.slice(0, 2).map((g) => `${fmt(g[0])} ms between [${g[1]}] and [${g[2]}]`).join('; ') : '');
     else if (T.profile && T.profile.error) s += ' (' + T.profile.error + ')';
     return s;
@@ -1078,13 +1103,16 @@ function judge(r, args) {
     if (r.kind === 'interrupt' && !(x.ok && x.interrupted >= 1)) fails.push('no preview was interrupted');
     for (const n of r.notes || []) if (/^no /.test(n)) fails.push(n);
     // design 15's upload bounds, reported beside the result (the probe's pass rule is the frame figures above): at
-    // most 256 KB of new buffers per event, 512 KB for an on-demand figure build
+    // most 256 KB of new buffers per event, 512 KB for an on-demand figure build. V2.3: held to the event's own uploads;
+    // the staged builder's (design 2.5's background builds, which run in a death, a killcam, the picker or a post-round
+    // whatever the event) are reported apart
     const warnings = [];
+    const staged = r.stagedBufferDataBytes || 0, own = r.bufferDataBytes - staged;
     let maxFrameBd = 0, maxAt = null;
-    for (const f of r.frames) if (f[5] > maxFrameBd) { maxFrameBd = f[5]; maxAt = f[0]; }
+    for (const f of r.frames) { const b = f[5] - (f[8] || 0); if (b > maxFrameBd) { maxFrameBd = b; maxAt = f[0]; } }
     const onDemand = !!(x.worldLodBuiltAtDeath || (x.builtNow && x.builtNow.length) || x.uploadsAtRoundEnd);
     const bound = (onDemand ? 512 : 256) * 1024;
-    if (r.bufferDataBytes > bound) warnings.push(`gl.bufferData ${(r.bufferDataBytes / 1024).toFixed(0)} KB in the event's frames (design 15: at most ${bound / 1024} KB per event${onDemand ? ' with an on-demand build' : ''}); largest frame ${(maxFrameBd / 1024).toFixed(0)} KB at +${maxAt}`);
+    if (own > bound) warnings.push(`gl.bufferData ${(own / 1024).toFixed(0)} KB in the event's frames (design 15: at most ${bound / 1024} KB per event${onDemand ? ' with an on-demand build' : ''}); largest frame ${(maxFrameBd / 1024).toFixed(0)} KB at +${maxAt}` + (staged ? ` (besides ${(staged / 1024).toFixed(0)} KB from the staged builder)` : ''));
     // a control event (the variant's respawn with a drawn kit) is reported, not counted: it shows the spawn's own cost
     return Object.assign(r, { rule: R, worst, framesOver: over, missingFrames: missing, pass: fails.length === 0, fails, warnings, maxFrameBufferData: { bytes: maxFrameBd, at: maxAt }, control: r.kind === 'respawn' });
 }
@@ -1210,8 +1238,8 @@ async function sessionShowroom(S) {
                 await page.evaluate((s) => __hitch.startPreview(s), SLOTS[slotI++ % 4]);
                 await settle(S, 0);
             }
-            const slot = SLOTS[slotI++ % 4];
-            await runEvent(S, 'interrupt', { slot }, `interrupted preview ${i + 1} (${slot})`, { when: 'previewHalf' });
+            const prev = SLOTS[(slotI - 1) % 4], slot = SLOTS[slotI++ % 4];
+            await runEvent(S, 'interrupt', { slot }, `interrupted preview ${i + 1} (${slot})`, { when: 'previewHalf', restart: prev });
         }
     }
 }
@@ -1266,6 +1294,7 @@ function makeReport(ctx, status) {
         skippedProbes: ctx.skipped.map((p) => ({ probe: p, why: 'the build has no V2.3 namespace (no such event)' })),
         rule: 'every event frame at most max(2 x median, median + 12 ms) of the ' + args.baseline + ' recorded frames before the trigger, on the frame interval and on animate CPU; first-use stalls 0; programs == watermark',
         frameBasis: 'iv: perfTelemetry frame interval following the frame (rAF timestamps); cpu: that frame\'s animate() CPU (perfTelemetry); the event\'s action runs inside animate right after gamepadController.poll',
+        frameColumns: '[offset from the trigger, iv, cpu, callback wall ms, draw calls, gl.bufferData bytes, bufferSubData bytes, tags, the staged builder\'s gl.bufferData bytes (V2.3), its ms (V2.3)]',
         launcher: { kind: 'harness', note: 'headless SwiftShader (tests/harness.js LAUNCH_ARGS)' },
         machine: { cpus: os.cpus().length, node: process.version, loadAtStart: ctx.loadAtStart, loadAtEnd: ctx.loadAtEnd || null },
         contaminatedSessions: sess.filter((s) => s.contaminated).map((s) => s.name + '#' + s.run),
@@ -1361,7 +1390,7 @@ async function main() {
 }
 
 // the pure parts, for tests/hitch-tool.test.js (no browser); run as a command, the tool starts here
-module.exports = { parseArgs, planSessions, judge, rule, fileInfo, traceFrames, traceProfile, profileWindow, ALL_PROBES, V23_ONLY, CAST_AIM };
+module.exports = { parseArgs, planSessions, judge, rule, fileInfo, traceFrames, traceLine, traceProfile, profileWindow, ALL_PROBES, V23_ONLY, CAST_AIM };
 if (require.main === module) {
     main().catch(async (e) => {
         console.error(e && e.stack || e);

@@ -80,6 +80,12 @@ test('judge: the event must have happened; a control is not counted; uploads war
     assert.match(up.warnings.join(), /400 KB .*at most 256 KB per event.*largest frame 300 KB at \+0/);
     const od = hitch.judge(result({ kind: 'killcam', marks: [['clip', 104]], extra: { worldLodBuiltAtDeath: true }, bufferDataBytes: 400 * 1024 }), ARGS);
     assert.deepEqual(od.warnings, [], 'an on-demand figure build may upload 512 KB');
+    // V2.3: the staged builder's uploads (design 2.5's background builds in a death or the picker) are reported apart
+    const st = hitch.judge(result({ kind: 'killcam', marks: [['clip', 104]], extra: { worldLodBuiltAtDeath: true }, bufferDataBytes: 873 * 1024, stagedBufferDataBytes: 800 * 1024,
+        frames: [[0, 34, 6, 6, 200, 73 * 1024, 0, 'killcam', 0, 0], [1, 34, 6, 6, 200, 800 * 1024, 0, '', 800 * 1024, 2.5]] }), ARGS);
+    assert.deepEqual(st.warnings, [], 'the event\'s own 73 KB are within its bound');
+    const st2 = hitch.judge(result({ bufferDataBytes: 1100 * 1024, stagedBufferDataBytes: 800 * 1024, frames: [[0, 34, 6, 6, 200, 300 * 1024, 0, '', 0, 0], [1, 34, 6, 6, 200, 800 * 1024, 0, '', 800 * 1024, 2]] }), ARGS);
+    assert.match(st2.warnings.join(), /300 KB .*largest frame 300 KB at \+0 \(besides 800 KB from the staged builder\)/);
 });
 
 test('--trace: each event frame\'s span, GC and the functions its time went to (a synthetic trace)', () => {
@@ -133,6 +139,18 @@ test('--trace: the main-thread CPU verdict (traced baseline median, the same rul
     assert.deepEqual([t.thread.n, t.thread.base, t.thread.rule, t.thread.worst, t.thread.over, t.thread.pass], [12, 5, 17, { v: 18, at: 2 }, [2], false]);
     const short = hitch.traceFrames(events.slice(16), r);
     assert.match(short.thread.error, /holds 4 baseline frames/, 'too short a traced baseline gives no verdict');
+    // the frame over the thread rule is profiled even when perfTelemetry's verdict names another, and it is the one shown
+    const url = 'file:///x/(V2.3)%20valorant-fps.html', samples = [], deltas = [];
+    let last = 102e5;
+    for (let t = 102e5 + 500; t < 102e5 + 18500; t += 1000) { samples.push(t < 102e5 + 12000 ? 3 : 2); deltas.push(t - last); last = t; }
+    const nodes = [{ id: 1, callFrame: { functionName: '(root)', scriptId: 0 } }, { id: 2, parent: 1, callFrame: { functionName: 'animate', url, lineNumber: 71744 } }, { id: 3, parent: 2, callFrame: { functionName: 'roundMvp', url, lineNumber: 64278 } }];
+    events.push({ name: 'Profile', ph: 'P', pid: 1, tid: 7, id: '0x2', ts: 102e5, args: { data: { startTime: 102e5 } } }, { name: 'ProfileChunk', ph: 'P', pid: 1, tid: 9, id: '0x2', ts: 102e5 + 1, args: { data: { cpuProfile: { nodes, samples }, timeDeltas: deltas } } });
+    const r1 = Object.assign({}, r, { framesOver: [1] });
+    const tp = hitch.traceFrames(events, r1);
+    assert.deepEqual(tp.profile.frames.map((f) => f.at), [0, 1, 2], 'the thread verdict\'s worst frame (+2) is profiled with the judged ones');
+    const line = hitch.traceLine(Object.assign({}, r1, { trace: tp }));
+    assert.match(line, /OVER at 2;/);
+    assert.match(line, /frame \+2: sampled 18.0 ms; inclusive: roundMvp:64279 12.0\n\s+self: roundMvp:64279 12.0, animate:71745 6.0/, 'the profile shown is the over frame\'s');
 });
 
 test('the session plan: a fresh boot per cast; V2.2 runs the baseline probes only', () => {
