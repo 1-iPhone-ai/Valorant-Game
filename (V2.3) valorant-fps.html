@@ -24912,10 +24912,12 @@
         //    builds it the same way first (_prep), so no V2.2 helper fills one from Math.random inside a V2.3 event.
         //  - The AudioContext (design 2.7): no V2.3 event makes one. motif, ultSting, botCue, atShared and preview play on
         //    the live soundFX.ctx and play nothing while there is none (a preview may make it while the page holds a
-        //    transient user activation: the showroom's own click). The only other V2.3 context is prebuild's, at the
-        //    gesture. Accepted deviation (design 2.7): with identity on, the context exists from the first gesture rather
-        //    than from V2.2's first sound, so the V2.2 systems that wait for soundFX.ctx (enemyAudio's steps, one
-        //    Math.random each; the weather's rain and wind buffers; acoustics) start at that gesture in unseeded play. The
+        //    transient user activation: the showroom's own click; V2.3 (gate): it then builds both shared buffers at once,
+        //    as prebuild does, so V2.2's acoustics never fills the reverb IR from Math.random after a V2.3 context). The
+        //    only other V2.3 context is prebuild's, at the gesture. Accepted deviation (design 2.7): with identity on, the
+        //    context exists from the first gesture rather than from V2.2's first sound, so the V2.2 systems that wait for
+        //    soundFX.ctx (enemyAudio's steps, one Math.random each; the weather's rain and wind buffers; acoustics) start
+        //    at that gesture in unseeded play. The
         //    drivers and the boot probe make the context and the buffers themselves, so their streams are unchanged. With
         //    identity off nothing is built at a gesture (V2.2's timing); the listeners stay and build at the first gesture
         //    once it is on.
@@ -25497,7 +25499,13 @@
                     // (or the destination); a new preview or preview(null) ramps the last bus to 0 in 30 ms. The live context; with
                     // none, one is made only while the page holds a transient user activation (the showroom's click), never on a timer
                     let ctx = _ctx();
-                    if (!ctx && agentId && game.soundEnabled && _activated()) ctx = soundFX.ensureContext();
+                    if (!ctx && agentId && game.soundEnabled && _activated()) {
+                        ctx = soundFX.ensureContext();
+                        // V2.3 (gate): a context made here gets prebuild's shared buffers at once, the reverb IR too (inside
+                        // V23.core._quiet): left unbuilt, V2.2's acoustics.update would fill the IR from the game's
+                        // Math.random on the next frame (176,400 draws V2.2 does not make there)
+                        if (ctx) _prep(ctx, true);
+                    }
                     if (!ctx) return null;
                     _fade(ctx);
                     if (!agentId) return null;
