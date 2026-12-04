@@ -43,8 +43,10 @@
 //     bound reload key and stepped at 16 ms: the magazine leaves into the off hand, the empty one drops a magazine
 //     into magFX, the gun returns to rest (drift under 1e-6), the game's refill lands;
 //  5. bot variants: an Omen bot from the standard pool and a Sage bot from the armored pool in front of you (the real
-//     V23.bots.assign is tried first, by respawning the slot; where its rule skips the agent (the player's own agent,
-//     design 9.1) the two fields assign writes, agentId and lookIdx, are set as the replay tests do), each seen under
+//     V23.bots.assign is tried first, by respawning each free slot in turn up to 6 lives: outside a match a slot's pool
+//     index moves by 3 a life, so one slot reaches only some of a pool; where its rule skips the agent (the player's own
+//     agent, design 9.1) the two fields assign writes, agentId and lookIdx, are set as the replay tests do; the report
+//     says which), each seen under
 //     red, yellow, purple and cyan (game.userSettings.enemyHighlightColor and settingsManager.applyEnemyHighlightColor):
 //     the kit draws (page.kit, instanceKit mask and primary) and the rim's own pixels (the bots alone, drawn with
 //     uRimBase on and off, decoded to the scene's linear light through sRGB and r128's ACES filmic fit, the curve's
@@ -55,10 +57,14 @@
 //     the Omen kit (every replay frame sampled as drawn, at endFrame) and the agent name, the ghost is your pilot's
 //     world LOD, and the recap shows agent, codename, role
 //     chip, archetype badge, distance, health and armour, weapon, 'took' with the shield / health split and 'dealt'
-//     with zones;
+//     with zones: its text, and each field drawn on screen inside its panel at death (the kill cam's 650 ms pending
+//     window held while it is checked and shot, then released) and, in the kill cam, the compact replay layout's fields
+//     (design 13.2: at 520 px wide or 300 px tall and less, the killer line and the largest source's took / dealt);
 //  7. a Match round won by you (the bots killed in round 1's live phase): the round MVP card poses your pilot through
-//     V23.stage.renderPose (the stage pass draws in the card's cell, the clip's last frame is held, 0 stage passes once
-//     the card hides; 800x450, as the round card's cell is hidden at 520x300 and less). The card's 4.5 s V2.2 timeout is
+//     V23.stage.renderPose (spied: SCREENS calls it with your pilot, the cell's settled rect and the look's MVP clip, it
+//     answers true, and renderPose(null) stops it when the card hides; the stage pass draws in the card's cell, the
+//     clip's last frame is held, 0 stage passes once the card hides; 800x450, as the round card's cell is hidden at
+//     520x300 and less). The card's 4.5 s V2.2 timeout is
 //     held while the step checks it (as tests/replay-identity.test.js does), then the card is hidden as that timeout
 //     hides it.
 //  After every step: 0 page errors, renderer.info.programs.length == perfTelemetry.programWatermark, 0 first-use
@@ -1051,25 +1057,30 @@ const COMBAT = String.raw`
     };
     // ---- bots ---------------------------------------------------------------------------------------------------------
     G.live = () => enemyObjects.filter((x) => x.isActive && !x.hit);
-    // a bot of archetype arch shown as agent: the real assign first (respawning its slot, up to 12 lives), else the two
-    // fields assign writes (agentId, lookIdx) set as the replay tests do (assign's rule skips the player's own agent and
-    // agents a live bot of the archetype already shows, design 9.1)
-    G.variant = function (e, arch, agent, x, z) {
-        const tries = [];
-        let how = 'assign';
-        for (let i = 0; i < 12; i++) {
-            activateEnemy(e, x, 0, z, arch);
-            tries.push(e.agentId);
-            if (e.agentId === agent) break;
+    // a bot of archetype arch shown as agent: the real assign first (V23.bots.assign, run by activateEnemy: each free slot
+    // in turn, the given one first, respawned up to 6 lives; outside a match a slot's pool index moves by 3 a life, so a
+    // slot reaches only some of a 6- or 9-agent pool), else the two fields assign writes (agentId, lookIdx) set on the
+    // given slot as the replay tests do (assign's rule skips the player's own agent and an agent a live bot of the
+    // archetype already shows, design 9.1)
+    G.variant = function (e0, arch, agent, x, z, busy) {
+        const tries = [], drop = (x) => { x.isActive = false; x.hit = true; x.renderActive = false; x.mesh.visible = false; if (x.broadKeys) actorBroadphase.remove(x); };
+        let how = 'forced', e = e0;
+        const cands = [e0].concat(enemyObjects.filter((x) => x !== e0 && !(busy || []).includes(x) && !(x.isActive && !x.hit)));
+        for (const c of cands) {
+            for (let i = 0; i < 6; i++) { activateEnemy(c, x, 0, z, arch); tries.push(c.slot + ':' + c.agentId); if (c.agentId === agent) break; }
+            if (c.agentId === agent) { how = 'assign'; e = c; break; }
+            if (c !== e0) drop(c);
         }
-        if (e.agentId !== agent) { how = 'forced'; e.agentId = agent; e.lookIdx = AGENT_ORDER.indexOf(agent); }
+        if (how === 'forced') { activateEnemy(e0, x, 0, z, arch); e0.agentId = agent; e0.lookIdx = AGENT_ORDER.indexOf(agent); e = e0; }
         e.colorDirty = true; e.poseDirty = true;
         e.health = Math.max(e.health, 1e6);
         const p = characterController.position;
         e.mesh.rotation.set(0, Math.atan2(p.x - x, p.z - z), 0);
         syncEnemyBroadphase(e);
         const look = V23.core.resolve(agent);
-        return { slot: e.slot, arch: e.archetype, agent: e.agentId, lookIdx: e.lookIdx, how, tries, pool: look.bot.pool, inPool: (typeof BOT_POOLS !== 'undefined' && BOT_POOLS[arch]) ? BOT_POOLS[arch].indexOf(agent) >= 0 : null };
+        G.lastVariant = e;
+        return { slot: e.slot, arch: e.archetype, agent: e.agentId, lookIdx: e.lookIdx, how, tries, pool: look.bot.pool, inPool: (typeof BOT_POOLS !== 'undefined' && BOT_POOLS[arch]) ? BOT_POOLS[arch].indexOf(agent) >= 0 : null,
+            playerAgent: game.activeAgent };
     };
     G.kitOf = function (e) {
         const pg = e.page, k = pg ? pg.members.indexOf(e) : -1, kit = pg && pg.kit, A = kit && kit.geometry.attributes.instanceKit;
@@ -1122,6 +1133,31 @@ const COMBAT = String.raw`
         }
         const rim = enemyAnimUniforms.uRim.value;
         return { sum: [R, Gs, Bl], lin: [Lr, Lg, Lb], px: n, clipped, bot, calls, rimBase: base, aces, exposure: renderer.toneMappingExposure, uRim: [rim.r, rim.g, rim.b].map((x) => +x.toFixed(4)) };
+    };
+    // ---- the death recap as drawn ----------------------------------------------------------------------------------------
+    // each field's element rendered (a box, visibility visible), inside the view and inside the recap's own box (it clips
+    // its overflow at the compact size, and text past its panel would not read as part of it)
+    G.recapVis = function () {
+        const el = document.getElementById('death-recap'), R = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        const row = el.querySelector('.v23-recap-rows .death-recap-row'), sp = row ? row.children : [], took = sp[1] || null, dealt = sp[2] || null;
+        const F = { title: el.querySelector('.death-recap-title'), distance: el.querySelector('.death-recap-title small'), chip: el.querySelector('.v23-recap-agent .v23-chip'),
+            agent: el.querySelector('.v23-recap-agent b'), codename: el.querySelector('.v23-recap-agent small'), role: el.querySelector('.v23-role'), badge: el.querySelector('.v23-badge'),
+            weapon: el.querySelector('.v23-weapon'), hpArmour: el.querySelector('.v23-hp'), took, split: took && took.querySelector('small'), dealt, zones: dealt && dealt.querySelector('small'),
+            foot: el.querySelector('.death-recap-foot') };
+        const out = { recap: { visible: el.classList.contains('visible'), opacity: +cs.opacity, rect: [R.left, R.top, R.width, R.height].map(Math.round), replay: document.body.classList.contains('replay-active'),
+            compact: matchMedia('(max-width: 520px), (max-height: 300px)').matches, view: [innerWidth, innerHeight] }, fields: {} };
+        for (const k of Object.keys(F)) {
+            const e = F[k];
+            if (!e) { out.fields[k] = { shown: false, why: 'missing' }; continue; }
+            const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+            let why = null;
+            if (!e.getClientRects().length || r.width < 1 || r.height < 1) why = 'no box';
+            else if (c.visibility !== 'visible') why = 'hidden';
+            else if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) why = 'outside the view';
+            else if (r.left < R.left - 0.5 || r.top < R.top - 0.5 || r.right > R.right + 0.5 || r.bottom > R.bottom + 0.5) why = 'outside the recap';
+            out.fields[k] = { shown: !why, why, text: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) };
+        }
+        return out;
     };
     // a free spot d m from you with a line of sight (tests/bot-utility.test.js)
     // you at the map's start (tests/bot-utility.test.js's set-up), facing yaw
@@ -1329,12 +1365,13 @@ async function combat(P, pilot, bag) {
             const sp = __G.spot(7);
             if (!sp) return { omen: {}, sage: {}, spot: null };
             while (enemyObjects.length < 3) createEnemyActor('standard');
-            const [a, b] = enemyObjects;
-            for (const x of enemyObjects.slice(2)) { x.isActive = false; x.hit = true; x.renderActive = false; x.mesh.visible = false; if (x.broadKeys) actorBroadphase.remove(x); }
+            for (const x of enemyObjects) { x.isActive = false; x.hit = true; x.renderActive = false; x.mesh.visible = false; if (x.broadKeys) actorBroadphase.remove(x); }
             // side by side across the sight line, 7 m away, facing you
             const px = Math.cos(sp[2]) * 1.2, pz = Math.sin(sp[2]) * 1.2;
-            const omen = __G.variant(a, 'standard', 'omen', sp[0] + px, sp[1] + pz);
-            const sage = __G.variant(b, 'armored', 'sage', sp[0] - px, sp[1] - pz);
+            const omen = __G.variant(enemyObjects[0], 'standard', 'omen', sp[0] + px, sp[1] + pz);
+            const a = __G.lastVariant;
+            const sage = __G.variant(enemyObjects[1] === a ? enemyObjects[0] : enemyObjects[1], 'armored', 'sage', sp[0] - px, sp[1] - pz, [a]);
+            const b = __G.lastVariant;
             __G.face(sp[0], sp[1], -0.08);
             window.__va = a; window.__vb = b;
             return { omen, sage, spot: sp, mode: game.userSettings.enemyHighlightColor };
@@ -1374,9 +1411,8 @@ async function combat(P, pilot, bag) {
             __G.atStart();
             const sp = __G.spot(12);
             if (!sp) return null;
-            const [a, b] = enemyObjects;
-            for (const x of [a, b]) { x.isActive = false; x.hit = true; x.renderActive = false; x.mesh.visible = false; if (x.broadKeys) actorBroadphase.remove(x); }
-            const e = enemyObjects[2];
+            for (const x of [__va, __vb]) { x.isActive = false; x.hit = true; x.renderActive = false; x.mesh.visible = false; if (x.broadKeys) actorBroadphase.remove(x); }
+            const e = enemyObjects.find((x) => x !== __va && x !== __vb);
             activateEnemy(e, sp[0], 0, sp[1], 'rusher');
             e.health = Math.max(e.health, 1e6);
             game.botAbilityAI = true;
@@ -1418,8 +1454,8 @@ async function combat(P, pilot, bag) {
             __G.atStart();
             const sp = __G.spot(9) || [characterController.position.x, characterController.position.z - 9, 0];
             for (const x of enemyObjects) { if (x.isActive && !x.hit) { x.isActive = false; x.hit = true; x.renderActive = false; x.mesh.visible = false; if (x.broadKeys) actorBroadphase.remove(x); } }
-            const e = enemyObjects[0];
-            const v = __G.variant(e, 'standard', 'omen', sp[0], sp[1]);
+            const v = __G.variant(enemyObjects[0], 'standard', 'omen', sp[0], sp[1]);
+            const e = __G.lastVariant;
             __G.face(sp[0], sp[1], -0.04);
             e.health = e.maxHealth;
             window.__killer = e;
@@ -1448,6 +1484,9 @@ async function combat(P, pilot, bag) {
             const before = { health: game.health, shield: game.shield }, dealt = Math.round(h0 - e.health);
             for (let i = 0; i < 12 && game.health > 0; i++) takeDamage(22, e.mesh.position, { enemy: e, weapon: V23.replay.weaponLabel(e) });
             const c = replayDirector.pending && replayDirector.pending.clip;
+            // the kill cam's 650 ms pending window held while the recap at death is checked and shot (released below, before
+            // the clip: it then starts on the next frame)
+            if (replayDirector.pending) { __G.kcAt = replayDirector.pending.startAt; replayDirector.pending.startAt = Infinity; }
             const L = V23.core.resolve('omen');
             return { before, health: game.health, pending: !!c, kind: c && c.kind, clip: c ? { killerAgent: c.killerAgent, playerAgent: c.playerAgent, killerArch: c.killerArch } : null,
                 recap: document.getElementById('death-recap').innerText, short: ENEMY_ARCHETYPES[e.archetype].shortName, label: ENEMY_ARCHETYPES[e.archetype].label, weapon: V23.replay.weaponLabel(e).name,
@@ -1463,8 +1502,17 @@ async function combat(P, pilot, bag) {
         const took = /took (\d+) \((\d+) hits?\) (\d+) shield \/ (\d+) health/.exec(rt);
         s.expect(!!took && +took[3] + +took[4] === +took[1] && +took[3] > 0, "the recap's 'took' with the shield / health split", rt);
         s.expect(new RegExp('dealt ' + d.dealt + ' 3 hits · 1H 1B 1L · HS 33%').test(rt), `the recap's 'dealt' (${d.dealt}) with hits and zones (1H 1B 1L, HS 33%)`, rt);
+        // the recap as drawn at death (its V2.2 fade and slide finished): every field on screen, inside its panel
+        await P.until(() => { const el = document.getElementById('death-recap'); return el && el.classList.contains('visible') && getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0; }, null, 30000).catch(() => {});
+        const RECAP = ['title', 'distance', 'chip', 'agent', 'codename', 'role', 'badge', 'weapon', 'hpArmour', 'took', 'split', 'dealt', 'zones', 'foot'];
+        const vis0 = await P.evaluate(() => __G.recapVis());
+        s.ev('recapAtDeath', vis0);
+        const miss0 = RECAP.filter((k) => !vis0.fields[k].shown);
+        s.expect(vis0.recap.visible && !vis0.recap.replay && miss0.length === 0, `the recap at death draws every field on screen inside its panel (${RECAP.join(', ')})`, { missing: miss0.map((k) => k + ': ' + vis0.fields[k].why), recap: vis0.recap });
+        await P.shot(s, 'recap-at-death');
         const km = await mark(P, 'first killcam');
         await P.evaluate(() => {
+            if (replayDirector.pending && __G.kcAt !== undefined) replayDirector.pending.startAt = __G.kcAt;
             const ef = replayDirector.endFrame, out = __G.kcFrames = [];
             __G.kcUndo = () => { replayDirector.endFrame = ef; };
             replayDirector.endFrame = function () {
@@ -1501,6 +1549,15 @@ async function combat(P, pilot, bag) {
         s.expect(kc.drawn > 0 && kc.drawn + kc.hidden === kc.frames, `every kill cam frame that shows the killer draws its Omen kit (${kc.drawn} drawn, ${kc.hidden} without the killer, of ${kc.frames})`, kc);
         // the recap during the clip (V2.2's fade and slide finished)
         await P.until(() => { const el = document.getElementById('death-recap'); return el && el.classList.contains('visible') && getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0; }, null, 30000).catch(() => {});
+        // during the clip, at the compact size (520 px wide or 300 px tall and less), the recap keeps the killer line and the
+        // largest source's took / dealt (design 13.2; SCREENS hides the weapon and health line, the split, the zones and
+        // the footer there until the clip ends); larger, every field
+        const vis1 = await P.evaluate(() => __G.recapVis());
+        s.ev('recapInKillcam', vis1);
+        const want1 = vis1.recap.compact ? ['title', 'distance', 'chip', 'agent', 'codename', 'role', 'badge', 'took', 'dealt'] : RECAP;
+        const miss1 = want1.filter((k) => !vis1.fields[k].shown);
+        s.expect(vis1.recap.visible && vis1.recap.replay && miss1.length === 0, `during the kill cam the recap draws ${vis1.recap.compact ? 'its compact replay fields' : 'every field'} on screen inside its panel (${want1.join(', ')})`,
+            { missing: miss1.map((k) => k + ': ' + vis1.fields[k].why), recap: vis1.recap });
         await P.shot(s, 'recap');
         // Space skips (V2.2), you respawn
         await P.evaluate(() => __G.kcUndo());
@@ -1521,6 +1578,13 @@ async function combat(P, pilot, bag) {
         // the card stays up for the checks (its V2.2 timeout cleared as tests/replay-identity.test.js does; the step hides it
         // below exactly as that timeout would: the 'visible' class removed)
         await P.evaluate(() => { const sm = replayDirector.showMvp; replayDirector.showMvp = function (html, ms) { const r = sm.apply(this, arguments); __G.mvpMs = ms || 4500; clearTimeout(this._mvpT); replayDirector.showMvp = sm; return r; }; });
+        // every V23.stage.renderPose call SCREENS makes (it looks the function up on V23.stage at each call): its arguments
+        // and its answer, so the pose is known to come through the contract's renderPose and to be stopped with renderPose(null)
+        await P.evaluate(() => {
+            const rp = V23.stage.renderPose, calls = __G.poseCalls = [];
+            V23.stage.renderPose = function (a, r, c, ms) { const ok = rp.apply(this, arguments); calls.push({ agent: a, rect: r ? [r.x, r.y, r.width, r.height].map((v) => +(+v).toFixed(1)) : null, clip: c, ms, ok }); return ok; };
+            __G.poseUndo = () => { V23.stage.renderPose = rp; };
+        });
         const k = await P.evaluate(() => {
             const alive = enemyObjects.filter((x) => x.isActive && !x.hit);
             const r0 = V23.stage._state().stats.renders;
@@ -1545,6 +1609,12 @@ async function combat(P, pilot, bag) {
         const drawn = await P.evaluate((r0) => { const s = V23.stage._state(), cell = document.querySelector('#round-mvp .mvp-pose'), cr = cell ? cell.getBoundingClientRect() : null; return { rect: s.rect, cell: cr ? [cr.x, cr.y, cr.width, cr.height] : null, passes: s.stats.renders - r0, draws: s.stats.lastDraws }; }, k.r0);
         s.expect(drawn.passes > 0 && drawn.draws > 0, `the stage pass draws the figure (${drawn.passes} passes, ${drawn.draws} draws)`);
         s.expect(drawn.cell && [drawn.rect.x, drawn.rect.y, drawn.rect.w, drawn.rect.h].every((v, i) => Math.abs(v - drawn.cell[i]) < 1), "the stage draws in the card's cell", drawn);
+        // (the card settled: its V2.2 slide-in over, so the cell's rect is the settled rect SCREENS measured)
+        const pc = await P.evaluate(() => __G.poseCalls.slice());
+        const p0 = pc[0];
+        s.ev('renderPose', pc);
+        s.expect(!!p0 && p0.agent === pilot && p0.clip === look.mvp && p0.ok === true && p0.ms > 0 && !!p0.rect && !!drawn.cell && p0.rect.every((v, i) => Math.abs(v - drawn.cell[i]) < 1.5),
+            `the pose comes through V23.stage.renderPose(${pilot}, the cell's rect, ${look.mvp}, ms), which answers true`, pc);
         await firstEvent(P, s, mk, 3);
         // the clip's last frame held: the pose run to its end on the stage's ticked clock, then frames drawn
         const held = await P.evaluate(() => {
@@ -1567,6 +1637,8 @@ async function combat(P, pilot, bag) {
         await P.frames(3);
         const shut2 = await P.evaluate(() => V23.stage._state().stats.renders);
         s.expect(!shut.active && !shut.mvp && !shut.cell && shut2 === shut.renders, `the card hidden: the pose stopped, the stage closed, 0 stage passes (${shut2 - shut.renders})`, shut);
+        const pc2 = await P.evaluate(() => { const c = __G.poseCalls.slice(); __G.poseUndo(); return c; });
+        s.expect(pc2.length >= 2 && pc2[pc2.length - 1].agent === null, 'the card hidden: SCREENS stops the pose with renderPose(null)', pc2);
         await P.page.setViewportSize({ width: VW, height: VH });
         await P.evaluate(() => { __G.god(false); tacticalDirector.setGameMode('wave'); });
         await P.frames(3);
