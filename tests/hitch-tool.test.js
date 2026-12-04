@@ -82,6 +82,59 @@ test('judge: the event must have happened; a control is not counted; uploads war
     assert.deepEqual(od.warnings, [], 'an on-demand figure build may upload 512 KB');
 });
 
+test('--trace: each event frame\'s span, GC and the functions its time went to (a synthetic trace)', () => {
+    // V2.3: two callbacks (k 100 and 101, marked hitch:<k>) and a task between them; V8's profile of the main thread
+    // (tid 7, chunks on another thread joined by id) samples every 1 ms: the task in a click handler, then frame +0 in
+    // a V2.3 build function under animate, with 2 ms of garbage collection
+    const url = 'file:///x/(V2.3)%20valorant-fps.html', T0 = 1e6;
+    const node = (id, parent, functionName, lineNumber) => ({ id, parent, callFrame: functionName === '(root)' || functionName === '(garbage collector)' ? { functionName, scriptId: 0 } : { functionName, url, lineNumber, columnNumber: 0 } });
+    const nodes = [node(1, undefined, '(root)'), node(2, 1, 'animate', 71744), node(3, 2, 'buildShow', 40000), node(4, 1, 'onClick', 18000), node(5, 1, '(garbage collector)')];
+    const samples = [], deltas = [];
+    let last = T0;
+    const at = (t, id) => { samples.push(id); deltas.push(t - last); last = t; };
+    for (let t = T0 + 20000; t < T0 + 25000; t += 1000) at(t, 4);   // the task: 5 ms
+    for (let t = T0 + 100000; t < T0 + 110000; t += 1000) at(t, t < T0 + 104000 ? 2 : t < T0 + 108000 ? 3 : 5);   // frame +0: 10 ms
+    at(T0 + 200000, 2);
+    const ev = (name, ts, extra) => Object.assign({ name, ts, pid: 1, tid: 7, ph: 'X' }, extra);
+    const events = [
+        ev('Profile', T0, { ph: 'P', id: '0x1', args: { data: { startTime: T0 } } }),
+        ev('ProfileChunk', T0 + 1, { ph: 'P', id: '0x1', tid: 9, args: { data: { cpuProfile: { nodes, samples }, timeDeltas: deltas } } }),
+        ev('FireAnimationFrame', T0, { dur: 6000, tdur: 5000 }), ev('TimeStamp', T0 + 10, { ph: 'I', args: { data: { message: 'hitch:99' } } }),
+        ev('FireAnimationFrame', T0 + 100000, { dur: 10000, tdur: 9000 }), ev('TimeStamp', T0 + 100010, { ph: 'I', args: { data: { message: 'hitch:100' } } }),
+        ev('MinorGC', T0 + 108000, { dur: 2000 })
+    ];
+    const r = { k0: 100, mode: 'task', frames: [[-1, 50, 6, 6, 0, 0, 0, ''], [0, 50, 10, 10, 0, 0, 0, 'open']], worst: { cpu: { at: 0, v: 10 }, iv: { at: -1, v: 50 } }, framesOver: [0] };
+    const t = hitch.traceFrames(events, r);
+    assert.deepEqual(t.frames, [[-1, 6, 5, 0], [0, 10, 9, 2]]);
+    const f0 = t.profile.frames.find((f) => f.at === 0);
+    assert.equal(f0.sampledMs, 10);
+    assert.deepEqual(f0.self, [['animate:71745', 4], ['buildShow:40001', 4], ['(garbage collector)', 2]]);
+    assert.deepEqual(f0.inclusive.slice(0, 2), [['animate:71745', 8], ['buildShow:40001', 4]], 'inclusive time counts the callee in its callers');
+    assert.ok(t.profile.frames.find((f) => f.at === -1), 'the worst interval frame is attributed too');
+    assert.equal(t.profile.task.wallMs, 94);
+    assert.deepEqual(t.profile.task.self, [['onClick:18001', 5]], 'a task event\'s own task, between the two callbacks');
+    // time with no sample (the thread off the CPU), with the stacks on both sides; none inside the busy frame
+    assert.deepEqual(f0.gaps, []);
+    assert.deepEqual(t.profile.task.gaps, [[76, 'onClick:18001', '(window end)'], [14, '(window start)', 'onClick:18001']]);
+    assert.equal(t.profile.task.gapMs, 90);
+    assert.deepEqual(hitch.traceFrames([], r), { error: 'no callback marks in the trace' });
+    assert.deepEqual(hitch.traceFrames(events.filter((e) => !/^Profile/.test(e.name)), r).profile, { error: 'no CPU profile in the trace' });
+});
+
+test('--trace: the main-thread CPU verdict (traced baseline median, the same rule)', () => {
+    // V2.3: 12 traced baseline frames (k 88..99) at 5 ms of thread time, then the event: +0 at 16 ms (within max(10, 17)),
+    // +1 at 40 ms wall but 6 ms on the thread (descheduled: within), +2 at 18 ms on the thread (over)
+    const events = [];
+    const frame = (k, ts, dur, tdur) => { events.push({ name: 'FireAnimationFrame', ph: 'X', pid: 1, tid: 7, ts, dur, tdur }, { name: 'TimeStamp', ph: 'I', pid: 1, tid: 7, ts: ts + 1, args: { data: { message: 'hitch:' + k } } }); };
+    for (let k = 88; k < 100; k++) frame(k, k * 1e5, 6000, 5000);
+    frame(100, 100e5, 17000, 16000); frame(101, 101e5, 40000, 6000); frame(102, 102e5, 19000, 18000);
+    const r = { k0: 100, mode: 'animate', base: { n: 12, iv: 50, cpu: 6, from: -12 }, frames: [[0, 50, 17, 17, 0, 0, 0, ''], [1, 50, 40, 40, 0, 0, 0, ''], [2, 50, 19, 19, 0, 0, 0, '']], worst: { cpu: { at: 1, v: 40 }, iv: { at: 0, v: 50 } }, framesOver: [1, 2] };
+    const t = hitch.traceFrames(events, r);
+    assert.deepEqual([t.thread.n, t.thread.base, t.thread.rule, t.thread.worst, t.thread.over, t.thread.pass], [12, 5, 17, { v: 18, at: 2 }, [2], false]);
+    const short = hitch.traceFrames(events.slice(16), r);
+    assert.match(short.thread.error, /holds 4 baseline frames/, 'too short a traced baseline gives no verdict');
+});
+
 test('the session plan: a fresh boot per cast; V2.2 runs the baseline probes only', () => {
     const v23 = hitch.parseArgs([]);
     const p = hitch.planSessions(v23, { hasV23: true });

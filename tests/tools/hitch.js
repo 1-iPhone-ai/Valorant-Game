@@ -73,8 +73,10 @@ const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
   --trace            attribute each event frame's animate time with a Chrome trace taken over the event (CDP
                      Tracing, devtools.timeline + v8): per frame the callback's wall time, its main-thread CPU time
                      (tdur) and the garbage collection inside it, so a slow frame reads as work, GC or time the OS
-                     took the renderer off the CPU (a loaded machine). Tracing costs time of its own: use it to explain
-                     a failure, not for the measurement itself
+                     took the renderer off the CPU (a loaded machine); and, from V8's sampled CPU profile in the same
+                     trace, the functions (with their line in the build) the deciding frames' time went to: the worst
+                     frame on each figure, every frame over the rule and a task event's own task. Tracing costs time of
+                     its own: use it to explain a failure, not for the measurement itself
   --min-health <n>   damage to you is clamped to keep this much health (default 25), except the forced death
   --seed <n>         Math.random seed for the boot (default 20221; 0 leaves Math.random alone)
 
@@ -853,12 +855,16 @@ const rule = (m) => (typeof m === 'number' ? Math.max(2 * m, m + 12) : null);
 async function runEvent(S, kind, a, label, opts) {
     const { page, args } = S;
     const tr = args.trace ? await traceStart(S) : null;
+    // V2.3: --trace covers the baseline too (the frames before the trigger), so each frame's main-thread CPU time can be
+    // held to the same rule as the animate CPU, from a median of the same frames: a hitch that is the game's work shows
+    // there; time the renderer spent descheduled on a loaded machine does not
+    if (tr) await waitFrames(page, args.baseline + 2, label + ': traced baseline');
     const armed = await page.evaluate(([k, a, o]) => __hitch.arm(k, a, o), [kind, a || {}, opts || {}]);
     if (armed.error) throw new Error(label + ': ' + armed.error);
     await waitUntil(page, (id) => __hitch.isDone(id), armed.id, label, 20 * 60000);
     const r = await page.evaluate(([id, B]) => __hitch.result(id, B), [armed.id, args.baseline]);
     const ev = judge(r, args);
-    if (tr) ev.trace = traceFrames(await traceEnd(S, tr), r);
+    if (tr) ev.trace = traceFrames(await traceEnd(S, tr), ev);
     ev.label = label; ev.session = S.name; ev.run = S.run; ev.load1 = os.loadavg()[0]; ev.at = new Date().toISOString();
     S.events.push(ev);
     S.say(`  ${pad(label, 30)} ${ev.control ? '(control) ' : ''}${ev.pass ? 'pass' : 'FAIL'}  base iv ${fmt(ev.base.iv)} cpu ${fmt(ev.base.cpu)} | worst iv ${fmt(ev.worst.iv.v)}${at(ev.worst.iv)} (rule ${fmt(ev.rule.iv)}) cpu ${fmt(ev.worst.cpu.v)}${at(ev.worst.cpu)} (rule ${fmt(ev.rule.cpu)})` +
@@ -871,14 +877,18 @@ async function runEvent(S, kind, a, label, opts) {
 // ---- --trace: a Chrome trace over one event ------------------------------------------------------------------------
 // The page marks each animate callback (console.timeStamp 'hitch:<k>'); the trace's FireAnimationFrame span holding
 // the mark gives the callback's wall time (dur) and main-thread CPU time (tdur), and the main thread's MinorGC, MajorGC
-// and V8.GCIncrementalMarking spans inside it its garbage collection
+// and V8.GCIncrementalMarking spans inside it its garbage collection. V2.3: the trace also carries V8's sampled CPU
+// profile of the main thread (disabled-by-default-v8.cpu_profiler, about one sample per 0.2 ms), so the frames that
+// decide the verdict (the worst on each figure and every frame over the rule, plus a task event's own task between two
+// frames) list the functions their time went to, with their line in the build: the cause of a hitch, not only its size
 const GC_NAMES = new Set(['MinorGC', 'MajorGC', 'V8.GCIncrementalMarking']);
+const TRACE_KEEP = new Set(['FireAnimationFrame', 'TimeStamp', 'Profile', 'ProfileChunk']);
 async function traceStart(S) {
     if (!S.cdp) S.cdp = await S.page.context().newCDPSession(S.page);
     const T = { events: [] };
-    T.onData = ({ value }) => { for (const e of value) if (e.name === 'FireAnimationFrame' || e.name === 'TimeStamp' || GC_NAMES.has(e.name)) T.events.push(e); };
+    T.onData = ({ value }) => { for (const e of value) if (TRACE_KEEP.has(e.name) || GC_NAMES.has(e.name)) T.events.push(e); };
     S.cdp.on('Tracing.dataCollected', T.onData);
-    await S.cdp.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'v8'], recordMode: 'recordAsMuchAsPossible' }, transferMode: 'ReportEvents' });
+    await S.cdp.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'v8', 'disabled-by-default-v8.cpu_profiler'], recordMode: 'recordAsMuchAsPossible' }, transferMode: 'ReportEvents' });
     await S.page.evaluate(() => { __hitch.traceOn = true; });
     return T;
 }
@@ -890,6 +900,84 @@ async function traceEnd(S, T) {
     S.cdp.off('Tracing.dataCollected', T.onData);
     return T.events;
 }
+// V2.3: the main thread's sampled profile from the trace: Profile (its thread and start) and ProfileChunk events (nodes
+// with their parent, sample ids and time deltas) joined by id; samples on the trace clock (the marks' clock), in order
+function traceProfile(events, tid) {
+    const P = new Map();
+    for (const e of events) {
+        if (e.name !== 'Profile' && e.name !== 'ProfileChunk') continue;
+        const key = e.pid + ':' + e.id, d = (e.args && e.args.data) || {};
+        let p = P.get(key);
+        if (!p) P.set(key, p = { tid: null, start: null, nodes: new Map(), ids: [], deltas: [] });
+        if (e.name === 'Profile') { p.tid = e.tid; p.start = d.startTime; continue; }
+        const cp = d.cpuProfile || {}, s = cp.samples || [], t = d.timeDeltas || [];
+        for (const n of cp.nodes || []) p.nodes.set(n.id, n);
+        for (let i = 0; i < s.length; i++) { p.ids.push(s[i]); p.deltas.push(t[i] || 0); }
+    }
+    const p = [...P.values()].find((x) => x.tid === tid && typeof x.start === 'number');
+    if (!p || !p.ids.length) return null;
+    let t = p.start;
+    const samples = p.ids.map((id, i) => { t += p.deltas[i]; return [t, id]; }).sort((a, b) => a[0] - b[0]);
+    // the sampling interval (the median gap): a sample stands for at most this long (the last one before an idle gap)
+    const gaps = [];
+    for (let i = 1; i < samples.length; i++) { const g = samples[i][0] - samples[i - 1][0]; if (g > 0) gaps.push(g); }
+    gaps.sort((x, y) => x - y);
+    return { nodes: p.nodes, samples, intervalUs: gaps.length ? gaps[gaps.length >> 1] : 1000 };
+}
+// a node's label: the function and its line in the build (callFrame lines are 0-based); V8's own (program), (garbage
+// collector) and (idle) as they are
+const nodeLabel = (n) => {
+    const c = n.callFrame || {}, f = c.functionName || (c.url ? '(anonymous)' : '');
+    if (!c.url) return f || '(unknown)';
+    return f + ':' + (c.lineNumber + 1) + (/valorant-fps\.html$/.test(decodeURIComponent(c.url)) ? '' : ' ' + path.basename(decodeURIComponent(c.url)));
+};
+// the time the samples in [a, b) (trace microseconds) went to: self (the sampled function) and inclusive (it or a
+// function it called), the top n of each in ms; a sample counts until the next one, at most one sampling interval
+function profileWindow(prof, a, b, n) {
+    const self = new Map(), incl = new Map(), S = prof.samples;
+    let total = 0;
+    for (let i = 0; i < S.length; i++) {
+        const t = S[i][0];
+        if (t < a || t >= b) continue;
+        const w = Math.min(i + 1 < S.length ? S[i + 1][0] : b, b, t + prof.intervalUs) - t;
+        if (w <= 0) continue;
+        total += w;
+        let node = prof.nodes.get(S[i][1]);
+        if (!node) continue;
+        const l0 = nodeLabel(node);
+        self.set(l0, (self.get(l0) || 0) + w);
+        const seen = new Set();
+        for (let d = 0; node && d < 200; node = prof.nodes.get(node.parent), d++) {
+            const l = nodeLabel(node);
+            if (l === '(root)' || seen.has(l)) continue;
+            seen.add(l); incl.set(l, (incl.get(l) || 0) + w);
+        }
+    }
+    const top = (m) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, n).map(([l, us]) => [l, +(us / 1000).toFixed(2)]);
+    // V2.3: the window's time with no sample (over 3 sampling intervals): the thread was off the CPU there, blocked in a
+    // call (a sync wait shows the same call on both sides, run after run) or preempted (anywhere); each gap with the
+    // stack before and after it (the sampled function, then its nearest callers in the build)
+    const gaps = [], ix = [];
+    for (let i = 0; i < S.length; i++) if (S[i][0] >= a && S[i][0] < b) ix.push(i);
+    const edges = [a].concat(ix.map((i) => S[i][0]), [b]);
+    for (let j = 0; j + 1 < edges.length; j++) {
+        const g = edges[j + 1] - edges[j];
+        if (g > 3 * prof.intervalUs) gaps.push([+(g / 1000).toFixed(2), j > 0 ? stackOf(prof, S[ix[j - 1]][1]) : '(window start)', j < ix.length ? stackOf(prof, S[ix[j]][1]) : '(window end)']);
+    }
+    gaps.sort((x, y) => y[0] - x[0]);
+    return { sampledMs: +(total / 1000).toFixed(2), self: top(self), inclusive: top(incl), gaps: gaps.slice(0, 4), gapMs: +(gaps.reduce((t, g) => t + g[0], 0)).toFixed(2) };
+}
+// a sample's stack, short: its function, then up to two callers in the build
+function stackOf(prof, id) {
+    let node = prof.nodes.get(id);
+    if (!node) return '?';
+    const out = [nodeLabel(node)];
+    for (let p = prof.nodes.get(node.parent), d = 0; p && out.length < 3 && d < 200; p = prof.nodes.get(p.parent), d++) {
+        const c = p.callFrame || {};
+        if (c.url && /valorant-fps\.html$/.test(decodeURIComponent(c.url))) out.push(nodeLabel(p));
+    }
+    return out.join(' < ');
+}
 function traceFrames(events, r) {
     const marks = new Map();
     let tid = null;
@@ -900,26 +988,61 @@ function traceFrames(events, r) {
     if (tid === null) return { error: 'no callback marks in the trace' };
     const faf = events.filter((e) => e.name === 'FireAnimationFrame' && e.ph === 'X' && e.tid === tid);
     const gc = events.filter((e) => GC_NAMES.has(e.name) && e.ph === 'X' && e.tid === tid);
-    const frames = [];
+    const frames = [], spans = new Map();
     for (const f of r.frames) {
         const k = r.k0 + f[0], ts = marks.get(k);
         if (ts === undefined) { frames.push([f[0], null, null, null]); continue; }
         const span = faf.find((e) => e.ts <= ts && ts <= e.ts + e.dur);
         if (!span) { frames.push([f[0], null, null, null]); continue; }
+        spans.set(f[0], span);
         let g = 0;
         for (const e of gc) { const a = Math.max(e.ts, span.ts), b = Math.min(e.ts + e.dur, span.ts + span.dur); if (b > a) g += b - a; }
         frames.push([f[0], +(span.dur / 1000).toFixed(2), typeof span.tdur === 'number' ? +(span.tdur / 1000).toFixed(2) : null, +(g / 1000).toFixed(2)]);
     }
-    return { basis: '[offset, rAF span wall ms, its main-thread CPU ms (tdur), GC ms inside it]', frames };
+    const out = { basis: '[offset, rAF span wall ms, its main-thread CPU ms (tdur), GC ms inside it]', frames };
+    // V2.3: the main-thread CPU verdict: the baseline frames' tdur median, the same rule, every event frame held to it
+    const tdurOf = (k) => { const ts = marks.get(k); if (ts === undefined) return null; const sp = faf.find((e) => e.ts <= ts && ts <= e.ts + e.dur); return sp && typeof sp.tdur === 'number' ? sp.tdur / 1000 : null; };
+    const firstOff = r.frames.length ? r.frames[0][0] : 0, bt = [];
+    if (r.base && typeof r.base.from === 'number') for (let o = r.base.from; o < firstOff; o++) { const v = tdurOf(r.k0 + o); if (v !== null) bt.push(v); }
+    if (bt.length >= 10) {
+        bt.sort((x, y) => x - y);
+        const med = bt.length % 2 ? bt[(bt.length - 1) / 2] : (bt[bt.length / 2 - 1] + bt[bt.length / 2]) / 2, rl = rule(med);
+        let worst = null;
+        for (const f of frames) if (f[2] !== null && (!worst || f[2] > worst.v)) worst = { v: f[2], at: f[0] };
+        out.thread = { basis: 'main-thread CPU (tdur) of each event frame against max(2 x median, median + 12 ms) of the traced baseline frames (informative: the verdict is perfTelemetry\'s)',
+            base: +med.toFixed(2), n: bt.length, rule: +rl.toFixed(2), worst, over: frames.filter((f) => f[2] !== null && f[2] > rl).map((f) => f[0]) };
+        out.thread.pass = out.thread.over.length === 0;
+    } else out.thread = { error: 'the trace holds ' + bt.length + ' baseline frames' };
+    // V2.3: where the deciding frames' time went (the judged result: worst frames and frames over the rule)
+    const prof = traceProfile(events, tid);
+    if (!prof) { out.profile = { error: 'no CPU profile in the trace' }; return out; }
+    const pick = [];
+    for (const o of [r.worst && r.worst.cpu && r.worst.cpu.at, r.worst && r.worst.iv && r.worst.iv.at].concat(r.framesOver || [])) if (typeof o === 'number' && pick.indexOf(o) < 0 && pick.length < 5) pick.push(o);
+    out.profile = { basis: 'per frame: the callback span\'s sampled ms, then the top functions by self and by inclusive ms (function:line in the build)', frames: [] };
+    for (const o of pick.sort((x, y) => x - y)) {
+        const sp = spans.get(o);
+        if (sp) out.profile.frames.push(Object.assign({ at: o, window: 'callback', wallMs: +(sp.dur / 1000).toFixed(2) }, profileWindow(prof, sp.ts, sp.ts + sp.dur, 8)));
+    }
+    // a task event (a keydown or click's place): its own task, between the callback before the trigger and the trigger's
+    const pre = spans.get(-1), first = spans.get(0);
+    if (r.mode === 'task' && pre && first) out.profile.task = Object.assign({ window: 'task (between the callbacks -1 and 0)', wallMs: +((first.ts - pre.ts - pre.dur) / 1000).toFixed(2) }, profileWindow(prof, pre.ts + pre.dur, first.ts, 8));
+    return out;
 }
-// the worst animate-CPU frame, read through the trace: work on the thread, GC, or off the CPU
+// the worst animate-CPU frame, read through the trace: work on the thread, GC, or off the CPU; then where it went
 function traceLine(ev) {
     const T = ev.trace;
     if (!T || T.error) return 'trace: ' + (T ? T.error : 'none');
     const w = T.frames.find((f) => f[0] === ev.worst.cpu.at);
     if (!w || w[1] === null) return 'trace: the worst frame is not in the trace';
     const off = w[2] === null ? null : Math.max(0, w[1] - w[2]);
-    return `trace, worst cpu frame ${at(ev.worst.cpu).trim()}: rAF span ${fmt(w[1])} ms, on the main thread ${fmt(w[2])} ms (GC ${fmt(w[3])} ms), off the CPU ${fmt(off)} ms`;
+    const th = T.thread;
+    let s = (th && !th.error ? `main-thread CPU (trace): base ${fmt(th.base)}, worst ${fmt(th.worst && th.worst.v)} @${th.worst && th.worst.at >= 0 ? '+' : ''}${th.worst ? th.worst.at : '-'} (rule ${fmt(th.rule)}): ${th.pass ? 'within' : 'OVER at ' + th.over.join(',')}; ` : '') +
+        `worst cpu frame ${at(ev.worst.cpu).trim()}: rAF span ${fmt(w[1])} ms, on the main thread ${fmt(w[2])} ms (GC ${fmt(w[3])} ms), off the CPU ${fmt(off)} ms`;
+    const pf = T.profile && T.profile.frames && T.profile.frames.find((f) => f.at === ev.worst.cpu.at);
+    if (pf) s += `\n      sampled ${fmt(pf.sampledMs)} ms; inclusive: ` + pf.inclusive.filter((x) => x[1] < 0.95 * pf.sampledMs).slice(0, 6).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') + '\n      self: ' + pf.self.slice(0, 5).map((x) => x[0] + ' ' + fmt(x[1])).join(', ') +
+        (pf.gaps.length ? `\n      no samples for ${fmt(pf.gapMs)} ms: ` + pf.gaps.slice(0, 2).map((g) => `${fmt(g[0])} ms between [${g[1]}] and [${g[2]}]`).join('; ') : '');
+    else if (T.profile && T.profile.error) s += ' (' + T.profile.error + ')';
+    return s;
 }
 // a frame's offset from the trigger, as printed (' @+1', ' @-1')
 const at = (w) => (w.v === null ? '' : ' @' + (w.at >= 0 ? '+' : '') + w.at);
@@ -1125,8 +1248,10 @@ function makeReport(ctx, status) {
     // per event label over the runs (--repeat): how many runs it failed in
     const byLabel = {};
     for (const e of events) {
-        const b = byLabel[e.label] = byLabel[e.label] || { label: e.label, kind: e.kind, runs: 0, failed: 0, worstIvOverRule: null, worstCpuOverRule: null };
+        const b = byLabel[e.label] = byLabel[e.label] || { label: e.label, kind: e.kind, runs: 0, failed: 0, worstIvOverRule: null, worstCpuOverRule: null, traced: 0, threadOver: 0 };
         b.runs++; if (!e.pass) b.failed++;
+        // V2.3: --trace's main-thread CPU verdict, per run (a hitch the game's own work makes is over there run after run)
+        if (e.trace && e.trace.thread && !e.trace.thread.error) { b.traced++; if (!e.trace.thread.pass) b.threadOver++; }
         const ri = e.worst.iv.v !== null && e.rule.iv ? e.worst.iv.v / e.rule.iv : null, rc = e.worst.cpu.v !== null && e.rule.cpu ? e.worst.cpu.v / e.rule.cpu : null;
         if (ri !== null && (b.worstIvOverRule === null || ri > b.worstIvOverRule)) b.worstIvOverRule = +ri.toFixed(3);
         if (rc !== null && (b.worstCpuOverRule === null || rc > b.worstCpuOverRule)) b.worstCpuOverRule = +rc.toFixed(3);
@@ -1174,7 +1299,7 @@ function printTable(report) {
         for (const e of s.errors.slice(0, 5)) console.log('   page error: ' + String(e).slice(0, 200));
     }
     if (report.skippedProbes.length) console.log(`not run on this build (no V2.3 namespace): ${report.skippedProbes.map((p) => p.probe).join(', ')}`);
-    if (report.options.repeat > 1) for (const b of report.byLabel) if (b.failed) console.log(`${b.label}: failed in ${b.failed} of ${b.runs} runs${b.reproducible ? ' (REPRODUCIBLE)' : ''}`);
+    if (report.options.repeat > 1) for (const b of report.byLabel) if (b.failed || b.threadOver) console.log(`${b.label}: failed in ${b.failed} of ${b.runs} runs${b.reproducible ? ' (REPRODUCIBLE)' : ''}` + (b.traced ? `; main-thread CPU over the rule in ${b.threadOver} of ${b.traced} traced runs` : ''));
     if (report.contaminatedSessions.length) console.log(`(other browsers or test jobs were running during sessions ${report.contaminatedSessions.join(', ')}: their frame figures carry that load)`);
     const t = report.totals;
     console.log(`${report.build.source} (${report.build.versionLabel || '?'}, sha256 ${report.build.sha256.slice(0, 12)}) at ${report.viewport.width}x${report.viewport.height}: ${t.events - t.eventsFailed}/${t.events} events pass, ${t.sessions - t.sessionsFailed}/${t.sessions} sessions ok; status ${report.status}`);
@@ -1236,7 +1361,7 @@ async function main() {
 }
 
 // the pure parts, for tests/hitch-tool.test.js (no browser); run as a command, the tool starts here
-module.exports = { parseArgs, planSessions, judge, rule, fileInfo, ALL_PROBES, V23_ONLY, CAST_AIM };
+module.exports = { parseArgs, planSessions, judge, rule, fileInfo, traceFrames, traceProfile, profileWindow, ALL_PROBES, V23_ONLY, CAST_AIM };
 if (require.main === module) {
     main().catch(async (e) => {
         console.error(e && e.stack || e);
