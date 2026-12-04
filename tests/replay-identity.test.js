@@ -519,6 +519,12 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         out.dying.same = out.dying.same === live;
         V23.bots.kitRep = kr;
         out.liveIntact = V23.replay._stats.liveIntact;
+        // V2.3 (gate): B's topple (and with it its dissolve clock) held from here until the live pack is read below, so
+        // the read does not race the dissolve's end on a slow machine (frames(3) at load 16 took B past its last dissolve
+        // frame: the value read 0); V23.bots.deathStep (H26) returning true skips V2.2's topple step for B alone
+        const ds = V23.bots.deathStep;
+        window.__dsHeld = ds;
+        V23.bots.deathStep = function (actor) { return actor === __b ? true : ds.apply(this, arguments); };
         return out;
     });
     assert.equal(dz.hit, true);
@@ -534,8 +540,14 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.ok(dz.dying.call && Math.abs(dz.dying.call.d - (dz.qNewest - 1) / 30) < 1e-9 && dz.dying.call.orb === false, `a frame recorded while dissolving passes its recorded dissolve (q - 1) / 30 and no orb to kitRep (${JSON.stringify(dz.dying.call)})`);
     assert.deepEqual([dz.alive.hitAfter, dz.dying.hitAfter, dz.alive.same, dz.dying.same, dz.liveIntact], [true, true, true, true, true], 'enemy.hit and the live world are back after each frame');
     await frames(3);
-    const dzLive = await evaluate(() => { const b = __b, pg = b.page, k = pg ? pg.members.indexOf(b) : -1, x = pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null; return x === null ? null : x - Math.floor(x + 1e-4); });
+    const [dzLive, dzNow] = await evaluate(() => {
+        const b = __b, pg = b.page, k = pg ? pg.members.indexOf(b) : -1, x = pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null;
+        const now = V23.bots._state.slots[b.slot | 0].d;
+        V23.bots.deathStep = window.__dsHeld;   // B's topple runs on
+        return [x === null ? null : x - Math.floor(x + 1e-4), now];
+    });
     assert.ok(dzLive >= dz.liveD - 1e-3, `the live dissolve is packed again after the replay frames (${dzLive})`);
+    assert.ok(Math.abs(dzLive - dzNow) < 1e-4, `the packed dissolve is the live one (${dzLive}, live ${dzNow})`);
 
     // ---- M2: Match round stats and the MVP pose ----------------------------------------------------------------------
     // push the Match into round `n`'s live phase (buy and post end now, replays stopped)
