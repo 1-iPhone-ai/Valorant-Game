@@ -4,8 +4,12 @@
 // Node's default patterns (**/*.test.js and the like), none of which match tests/tools/v23-gate.js.
 //
 // It plays each pilot (Sage, then Omen) from selection through combat in the V2.3 build (GAME_FILE overrides), on
-// Medium quality, in headless Chromium (SwiftShader) at deviceScaleFactor 2 (the screenshots a person will see), and
-// exits 1 when any step fails. For every pilot:
+// Medium quality and content tier High (--tier), in headless Chromium (SwiftShader) at deviceScaleFactor 2 (the
+// screenshots a person will see), and exits 1 when any step fails. Every evaluate, wait and screenshot of the gate goes
+// through CDP without a user gesture (pageEval, Page.captureScreenshot): only the input methods' own events give a page a
+// user activation, as a player's do. Before the pilots, V2.2's build is played with the mouse to the Lock In in a page of
+// its own (v22Baseline; --no-v22 skips it): its game-stream Math.random draws on the start screen and in Agent Select are
+// the baseline every V2.3 page's draws before the Lock In must equal. For every pilot:
 //  1. boot with the start screen; the main-menu showcase shows the active agent's own figure; Agent Select is opened
 //     by the input method itself (a click, Enter, pad A, a tap on PLAY). V2.2's start screen centres a 599 px column, so
 //     at 480x270 and 640x360 PLAY lies above the view (V2.2 too): the start screen is shown at --menu-viewport (800x450)
@@ -21,19 +25,27 @@
 //                 preview, the right stick turns, R3 resets, Start locks in (rumble only through gamepadController.rumble:
 //                 the pad's playEffect calls equal the helper's calls);
 //                 a button press lasts exactly one gamepadController.poll, as a quick press does at 60 fps (held across
-//                 two of the slow software frames it would be a long press: V2.2's D-pad auto-repeat after 380 ms)
+//                 two of the slow software frames it would be a long press: V2.2's D-pad auto-repeat after 380 ms);
+//                 a pad press is no user activation: the page must stay without one (hasBeenActive false) and without an
+//                 AudioContext through the highlight; then the gate runs V23.audio.prebuild, as the player's first click,
+//                 key or touch would (the context, the noise buffer and the reverb IR, no game-stream draw)
 //       touch     a hasTouch page: a tap on the card, a one-finger drag, a pinch, a double-tap reset, taps on the ability
 //                 rows, the sticky LOCK IN (CDP touch events: the browser makes the pointer events and the clicks)
 //     The mouse drag and the touch gestures go through CDP Input with explicit event timestamps (16 ms apart; the
 //     double-tap's taps 120 ms apart), so a fling's release velocity or a double-tap does not depend on how slowly the
 //     shared software renderer draws. A preview started by the input is played out on the stage's ticked display
 //     clock (V23.stage._manual / _step, as the showroom tests do), held at its FX peak for a screenshot.
-//  The combat steps run in the page of the last input method (touch, when asked for, runs first, so they run with a
-//  mouse and keyboard page unless touch is the only one):
+//     The game stream up to the Lock In (step 1 and step 2 to here) must take V2.2's baseline draws, and every input the
+//     same draws.
+//  The combat steps run in the page of the last input method (touch, when asked for, runs first, so they run in a
+//  desktop page without touch unless touch is the only one: the pad's page by default), driven by keys and the game's
+//  functions:
 //  The bots are held still and the wingmen off while you cast, reload and meet the variants (no bot or wingman changes
 //  what a step looks at), and you are kept alive where you are not meant to die.
 //  3. Wave on Ascent (rebuildMapPreset('ascent'), Bot Ability AI on): first person shows the pilot's sleeves, gloves
-//     and wrist (V23.fp.state against the look, plus screenshots); C, Q, E and X (U grants the ultimate) are cast by
+//     and wrist (V23.fp.state against the look, plus screenshots: the first-person, cast and reload captures are taken at
+//     --vm-viewport (800x450) with the HUD hidden for the capture, the full frame and a 2x crop of the viewmodel's
+//     corner, '-crop'); C, Q, E and X (U grants the ultimate) are cast by
 //     their bound keys through the game's keydown handler and agentSystem.castAbility, each stepped on a 16 ms clock
 //     (castFX and vmAnim run on the real clock, longer than a cast clip in software frames): the look's gesture plays,
 //     the palette motif plays at its release key (the AudioContext nodes made there are spied, as
@@ -49,14 +61,16 @@
 //     agent, design 9.1) the two fields assign writes, agentId and lookIdx, are set as the replay tests do; the report
 //     says which), each seen under
 //     red, yellow, purple and cyan (game.userSettings.enemyHighlightColor and settingsManager.applyEnemyHighlightColor):
-//     the kit draws (page.kit, instanceKit mask and primary) and the rim's own pixels (the bots alone, drawn with
-//     uRimBase on and off, decoded to the scene's linear light through sRGB and r128's ACES filmic fit, the curve's
+//     the kit draws (page.kit, instanceKit mask and primary) and the rim's own pixels (the bots alone over a black clear,
+//     scene.background set aside for the read, under half the buffer, drawn with uRimBase on and off, decoded to the scene's linear light through sRGB and r128's ACES filmic fit, the curve's
 //     shoulder left out) add the accent's hue; a rusher
 //     held 12 m away winds up and throws its flash (classic Bot Utility: windup, release, orb flight), with the
 //     positional windup cue (one gain and one panner per event at the bot);
 //  6. you die to the Omen bot (takeDamage with its source and weapon label, as its shots arrive): the kill cam shows
-//     the Omen kit (every replay frame sampled as drawn, at endFrame) and the agent name, the ghost is your pilot's
-//     world LOD, and the recap shows agent, codename, role
+//     the Omen kit (every replay frame sampled as drawn, at endFrame) and the agent name; then the killer's slot is
+//     reused by a respawn as another agent while the clip plays, and every later frame that shows the killer draws the
+//     recorded Omen kit through V23.bots.kitRep (rep = Omen's look index, Omen's kit mask), the live kit again once the
+//     clip ends; the ghost is your pilot's world LOD, and the recap shows agent, codename, role
 //     chip, archetype badge, distance, health and armour, weapon, 'took' with the shield / health split and 'dealt'
 //     with zones: its text, and each field drawn on screen inside its panel at death (the kill cam's 650 ms pending
 //     window held while it is checked and shot, then released) and, in the kill cam, the compact replay layout's fields
@@ -72,16 +86,21 @@
 //  stalls, and no Math.random call while a V23 function is on the stack (every function of every V23 module wrapped
 //  with a depth counter, as tests/replay-identity.test.js and tests/agent-previews.test.js do; V23.core._quiet's own
 //  V23.rand stream is not Math.random), plus the direct callers of every Math.random checked against the V2.3 block
-//  line ranges. Each step records its wall time and frames, and the frame times around its first events (the
-//  perfTelemetry ring: intervals and animate CPU before and after).
+//  line ranges, and no game-stream draw filling V2.2's shared noise buffer or reverb IR (V2.3 builds both quietly when
+//  it makes the AudioContext: design 2.7). Each step records its wall time and frames, its game-stream draws (randomTotal,
+//  draws, and the top sites by direct caller and line), and the frame times around its first events (the perfTelemetry
+//  ring: intervals and animate CPU before and after).
 //
 // Usage (from the repository root):
 //   NODE_PATH=tests/node_modules node tests/tools/v23-gate.js [--agents sage,omen] [--inputs mouse,keyboard,pad,touch]
 //        [--out <dir>] [--shots <dir>] [--viewport 480x270] [--menu-viewport 800x450] [--dpr 2]
-//        [--tier auto|low|medium|high] [--steps 1-7] [--no-shots] [--no-stacks]
+//        [--vm-viewport 800x450] [--tier auto|low|medium|high] [--steps 1-7] [--no-shots] [--no-stacks] [--no-v22]
 //   --out     the JSON report (<out>/v23-gate.json) and, unless --shots says otherwise, the screenshots (<out>/shots)
 //   --steps   the steps to run (e.g. 1-2 or 3,5); 1 and 2 always run for every input when any of 3-7 runs
-//   --tier    the content tier (valorant_v16_user_settings.contentTierMode before load; auto: the machine's)
+//   --tier    the content tier (valorant_v16_user_settings.contentTierMode before load), high by default; auto: the
+//             machine's (Low on 4 threads or fewer). The resolved tier is in the report (tiers) and the final line
+//   --vm-viewport  the viewport of the first-person, cast and reload captures (the HUD hidden for them)
+//   --no-v22  skip V2.2's baseline page (the draws before the Lock In are then checked across the inputs only)
 // Exit code: 0 when every step of every pilot passed, 1 otherwise, 2 for bad arguments.
 const path = require('path'), fs = require('fs'), os = require('os');
 const { chromium } = require('playwright');
@@ -99,7 +118,7 @@ if (flag('help')) { const L = fs.readFileSync(__filename, 'utf8').split('\n'); c
 const AGENTS = String(arg('agents', 'sage,omen')).split(',').map((s) => s.trim()).filter(Boolean);
 const INPUTS_ASKED = String(arg('inputs', 'mouse,keyboard,pad,touch')).split(',').map((s) => s.trim()).filter(Boolean);
 for (const i of INPUTS_ASKED) if (['mouse', 'keyboard', 'pad', 'touch'].indexOf(i) < 0) { console.error(`unknown input '${i}' (mouse, keyboard, pad, touch)`); process.exit(2); }
-// touch first: the combat steps continue in the last input's page, a mouse and keyboard page unless touch is alone
+// touch first: the combat steps continue in the last input's page, a desktop page without touch unless touch is alone
 const INPUTS = INPUTS_ASKED.filter((i) => i === 'touch').concat(INPUTS_ASKED.filter((i) => i !== 'touch'));
 const OUT = path.resolve(arg('out', path.join(os.tmpdir(), 'v23-gate')));
 const SHOTS = path.resolve(arg('shots', path.join(OUT, 'shots')));
@@ -108,7 +127,14 @@ const STACKS = !flag('no-stacks');
 const [VW, VH] = String(arg('viewport', '480x270')).split('x').map(Number);
 const [MVW, MVH] = String(arg('menu-viewport', '800x450')).split('x').map(Number);
 const DPR = Number(arg('dpr', '2'));
-const TIER = String(arg('tier', 'auto'));
+// V2.3 (gate): content tier High by default (4 bots, 4 fingers, the full 24-module kit superset): Auto resolves to Low on
+// a machine with 4 threads or fewer (2 bots, 2 fingers, 12 kit modules), which proved the Low tier only; --tier low
+// (or auto) runs the gate there too. The resolved tier is in the report (tiers) and the final line
+const TIER = String(arg('tier', 'high'));
+if (['auto', 'low', 'medium', 'high'].indexOf(TIER) < 0) { console.error(`unknown tier '${TIER}' (auto, low, medium, high)`); process.exit(2); }
+const NO_V22 = flag('no-v22');
+// the first-person, cast and reload captures: this viewport, the HUD hidden for the capture, plus a 2x crop of the viewmodel
+const [VMW, VMH] = String(arg('vm-viewport', '800x450')).split('x').map(Number);
 const STEPS = (() => {
     const s = String(arg('steps', '1-7')), out = new Set();
     for (const part of s.split(',')) { const m = /^(\d)(?:-(\d))?$/.exec(part.trim()); if (!m) continue; for (let i = +m[1]; i <= +(m[2] || m[1]); i++) out.add(i); }
@@ -132,6 +158,21 @@ const RANGES = [];
         if (m && open[m[1]]) { RANGES.push([open[m[1]], i + 1, m[1]]); delete open[m[1]]; }
     });
 }
+// V2.3 (gate): the lines where V2.2's soundFX fills its two shared buffers from Math.random (the 1 s noise buffer, in
+// playNoise and noiseLayer, and the 2 s stereo reverb IR, in _ensureReverb). With Agent Identity on, V2.3 builds both
+// quietly when it makes the AudioContext (design 2.7: the noise from V23.rand, the reverb inside V23.core._quiet), so a
+// game-stream draw on one of these lines in a V2.3 page means V2.2 code filled a buffer after V2.3 made the context
+// (review round 1: a preview's context left the reverb to V2.2's acoustics.update, 176,400 draws)
+const V22_FILE = path.resolve(REPO, '(V2.2) valorant-fps.html');
+function bufferLines(src) {
+    const out = {};
+    src.forEach((l, i) => {
+        if (/=\s*Math\.random\(\)\s*\*\s*2\s*-\s*1;/.test(l) && src.slice(i, i + 4).some((x) => /this\._noiseBuffer\s*=\s*buf/.test(x))) out[i + 1] = 'noise buffer';
+        if (/_ensureReverb:\s*function/.test(l)) for (let j = i; j < i + 30 && j < src.length; j++) if (/Math\.random\(\)/.test(src[j])) { out[j + 1] = 'reverb IR'; break; }
+    });
+    return out;
+}
+const BUFFERS = bufferLines(SRC);
 
 // ---- in the page, before any game script ------------------------------------------------------------------------------
 function INIT(cfg) {
@@ -141,10 +182,35 @@ function INIT(cfg) {
     if (cfg.tier && cfg.tier !== 'auto') {
         try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.contentTierMode = cfg.tier; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {}
     }
-    const G = window.__G = { cfg, depth: 0, calls: 0, sites: [], inBlock: 0, blockSites: [], total: 0, nodeN: {}, nodes: [], nodeRec: false, marks: [], wrapped: 0 };
+    const G = window.__G = { cfg, depth: 0, calls: 0, sites: [], inBlock: 0, blockSites: [], total: 0, nodeN: {}, nodes: [], nodeRec: false, marks: [], wrapped: 0, siteH: {}, buf: {} };
+    // V2.3 (gate): what an evaluate returns, as JSON the tool decodes (undefined, NaN and the infinities kept; a cycle, a
+    // three.js object, a DOM node or a function named, not walked): the gate's evaluates go through CDP Runtime.evaluate
+    // with userGesture false (see pageEval), whose by-value results are JSON
+    window.__gateEnc = function (v) {
+        const anc = [];
+        const enc = (x, d) => {
+            if (x === undefined || typeof x === 'function' || typeof x === 'symbol') return { __u: 1 };
+            if (typeof x === 'number') return Number.isFinite(x) ? x : { __n: String(x) };
+            if (x === null || typeof x === 'string' || typeof x === 'boolean') return x;
+            if (typeof x === 'bigint') return String(x);
+            if (ArrayBuffer.isView(x)) return Array.from(x, (y) => enc(y, d + 1));
+            if (typeof Node !== 'undefined' && x instanceof Node) return '[' + x.nodeName + ']';
+            if (x.isObject3D || x.isMaterial || x.isBufferGeometry || x.isTexture || x.isWebGLRenderTarget) return '[' + (x.type || 'three') + ']';
+            if (anc.indexOf(x) >= 0 || d > 48) return '[Circular]';
+            anc.push(x);
+            let out;
+            if (Array.isArray(x)) out = x.map((y) => enc(y, d + 1));
+            else { out = {}; for (const k of Object.keys(x)) out[k] = enc(x[k], d + 1); }
+            anc.pop();
+            return out;
+        };
+        return enc(v, 0);
+    };
     // Math.random: counted while a V23 function is on the stack (G.depth, raised by wrapV23), and, with cfg.stacks, every
     // call's direct caller checked against the V2.3 block line ranges
-    const real = Math.random, ranges = cfg.ranges || [];
+    // V2.3 (gate): with cfg.stacks every game-stream draw is also counted by its direct caller (function and line: the
+    // step's sites, G.siteH, reset per step) and on V2.2's shared audio buffer lines (cfg.buffers: G.buf)
+    const real = Math.random, ranges = cfg.ranges || [], bufs = cfg.buffers || {};
     const lineOf = (s) => { const m = /:(\d+):\d+\)?\s*$/.exec(s || ''); return m ? +m[1] : -1; };
     Math.random = function () {
         G.total++;
@@ -157,6 +223,10 @@ function INIT(cfg) {
             if (cfg.stacks) {
                 const ln = lineOf(st[2]);
                 for (const r of ranges) if (ln >= r[0] && ln <= r[1]) { G.inBlock++; if (G.blockSites.length < 8) G.blockSites.push(r[2] + ' L' + ln + ': ' + st.slice(2, 5).map((x) => x.trim()).join(' | ')); break; }
+                const fm = /at\s+(?:new\s+)?([^\s(]+)\s+\(/.exec(st[2] || ''), key = (fm ? fm[1] : '(anonymous)') + ' L' + ln;
+                G.siteH[key] = (G.siteH[key] || 0) + 1;
+                const b = bufs[ln];
+                if (b) G.buf[b] = (G.buf[b] || 0) + 1;
             }
         }
         return real.apply(this, arguments);
@@ -195,13 +265,14 @@ function INIT(cfg) {
     }
 }
 
-// ---- in the page, after the boot (installed once with addScriptTag) ---------------------------------------------------
+// ---- in the page, after the boot (installed once, by pageRun) ----------------------------------------------------------
 const PAGE = String.raw`
 (function () {
     const G = window.__G;
     // every function of every V23 module (and V23.rand / V23.seeded) raises G.depth while it runs
     G.wrapV23 = function () {
         if (G.wrapped) return G.wrapped;
+        if (typeof V23 === 'undefined') return 0;   // V2.3 (gate): V2.2's baseline page
         let n = 0;
         const wrapObj = (o) => {
             for (const k of Object.keys(o)) {
@@ -221,9 +292,13 @@ const PAGE = String.raw`
     // the per-step checks
     G.check = function () {
         const out = { programs: renderer.info.programs.length, watermark: perfTelemetry.programWatermark, stalls: perfTelemetry.firstUseStalls,
-            rand: { calls: G.calls, sites: G.sites.slice() }, inBlock: { calls: G.inBlock, sites: G.blockSites.slice() }, total: G.total, frame: frameIndex };
+            rand: { calls: G.calls, sites: G.sites.slice() }, inBlock: { calls: G.inBlock, sites: G.blockSites.slice() }, total: G.total, frame: frameIndex,
+            sites: G.topSites(12), buf: Object.assign({}, G.buf) };
         return out;
     };
+    // V2.3 (gate): the step's game-stream draw sites (direct caller and line), most draws first; reset when a step starts
+    G.topSites = (n) => Object.entries(G.siteH).sort((a, b) => b[1] - a[1]).slice(0, n || 12);
+    G.stepStart = function () { G.siteH = {}; return { frame: frameIndex, total: G.total }; };
     // every frame record perfTelemetry takes (its raw interval and animate CPU), with the frame it was taken in: the ring
     // itself is reset whenever play resumes, so the gate keeps its own copy
     G.ring = [];
@@ -387,8 +462,9 @@ const PAGE = String.raw`
 
 // ---- report helpers ------------------------------------------------------------------------------------------------
 const report = { tool: 'tests/tools/v23-gate.js', build: path.basename(GAME), started: new Date().toISOString(), options: { agents: AGENTS, inputs: INPUTS, viewport: [VW, VH], dpr: DPR, tier: TIER, steps: [...STEPS], stacks: STACKS },
-    machine: { cpus: os.cpus().length, load: os.loadavg() }, pilots: {}, ok: true, failures: [] };
+    machine: { cpus: os.cpus().length, load: os.loadavg() }, pilots: {}, random: {}, ok: true, failures: [] };
 const saveReport = () => fs.writeFileSync(REPORT, JSON.stringify(report, null, 1));
+let V22B = null;   // V2.3 (gate): V2.2's game-stream draws on the same screens (v22Baseline), null with --no-v22
 
 class Step {
     constructor(pilot, input, id, name) { this.pilot = pilot; this.input = input; this.id = id; this.name = name; this.problems = []; this.evidence = {}; this.firsts = []; this.shots = []; this.t0 = Date.now(); }
@@ -397,39 +473,85 @@ class Step {
 }
 
 // ---- the page --------------------------------------------------------------------------------------------------------
-async function openGame(browser, input) {
+// V2.3 (gate): every evaluate, wait and screenshot of the gate goes through CDP without a user gesture. Playwright's
+// page.evaluate, waitForFunction, addScriptTag and screenshot run their page code with userGesture true, which gives the
+// page a transient user activation (5 s): the pad flow then held an activation no real pad gives, and a preview made the
+// AudioContext from it (review round 1). Here only the input methods' own events (CDP Input: the mouse, the keys, the
+// touches) give the page an activation, as a player's do; the pad gives none (each pad page checks
+// navigator.userActivation.hasBeenActive stays false through its selection)
+const decode = (v) => {
+    if (Array.isArray(v)) return v.map(decode);
+    if (v && typeof v === 'object') {
+        const k = Object.keys(v);
+        if (k.length === 1 && v.__u === 1) return undefined;
+        if (k.length === 1 && typeof v.__n === 'string') return Number(v.__n);
+        const o = {};
+        for (const x of k) o[x] = decode(v[x]);
+        return o;
+    }
+    return v;
+};
+const withTimeout = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(what + ': no answer in ' + ms + ' ms')), ms); })]).finally(() => clearTimeout(t)); };
+async function pageEval(cdp, fn, arg, ms) {
+    const call = typeof fn === 'function' ? `(${fn.toString()})(${arg === undefined ? '' : JSON.stringify(arg)})` : String(fn);
+    const r = await withTimeout(cdp.send('Runtime.evaluate', { expression: `(async () => window.__gateEnc(await (${call})))()`, returnByValue: true, awaitPromise: true, userGesture: false }), ms || 600000, 'evaluate');
+    if (r.exceptionDetails) {
+        const d = r.exceptionDetails, e = d.exception;
+        throw new Error('page: ' + String((e && (e.description || e.value)) || d.text).split('\n').slice(0, 3).join(' | '));
+    }
+    return decode(r.result.value);
+}
+// a script (PAGE, COMBAT) run once in the page, as addScriptTag would, without a user gesture
+async function pageRun(cdp, src) {
+    const r = await withTimeout(cdp.send('Runtime.evaluate', { expression: src, returnByValue: true, userGesture: false }), 120000, 'script');
+    if (r.exceptionDetails) throw new Error('page script: ' + String((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text).split('\n')[0]);
+    return r.result.value;
+}
+// fn(arg) polled in the page every 30 ms until it is truthy (Playwright's waitForFunction, without its user gesture)
+const pageUntil = (cdp, fn, arg, ms) => pageEval(cdp, `new Promise((res, rej) => { const f = (${fn.toString()}), a = ${arg === undefined ? 'undefined' : JSON.stringify(arg)}, t0 = performance.now();
+    (function poll() { let v; try { v = f(a); } catch (e) { rej(e); return; } if (v) { res(true); return; } if (performance.now() - t0 > ${ms}) { rej(new Error('until: not true after ${ms} ms')); return; } setTimeout(poll, 30); })(); })`, undefined, ms + 60000);
+
+async function openGame(browser, input, opt) {
+    opt = opt || {};
+    const file = opt.file || GAME;
     const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, hasTouch: input === 'touch' });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-    await page.addInitScript(INIT, { pad: input === 'pad', stacks: STACKS, ranges: RANGES, tier: TIER });
+    await page.addInitScript(INIT, { pad: input === 'pad', stacks: STACKS, ranges: opt.ranges || RANGES, buffers: opt.buffers || BUFFERS, tier: TIER });
     await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ body: THREE_JS, contentType: 'application/javascript' }));
     await page.route((url) => !url.href.startsWith('file:') && !url.href.startsWith('https://cdnjs.cloudflare.com'), (r) => r.abort());
+    const cdp = await ctx.newCDPSession(page);
+    const evaluate = (fn, a) => pageEval(cdp, fn, a);
+    const until = (fn, a, ms) => pageUntil(cdp, fn, a, ms || 90000);
+    const frames = (n = 1) => pageEval(cdp, `new Promise((res, rej) => { const f0 = frameIndex, t0 = performance.now(); (function poll() { if (frameIndex >= f0 + ${n | 0}) { res(true); return; } if (performance.now() - t0 > 180000) { rej(new Error('frames: ${n | 0} frames not drawn in 180 s')); return; } setTimeout(poll, 20); })(); })`, undefined, 240000);
     const t0 = Date.now();
-    await page.goto('file://' + GAME, { timeout: 300000 });
-    await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0, null, { timeout: 300000 });
+    await page.goto('file://' + file, { timeout: 300000 });
+    await until(() => window.perfTelemetry && perfTelemetry.programWatermark > 0, null, 300000);
     const bootMs = Date.now() - t0;
-    const evaluate = (fn, a) => page.evaluate(fn, a);
-    const frames = async (n = 1) => {
-        const f0 = await page.evaluate(() => frameIndex);
-        await page.waitForFunction(([f0, n]) => frameIndex >= f0 + n, [f0, n], { timeout: 180000, polling: 20 });
-    };
-    const until = (fn, a, ms) => page.waitForFunction(fn, a, { timeout: ms || 90000, polling: 30 });
     // Manual Medium quality (the harness's boot): the Auto controller does not switch profiles mid-run
     await evaluate(() => setQualitySettings('medium'));
     for (let i = 0; i < 3; i++) await frames(6);
-    await page.addScriptTag({ content: PAGE });
+    await pageRun(cdp, PAGE);
     const wrapped = await evaluate(() => __G.wrapV23());
-    const cdp = await ctx.newCDPSession(page);
-    const P = { ctx, page, errors, evaluate, frames, until, cdp, input, bootMs, wrapped, errSeen: 0 };
-    P.shot = async (step, name) => {
+    const P = { ctx, page, errors, evaluate, frames, until, cdp, input, bootMs, wrapped, errSeen: 0, file: path.basename(file) };
+    // a screenshot (CDP Page.captureScreenshot: no page code runs); clip, in CSS pixels with a scale, saves a zoomed crop
+    P.shot = async (step, name, clip) => {
         if (NO_SHOTS) return null;
         const file = path.join(SHOTS, `${step.pilot}-${step.input}-${step.id}-${name}.png`);
-        try { await page.screenshot({ path: file, timeout: 240000 }); step.shots.push(path.relative(OUT, file)); return file; } catch (e) { step.problems.push('screenshot ' + name + ': ' + e.message.split('\n')[0]); return null; }
+        try {
+            const q = { format: 'png' };
+            if (clip) q.clip = clip;
+            const r = await withTimeout(cdp.send('Page.captureScreenshot', q), 240000, 'screenshot');
+            fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+            step.shots.push(path.relative(OUT, file));
+            return file;
+        } catch (e) { step.problems.push('screenshot ' + name + ': ' + e.message.split('\n')[0]); return null; }
     };
-    P.info = await evaluate(() => ({ tier: typeof contentTier !== 'undefined' ? contentTier : null, pixelRatio: renderer.getPixelRatio(), identity: V23.core.enabled(), agent: game.activeAgent,
-        weaponAnims: game.userSettings.weaponAnims, botUtility: game.userSettings.botUtility, quality: adaptiveSettings.currentQuality, watermark: perfTelemetry.programWatermark, warmupMs: perfTelemetry.shaderWarmupMs || null }));
+    P.info = await evaluate(() => ({ tier: typeof contentTier !== 'undefined' ? contentTier : null, pixelRatio: renderer.getPixelRatio(), identity: typeof V23 !== 'undefined' ? V23.core.enabled() : null, agent: game.activeAgent,
+        weaponAnims: game.userSettings.weaponAnims, botUtility: game.userSettings.botUtility, quality: adaptiveSettings.currentQuality, watermark: perfTelemetry.programWatermark, warmupMs: perfTelemetry.shaderWarmupMs || null,
+        activation: navigator.userActivation ? navigator.userActivation.hasBeenActive : null, total: __G.total }));
     return P;
 }
 
@@ -446,7 +568,13 @@ async function finishStep(P, step, bag) {
         step.expect(chk.rand.calls === (P.randSeen || 0), `Math.random calls while a V23 function ran: ${chk.rand.calls - (P.randSeen || 0)}`, chk.rand.sites);
         step.expect(chk.inBlock.calls === (P.blockSeen || 0), `Math.random calls made from a V2.3 block: ${chk.inBlock.calls - (P.blockSeen || 0)}`, chk.inBlock.sites);
         P.randSeen = chk.rand.calls; P.blockSeen = chk.inBlock.calls;
-        step.checks = { errors: errs.length, programs: chk.programs, watermark: chk.watermark, stalls: chk.stalls, v23Random: chk.rand.calls, blockRandom: chk.inBlock.calls, randomTotal: chk.total, frame: chk.frame };
+        // V2.3 (gate): the game stream as a whole, not only the draws a V23 function or a V2.3 block line makes: the step's
+        // draws by site, and none on V2.2's shared audio buffer lines (V2.3 builds both buffers quietly: design 2.7)
+        const bufN = Object.values(chk.buf).reduce((a, x) => a + x, 0);
+        if (STACKS) step.expect(bufN === (P.bufSeen || 0), `game-stream draws filling soundFX's shared noise buffer or reverb IR: ${bufN - (P.bufSeen || 0)} (V2.3 builds both quietly when it makes the AudioContext)`, chk.buf);
+        P.bufSeen = bufN;
+        step.checks = { errors: errs.length, programs: chk.programs, watermark: chk.watermark, stalls: chk.stalls, v23Random: chk.rand.calls, blockRandom: chk.inBlock.calls, randomTotal: chk.total, frame: chk.frame,
+            draws: step.total0 !== undefined ? chk.total - step.total0 : null, bufferDraws: chk.buf, sites: STACKS ? chk.sites : 'not recorded (--no-stacks)' };
     }
     step.ms = Date.now() - step.t0;
     if (chk && step.frame0 !== undefined) step.frames = chk.frame - step.frame0;
@@ -460,7 +588,7 @@ async function finishStep(P, step, bag) {
 
 async function runStep(P, pilot, id, name, bag, fn) {
     const step = new Step(pilot, P.input, id, name);
-    try { step.frame0 = await P.evaluate(() => frameIndex); } catch (e) {}
+    try { const st = await P.evaluate(() => __G.stepStart()); step.frame0 = st.frame; step.total0 = st.total; if (id === 1) P.total1 = st.total; } catch (e) {}
     try { await fn(step); } catch (e) { step.problems.push('exception: ' + String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
     return finishStep(P, step, bag);
 }
@@ -583,8 +711,11 @@ async function previewBy(P, s, pilot, slot, start, shotName) {
 async function step2(P, pilot, bag) {
     return runStep(P, pilot, 2, `select ${pilot} by ${P.input}: turn, zoom, reset, 4 previews, Lock In`, bag, async (s) => {
         const page = P.page;
-        // sound: an AudioContext from the input's own gesture (the pad is no user activation in browsers: prebuild then, as
-        // the first gesture would)
+        // sound: the mouse, the keys and the touches are user-activation gestures: the first of them (in step 1) made the
+        // AudioContext and its shared buffers (V23.audio.prebuild, AUDIO's gesture listener). A pad press is no user
+        // activation (and the gate's own evaluates give none: pageEval), so in the pad page nothing has made a context when
+        // Agent Select opens and the pilot is highlighted (their intro previews play silent); before the four previews the
+        // gate runs prebuild, as the player's first click, key or touch in the page would (V2.3 makes no context otherwise)
         const hl = await mark(P, 'highlight ' + pilot);
         // ---- highlight -------------------------------------------------------------------------------------------
         if (P.input === 'mouse' || P.input === 'touch') {
@@ -624,7 +755,19 @@ async function step2(P, pilot, bag) {
         await P.evaluate(() => __G.ff(1.6));
         await P.frames(2);
         await P.shot(s, 'highlight');
-        if (P.input === 'pad') await P.evaluate(() => { if (!soundFX.ctx && V23.audio && V23.audio.prebuild) V23.audio.prebuild(); });
+        if (P.input === 'pad') {
+            // V2.3 (gate): the pad gave the page no user activation, so no preview made a context (AUDIO's rule); then the
+            // context and its buffers as the first gesture would make them
+            const pa = await P.evaluate(() => {
+                const r = { activation: navigator.userActivation.hasBeenActive, ctxBefore: !!soundFX.ctx, previews: V23.audio.state.stats.previews, total0: __G.total };
+                V23.audio.prebuild();
+                return Object.assign(r, { ctxAfter: !!soundFX.ctx, noise: !!soundFX._noiseBuffer, reverb: !!(soundFX._reverb && soundFX._reverb.conv), prebuilt: V23.audio.state.prebuilt, draws: __G.total - r.total0 });
+            });
+            s.ev('padAudio', pa);
+            s.expect(pa.activation === false, 'the pad gave the page no user activation (navigator.userActivation.hasBeenActive false)', pa);
+            s.expect(!pa.ctxBefore, 'no AudioContext from the pad: Agent Select and the highlight made none', pa);
+            s.expect(pa.ctxAfter && pa.noise && pa.reverb && pa.prebuilt && pa.draws === 0, 'prebuild (the first gesture): the context, the noise buffer and the reverb, no game-stream draw', pa);
+        }
         // ---- turn, zoom and reset ------------------------------------------------------------------------------------
         const view = {};
         const box = await P.evaluate(() => __G.box('#agent-stage'));
@@ -724,6 +867,13 @@ async function step2(P, pilot, bag) {
             await previewBy(P, s, pilot, 'e', async () => { await padPress(P, GP.LT); }, null);
         }
         // ---- Lock In ---------------------------------------------------------------------------------------------------
+        // V2.3 (gate): the game stream before the Lock In (the start screen and Agent Select: step 1 and this step up to
+        // here) takes exactly V2.2's draws on the same screens (V2.2's baseline page, measured at the start of the run)
+        const pre = await P.evaluate(() => ({ total: __G.total, activation: navigator.userActivation.hasBeenActive, sites: __G.topSites(8) }));
+        P.preLock = pre.total - P.total1;
+        s.ev('gameStreamBeforeLockIn', { fromStep1: P.preLock, step2: pre.total - s.total0, sites: pre.sites, activation: pre.activation, v22: V22B ? V22B.preLock : null });
+        if (P.input === 'pad') s.expect(pre.activation === false, 'still no user activation in the pad page before the Lock In', pre);
+        if (V22B && V22B.ok) s.expect(P.preLock === V22B.preLock, `the start screen and Agent Select take V2.2's game-stream draws (${P.preLock}, V2.2 ${V22B.preLock})`, pre.sites);
         await P.evaluate(() => __G.lockSpy());
         if (P.input === 'touch') {
             const l = await P.evaluate(() => { const el = document.getElementById('agent-picker-lock-btn'), cs = getComputedStyle(el), r = el.getBoundingClientRect(); return { touchUi: document.body.classList.contains('touch-ui'), pos: cs.position, h: r.height, w: r.width }; });
@@ -755,11 +905,74 @@ async function step2(P, pilot, bag) {
     });
 }
 
+// ---- V2.2's baseline: the game stream on the start screen and in Agent Select -------------------------------------------
+// V2.3 (gate): V2.2 booted in a page of its own (the same INIT, with V2.2's own shared-buffer lines), played with the
+// mouse: the draws on the start screen, opening Agent Select, highlighting each pilot, then the Lock In and its first
+// frames, by site. Every V2.3 page's draws before the Lock In must equal V2.2's (none: nothing on these screens draws).
+// At the Lock In V2.2's first sound fills its noise buffer and reverb IR from Math.random (220,500 draws); a V2.3 page
+// built both quietly at the first gesture (design 2.7), so after the Lock In the two builds' streams differ by those
+// buffers by design, and the gate checks instead that no V2.3 page ever fills them from the game stream (finishStep)
+async function v22Baseline(browser) {
+    const B = { file: path.basename(V22_FILE), ok: false, highlight: {} };
+    let P = null;
+    try {
+        P = await openGame(browser, 'mouse', { file: V22_FILE, ranges: [], buffers: bufferLines(fs.readFileSync(V22_FILE, 'utf8').split('\n')) });
+        const tot = () => P.evaluate(() => __G.total);
+        B.bootMs = P.bootMs; B.tier = P.info.tier;
+        const t0 = (await P.evaluate(() => __G.stepStart())).total;
+        B.boot = t0;
+        // (at --menu-viewport throughout: V2.2's start screen and picker lay out for it; at 480x270 PLAY lies above the
+        // view and V2.2's cards and LOCK IN take no click. These screens' draws do not depend on the size)
+        await P.page.setViewportSize({ width: MVW, height: MVH });
+        B.viewport = [MVW, MVH];
+        await P.frames(20);
+        const t1 = await tot();
+        B.menu = t1 - t0;
+        const pb = await P.evaluate(() => __G.box('#main-menu [data-act="play"]'));
+        await P.page.mouse.click(pb.x, pb.y);
+        await P.until(() => game.agentPickerOpen, null, 60000);
+        await P.frames(10);
+        let t = await tot();
+        B.open = t - t1;
+        for (const pilot of AGENTS) {
+            const c = await P.evaluate((id) => __G.box(`.agent-picker-card[data-agent-id="${id}"]`), pilot);
+            await P.page.mouse.click(c.x, c.y);
+            await P.frames(10);
+            const tn = await tot();
+            B.highlight[pilot] = tn - t; t = tn;
+        }
+        B.selected = await P.evaluate(() => tacticalDirector.agentPickerSelectedId);
+        B.preLock = t - t0;
+        B.preLockSites = await P.evaluate(() => __G.topSites(8));
+        await P.evaluate(() => __G.stepStart());
+        const lb = await P.evaluate(() => __G.box('#agent-picker-lock-btn'));
+        await P.page.mouse.click(lb.x, lb.y);
+        await P.until(() => !game.agentPickerOpen, null, 60000);
+        await P.frames(6);
+        B.lock = (await tot()) - t;
+        B.lockSites = await P.evaluate(() => __G.topSites(8));
+        B.lockBuffers = await P.evaluate(() => Object.assign({}, __G.buf));
+        B.agent = await P.evaluate(() => game.activeAgent);
+        B.errors = P.errors.slice(0, 5);
+        B.ok = B.errors.length === 0 && B.selected === AGENTS[AGENTS.length - 1] && B.agent === B.selected;
+        if (!B.ok) B.error = 'the V2.2 flow did not complete (selected ' + B.selected + ', agent ' + B.agent + ', errors ' + B.errors.length + ')';
+    } catch (e) { B.error = String(e && e.message || e).split('\n')[0]; }
+    finally { if (P) await P.ctx.close().catch(() => {}); }
+    return B;
+}
+
 // ---- main ----------------------------------------------------------------------------------------------------------
 (async () => {
     const browser = await chromium.launch({ args: LAUNCH_ARGS });
-    say(`V2.3 gate: ${path.basename(GAME)}, agents ${AGENTS.join(',')}, inputs ${INPUTS.join(',')}, ${VW}x${VH} @${DPR}x, tier ${TIER}, out ${OUT}`);
+    say(`V2.3 gate: ${path.basename(GAME)}, agents ${AGENTS.join(',')}, inputs ${INPUTS.join(',')}, ${VW}x${VH} @${DPR}x, content tier ${TIER}, out ${OUT}`);
+    const tiers = report.tiers = { asked: TIER, resolved: {} };
     try {
+        if (!NO_V22) {
+            say('V2.2 baseline: booting');
+            V22B = report.v22 = await v22Baseline(browser);
+            if (!V22B.ok) { report.ok = false; report.failures.push('V2.2 baseline: ' + V22B.error); }
+            say(`V2.2 baseline: ${V22B.ok ? 'ok' : 'FAILED: ' + V22B.error}; game-stream draws: boot ${V22B.boot}, start screen and Agent Select ${V22B.preLock}, Lock In ${V22B.lock} (buffers ${JSON.stringify(V22B.lockBuffers || {})})`);
+        }
         for (const pilot of AGENTS) {
             const R = report.pilots[pilot] = { inputs: {}, combat: [] };
             let keep = null;
@@ -769,9 +982,11 @@ async function step2(P, pilot, bag) {
                 let P;
                 try { P = await openGame(browser, input); } catch (e) { report.ok = false; report.failures.push(`${pilot} ${input}: boot failed: ${e.message.split('\n')[0]}`); say('boot failed', e.message); continue; }
                 R.inputs[input + '.boot'] = { ms: P.bootMs, wrapped: P.wrapped, info: P.info };
-                say(`${pilot}: ${input}: booted in ${(P.bootMs / 1000).toFixed(1)} s (${P.wrapped} V23 functions wrapped, tier ${P.info.tier}, pixel ratio ${P.info.pixelRatio})`);
+                tiers.resolved[pilot + ' ' + input] = P.info.tier;
+                say(`${pilot}: ${input}: booted in ${(P.bootMs / 1000).toFixed(1)} s (${P.wrapped} V23 functions wrapped, content tier ${P.info.tier}, pixel ratio ${P.info.pixelRatio})`);
                 await step1(P, pilot, bag);
                 await step2(P, pilot, bag);
+                (report.random[pilot] = report.random[pilot] || {})[input] = { boot: P.info.total, beforeLockIn: P.preLock === undefined ? null : P.preLock };
                 const last = k === INPUTS.length - 1;
                 if (last && [3, 4, 5, 6, 7].some((n) => STEPS.has(n))) keep = P;
                 else await P.ctx.close();
@@ -782,6 +997,9 @@ async function step2(P, pilot, bag) {
                 if (typeof combat === 'function') await combat(P, pilot, R.combat);
                 await P.ctx.close();
             }
+            // V2.3 (gate): the same flow by every input takes the same game-stream draws before the Lock In
+            const pre = Object.entries(report.random[pilot] || {}).map(([i, r]) => [i, r.beforeLockIn]);
+            if (pre.length > 1 && new Set(pre.map((x) => x[1])).size !== 1) { report.ok = false; report.failures.push(`${pilot}: the inputs take different game-stream draws before the Lock In (${pre.map((x) => x.join(' ')).join(', ')})`); }
         }
     } finally {
         report.finished = new Date().toISOString();
@@ -791,13 +1009,15 @@ async function step2(P, pilot, bag) {
             const rows = [];
             for (const [input, bag] of Object.entries(R.inputs)) if (Array.isArray(bag)) for (const r of bag) rows.push([input, r]);
             for (const r of R.combat) rows.push([R.combatInput, r]);
-            for (const [input, r] of rows) report.summary.push({ pilot, input, step: r.id, name: r.name, ok: r.ok, ms: r.ms, frames: r.frames, checks: r.checks, shots: r.shots.length });
+            for (const [input, r] of rows) report.summary.push({ pilot, input, step: r.id, name: r.name, ok: r.ok, ms: r.ms, frames: r.frames, draws: r.checks ? r.checks.draws : null, checks: r.checks, shots: r.shots.length });
         }
         report.steps = { run: report.summary.length, passed: report.summary.filter((r) => r.ok).length };
+        tiers.all = [...new Set(Object.values(tiers.resolved))];
         saveReport();
         await browser.close();
     }
-    say(report.ok ? 'GATE PASSED' : `GATE FAILED (${report.failures.length}):\n  ` + report.failures.join('\n  '));
+    const tierTxt = `content tier ${(report.tiers.all || []).join('/') || '?'}${TIER === 'auto' ? ' (auto)' : ''}`;
+    say(report.ok ? `GATE PASSED (${report.steps.passed}/${report.steps.run} steps, ${tierTxt})` : `GATE FAILED (${report.failures.length}; ${tierTxt}):\n  ` + report.failures.join('\n  '));
     say('report', REPORT);
     process.exit(report.ok ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });
@@ -1093,17 +1313,21 @@ const COMBAT = String.raw`
             flags: A && k >= 0 ? A.getW(k) : null, want: V23.bots._kitMask(e.agentId, V23.bots._state.tier), identity: enemyAnimUniforms.uIdentity ? enemyAnimUniforms.uIdentity.value : null };
     };
     // the rim's own pixels for this highlight colour (tests/bot-identity.test.js's crops): the bots' pages alone over black
-    // (the rest of the scene hidden for the read), drawn with uRimBase on and off through the game camera; a pixel where
-    // the rim pushes a channel to the top is left out (its difference would lose that channel's share of the hue)
+    // (the rest of the scene hidden and scene.background set aside for the read: r128 clears to a colour background on
+    // every render, so without that the 'black' clear was the background's colour and bot counted the whole buffer),
+    // drawn with uRimBase on and off through the game camera; a pixel where the rim pushes a channel to the top is left
+    // out (its difference would lose that channel's share of the hue). bot: the pixels the bots cover (not black)
     G.rimPixels = function (bots) {
         const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4);
         const keep = new Set();
         for (const e of bots) if (e.page) for (const m of e.page.meshes) keep.add(m);
         const shot = () => {
-            const hidden = [];
+            const hidden = [], bg = scene.background;
             for (const o of scene.children) if (!keep.has(o) && !o.isLight && o.visible) { hidden.push(o); o.visible = false; }
             for (const f of enemyFlashLights) f.object.visible = false;
-            renderer.setRenderTarget(null); renderer.setClearColor(0, 1); renderer.clear(); camera.updateMatrixWorld(); renderer.render(scene, camera);
+            scene.background = null;   // V2.3 (gate): a black clear (V2.2's ultraFX sets the background aside the same way)
+            try { renderer.setRenderTarget(null); renderer.setClearColor(0, 1); renderer.clear(); camera.updateMatrixWorld(); renderer.render(scene, camera); }
+            finally { scene.background = bg; }
             gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
             for (const o of hidden) o.visible = true;
             return px.slice();
@@ -1137,7 +1361,7 @@ const COMBAT = String.raw`
             Lr += la[0] - lb[0]; Lg += la[1] - lb[1]; Lb += la[2] - lb[2];
         }
         const rim = enemyAnimUniforms.uRim.value;
-        return { sum: [R, Gs, Bl], lin: [Lr, Lg, Lb], px: n, clipped, bot, calls, rimBase: base, aces, exposure: renderer.toneMappingExposure, uRim: [rim.r, rim.g, rim.b].map((x) => +x.toFixed(4)) };
+        return { sum: [R, Gs, Bl], lin: [Lr, Lg, Lb], px: n, clipped, bot, all: W * H, calls, rimBase: base, aces, exposure: renderer.toneMappingExposure, uRim: [rim.r, rim.g, rim.b].map((x) => +x.toFixed(4)) };
     };
     // ---- the death recap as drawn ----------------------------------------------------------------------------------------
     // each field's element rendered (a box, visibility visible), inside the view and inside the recap's own box (it clips
@@ -1238,8 +1462,29 @@ const COMBAT = String.raw`
 })();
 `;
 
+// V2.3 (gate): the first-person, cast and reload captures (review round 1: at 480x270 the HUD covers the viewmodel, so the
+// shots showed no sleeve, glove or wrist kit). Taken at --vm-viewport (800x450) with the HUD hidden for that capture
+// (every child of #ui-root but the #ult-cue vignette and the screen-effect overlays), the full frame and a 2x crop of the
+// viewmodel's corner (the right 60% and bottom 60% of the view), then the play viewport and the HUD put back
+async function vmShot(P, step, name) {
+    if (NO_SHOTS) return;
+    await P.page.setViewportSize({ width: VMW, height: VMH });
+    await P.evaluate(() => {
+        const st = document.createElement('style');
+        st.id = 'v23-gate-nohud';
+        st.textContent = '#ui-root > *:not(#ult-cue):not(.screen-fx-overlay) { visibility: hidden !important; }';
+        document.head.appendChild(st);
+    });
+    await P.frames(3);
+    await P.shot(step, name);
+    await P.shot(step, name + '-crop', { x: Math.round(VMW * 0.4), y: Math.round(VMH * 0.4), width: Math.round(VMW * 0.6), height: Math.round(VMH * 0.6), scale: 2 });
+    await P.evaluate(() => { const st = document.getElementById('v23-gate-nohud'); if (st) st.remove(); });
+    await P.page.setViewportSize({ width: VW, height: VH });
+    await P.frames(3);
+}
+
 async function combat(P, pilot, bag) {
-    await P.page.addScriptTag({ content: COMBAT });
+    await pageRun(P.cdp, COMBAT);
     const look = await P.evaluate((id) => { const L = V23.core.resolve(id); return { codename: L.codename, gestures: L.gestures, mvp: L.mvp, role: AGENT_DEFS[id].role, name: AGENT_DEFS[id].name, stub: !!L.stub, gloves: L.gloves.type }; }, pilot);
     // ---- 3. Wave on Ascent: first person, four casts and the ultimate ------------------------------------------------
     if (STEPS.has(3)) await runStep(P, pilot, 3, 'Wave on Ascent: first person and C, Q, E, X casts', bag, async (s) => {
@@ -1260,15 +1505,16 @@ async function combat(P, pilot, bag) {
         s.expect(fp.probs.length === 0, "first person: the pilot's sleeves, gloves and wrist (V23.fp.state)", fp.probs);
         await P.evaluate(() => { const cc = characterController; camera.rotation.set(-0.35, cc.targetRotation ? cc.targetRotation.y : camera.rotation.y, 0, 'YXZ'); });
         await P.frames(2);
-        await P.shot(s, 'first-person');
+        await vmShot(P, s, 'first-person');
         const kb = await P.evaluate(() => Object.assign({}, game.userSettings.keybinds));
         for (const slot of ['c', 'q', 'e', 'x']) {
             const mk = await mark(P, 'first cast ' + slot);
             const holdP = slot === 'x' ? 0.45 : 0.3;
             const b = await P.evaluate(([sl, hp]) => __G.castBegin(sl, hp), [slot, holdP]);
             if (slot === 'x') await P.evaluate(() => __G.holdCue());
-            await P.frames(2);
-            await P.shot(s, 'cast-' + slot);
+            // the frame times around the first cast at the play viewport, before the capture's resize
+            await firstEvent(P, s, mk, 6);
+            await vmShot(P, s, 'cast-' + slot);
             const r = await P.evaluate(() => __G.castEnd());
             const tag = `${slot.toUpperCase()} cast (${r.code})`;
             const kind = slot === 'x' ? 'ult' : 'cast';
@@ -1297,7 +1543,6 @@ async function combat(P, pilot, bag) {
                 s.ev('cast.x', { gesture: r.gesture, ult: r.ult, sting: r.stings, voices: r.stingVoices, changed: r.changed, held: r.heldAt, hand2: r.hand2 });
             }
             s.expect(r.ended, `${tag}: the clip ends`);
-            await firstEvent(P, s, mk, 3);
         }
         // the cast's own gameplay tick is V2.2's: identity on against off on the same tick, same Math.random draws
         // (each pass casts the four slots from the same set-up; its items end through their update paths before the next pass)
@@ -1340,8 +1585,9 @@ async function combat(P, pilot, bag) {
             for (const ammo of [1, 0]) {
                 const mk = await mark(P, `first ${gun} ${ammo ? 'tactical' : 'empty'} reload`);
                 const b = await P.evaluate(([g, a]) => __G.reloadBegin(g, a, 0.35), [gun, ammo]);
-                await P.frames(2);
-                if (ammo === 0) await P.shot(s, `reload-${gun}-empty`);
+                // the frame times around the first reload at the play viewport, before the capture's resize
+                await firstEvent(P, s, mk, 6);
+                if (ammo === 0) await vmShot(P, s, `reload-${gun}-empty`);
                 const r = await P.evaluate(() => __G.reloadEnd());
                 const tag = `${gun} ${ammo ? 'tactical (ammo 1)' : 'empty (ammo 0)'}`;
                 s.expect(r.kind === 'reload' && r.empty === (ammo === 0) && r.reloading, `${tag}: the bound reload key starts the ${ammo ? 'tactical' : 'empty'} clip`, { kind: r.kind, empty: r.empty, reloading: r.reloading });
@@ -1355,7 +1601,6 @@ async function combat(P, pilot, bag) {
                 const ref = await P.evaluate((g) => { const w = game.weapons[GUN_DEFS[g].slot]; return { ammo: w.ammo, max: w.maxAmmo, reloading: game.reloading }; }, gun);
                 s.expect(ref.ammo === ref.max && !ref.reloading, `${tag}: the refill lands (${ref.ammo}/${ref.max})`);
                 s.ev(`${gun}.${ammo ? 'tactical' : 'empty'}`, { dur: r.dur, phases: r.phases, drops: r.drops, magFXalive: r.alive, rest: r.rest, held: r.held });
-                await firstEvent(P, s, mk, 3);
             }
         }
         await P.evaluate(() => equipGun('vandal'));
@@ -1410,6 +1655,7 @@ async function combat(P, pilot, bag) {
             const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
             const accLin = [(ACCENT[mode] >> 16) & 255, (ACCENT[mode] >> 8) & 255, ACCENT[mode] & 255].map((x) => lin(x / 255));
             s.expect(r.rim.uRim.every((x, i) => Math.abs(x - accLin[i]) < 2e-3), `${mode}: uRim is the accent ${'#' + ACCENT[mode].toString(16)}`, r.rim.uRim);
+            s.expect(r.rim.bot > 0 && r.rim.bot < r.rim.all / 2 && r.rim.px <= r.rim.bot, `${mode}: the read draws the two bots alone over black (${r.rim.bot} of ${r.rim.all} px)`, { bot: r.rim.bot, all: r.rim.all, rim: r.rim.px });
             s.expect(r.rim.px > 30 && hueDist(hue, want) < 25, `${mode}: the rim's own pixels add the accent's light (hue ${hue.toFixed(1)} vs ${want.toFixed(1)} linear, ${r.rim.px} px)`, colours[mode]);
             await P.frames(1);
             await P.shot(s, 'variants-' + mode);
@@ -1558,6 +1804,33 @@ async function combat(P, pilot, bag) {
             hidden: __G.kcFrames.filter((f) => !f.shown).length }));
         s.ev('killcamFrames', kc);
         s.expect(kc.drawn > 0 && kc.drawn + kc.hidden === kc.frames, `every kill cam frame that shows the killer draws its Omen kit (${kc.drawn} drawn, ${kc.hidden} without the killer, of ${kc.frames})`, kc);
+        // V2.3 (gate): the kit replacement path (SCREENS beginSlot -> V23.bots.kitRep). Up to here the live killer is the
+        // recorded Omen, alive, so beginSlot leaves the live kit (rep -1). Now its slot is reused by a respawn as another
+        // agent while the clip plays its recorded life (activateEnemy where it stands, up to 6 lives until assign gives
+        // another agent, else the two fields assign writes, as the replay tests set them): each later replay frame that
+        // shows the killer must draw the recorded Omen kit through kitRep (the slot's rep = Omen's look index, the page's
+        // instanceKit mask = Omen's kit), not the live agent's
+        const ru = await P.evaluate(() => {
+            const e = __killer, tier = V23.bots._state.tier, p = e.mesh.position, x = p.x, z = p.z, tries = [];
+            let how = 'forced';
+            for (let i = 0; i < 6; i++) { activateEnemy(e, x, 0, z, e.archetype); tries.push(e.agentId); if (e.agentId !== 'omen') { how = 'respawn'; break; } }
+            if (e.agentId === 'omen') { const other = AGENT_ORDER.find((a) => a !== 'omen' && a !== game.activeAgent); e.agentId = other; e.lookIdx = AGENT_ORDER.indexOf(other); }
+            e.colorDirty = true; e.poseDirty = true; e.health = Math.max(e.health, 1e6);
+            syncEnemyBroadphase(e);
+            __G.kcReuse = { n0: __G.kcFrames.length, k0: V23.replay._stats.kitOverrides };
+            return { how, tries, live: e.agentId, liveIdx: e.lookIdx, omenIdx: AGENT_ORDER.indexOf('omen'), omenMask: V23.bots._kitMask('omen', tier), liveMask: V23.bots._kitMask(e.agentId, tier), n0: __G.kcReuse.n0, clip: !!replayDirector.clip };
+        });
+        await P.until((n0) => __G.kcFrames.filter((f, i) => i >= n0 && f.shown).length >= 4 || !replayDirector.clip, ru.n0, 90000).catch(() => {});
+        const rr = await P.evaluate((o) => {
+            const F = __G.kcFrames.slice(__G.kcReuse.n0), shown = F.filter((f) => f.shown);
+            return { frames: F.length, shown: shown.length, reps: [...new Set(shown.map((f) => f.rep))], masks: [...new Set(shown.map((f) => f.mask))],
+                omenKit: shown.filter((f) => f.rep === o.omenIdx && f.mask === o.omenMask && f.page && f.visible && f.count > f.k && Math.floor(f.flags + 1e-4) % 2 === 1).length,
+                overrides: V23.replay._stats.kitOverrides - __G.kcReuse.k0, clip: !!replayDirector.clip, live: __killer.agentId };
+        }, ru);
+        s.ev('killcamReused', { reuse: ru, frames: rr });
+        s.expect(ru.clip && ru.live !== 'omen' && ru.omenMask !== ru.liveMask, `the killer's slot reused as ${ru.live} (${ru.how}) while the kill cam plays, a kit unlike Omen's`, ru);
+        s.expect(rr.shown >= 1 && rr.omenKit === rr.shown && rr.overrides >= rr.shown, `every replay frame after the reuse draws the recorded Omen kit through kitRep (${rr.omenKit} of ${rr.shown} frames: rep ${rr.reps}, mask ${rr.masks}; ${rr.overrides} kit overrides)`, rr);
+        await P.shot(s, 'killcam-reused');
         // the recap during the clip (V2.2's fade and slide finished)
         await P.until(() => { const el = document.getElementById('death-recap'); return el && el.classList.contains('visible') && getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0; }, null, 30000).catch(() => {});
         // during the clip, at the compact size (520 px wide or 300 px tall and less), the recap keeps the killer line and the
@@ -1577,6 +1850,11 @@ async function combat(P, pilot, bag) {
         await P.until(() => game.health === 100 && !replayDirector.busy(), null, 90000).catch(() => {});
         const back = await P.evaluate(() => ({ health: game.health, busy: replayDirector.busy(), lod: V23.replay._state.ghost.lod, ghost: replayDirector.ghost.visible }));
         s.expect(back.health === 100 && !back.busy && !back.lod && !back.ghost, 'Space skips the clip and you respawn; the ghost is put away', back);
+        // V2.3 (gate): with the clip over, the reused slot draws its live agent's kit again (kitRep ended by endSlot)
+        await P.frames(2);
+        const liveKit = await P.evaluate(() => { const k = __G.kitOf(__killer), st = V23.bots._state.slots[__killer.slot | 0]; return { agent: __killer.agentId, rep: st ? st.rep : null, mask: k.mask, want: k.want, visible: k.visible }; });
+        s.ev('killcamReusedAfter', liveKit);
+        s.expect(liveKit.rep === -1 && liveKit.mask === liveKit.want, `after the clip the reused slot draws its live agent's kit (${liveKit.agent}: rep ${liveKit.rep}, mask ${liveKit.mask})`, liveKit);
     });
     // ---- 7. a Match round won by you: the MVP card poses your pilot --------------------------------------------------------
     if (STEPS.has(7)) await runStep(P, pilot, 7, 'a Match round won by you: the round MVP card poses your pilot through renderPose', bag, async (s) => {
