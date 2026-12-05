@@ -12,8 +12,9 @@
 //    (replay.test); the .replay-agent tag names the killer's agent; a killer that respawned inside the pending window is
 //    flagged (clip.v23Reused) and still replays as the agent it was;
 //  - the ghost is your agent's world LOD at the death (not the agent you switched to while dead): at most 6 meshes and
-//    6 draws, castShadow as V2.2's figure, built in the 650 ms pending window, and the clip's first frame builds nothing
-//    (V23.parts builds and CORE uploads unchanged from the death to the running clip);
+//    6 draws, castShadow as V2.2's figure, built in the 650 ms pending window (V2.3 (EP-B): by the staged builder, never
+//    inside onPlayerDeath: ghostBuilds 0 at the death), and the clip's first frame builds nothing (V23.parts builds and
+//    CORE uploads unchanged from the death to the running clip outside the staged builder);
 //  - Space, Enter, pad A, a mouse click and a touch press on .replay-skip skip (the game never sees the press); an A
 //    held into the clip does not skip its first frames; killCam off means no clip and V2.2's 3 s respawn;
 //  - the recap (fields at 480x270, inside the viewport, clear of the kill cam's skip prompt and agent tag): killer
@@ -31,11 +32,14 @@
 //    card hides; the DOM card alone with a stage that declines, with no data, with identity off and at the compact size
 //    (the round cell hidden there); the pose hides with the card; the match MVP beside #match-result; the card and
 //    result texts V2.2's; then WP3's real stage (V2.3 coordinator): the figure drawn by the stage pass in the card's cell,
-//    its last frame held while the card stays, the stage closed (0 draws) when the card hides;
+//    its last frame held while the card stays, the stage closed (0 draws) when the card hides; V2.3 (EP-B): the pose is
+//    placed a frame after its card (the round's end and the match's finish read no layout: no getBoundingClientRect,
+//    getClientRects, getComputedStyle or elementFromPoint between the round's end and the end of its frame);
 //  - the ring reset on a mode change and on a map change;
 //  - zero Math.random calls while a V23.replay function runs; programs == watermark, 0 stalls, no page errors.
-// V2.3 (gate): a second, fresh boot: a picker Lock In builds your world LOD there, so the first death after it builds
-// nothing; a change in play builds it in the pending window only; no clip's first frame builds (see its comment below).
+// V2.3 (gate; EP-B): a second, fresh boot: a picker Lock In in play queues your world LOD, and the first death after it
+// builds nothing (ghostBuilds 0 at the death): the staged builder builds it in the pending window; a change in play the
+// same; no clip's first frame builds (see its comment below).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
@@ -190,6 +194,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
             clip: c ? [c.killerAgent, c.killerGen, c.killerArch, c.playerAgent] : null,
             want: [__a.agentId, __a.generation, ENEMY_ARCHETYPE_ORDER.indexOf(__a.archetype), 'sage'],
             builds: V23.parts.stats.builds - p0, ghostBuilds: V23.replay._stats.ghostBuilds - g0, built: V23.core.stats.built.sage || [],
+            queued: V23.core.stats.queue.indexOf('sage|world') >= 0, ghostQueued: V23.replay._stats.ghostQueued,
             recap: document.getElementById('death-recap').innerText, a: { health: __a.health, max: __a.maxHealth, armor: __a.armor, maxArmor: __a.maxArmor, arch: __a.archetype },
             label: ENEMY_ARCHETYPES[__a.archetype].label, short: ENEMY_ARCHETYPES[__a.archetype].shortName, weapon: V23.replay.weaponLabel(__a).name, codename: V23.core.resolve('omen').codename
         };
@@ -220,8 +225,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.equal(death.health, 0);
     assert.equal(death.pending, true, 'kill cam queued');
     assert.deepEqual(death.clip, death.want, 'the clip records killerAgent, killerGen, killerArch and playerAgent');
-    assert.equal(death.ghostBuilds, 1, 'your agent\'s world LOD built at the death (the pending window)');
-    assert.ok(death.built.indexOf('world') >= 0);
+    // V2.3 (EP-B): nothing is built at the death: Sage's world LOD was queued at the change, and the staged builder builds
+    // it in the pending window (checked at the running clip below)
+    assert.equal(death.ghostBuilds, 0, 'your agent\'s world LOD is not built inside onPlayerDeath');
+    assert.deepEqual([death.built.indexOf('world') >= 0, death.queued, death.ghostQueued], [false, true, 1], 'it is queued for the pending window');
     assert.equal(death.nowActive, 'omen', 'you switched agents while dead');
     // the recap's fields (identity on)
     const rt = death.recap;
@@ -245,9 +252,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
             ghost: X.ghost.agentId, inGroup: !!lod && lod.parent === g, v22Hidden: g.children.filter((c) => c !== lod).every((c) => !c.visible), visible: g.visible,
             meshes: meshes, draws: lod ? lod.userData.v23.stats.draws : -1, shadow: lod ? lod.children.every((m) => m.castShadow === true) : null,
             name: ov.querySelector('.replay-name').textContent, tag: ov.querySelector('.replay-agent').textContent, tagShown: ov.querySelector('.replay-agent').classList.contains('visible'),
-            reused: replayDirector.clip.v23Reused
+            reused: replayDirector.clip.v23Reused, sageWorld: (V23.core.stats.built.sage || []).indexOf('world') >= 0, late: V23.replay._stats.ghostLate
         };
     });
+    assert.deepEqual([mid.sageWorld, mid.staged.builds >= 1, mid.late], [true, true, 0], `the staged builder built Sage's world LOD in the pending window (${mid.staged.builds} builds, ${mid.staged.steps} steps), so the clip's first frame had nothing to build`);
     assert.equal(mid.startBuilds, 0, 'the clip\'s first frame builds nothing');
     assert.equal(mid.builds, 0, `no build from the death to the running clip outside the staged builder (it built ${mid.staged.builds})`);
     assert.equal(mid.uploads, 0, 'no upload draw from the death to the running clip outside the staged builder');
@@ -574,12 +582,26 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         const r0 = V23.replay._stats.ringResets;
         window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30);
         tacticalDirector.setGameMode('match');
+        // V2.3 (EP-B): the layout reads (getBoundingClientRect, getClientRects, getComputedStyle, elementFromPoint) made
+        // between a round's end (or the match's finish) and the end of the task or animation frame it ran in: the pose is
+        // placed a frame after its card, so none
+        window.__endReads = []; window.__inEnd = null;
+        const rec = (k) => { if (__inEnd) __endReads.push(__inEnd + ': ' + k + ' < ' + ((new Error().stack || '').split('\n')[3] || '').trim()); };
+        for (const [o, k] of [[Element.prototype, 'getBoundingClientRect'], [Element.prototype, 'getClientRects'], [window, 'getComputedStyle'], [Document.prototype, 'elementFromPoint']]) {
+            const f = o[k];
+            o[k] = function () { rec(k); return f.apply(this, arguments); };
+        }
+        for (const k of ['endRound', 'finish']) {
+            const f = matchMode[k];
+            matchMode[k] = function () { window.__inEnd = k + ' ' + matchMode.round; queueMicrotask(() => { window.__inEnd = null; }); return f.apply(this, arguments); };
+        }
         return { resets: V23.replay._stats.ringResets - r0, count: replayRec.count };
     });
     assert.ok(reset.resets >= 1 && reset.count === 0, 'a mode change empties the replay ring');
     // round 1, won, at 480x270 (the compact size: the round card's pose cell is hidden): the DOM card alone
     await toLive(1);
     const n1 = await killAll();
+    await frames(3);   // V2.3 (EP-B): the pose is placed a frame after its card
     const c1 = await card();
     assert.ok(c1.visible && /ROUND 1 MVP/.test(c1.text) && /YOU/.test(c1.text) && /headshot/.test(c1.text), `V2.2's card: ${c1.text}`);
     assert.equal(c1.rs.you.kills, n1);
@@ -625,6 +647,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     });
     assert.equal(lost.phase, 'post');
     assert.equal(lost.cam, true, 'a kill cam is queued');
+    await frames(3);   // V2.3 (EP-B): the pose is placed a frame after its card
     const c2 = await card();
     const p2 = await evaluate(() => __poses.slice());
     assert.ok(c2.visible && /ROUND 2 MVP/.test(c2.text) && c2.text.includes(lost.short) && /took you down • 100 damage to you/.test(c2.text), `V2.2's card: ${c2.text}`);
@@ -664,6 +687,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await toLive(3);
     await evaluate(() => { window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30); matchMode.phaseEndsAt = performance.now(); });
     await page.waitForFunction(() => matchMode.phase === 'post', null, { timeout: 60000 });
+    await frames(3);
     const c3 = await card();
     assert.ok(/ROUND 3 MVP/.test(c3.text) && /ENEMY TEAM/.test(c3.text), `V2.2's card: ${c3.text}`);
     assert.deepEqual([c3.mvp.who, c3.cls, c3.cell, await evaluate(() => __poses.length)], [null, false, false, 1], 'no data: no pose');
@@ -671,6 +695,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="off"]').click());
     await toLive(4);
     await killAll();
+    await frames(3);
     const c4 = await card();
     assert.deepEqual([c4.mvp.who, c4.cls, c4.cell, await evaluate(() => __poses.length)], ['you', false, false, 1], 'identity off: no pose');
     await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
@@ -681,6 +706,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await frames(3);
     await killAll();
     await page.waitForFunction(() => { replayDirector.stop(); if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now(); return matchMode.phase === 'over'; }, null, { timeout: 120000, polling: 100 });
+    await frames(3);   // V2.3 (EP-B): the match pose is placed a frame after the result
     const fin = await evaluate(() => {
         const el = document.getElementById('match-result');
         return { text: el.innerText, mvp: V23.replay._state.lastMatchMvp, poses: __poses.slice(), cls: el.classList.contains('v23-pose'), active: game.activeAgent, clip: V23.core.resolve(game.activeAgent).mvp,
@@ -713,8 +739,12 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await frames(2);
     // the match pose placed again (as finish places it) at this size, then leaving: the mode change hides the pose, stops
     // it on the stage and empties the ring
-    const again = await evaluate(() => { V23.replay.matchFinish(matchMode, true); return { cls: document.getElementById('match-result').classList.contains('v23-pose'), cell: !!document.querySelector('#match-result .mvp-pose'), stops: __stops }; });
+    await evaluate(() => { V23.replay.matchFinish(matchMode, true); });
+    await frames(3);
+    const again = await evaluate(() => ({ cls: document.getElementById('match-result').classList.contains('v23-pose'), cell: !!document.querySelector('#match-result .mvp-pose'), stops: __stops }));
     assert.deepEqual(again, { cls: true, cell: true, stops: 3 }, 'the match pose shows again at 1280x720');
+    // V2.3 (EP-B): no layout read in any round's end or the match's finish (the pose is placed a frame later)
+    assert.deepEqual(await evaluate(() => __endReads.slice(0, 8)), [], 'no getBoundingClientRect, getClientRects, getComputedStyle or elementFromPoint between a round\'s end (or the finish) and the end of its frame');
     const leave = await evaluate(() => {
         const r0 = V23.replay._stats.ringResets;
         tacticalDirector.setGameMode('wave');
@@ -732,12 +762,16 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
             const rs = { kills: Array.from({ length: kills }, () => ({ t: 0, hs: true })), dmg: dmg, killer: null,
                 you: { kills: kills, headshots: kills, damage: 0, firstBlood: kills ? 1 : 0, plants: 0, defuses: 0 }, byEnemy: [], v23: { firstBy: kills ? 'you' : null, plants0: 0, defuses0: 0 } };
             replayDirector.showMvp('<div class="round-mvp-tag">ROUND 9 MVP</div><div class="round-mvp-name">YOU</div><div class="round-mvp-stats">test</div>', 4500);
-            V23.replay.roundMvp(__fm, true, 'TEST', rs);
+            const r0 = __endReads.length;
+            window.__inEnd = 'roundMvp';
+            try { V23.replay.roundMvp(__fm, true, 'TEST', rs); } finally { window.__inEnd = null; }
             clearTimeout(replayDirector._mvpT);   // the card stays up for the checks
             const el = document.getElementById('round-mvp'), X = V23.replay._state;
-            return { who: X.lastMvp.who, posed: X.lastMvp.posed, tally: X.tally && X.tally.stats === __fm.stats ? Object.assign({}, X.tally.n) : null,
-                slide: el.getAnimations().filter((a) => a.transitionProperty === 'transform').length, cls: el.classList.contains('v23-pose'), cell: !!el.querySelector('.mvp-pose') };
+            return { who: X.lastMvp.who, tally: X.tally && X.tally.stats === __fm.stats ? Object.assign({}, X.tally.n) : null,
+                slide: el.getAnimations().filter((a) => a.transitionProperty === 'transform').length, reads: __endReads.length - r0 };
         };
+        // V2.3 (EP-B): the pose a frame after the card: its state read once it is placed
+        window.__cardState = () => { const el = document.getElementById('round-mvp'); return { posed: V23.replay._state.lastMvp.posed, cls: el.classList.contains('v23-pose'), cell: !!el.querySelector('.mvp-pose') }; };
         window.__hideCard = () => { clearTimeout(replayDirector._mvpT); document.getElementById('round-mvp').classList.remove('visible'); };
     });
     const cardIdle = () => page.waitForFunction(() => { const el = document.getElementById('round-mvp'); return !el.classList.contains('visible') && el.getAnimations().length === 0; }, null, { timeout: 30000 });
@@ -745,8 +779,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await cardIdle();
     // a stage that declines (as WP3's stub did): the DOM card alone
     await evaluate(() => { V23.stage.renderPose = () => false; });
-    const slide = await evaluate(() => __fakeRound(1, 100));
-    assert.deepEqual([slide.who, slide.posed, slide.cls, slide.cell], ['you', false, false, false], 'a stage that declines: the DOM card alone');
+    const slide0 = await evaluate(() => __fakeRound(1, 100));
+    await frames(3);
+    const slide = Object.assign(slide0, await evaluate(() => __cardState()));
+    assert.deepEqual([slide.who, slide.posed, slide.cls, slide.cell, slide.reads], ['you', false, false, false, 0], 'a stage that declines: the DOM card alone (and no layout read at the round\'s end)');
     assert.equal(slide.slide, 1, 'V2.2\'s 8 px slide-in still runs on the card (no transform change from the pose path)');
     assert.deepEqual(slide.tally, { you: 1 });
     // the stage answering: a won round with no kill and no damage poses you (V2.2's card names YOU) but is not tallied
@@ -765,18 +801,25 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         __hideCard();
     });
     await cardIdle();
-    const empty = await evaluate(() => Object.assign(__fakeRound(0, 0), { tallied: V23.replay._state.lastMvp.tally, agentId: V23.replay._state.lastMvp.agentId, active: game.activeAgent, calls: __poses.length }));
-    assert.deepEqual([empty.who, empty.posed, empty.cls, empty.cell, empty.calls, empty.agentId], ['you', true, true, true, 1, empty.active], 'a won round with no kill and no damage: your agent posed on the card (it names YOU)');
+    const empty0 = await evaluate(() => Object.assign(__fakeRound(0, 0), { tallied: V23.replay._state.lastMvp.tally, agentId: V23.replay._state.lastMvp.agentId, active: game.activeAgent, calls0: __poses.length }));
+    await frames(3);
+    const empty = Object.assign(empty0, await evaluate(() => Object.assign(__cardState(), { calls: __poses.length })));
+    assert.deepEqual([empty.who, empty.posed, empty.cls, empty.cell, empty.calls0, empty.calls, empty.agentId, empty.reads], ['you', true, true, true, 0, 1, empty.active, 0], 'a won round with no kill and no damage: your agent posed on the card (it names YOU), a frame after it (no layout read at the round\'s end)');
     assert.deepEqual([empty.tallied, empty.tally], [false, { you: 1 }], 'and not tallied (V2.2\'s youMvp)');
     await evaluate(() => __hideCard());
     await cardIdle();
     assert.deepEqual(await evaluate(() => [__stops, !!document.querySelector('#round-mvp .mvp-pose')]), [1, false], 'the pose hides with its card and is stopped on the stage');
-    const shown = await evaluate(() => __fakeRound(1, 100));
-    assert.deepEqual([shown.posed, shown.cls, shown.cell, shown.slide, shown.tally], [true, true, true, 1, { you: 2 }], 'the pose on the card, V2.2\'s slide-in kept, tallied');
+    const shown0 = await evaluate(() => __fakeRound(1, 100));
+    await frames(3);
+    const shown = Object.assign(shown0, await evaluate(() => __cardState()));
+    assert.deepEqual([shown.posed, shown.cls, shown.cell, shown.slide, shown.tally, shown.reads], [true, true, true, 1, { you: 2 }, 0], 'the pose on the card, V2.2\'s slide-in kept, tallied');
     await page.waitForFunction(() => document.getElementById('round-mvp').getAnimations().length === 0, null, { timeout: 30000 });
     const settled = await evaluate(() => ({ first: __poses[__poses.length - 1], cell: __cellRect('#round-mvp .mvp-pose'), n: __poses.length }));
     for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(settled.first.rect[k] - settled.cell[k]) < 0.5, `renderPose got the round cell's settled rect (${k}: ${settled.first.rect[k]} vs ${settled.cell[k]})`);
-    assert.ok(Math.abs(settled.first.rect.y - settled.first.cell.y - 8) < 0.5, 'measured mid-slide (translateY(-8px)), the rect is where the card settles');
+    // V2.3 (EP-B): measured a frame after the card's write, still mid-slide (V2.2's translateY(-8px) to 0 over 0.25 s), and the
+    // rect is where the card settles (above)
+    const dy = settled.first.rect.y - settled.first.cell.y;
+    assert.ok(dy > 0.5 && dy < 8.5, `measured mid-slide (the card ${dy.toFixed(2)} px above where it settles), the rect is where the card settles`);
     await page.setViewportSize({ width: 1100, height: 700 });
     await page.waitForFunction((n) => __poses.length > n, settled.n, { timeout: 30000 });
     const resized = await evaluate(() => ({ last: __poses[__poses.length - 1], cell: __cellRect('#round-mvp .mvp-pose'), cls: document.getElementById('round-mvp').classList.contains('v23-pose'), n: __poses.length }));
@@ -796,10 +839,13 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     // draws) when the card hides
     await page.setViewportSize({ width: 1280, height: 720 });
     await frames(2);
-    const real = await evaluate(() => {
-        const r = __fakeRound(1, 100), s = V23.stage._state();
-        return Object.assign(r, { active: s.active, ctx: s.ctx.mvp, fig: s.figAgent, clip: s.clip, agent: game.activeAgent, look: V23.core.resolve(game.activeAgent).mvp, r0: s.stats.renders });
-    });
+    const real0 = await evaluate(() => Object.assign(__fakeRound(1, 100), { r0: V23.stage._state().stats.renders }));
+    await frames(1);
+    await page.waitForFunction(() => !!V23.stage._state().ctx.mvp || V23.replay._state.lastMvp.posed !== false, null, { timeout: 30000 });
+    const real = Object.assign(real0, await evaluate(() => {
+        const s = V23.stage._state();
+        return Object.assign(__cardState(), { active: s.active, ctx: s.ctx.mvp, fig: s.figAgent, clip: s.clip, agent: game.activeAgent, look: V23.core.resolve(game.activeAgent).mvp });
+    }));
     assert.ok(typeof real.look === 'string' && real.look.length > 0, `your look names its MVP clip (${real.look})`);
     assert.deepEqual([real.posed, real.cls, real.cell, real.active, real.ctx, real.fig, real.clip], [true, true, true, true, true, real.agent, real.look],
         'the real stage: the card shows the pose cell and the stage poses your agent in its look\'s MVP clip');
@@ -840,17 +886,18 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.deepEqual(errors, []);
 });
 
-// V2.3 (gate): your agent's world LOD (the killcam ghost) around an agent change, in normal play (a fresh boot, Agent
+// V2.3 (gate; EP-B): your agent's world LOD (the killcam ghost) around an agent change, in normal play (a fresh boot, Agent
 // Identity on, the bots frozen, the wingmen off):
 //  - a Lock In through the in-game picker (lockInPickerAgent: selectAgent, onAgentLocked, toggleAgentPicker(false), so
-//    play resumes in the same call and no staged step comes between) builds that agent's world LOD at the lock-in (CORE's
-//    onAgentChanged, in the picker: design 13.1), so the first death after it, in the first frames of play, builds
-//    nothing (ghostBuilds, V23.parts builds and CORE upload draws unchanged at the death) and the clip's first frame
-//    builds nothing (startBuilds 0) with that agent as the ghost;
-//  - an agent changed in play (Tab's cycleAgent) only queues its world LOD (first: the staged builder never steps in
-//    combat), so a death right after it builds the LOD in the 650 ms pending window (ghostBuilds 1, in onPlayerDeath) and
-//    the clip's first frame still builds nothing.
-test('gate: a picker lock-in builds your world LOD there; the first death after it builds nothing; a change in play builds it in the pending window only', { timeout: 600000 }, async () => {
+//    play resumes in the same call and no staged step comes between) queues that agent's world LOD first (CORE's
+//    onAgentChanged; V2.3 (EP-B): the gate built it there, 2-40 ms in the Lock In's task), so the first death after it,
+//    in the first frames of play, builds nothing (ghostBuilds 0, V23.parts builds and CORE upload draws unchanged at the
+//    death: the E8 regression), the staged builder builds it as units in the 650 ms pending window (a pending killcam's
+//    ghost comes first), and the clip's first frame builds nothing (startBuilds 0, no late build) with that agent as the
+//    ghost;
+//  - an agent changed in play (Tab's cycleAgent) the same: only queued (first: the staged builder never steps in combat),
+//    nothing built at the death, built in the pending window.
+test('gate: a picker lock-in in play queues your world LOD; the first death after it builds nothing; the pending window builds it (also after a change in play)', { timeout: 600000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: INIT });
     const setup = await evaluate(() => {
         tacticalEnhancements.toggleWingmanAI(false);
@@ -872,23 +919,25 @@ test('gate: a picker lock-in builds your world LOD there; the first death after 
         tacticalDirector.inspectAgentInPicker('omen');
         const open = game.agentPickerOpen, before = __W('omen');
         tacticalDirector.lockInPickerAgent('omen');
-        return { open, before, after: __W('omen'), closed: !game.agentPickerOpen, active: game.activeAgent, allowed: V23.core.stats.allowed, builds: V23.parts.stats.builds - p0 };
+        return { open, before, after: __W('omen'), closed: !game.agentPickerOpen, active: game.activeAgent, allowed: V23.core.stats.allowed, builds: V23.parts.stats.builds - p0, queued: V23.core.stats.queue[0] };
     });
-    assert.deepEqual([lock.open, lock.before, lock.after, lock.closed, lock.active, lock.allowed], [true, false, true, true, 'omen', false],
-        'the picker Lock In builds the agent\'s world LOD there and leaves for play in the same call (the staged builder off again)');
-    assert.ok(lock.builds >= 1, `built at the lock-in (${lock.builds} V23.parts builds: the highlight's show LOD, the world LOD)`);
+    assert.deepEqual([lock.open, lock.before, lock.after, lock.closed, lock.active, lock.allowed, lock.queued], [true, false, false, true, 'omen', false, 'omen|world'],
+        'the picker Lock In queues the agent\'s world LOD first (not built there) and leaves for play in the same call (the staged builder off again)');
+    assert.equal(lock.builds, 1, `in the picker only the highlight's show LOD is built (${lock.builds} V23.parts builds); the world LOD waits for staged units`);
     // the first death, in the first frames of play
     await frames(2);
     const d1 = await evaluate(() => {
-        const g0 = V23.replay._stats.ghostBuilds, p0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads;
+        const g0 = V23.replay._stats.ghostBuilds, q0 = V23.replay._stats.ghostQueued, p0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads;
         __die();
         const c = replayDirector.pending && replayDirector.pending.clip;
-        return { dead: game.health <= 0, kind: c && c.kind, player: c && c.playerAgent, ghostBuilds: V23.replay._stats.ghostBuilds - g0, builds: V23.parts.stats.builds - p0, uploads: V23.core.stats.uploads - u0 };
+        return { dead: game.health <= 0, kind: c && c.kind, player: c && c.playerAgent, ghostBuilds: V23.replay._stats.ghostBuilds - g0, builds: V23.parts.stats.builds - p0, uploads: V23.core.stats.uploads - u0,
+            queued: V23.replay._stats.ghostQueued - q0, world: __W('omen') };
     });
-    assert.deepEqual(d1, { dead: true, kind: 'killcam', player: 'omen', ghostBuilds: 0, builds: 0, uploads: 0 }, 'the first death after a lock-in builds and uploads nothing (the LOD was built at the lock-in)');
+    assert.deepEqual(d1, { dead: true, kind: 'killcam', player: 'omen', ghostBuilds: 0, builds: 0, uploads: 0, queued: 1, world: false },
+        'the first death after a lock-in in play builds and uploads nothing (ghostBuilds 0 at the death): the world LOD waits for the pending window');
     await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
-    const c1 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId }));
-    assert.deepEqual(c1, { startBuilds: 0, ghost: 'omen' }, 'the clip\'s first frame builds nothing; Omen is the ghost');
+    const c1 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId, late: V23.replay._stats.ghostLate, world: __W('omen') }));
+    assert.deepEqual(c1, { startBuilds: 0, ghost: 'omen', late: 0, world: true }, 'the staged builder built it in the pending window; the clip\'s first frame builds nothing; Omen is the ghost');
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
     await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
@@ -901,11 +950,11 @@ test('gate: a picker lock-in builds your world LOD there; the first death after 
         const c = replayDirector.pending && replayDirector.pending.clip;
         return { id, queued, atChange, allowed, player: c && c.playerAgent, ghostBuilds: V23.replay._stats.ghostBuilds - g0, after: __W(id) };
     });
-    assert.deepEqual(d2, { id: 'raze', queued: 'raze|world', atChange: false, allowed: false, player: 'raze', ghostBuilds: 1, after: true },
-        'a change in play only queues the world LOD (first); the death right after builds it in the pending window');
+    assert.deepEqual(d2, { id: 'raze', queued: 'raze|world', atChange: false, allowed: false, player: 'raze', ghostBuilds: 0, after: false },
+        'a change in play only queues the world LOD (first); the death right after builds nothing');
     await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
-    const c2 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId }));
-    assert.deepEqual(c2, { startBuilds: 0, ghost: 'raze' }, 'that clip\'s first frame builds nothing either');
+    const c2 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId, late: V23.replay._stats.ghostLate, world: __W('raze') }));
+    assert.deepEqual(c2, { startBuilds: 0, ghost: 'raze', late: 0, world: true }, 'the pending window built it; that clip\'s first frame builds nothing either');
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
     const [programs, watermark, stalls] = await programState(page);

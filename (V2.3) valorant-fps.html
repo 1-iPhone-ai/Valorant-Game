@@ -64292,10 +64292,11 @@
         //    materials, castShadow and receiveShadow true as V2.2's figure) drawn as a child of V2.2's ghost group, whose
         //    own four meshes are hidden for the clip: the group keeps V2.2's placement, topple and visibility, and the LOD
         //    at the group's 0.82 scale stands as tall as V2.2's figure (1.69 m against 1.77 m). The LOD is CORE's (built
-        //    at boot for the active agent; for a changed agent by the staged builder, V2.3 (gate): or at a menu or picker
-        //    Lock In (CORE's onAgentChanged), or, when it is still missing at the death, synchronously in onPlayerDeath,
-        //    which opens the 650 ms pending window): the clip's first frame only attaches it, never builds. It is detached
-        //    in finish. Identity off: V2.2's tinted figure.
+        //    at boot for the active agent; for a changed agent by the staged builder: V2.3 (EP-B) queued at the change and
+        //    built as staged units before the death (the menu, the picker, a buy phase) or in the 650 ms pending window
+        //    the death opens, where it comes first; never inside onPlayerDeath in normal play): the clip's first frame
+        //    attaches it, and builds it only as the fallback (the pending window did not finish it: counted in
+        //    _stats.ghostLate). It is detached in finish. Identity off: V2.2's tinted figure.
         //  - Skip (H30.6, H30.19): Space / Enter and pad A as V2.2; A's edge state is primed at the clip start, so an A
         //    held into the clip does not skip its first frame; .replay-skip is a click / tap target (pointer events on that
         //    element only, the game never sees the press). The killCam setting and stop() are V2.2's.
@@ -64330,7 +64331,9 @@
         //    there), as the result's is under 760x420: the DOM card alone. The cell sits beside the
         //    card (outside the card's own background, so the stage pass is not covered); the card's texts, transform and
         //    8 px slide-in are V2.2's: the cell is measured without a class change on the card, and the rect is the one the
-        //    card settles at (the card's current translateY taken out: V2.2's visible card ends at translateY(0)); the
+        //    card settles at (the card's current translateY taken out: V2.2's visible card ends at translateY(0)); V2.3
+        //    (EP-B): measured and posed a frame after the card's frame (the next animation frame), so the round's end and
+        //    the match's finish force no style or layout (X.lastMvp.posed takes the answer then); the
         //    card's v23-pose class goes on only once renderPose answers true. While a pose shows, a window resize or an
         //    orientation change measures the cell again and calls renderPose with the new rect (a cell under 16 px, as
         //    the small-screen rules hide both cells: the pose is hidden, the DOM card alone). It hides with the card (a
@@ -64373,6 +64376,9 @@
                 allocs: 0, captures: 0, kitOverrides: 0, archOverrides: 0, restores: 0, restoreFix: 0, liveIntact: true,
                 deadRecords: 0,
                 ghostBuilds: 0, ghostBuildMs: 0, ghostAttached: 0, ghostFallback: 0, startBuilds: 0, startAt: 0,
+                // V2.3 (EP-B): deaths whose world LOD was still queued (built by the staged builder in the pending window), and
+                // clips whose first frame had to build it (the fallback) with that build's time
+                ghostQueued: 0, ghostLate: 0, ghostLateMs: 0, posePending: 0,
                 tapSkips: 0, padPrimed: 0, ringResets: 0, poseCalls: 0, posesShown: 0, poseHides: 0, poseStops: 0, poseResizes: 0, recaps: 0
             };
             const X = {
@@ -64426,8 +64432,16 @@
                 ghostDetach(director);
                 if (!g || !clip || clip.kind !== 'killcam' || !enabled()) return false;
                 const id = clip.playerAgent;
-                if (!id || !worldBuilt(id)) { stats.ghostFallback++; return false; }
-                const lod = V23.core.build(id, 'world');   // V2.3: the cached LOD (worldBuilt checked): nothing is built here
+                if (!id || !AGENT_DEFS[id]) { stats.ghostFallback++; return false; }
+                if (!worldBuilt(id)) {
+                    // V2.3 (EP-B): the staged builder did not finish it in the pending window: built now, at the clip's first
+                    // frame (the synchronous fallback, counted; CORE finishes a staged job already under way)
+                    const t0 = performance.now();
+                    V23.core.build(id, 'world');
+                    stats.ghostLate++;
+                    stats.ghostLateMs = performance.now() - t0;
+                }
+                const lod = V23.core.build(id, 'world');   // V2.3: the cached LOD: nothing more is built here
                 if (!lod) { stats.ghostFallback++; return false; }
                 for (const c of g.children) if (c !== lod) { G.hidden.push(c, c.visible); c.visible = false; }
                 if (lod.parent) lod.parent.remove(lod);
@@ -64638,8 +64652,12 @@
             // V2.3: a pose cell in host (the round card or the match result), its settled rect, and the stage's renderPose;
             // false (the stub, no rect, identity off, no clip): the cell goes and the V2.2 DOM stays alone. The cell shows by
             // its own CSS rule, so the card's classes, transform and transition stay V2.2's while it is measured; the
-            // card's v23-pose class goes on only once renderPose answers true
-            function posePlace(kind, host, agentId, before) {
+            // card's v23-pose class goes on only once renderPose answers true. V2.3 (EP-B): the cell is put in the card in
+            // its frame (endRound, finish: a DOM write only), and measured and posed a frame later (posePlaced, the next
+            // animation frame), once the browser has laid the card out: the card's frame forces no style or layout (the gate
+            // measured getBoundingClientRect and getComputedStyle right after the card's write there). rec: the MVP record
+            // whose posed field takes the answer (false until then)
+            function posePlace(kind, host, agentId, before, rec) {
                 poseHide(kind);
                 if (kind === 'match') poseHide('round');
                 const look = lookOf(agentId);
@@ -64648,20 +64666,33 @@
                 const cell = document.createElement('div');
                 cell.className = 'mvp-pose';
                 host.insertBefore(cell, before || host.firstChild);
-                const r = settledRect(cell, host);
-                const P = { kind: kind, host: host, cell: cell, agentId: agentId, clip: clip, ms: POSE_MS, rect: r, ok: false };
+                const P = { kind: kind, host: host, cell: cell, agentId: agentId, clip: clip, ms: POSE_MS, rect: null, ok: false, pending: true, rec: rec || null };
                 X.poses[kind] = P;
+                X.lastPose = P;
                 observe(kind, host);
+                stats.posePending++;
+                requestAnimationFrame(() => posePlaced(P));
+                return false;
+            }
+            // V2.3 (EP-B): the pose a frame after its card: the cell's settled rect (the card laid out by then) and renderPose;
+            // nothing when the card hid or another pose took its place meanwhile
+            function posePlaced(P) {
+                if (!P.pending) return;
+                P.pending = false;
+                if (X.poses[P.kind] !== P) return;
+                if (!enabled() || !P.cell.isConnected) { poseHide(P.kind); return; }
+                const r = settledRect(P.cell, P.host);
+                P.rect = r;
                 if (r.width >= 16 && r.height >= 16) {
                     stats.poseCalls++;
-                    try { P.ok = !!V23.stage.renderPose(agentId, r, clip, POSE_MS); } catch (e) { P.ok = false; }
+                    try { P.ok = !!V23.stage.renderPose(P.agentId, r, P.clip, P.ms); } catch (e) { P.ok = false; }
                 }
-                if (!P.ok) { poseHide(kind); X.lastPose = P; return false; }
-                host.classList.add('v23-pose');
+                if (P.rec) P.rec.posed = P.ok;
+                if (!P.ok) { poseHide(P.kind); X.lastPose = P; return; }
+                P.host.classList.add('v23-pose');
                 bindResize();
                 stats.posesShown++;
                 X.lastPose = P;
-                return true;
             }
             // V2.3: a window resize or an orientation change while a pose shows: its cell measured again and renderPose
             // given the new rect (the stage plays the clip again there); a cell under 16 px (the small-screen rules hide
@@ -64670,7 +64701,7 @@
             function poseResize() {
                 for (const kind of ['round', 'match']) {
                     const P = X.poses[kind];
-                    if (!P || !P.ok) continue;
+                    if (!P || !P.ok) continue;   // (V2.3 (EP-B): a pose still pending measures at its own frame)
                     if (!enabled() || !P.cell.isConnected) { poseHide(kind); continue; }
                     const r = settledRect(P.cell, P.host), o = P.rect;
                     if (r.x === o.x && r.y === o.y && r.width === o.width && r.height === o.height) continue;
@@ -64721,20 +64752,18 @@
                     X.director = director;
                     return null;
                 },
-                // V2.3 (H30.5): the killer's and your agents at the death; your world LOD built now if it is missing (the
-                // 650 ms pending window: the clip's first frame never builds)
+                // V2.3 (H30.5): the killer's and your agents at the death. V2.3 (EP-B): your world LOD is never built here in
+                // normal play: CORE queued it at the agent change and builds it as staged units before the death (the menu,
+                // the picker, a buy phase) or in the 650 ms pending window that follows (a pending killcam's ghost comes first
+                // in its queue); ghostBuilds (a build in this call) stays 0, ghostQueued counts the deaths that left it to the
+                // pending window
                 onPlayerDeath: function (director, clip, killer, now) {
                     clip.killerAgent = killer.agentId || null;
                     clip.killerLook = killer.lookIdx >= 0 ? killer.lookIdx : -1;
                     clip.killerGen = killer.generation | 0;
                     clip.killerArch = (ARCH[killer.archetype] || 0) - 1;
                     clip.playerAgent = game.activeAgent;
-                    if (enabled() && AGENT_DEFS[clip.playerAgent] && !worldBuilt(clip.playerAgent)) {
-                        const t0 = performance.now();
-                        V23.core.build(clip.playerAgent, 'world');   // V2.3: synchronous (CORE builds inside its quiet())
-                        stats.ghostBuilds++;
-                        stats.ghostBuildMs = performance.now() - t0;
-                    }
+                    if (enabled() && AGENT_DEFS[clip.playerAgent] && !worldBuilt(clip.playerAgent)) stats.ghostQueued++;
                     return null;
                 },
                 // V2.3 (H30.6): the clip's first frame: the agent tag, the tap target, pad A primed, the ghost attached
@@ -64898,7 +64927,8 @@
                         T.agent[pick.key] = pick.agentId;
                     }
                     const host = X.director ? X.director.mvpEl : null;
-                    X.lastMvp.posed = pick ? posePlace('round', host, pick.agentId, null) : (poseHide('round'), false);
+                    // V2.3 (EP-B): posed is set a frame later, when the pose is placed (posePlaced)
+                    X.lastMvp.posed = pick ? posePlace('round', host, pick.agentId, null, X.lastMvp) : (poseHide('round'), false);
                     return null;
                 },
                 // V2.3 (H30.23): the match MVP (most round MVPs, then score, you on a tie) beside #match-result
@@ -64910,7 +64940,7 @@
                     }
                     X.lastMatchMvp = key ? { key: key, agentId: T.agent[key], rounds: T.n[key], score: T.score[key] } : { key: null };
                     const host = match.overlay;
-                    X.lastMatchMvp.posed = key && host ? posePlace('match', host, T.agent[key], host.firstChild) : (poseHide('match'), false);
+                    X.lastMatchMvp.posed = key && host ? posePlace('match', host, T.agent[key], host.firstChild, X.lastMatchMvp) : (poseHide('match'), false);
                     return null;
                 },
                 // data for the tests (never read by the game)
