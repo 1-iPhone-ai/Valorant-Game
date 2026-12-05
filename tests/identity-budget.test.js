@@ -109,7 +109,7 @@ test('identity budget skeleton: programs equal the watermark, no stalls, the con
     assert.deepEqual(s.defaults, DEFAULTS, 'DEFAULT_USER_SETTINGS');
     assert.ok(s.olderSaveLoaded, 'the older save itself still loads');
     assert.deepEqual(s.pills, ['ON', 'V2.3', 'CLASSIC'], 'the pills show the defaults');
-    assert.equal(s.ns, 0, 'V23 and contract v0');
+    assert.equal(s.ns, 1, 'V23 and contract v1');   // V2.3 (contract v1): frozen at the M1 gate (item C3)
     assert.deepEqual(s.indirections, [null, null, null], 'soundFX._rand, soundFX._out and fxKit._rng are null by default');
 
     // The booted page against V23.CONTRACT: every function present, no public function outside it, fields typed as

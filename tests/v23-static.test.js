@@ -730,6 +730,60 @@ test('V23.CONTRACT: the data the design fixes (gestures, kit modules, instanceKi
         'H13 attach, H16.1 initCast, H33.3 applySettings(cfg, null), H2 init, H3 warm, in that order');
 });
 
+// V2.3 (contract v1): a pure-data literal in a block, found by the text that opens it ('{' or '[' last) and evaluated on
+// its own in an empty context (only Object.freeze is available there), so the frozen v1 data can be compared with the code
+function blockLiteral(blockName, head) {
+    const blk = JS.blocks.find((b) => b.name === blockName);
+    assert.ok(blk, blockName + ' block');
+    const at = SRC.indexOf(head, blk.start);
+    assert.ok(at >= 0 && at < blk.end, `${head} is in ${blockName}`);
+    assert.equal(SRC.indexOf(head, at + 1) < blk.end ? SRC.indexOf(head, at + 1) : -1, -1, `${head} is in ${blockName} once`);
+    const open = at + head.length - 1, opener = SRC[open], closer = opener === '[' ? ']' : '}';
+    assert.ok(opener === '{' || opener === '[', head + ' ends at its literal\'s opening bracket');
+    // the literal's end: the matching bracket in code (strings and comments blanked by the scan)
+    let depth = 0, close = -1;
+    for (let i = open; i < blk.end; i++) {
+        const ch = SCAN.codeOnly[i];
+        if (ch === opener) depth++;
+        else if (ch === closer && --depth === 0) { close = i; break; }
+    }
+    assert.ok(close > open, head + ' closes');
+    return JSON.parse(JSON.stringify(vm.runInContext('(' + SRC.slice(open, close + 1) + ')', vm.createContext({}), { filename: head })));
+}
+
+// V2.3 (contract v1): the freeze at the M1 gate (items C3, E4). The version is 1, and v1 is one frozen key of plain strings
+// and arrays of strings (no function, nothing added to api or helpers: the load hooks are script-level functions, not V23
+// members). Its data that the code also holds must equal the code: the stub fields (CORE's STUB_FIELDS), the gesture
+// names BOTUTIL passes to V23.motion.botCode (its _GEST table, by cast kind) and the bot verbs (V23.CONTRACT.botVerbs,
+// each verb's pool a BOT_POOLS key other than rusher: C41).
+test('V23.CONTRACT v1: version 1; the frozen v1 data matches the code (stub fields, botCode gestures, bot verbs)', () => {
+    const c = loadContract();
+    assert.equal(c.version, 1, 'contract v1 (frozen at the M1 gate)');
+    assert.ok(c.v1 && typeof c.v1 === 'object' && !Array.isArray(c.v1), 'V23.CONTRACT.v1 is an object');
+    for (const [k, v] of Object.entries(c.v1)) {
+        assert.ok(typeof v === 'string' || (Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string')), `v1.${k} is a string or an array of strings`);
+    }
+    for (const k of ['loadHooks', 'stubFields', 'botCodeGestures', 'botVerbs', 'lookStub', 'windup', 'botCue', 'privates', 'hooks', 'offHand', 'bootOrder', 'renderPose', 'kitRep', 'x2', 'palette', 'fpState']) {
+        assert.ok(c.v1[k] !== undefined, `v1.${k} is recorded`);
+    }
+    // the load hooks are not V23 members (identity-budget resolves api and helpers on V23)
+    assert.deepEqual(c.v1.loadHooks, ['defineAgentLook(id, def) -> obj', 'agentParts.define(name, fn) -> bool']);
+    assert.ok(!('agentParts' in c.api) && !('agentParts' in c.helpers) && !('defineAgentLook' in c.helpers), 'no load hook in api or helpers');
+    assert.ok(/function defineAgentLook\(id, def\)/.test(SCAN.codeOnly) && /const agentParts = Object\.freeze\(\{ define: /.test(SCAN.codeOnly), 'both load hooks are defined at script level');
+    // the stub fields: CORE's STUB_FIELDS literal
+    assert.deepEqual(c.v1.stubFields, blockLiteral('CORE', 'const STUB_FIELDS = ['), 'v1.stubFields equals CORE\'s STUB_FIELDS');
+    // the botCode gestures: BOTUTIL's _GEST table ([GESTURES id, contract v0 code] per cast kind), in its order
+    const gest = blockLiteral('BOTUTIL', '_GEST: {');
+    assert.deepEqual(Object.keys(gest), ['flash', 'smoke', 'mortar', 'sonar', 'teleport'], 'BOTUTIL _GEST cast kinds');
+    assert.deepEqual(c.v1.botCodeGestures, Object.values(gest).map((g) => g[0]), 'v1.botCodeGestures equals the names BOTUTIL passes to V23.motion.botCode');
+    for (const g of Object.values(gest)) assert.ok(g[1] >= 7 && g[1] <= 10 && Number.isInteger(g[1]) && c.gestures[g[1]], `${g[0]}'s fallback code ${g[1]} is a contract gesture code (7-10)`);
+    // the bot verbs (C41): exactly three, each its one non-rusher pool's; v1 lists the same names
+    assert.deepEqual(Object.keys(c.botVerbs).sort(), ['flashPeek', 'slowEntry', 'smokeChoke'], 'V23.CONTRACT.botVerbs holds exactly the three verbs');
+    const pools = blockLiteral('CORE', 'const BOT_POOLS = Object.freeze({');
+    for (const [verb, pool] of Object.entries(c.botVerbs)) assert.ok(pool !== 'rusher' && Object.prototype.hasOwnProperty.call(pools, pool), `${verb}'s pool ${pool} is a BOT_POOLS key other than rusher`);
+    assert.deepEqual(c.v1.botVerbs, Object.keys(c.botVerbs), 'v1.botVerbs names V23.CONTRACT.botVerbs');
+});
+
 // V23.rand and V23.seeded: their two statements only, evaluated on their own (they need nothing else from CORE)
 function loadHelpers() {
     const ctx = vm.createContext({});
