@@ -33286,14 +33286,169 @@
             bot: { pool: 'standard', kit: [3, 11, 16], accent: 'glow', verbs: ['smokeChoke'] },
             mvp: 'heroStance'
         });
-        // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
-        // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.CONTROLLER until the role batch replaces each line
-        defineAgentLook('astra', { stub: true, codename: 'Archive Astronomer', avoid: ['star circlet', 'cosmic patterns on skin'],
-            palette: { base: { c: 0x2c2b55, r: 0.55, m: 0.15 }, trim: { c: 0xd4a72c, r: 0.4, m: 0.5 }, glow: { c: 0xf5c542, e: 0xf5c542, ei: 0.9 }, skin: { c: 0x5a3726, r: 0.55 } },
-            bot: { pool: 'standard', kit: [13, 22] } });
-        defineAgentLook('miks', { stub: true, codename: 'Field Recordist', avoid: ['large headphones', 'instrument props'],
-            palette: { base: { c: 0x3a2340, r: 0.55, m: 0.15 }, trim: { c: 0x9ae6e6, r: 0.4, m: 0.5 }, glow: { c: 0xff5fb0, e: 0xff5fb0, ei: 0.9 }, skin: { c: 0xd2a47e, r: 0.55 } },
-            bot: { pool: 'standard', kit: [5, 11, 21] } });
+        // V2.3 (WP15): astraKit (back, and equipment at hipR and head; one name, the piece chosen by at, C12 a-e). At 'back'
+        // (bone 1, entry slot trim): the orrery ring, a brass torus (R 0.20) standing behind the shoulders 6 mm or more off the
+        // robe and the shawl collar, its top under the shoulder line, with three brass beads that never glow (A15: 'glowing
+        // star objects') and two tiny stays to the robe. At 'hipR' (entry slot dark): a capped dark scroll tube (bone 0) hung
+        // tilted outside the robe skirt at the right hip, its lower end outward, its brass caps 7 mm proud of it, from a dark
+        // baldric (bone 1) over the left shoulder and the shawl collar diagonally across the robe front to the tube's upper
+        // cap, the bot's kit-11 diagonal (never Sage's bandolier line, right shoulder to left hip); no buckle, badge or glow.
+        // At 'head' (bone 2): a small plain brass disc pin on the right side of the wrap above and behind the ear, 3 mm proud
+        // (not star-shaped, never beside the eye: 'star shapes anywhere', 'any lens, plate or device ... beside one eye')
+        if (!agentParts.define('astraKit', function (cx, p, slot, at) {
+            const D = cx.D, dz = D.chestD / 2;
+            if (at === 'back') {
+                const s = slot || 'trim', z = dz + 0.1;
+                cx.add({ prim: 'torus', size: [0.2, 0.012], seg: [6, 32], at: [0, 1.42, z], bone: 1, slot: s });
+                for (const a of [Math.PI / 6, Math.PI * 5 / 6, Math.PI * 1.5]) cx.add({ prim: 'sph', size: [0.025, 0.025, 0.025], seg: [10, 7], at: [Math.cos(a) * 0.2, 1.42 + Math.sin(a) * 0.2, z], bone: 1, slot: s });
+                for (const k of [-1, 1]) { const a = Math.PI * 1.5 + k * 0.6; cx.add({ prim: 'box', size: [0.015, 0.015, 0.095], at: [Math.cos(a) * 0.2, 1.42 + Math.sin(a) * 0.2, z - 0.05], bone: 1, slot: s, tiny: true }); }
+            } else if (at === 'hipR') {
+                const top = [0.2, 0.98, -0.235], r = [0, 0, 0.35], c = _wp15.at(top, [0, -0.16, 0], r);
+                cx.add({ prim: 'cyl', size: [0.03, 0.03, 0.32], seg: 12, at: c, rot: r, bone: 0, slot: slot || 'dark' });
+                for (const k of [-1, 1]) cx.add({ prim: 'cyl', size: [0.037, 0.037, 0.02], seg: 12, at: _wp15.at(c, [0, k * 0.155, 0], r), rot: r, bone: 0, slot: 'trim' });
+                const B = _wp15.ax([top[0], top[1] + 0.01, -0.22], [-0.14, 1.6, -0.205]);
+                cx.add({ prim: 'box', size: [0.03, B.len, 0.005], at: B.at, rot: B.rot, bone: 1, slot: slot || 'dark' });
+            } else if (at === 'head') {
+                cx.add({ prim: 'cyl', size: [0.014, 0.014, 0.004], seg: 12, at: [0.1644, 1.98, 0.03], rot: [0, 0, Math.PI / 2], bone: 2, slot: slot || 'trim' });
+            }
+        })) throw new Error('V2.3 (WP15): astraKit is taken');
+        // V2.3 (WP15): astraArmillary (prop, hold hip, slot glow): a small armillary of three nested brass rings hung on a short
+        // brass hook at the LEFT hip on its own pivot, behind and inside the hanging left hand (the node on the pelvis; world:
+        // bone 0): ring 1 (R 0.075) in the body-side plane, ring 2 (R 0.06) turned 0.8 rad about the vertical, ring 3 (R 0.045)
+        // an equator, a brass centre bead, and one thin gold-lit edge 15 mm outboard of ring 1. It never bobs or turns (hold
+        // 'hip'), and nothing hovers before her ('a lit object hovering or levitating in front of the body', 'glowing star
+        // objects': no lit bead, no star)
+        if (!agentParts.define('astraArmillary', function (cx, p, slot) {
+            const D = cx.D, c = [-(D.hipW / 2 + 0.116), 0.9, 0.09], P = _wp15.hipProp(cx, c), H = Math.PI / 2;
+            const add = (s) => cx.add(Object.assign(s, { bone: P.bone }, P.o));
+            add({ prim: 'torus', size: [0.075, 0.006], seg: [5, 20], at: c.slice(), rot: [0, H, 0], slot: 'trim' });
+            add({ prim: 'torus', size: [0.06, 0.006], seg: [5, 18], at: c.slice(), rot: [0, H - 0.8, 0], slot: 'trim' });
+            add({ prim: 'torus', size: [0.045, 0.006], seg: [5, 16], at: c.slice(), rot: [1.6, 0, 0], slot: 'trim' });
+            add({ prim: 'sph', size: [0.01, 0.01, 0.01], seg: [8, 6], at: c.slice(), slot: 'trim' });
+            add({ prim: 'torus', size: [0.075, 0.003], seg: [4, 20], at: [c[0] - 0.015, c[1], c[2]], rot: [0, H, 0], slot: slot || 'glow' });
+            const top = [c[0], c[1] + 0.081, c[2]], inner = [-(D.hipW / 2 + 0.0304), 0.99, c[2]], B = _wp15.ax(top, inner);
+            add({ prim: 'box', size: [0.015, B.len, 0.01], at: B.at, rot: B.rot, slot: 'trim' });
+        })) throw new Error('V2.3 (WP15): astraArmillary is taken');
+        // V2.3 (WP15): Astra slot, the Archive Astronomer: a tall, calm astronomer in a full-sleeved weathered-verdigris robe-coat with a
+        // vellum shawl collar, a head wrap held by a small plain disc above the right ear, linen fingerless gloves with cloth
+        // wrist wraps; a brass orrery ring with three unlit beads behind the shoulders, a capped scroll tube at the right hip on
+        // a dark baldric over the left shoulder, and a small armillary of three brass rings hung on a hook at the left hip, one
+        // thin edge lit gold. Nothing floats before her and nothing rises behind her head.
+        defineAgentLook('astra', {
+            codename: 'Archive Astronomer',
+            concept: 'A tall, calm archive astronomer in a full-sleeved weathered-verdigris robe-coat with a vellum shawl collar, a head wrap held by a small plain disc pin above her right ear, fingerless linen gloves and cloth wrist wraps; a brass orrery ring with three unlit beads rides on her back, a capped scroll tube hangs at her right hip from a dark baldric over her left shoulder, and a small armillary of three nested brass rings hangs on a short brass hook at her left hip, one thin edge lit gold.',
+            avoid: ['star circlet', 'cosmic patterns on skin', 'purple-and-gold scheme', 'long locs or braids with gold cuffs',
+                'gold bracelets, armlets or rings on bare arms', 'star shapes anywhere (pins, beads, props, effects)', 'bare arms',
+                'hovering meditation pose or astral glow around the body', 'galaxy, nebula or starfield patterns on cloth', 'glowing star objects',
+                'arms held wide to the sides at shoulder height (an astral or levitation pose)', 'purple or violet glow or preview light',
+                'antenna, whip, rod or upright pole rising behind the head (in the show and on every bot tier)',
+                'a lit object hovering or levitating in front of the body', 'any lens, plate or device in front of or beside one eye'],
+            rig: 'tall', height: 1.04, shoulderScale: 0.94, hips: 1,
+            stance: { kind: 'relaxed', weight: 'back', carry: 'low' },
+            palette: { base: { c: 0x4e7068, r: 0.7, m: 0 }, under: { c: 0x2a2620, r: 0.85 }, trim: { c: 0xcdbb8f, r: 0.5, m: 0.2 },
+                dark: { c: 0x15171a, r: 0.7 }, skin: { c: 0x5a3726, r: 0.55 }, glove: { c: 0xe8e0cc, r: 0.85 },
+                glow: { c: 0xf5c542, e: 0xeab308, ei: 0.9 } },
+            head: { hair: null, gear: ['headwrap'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'robeCoat', slot: 'base' }, { m: 'shawlCollar', slot: 'trim' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'astraKit', slot: 'trim' },
+            equipment: [{ m: 'astraKit', at: 'hipR', slot: 'dark' }, { m: 'astraKit', at: 'head', slot: 'trim' }],
+            gloves: { type: 'fingerless', slot: 'glove', tips: 'skin', wrist: { m: 'tapeWrap', n: 1 } },
+            prop: { m: 'astraArmillary', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 0.8, snap: 0.3, sway: 0.6, asym: 0.1 },
+            idle: { style: 'floaty', breath: [0.009, 5.4], shift: [8, 12], look: 0.3, hands: 'flat', tic: { clip: 'adjustGear', every: [8, 11] } },
+            showroom: { intro: 'unfold', introMs: 1000, lockIn: 'pointOut', detail: ['back', 'head'] },
+            gestures: { c: 'palmPress', q: 'fingerSnap', e: 'palmPush', x: 'twoHandPart' },
+            previews: {  },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'tapeWrap' },
+            sound: { family: 'bell', wave: 'triangle', base: 392, intervals: [0, 2, 7], noise: { type: 'bandpass', f: 3000, q: 4 }, attack: 0.002, tail: 1.2, shimmer: 0.45, sub: 0.1, footwear: 'soft' },
+            bot: { pool: 'standard', kit: [11, 12, 13], accent: 'glow', verbs: ['smokeChoke'] },
+            mvp: 'scanHorizon'
+        });
+        // V2.3 (WP15): miksRig (back, and equipment at chestL; one name, the piece chosen by at, C12 a-e). At 'back' (bone 1,
+        // entry slot dark): a slim dark battery case on the gilet's back below the shoulders, 6 mm or more outside it, with a
+        // stone-grey lid band along its top edge (tiny on the world tier, 3 mm proud of the case's sides) and the strap's
+        // back run from the top of the right shoulder to the case: its top at y 1.43, nothing above the shoulders ('antenna,
+        // whip or upright pole rising behind the head'); no grille, cone or foam ('speaker cones or loudspeaker shapes',
+        // 'padded sound panels'); no glow. At 'chestL' (entry slot trim): a stone-grey recorder with two tiny dark knobs on a
+        // dark strap from the right shoulder across the chest, outside the gilet; no grille, no bars
+        if (!agentParts.define('miksRig', function (cx, p, slot, at) {
+            const D = cx.D, dz = D.chestD / 2, t = 0.045;
+            if (at === 'back') {
+                const s = slot || 'dark', z = dz + t + 0.006 + 0.038;
+                cx.add({ prim: 'rbox', size: [0.2, 0.24, 0.07], r: 0.012, at: [0, 1.3, z], bone: 1, slot: s });
+                cx.add({ prim: 'box', size: [0.206, 0.025, 0.075], at: [0, 1.41, z], bone: 1, slot: 'trim', tiny: true });
+                const A = _wp15.ax([0.09, 1.41, dz + t + 0.012], [0.14, 1.575, dz + t + 0.012]);
+                cx.add({ prim: 'box', size: [0.035, A.len, 0.006], at: A.at, rot: A.rot, bone: 1, slot: s });
+            } else if (at === 'chestL') {
+                const a = cx.A.chestL, z0 = -dz - t - 0.009, c = [a[1], a[2], a[3] - t - 0.006 - 0.018];
+                const A = _wp15.ax([-0.33, 1.29, z0], [0.17, 1.62, z0]);
+                cx.add({ prim: 'box', size: [0.035, 0.6, 0.006], at: A.at, rot: A.rot, bone: 1, slot: 'dark' });
+                cx.add({ prim: 'rbox', size: [0.1, 0.07, 0.035], r: 0.008, at: c, bone: 1, slot: slot || 'trim' });
+                for (const k of [-1, 1]) cx.add({ prim: 'cyl', size: [0.008, 0.008, 0.008], seg: 8, at: [c[0] + k * 0.025, c[1] + 0.039, c[2]], bone: 1, slot: 'dark', tiny: true });
+            }
+        })) throw new Error('V2.3 (WP15): miksRig is taken');
+        // V2.3 (WP15): miksDish (prop, hold handL, slot glow): a recordist's deep parabolic dish microphone carried low in the
+        // left hand: a dark pistol grip in the hand, a deep stone-grey dish (0.16 m across, its depth half its radius, so the
+        // focus lies on the rim plane) facing forward and a little down, a capsule on a short stalk at the focus facing into
+        // the dish and never proud of the rim, and one tiny record lamp on the grip's outer side, the only light, laid out in
+        // the stance (_wp15.held, the inverse of his left forearm's stance rotation). Show: the 'prop' node on
+        // the left forearm (cx.propNode); world: bone 6. No ring or ripple on the rim, no glowing centre, never a fork
+        // ('speaker cones or loudspeaker shapes in the hand ... a sonic gun', 'tuning fork or other musical tool')
+        const _miksHold = Object.freeze([-0.25, 0.05, 0.1]);
+        if (!agentParts.define('miksDish', function (cx, p, slot) {
+            const P = cx.propNode(), o = P.o || {}, g = slot || 'glow', H = _wp15.held(P.at, _miksHold), aD = 0.35;
+            const add = (s, d, r) => { const q = H(d, r); cx.add(Object.assign(s, { at: q.at, rot: q.rot, bone: P.bone }, o)); };
+            const grip = [0, -0.01, 0.012], u = [0, -Math.sin(aD), -Math.cos(aD)], R = [Math.atan2(u[2], u[1]), 0, 0];
+            const on = (k) => [grip[0] + u[0] * k, grip[1] - 0.012 + u[1] * k, grip[2] - 0.0175 + u[2] * k];
+            add({ prim: 'box', size: [0.03, 0.1, 0.035], slot: 'dark' }, grip);
+            add({ prim: 'lathe', size: null, slot: 'trim', seg: 16,
+                pts: [[0, -0.004], [0.02, -0.0015], [0.04, 0.006], [0.06, 0.0185], [0.08, 0.036], [0.08, 0.036], [0.08, 0.04], [0.08, 0.04], [0.06, 0.0225], [0.04, 0.01], [0.02, 0.0025], [0, 0]] }, on(0.008), R);
+            add({ prim: 'cyl', size: [0.004, 0.004, 0.015], seg: 6, slot: 'dark' }, on(0.008 + 0.0075), R);
+            add({ prim: 'cyl', size: [0.012, 0.012, 0.03], seg: 10, slot: 'under' }, on(0.008 + 0.025), R);
+            add({ prim: 'sph', size: [0.006, 0.006, 0.006], seg: [8, 6], slot: g, tiny: true }, [grip[0] - 0.0165, grip[1] + 0.035, grip[2] - 0.006]);
+        })) throw new Error('V2.3 (WP15): miksDish is taken');
+        // V2.3 (WP15): Miks slot, the Field Recordist: a field recordist with a plain close crop and no head gear, in a plain plum padded
+        // sleeveless gilet over a charcoal long-sleeved tee, fingerless gloves and runners; a stone-grey recorder on a dark strap
+        // at the left chest, a slim battery case on the same strap below the shoulders at the back, and a deep parabolic dish
+        // microphone on a pistol grip carried low in the left hand, its only light a tiny red record lamp. Nothing rises behind
+        // the head; no headphones, speaker shapes or instruments.
+        defineAgentLook('miks', {
+            codename: 'Field Recordist',
+            concept: 'A field recordist with a plain close crop and no head gear, in a plain plum padded sleeveless gilet over a charcoal long-sleeved tee, fingerless gloves and runners; a small recorder rides on a strap at his left chest, a slim battery case hangs from the same strap on his back below the shoulders, and he carries a deep parabolic dish microphone on a pistol grip whose only light is a tiny red record lamp.',
+            avoid: ['large headphones', 'instrument props', 'over-ear or neckband headphones', 'guitar, keyboard, synthesiser, turntable or drum shapes',
+                'speaker cones or loudspeaker shapes in the hand, on the body or on the back, or a handheld device with a forward barrel or muzzle (a sonic gun)',
+                'music notes, equaliser bars or waveform graphics', 'mixing desk or DJ deck props', 'tuning fork or other musical tool',
+                'twists or locs with a headset (a stock DJ-hero look)', 'in-ear monitor, headset or boom mic (stage-performer gear)',
+                'padded sound panels or foam blocks on clothing', 'bold sound-wave patterns on clothing', 'creature or monster face on the collar',
+                'stacked festival wristbands', 'glowing disc or core in the palm of a glove', 'hand cupped to the ear',
+                'hand pressed to the ear or headset while nodding to a beat (a DJ pose)', 'a pink-and-cyan (magenta-and-aqua) colour pairing',
+                'a one- or two-fist punch or slam into the ground', 'glowing cable or conduit on the forearms',
+                'a radio backpack with an upright whip antenna (radio-operator gear)',
+                'antenna, whip or upright pole rising behind the head (a mic boom or windscreen on a pole included)', 'pink or magenta glow or preview light',
+                'any lens, plate or device in front of or beside one eye'],
+            rig: 'std', height: 0.99, shoulderScale: 1, hips: 0.98,
+            stance: { kind: 'square', weight: 'front', carry: 'low' },
+            palette: { base: { c: 0x3a2340, r: 0.65, m: 0.05 }, under: { c: 0x2c3238, r: 0.85 }, trim: { c: 0xa9a39a, r: 0.45, m: 0.3 },
+                dark: { c: 0x121214, r: 0.7 }, skin: { c: 0xd2a47e, r: 0.55 }, glove: { c: 0x23262b, r: 0.8 },
+                glow: { c: 0xff3355, e: 0xd61f42, ei: 1 }, hair: { c: 0x2a1d17, r: 0.8 } },
+            head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'parka', slot: 'base', p: { sleeves: 'none', len: 0.4, quilt: 0 } }, { m: 'underSuit', slot: 'under' }, { m: 'boot.runner', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'miksRig', slot: 'dark' },
+            equipment: [{ m: 'miksRig', at: 'chestL', slot: 'trim' }],
+            gloves: { type: 'fingerless', slot: 'glove', tips: 'skin', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'miksDish', hold: 'handL', slot: 'glow' },
+            motion: { tempo: 1.05, snap: 0.55, sway: 0.5, asym: 0.3 },
+            idle: { style: 'rhythmic', breath: [0.008, 3.9], shift: [5, 8], look: 0.4, hands: 'relaxed', tic: { clip: 'glanceBack', every: [6, 9] } },
+            showroom: { intro: 'dropIn', introMs: 900, lockIn: 'nodSquare', detail: ['chestL', 'face'] },
+            gestures: { c: 'overhandThrow', q: 'wristTap', e: 'palmPress', x: 'twoHandChannel.low' },
+            previews: { q: { recipe: 'pulseRings' } },
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'arp', wave: 'sawtooth', base: 262, intervals: [0, 4, 7, 12], noise: { type: 'highpass', f: 2000, q: 0.8 }, attack: 0.002, tail: 0.3, shimmer: 0.2, sub: 0.2, footwear: 'runner' },
+            bot: { pool: 'standard', kit: [11, 19], accent: 'glow', verbs: ['smokeChoke'] },
+            mvp: 'scanHorizon'
+        });
         // ===== END V2.3 BLOCK LOOKS-CONTROLLERS =====
 
         // ===== V2.3 BLOCK LOOKS-SENTINELS [WP2,WP16] =====
