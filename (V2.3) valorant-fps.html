@@ -29247,8 +29247,8 @@
                 tail: null, sw: null, upSeen: new WeakSet(), upLayer: [], sig: -1, fpLeft: 0,
                 tailRec: null, swRec: null, flushRec: null, yields: 0, waits: 0,
                 // V2.3 (EP-B, review 2): the last two frames the builder sent in ([frame, bytes, frame, bytes]: the three-frame
-                // window) and the scratch mesh a lone vertex attribute is drawn with (drawAttr)
-                upLog: [-9, 0, -9, 0], upAttr: null };
+                // window) and the scratch meshes a lone vertex attribute is drawn with (drawAttr)
+                upLog: [-9, 0, -9, 0], upAttr: [] };
             // V2.3: the 4x4 sRGB upload target and the base vm material, made when first needed (an upload, or the warm-up's
             // stage draw): with Agent Identity off and no stage scene nothing is made at boot, so no THREE uuid draws from
             // Math.random there and the boot stream is V2.2's
@@ -29455,17 +29455,24 @@
                 if (n) chunks.push(cur);
                 return chunks;
             }
-            // V2.3 (EP-B, review 2): one vertex attribute sent alone: drawn as the position of a scratch mesh (made once, inside
-            // quiet; never in a scene) whose draw range is its first triangle, into the 4x4 target with the base material (the
-            // gun's program: the attributes a draw binds do not choose the program). Index buffers are never sent this way
-            // (WebGL keeps a buffer's first target), so a mesh's index goes with its own draw
+            // V2.3 (EP-B, review 2): one vertex attribute sent alone: drawn as the position of a scratch mesh (made inside quiet,
+            // never in a scene) whose draw range is its first triangle, into the 4x4 target with the base material (the gun's
+            // program: the attributes a draw binds do not choose the program). Index buffers are never sent this way (WebGL
+            // keeps a buffer's first target), so a mesh's index goes with its own draw. three updates a geometry's buffers
+            // once per renderer.info.render.frame (the game resets that count once a frame), so each scratch mesh sends one
+            // attribute a frame: a second attribute in the same frame takes another (S.upAttr, made the first time a frame
+            // needs it; none today: a mesh over 256 KB sends one attribute a frame). The attribute is let go after the draw
             function drawAttr(a) {
                 ensureUpload();
-                if (!S.upAttr) quiet(() => { S.upAttr = new THREE.Mesh(new THREE.BufferGeometry(), S.base); S.upAttr.name = 'v23UpAttr'; S.upAttr.frustumCulled = false; });
-                const g = S.upAttr.geometry;
+                const f = renderer.info.render.frame;
+                let m = null;
+                for (const x of S.upAttr) if (x.userData.v23Frame !== f) { m = x; break; }
+                if (!m) quiet(() => { m = new THREE.Mesh(new THREE.BufferGeometry(), S.base); m.name = 'v23UpAttr'; m.frustumCulled = false; S.upAttr.push(m); });
+                m.userData.v23Frame = f;
+                const g = m.geometry;
                 g.setAttribute('position', a);
                 g.setDrawRange(0, Math.min(3, a.count));
-                try { drawUp(S.upAttr, null, false, false); } finally { g.deleteAttribute('position'); }
+                try { drawUp(m, null, false, false); } finally { g.deleteAttribute('position'); }
             }
             // V2.3 (EP-B, review 2): a chunk drawn: its attributes alone, then its meshes (all of obj when whole)
             function drawChunk(obj, c, whole) {
