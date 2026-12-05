@@ -32969,14 +32969,178 @@
             bot: { pool: 'standard', kit: [1, 15, 12], accent: 'visor', verbs: ['smokeChoke'] },
             mvp: 'riftEmerge'
         });
+        // V2.3 (WP15): the Controller role batch below Omen: six full entries (design 5 as approved in the M2 approvals,
+        // final/controllers.js), each preceded by its custom modules (agentParts.define at load, at most two per agent,
+        // letters only, each checked for a false return); every module only emits primitive specs through the cx helpers
+        // V2.3 (WP15): the Controller modules' shared helper: arithmetic on arrays at build time (THREE maths objects only,
+        // which draw no uuid; no Math.random, no clock, no state): ax(a, b) gives the centre, the XYZ Euler that turns +Y
+        // onto the direction from a to b, the unit direction and the length (a cylinder or strap laid from a to b); rot(v, r)
+        // and at(c, v, r) turn an offset by an XYZ Euler (a piece built in its own frame lands where its rotated parent sits);
+        // mul(r1, r2) is the Euler of r1 then r2 in r1's frame; held(c, E) lays out a hand-held prop in the stance: a part
+        // given by its offset d from the prop point and its Euler r as they stand in the look's stance lands, on the forearm
+        // at rest, at c + E(d) turned by E then r, where E is the inverse of that forearm's stance rotation (so the prop hangs
+        // upright in the stance whatever the carry bends; the forearm is rigid, so the offset turns with it); hipProp(cx,
+        // pivot) is the prop node of a prop that hangs at the hip on its own pivot (hold 'hip' has no idle motion, so the
+        // pivot is only the node's origin): show tier, the node on the pelvis; world tier, bone 0
+        const _wp15 = Object.freeze({
+            ax: (a, b) => {
+                const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(d[0], d[1], d[2]), u = d.map((x) => x / len);
+                return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], rot: [Math.atan2(u[2], u[1]), 0, Math.asin(-u[0])], u: u, len: len };
+            },
+            rot: (v, r) => {
+                const cx = Math.cos(r[0]), sx = Math.sin(r[0]), cy = Math.cos(r[1]), sy = Math.sin(r[1]), cz = Math.cos(r[2]), sz = Math.sin(r[2]);
+                const x1 = v[0] * cz - v[1] * sz, y1 = v[0] * sz + v[1] * cz, z1 = v[2];
+                const x2 = x1 * cy + z1 * sy, z2 = -x1 * sy + z1 * cy;
+                return [x2, y1 * cx - z2 * sx, y1 * sx + z2 * cx];
+            },
+            at: (c, v, r) => { const q = _wp15.rot(v, r); return [c[0] + q[0], c[1] + q[1], c[2] + q[2]]; },
+            mul: (r1, r2) => {
+                const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r1[0], r1[1], r1[2], 'XYZ'))
+                    .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(r2[0], r2[1], r2[2], 'XYZ')));
+                const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+                return [e.x, e.y, e.z];
+            },
+            held: (c, E) => (d, r) => ({ at: _wp15.at(c, d, E), rot: r ? _wp15.mul(E, r) : E.slice() }),
+            hipProp: (cx, pivot) => {
+                if (cx.show && !cx.nodes.some((n) => n.name === 'prop')) cx.nodes.push({ name: 'prop', parent: 0, pivot: pivot.slice(), hold: 'hip' });
+                return cx.show ? { o: { node: 'prop' }, bone: undefined } : { o: {}, bone: 0 };
+            }
+        });
+        // V2.3 (WP15): brimstoneRig (back and equipment at hipR; one name, the piece chosen by at, C12 a-e). At 'back' (bone 1,
+        // entry slot dark): the signal staff, a dark cyl r 0.016 x 0.90 m strapped diagonally from behind the right hip (0.22,
+        // 1.00) to behind the left shoulder (-0.24, 1.74), its axis 5 cm behind the open coat's back shell; two trim strap
+        // bands round it (tiny); at its top a squat unlit trim housing, its top below ear height (nothing thin or lit above
+        // it: 'antenna, whip or upright pole rising behind the head'); and four tiny brass toggles down the left coat front
+        // edge, 6 mm proud of the front half. At 'hipR' (bone 0, entry slot trim): a flat, square dark supply case hung flat
+        // against the right hip outside the coat skirt, below and behind the right fist (carry 'hip'), leaning with the skirt's
+        // flare, under a trim buckle strap with a tiny
+        // buckle: no cylinder, no cap, no glow ('capped canister or stim device at the hip'). Nothing at the head (no
+        // earpiece or throat mic: 'headset, earpiece or throat mic')
+        if (!agentParts.define('brimstoneRig', function (cx, p, slot, at) {
+            const D = cx.D, dz = D.chestD / 2;
+            if (at === 'back') {
+                const s = slot || 'dark', zb = dz * 0.42 + D.chestD * 0.31 + 0.05 + 0.016;
+                const A = _wp15.ax([0.22, 1.0, zb], [-0.24, 1.74, zb]), u = A.u, along = (t) => [A.at[0] + u[0] * t, A.at[1] + u[1] * t, zb];
+                cx.add({ prim: 'cyl', size: [0.016, 0.016, 0.9], seg: 10, at: A.at, rot: A.rot, bone: 1, slot: s });
+                cx.add({ prim: 'rbox', size: [0.06, 0.05, 0.05], r: 0.012, at: along(0.465), rot: A.rot, bone: 1, slot: 'trim' });
+                for (const t of [-0.12, 0.17]) cx.add({ prim: 'box', size: [0.06, 0.012, 0.044], at: along(t), rot: A.rot, bone: 1, slot: 'trim', tiny: true });
+                for (const y of [1.22, 1.3, 1.38, 1.46]) cx.add({ prim: 'box', size: [0.024, 0.012, 0.012], at: [-D.chestW * 0.1, y, -dz - 0.03], bone: 1, slot: 'trim', tiny: true });
+            } else if (at === 'hipR') {
+                const c = [D.hipW / 2 + 0.103, 0.83, 0.06], r = [0, 0, 0.14];
+                cx.add({ prim: 'rbox', size: [0.05, 0.15, 0.17], r: 0.01, at: c, rot: r, bone: 0, slot: 'dark' });
+                cx.add({ prim: 'box', size: [0.055, 0.16, 0.02], at: c, rot: r, bone: 0, slot: slot || 'trim' });
+                cx.add({ prim: 'box', size: [0.01, 0.025, 0.03], at: _wp15.at(c, [0.0325, 0, 0], r), rot: r, bone: 0, slot: slot || 'trim', tiny: true });
+            }
+        })) throw new Error('V2.3 (WP15): brimstoneRig is taken');
+        // V2.3 (WP15): brimstoneLamp (prop, hold hip, slot glow): a shuttered signal lamp hung on the front-left of the belt on its
+        // own pivot (the node on the pelvis; world: bone 0), ahead of the coat skirt and inside the path of the left hand, which
+        // swings forward past it in the poised idle (C47: 6 mm or more, no crossing, stance, idle and tic): a
+        // squat dark body, a round crimson lens on its front, two trim louvre plates over the lens's upper half, a short trim
+        // hook tab rising toward the belt, and a short cone of light from the lens down and forward. Never in a hand, so no
+        // cast swings it ('lamp or beacon held in the throwing hand'); no screen or map, nothing on the forearm
+        if (!agentParts.define('brimstoneLamp', function (cx, p, slot) {
+            const D = cx.D, c = [-(D.hipW / 2 + 0.034), 0.9, -0.22], P = _wp15.hipProp(cx, c), g = slot || 'glow';
+            const add = (s) => cx.add(Object.assign(s, { bone: P.bone }, P.o));
+            const lens = [c[0], c[1], c[2] - 0.043];
+            add({ prim: 'rbox', size: [0.09, 0.1, 0.08], r: 0.012, at: c.slice(), slot: 'dark' });
+            add({ prim: 'cyl', size: [0.03, 0.03, 0.008], seg: 14, at: lens, rot: [Math.PI / 2, 0, 0], slot: g });
+            for (const dy of [0.012, 0.03]) add({ prim: 'box', size: [0.1, 0.012, 0.02], at: [c[0], c[1] + dy, c[2] - 0.06], rot: [0.3, 0, 0], slot: 'trim' });
+            add({ prim: 'box', size: [0.02, 0.03, 0.012], at: [c[0] + 0.02, c[1] + 0.06, c[2] + 0.025], slot: 'trim' });
+            add({ prim: 'cyl', size: [0.012, 0.045, 0.12], seg: 12, at: [lens[0], lens[1] - 0.06 * Math.cos(0.9), lens[2] - 0.06 * Math.sin(0.9)], rot: [0.9, 0, 0], slot: g });
+        })) throw new Error('V2.3 (WP15): brimstoneLamp is taken');
+        // V2.3 (WP15): Brimstone slot, the Stores Quartermaster: a heavy-set stores quartermaster, bare-headed with a close dark
+        // chestnut crop, in a mid-thigh spruce-green waxed-canvas coat with four brass toggles and a plain dark padded yoke; a
+        // signal staff with a squat unlit housing strapped diagonally across his back (its top below the crown), a flat buckled
+        // supply case at the right hip where his right fist rests, and a shuttered signal lamp on the front-left of his belt
+        // throwing a short cone of crimson light. No headset, earpiece or throat mic; nothing on the forearms.
+        defineAgentLook('brimstone', {
+            codename: 'Stores Quartermaster',
+            concept: 'A heavy-set stores quartermaster with a close dark chestnut crop and no headgear, in a mid-thigh spruce-green waxed-canvas coat with brass toggles and a plain padded yoke; a signal staff is strapped diagonally across his back, a flat buckled supply case hangs at his right hip, and a shuttered signal lamp on his left hip throws a short cone of crimson signal light.',
+            avoid: ['wrist tablet', 'beard', 'beret', 'grey or white hair', 'garrison cap or peaked officer cap', 'device, screen or launcher on the forearm',
+                'map or targeting hologram', 'tactical armour vest or plate carrier', 'rank insignia, unit patch or shoulder-board badges',
+                'black-and-orange tactical scheme', 'light column or beam from the sky', 'satellite motif', 'thrown beacon device as a prop',
+                'capped canister or stim device at the hip', 'lamp or beacon held in the throwing hand',
+                'pointing or raising the hands skyward to call an ability down', 'headset, earpiece or throat mic (radio comms gear)',
+                'antenna, whip or upright pole rising behind the head', 'hands clasped behind the back (a parade-rest commander pose)',
+                'olive-drab military fatigues or camouflage', 'orange glow or orange preview light',
+                'a glowing projectile curving into a smoke cloud (a fireball in a warm glow)',
+                'a fireball, a fire pool with rising embers or flame streaks in previews', 'any lens, plate or device in front of or beside one eye'],
+            rig: 'heavy', height: 1, shoulderScale: 1.04, hips: 1.02,
+            stance: { kind: 'wide', weight: 'centre', carry: 'hip' },
+            palette: { base: { c: 0x2b3b2a, r: 0.6, m: 0.1 }, under: { c: 0x2a2622, r: 0.85 }, trim: { c: 0xb38b4d, r: 0.35, m: 0.7 },
+                dark: { c: 0x17130f, r: 0.7 }, skin: { c: 0xf0c8a8, r: 0.55 }, glove: { c: 0x6b4a30, r: 0.7 },
+                glow: { c: 0xff2a40, e: 0xd41a30, ei: 1 }, hair: { c: 0x3b2a1e, r: 0.8 } },
+            head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'longCoat', slot: 'base', p: { length: 0.55, thick: 0.035 } }, { m: 'yoke', slot: 'dark' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'brimstoneRig', slot: 'dark' },
+            equipment: [{ m: 'brimstoneRig', at: 'hipR', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'brimstoneLamp', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 0.8, snap: 0.45, sway: 0.35, asym: 0.2 },
+            idle: { style: 'poised', breath: [0.011, 5.2], shift: [8, 11], look: 0.2, hands: 'fist', tic: { clip: 'glanceBack', every: [9, 12] } },
+            showroom: { intro: 'assemble', introMs: 1000, lockIn: 'nodSquare', detail: ['back', 'hipR'] },
+            gestures: { c: 'underhandLob', q: 'overhandThrow', e: 'pointDirect', x: 'twoHandChannel.brace' },
+            previews: { e: { recipe: 'deviceSet', impact: 'smokeShell' }, x: { recipe: 'groundDisc' } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'brass', wave: 'sawtooth', base: 82, intervals: [0, 4, 7], noise: { type: 'lowpass', f: 900, q: 3 }, attack: 0.04, tail: 0.55, shimmer: 0, sub: 0.3, footwear: 'heavy' },
+            bot: { pool: 'armored', kit: [13, 18], accent: 'glow', verbs: [] },
+            mvp: 'guardPlant'
+        });
+        // V2.3 (WP15): viperFlask (prop, hold handR, slot glow): a small copper hand still held low in the right hand by its neck:
+        // a round-bottomed copper flask (sph r 0.045, trim) with a short trim neck and a dark collar 7 mm proud of it, over a
+        // dark spirit-lamp cup on a tiny trim stand ring, and between cup and flask one small burner flame (a cone, the only
+        // glow, blue), laid out plumb in the stance (_wp15.held). Show: the 'prop' node on the right forearm (cx.propNode); world: bone 4. No glowing contents, no vapour,
+        // no tube ('flask or vial of glowing green liquid or gas', 'tubes or hoses'); never raised to the face
+        // V2.3 (WP15): viper's right forearm in her stance (square, back, carry 'low'): the inverse of its rotation (FK of the
+        // 'stance' clip at t 0), so the still hangs plumb below the fist
+        const _viperHold = Object.freeze([-0.5102, -0.0876, -0.085]);
+        if (!agentParts.define('viperFlask', function (cx, p, slot) {
+            const P = cx.propNode(), o = P.o || {}, g = slot || 'glow', H = _wp15.held(P.at, _viperHold);
+            const add = (s, d, r) => { const q = H(d, r); cx.add(Object.assign(s, { at: q.at, rot: q.rot, bone: P.bone }, o)); };
+            add({ prim: 'cyl', size: [0.012, 0.012, 0.05], seg: 10, slot: 'trim' }, [0.002, -0.03, 0.0]);
+            add({ prim: 'cyl', size: [0.019, 0.019, 0.012], seg: 12, slot: 'dark' }, [0.002, -0.02, 0.0]);
+            add({ prim: 'sph', size: [0.045, 0.045, 0.045], seg: [14, 10], slot: 'trim' }, [0.002, -0.075, 0.0]);
+            add({ prim: 'cone', size: [0.012, 0.03], seg: 10, slot: g }, [0.002, -0.138, 0.0]);
+            add({ prim: 'cyl', size: [0.025, 0.03, 0.03], seg: 12, slot: 'dark' }, [0.002, -0.163, 0.0]);
+            add({ prim: 'torus', size: [0.036, 0.004], seg: [4, 14], slot: 'trim', tiny: true }, [0.002, -0.175, 0.0], [Math.PI / 2, 0, 0]);
+        })) throw new Error('V2.3 (WP15): viperFlask is taken');
+        // V2.3 (WP15): Viper slot, the Distiller: a tall, poised distiller with a shaved head and one plain copper band at the throat, in
+        // a short sleeveless dark-tobacco waxed gown-coat of eight column panels over oat linen; a copper alembic with its coil
+        // at her lower back, and a small copper hand still held low in the right hand over a spirit-lamp cup with one small blue
+        // flame (its only light). Nothing at the mouth or nose; no tanks, tubes or glowing green.
+        defineAgentLook('viper', {
+            codename: 'Distiller',
+            concept: 'A tall, poised distiller with a bare shaved scalp and a plain copper choker, in a short sleeveless dark-tobacco waxed gown-coat with eight column panels over oat linen; a copper alembic with its coil rides at her lower back, and she holds a small copper hand still low at her side, its spirit lamp burning with one small blue flame.',
+            avoid: ['respirator mask', 'lab suit', 'gas canisters', 'mask, filter or vents over the nose and mouth', 'high or funnel collar that hides the chin',
+                'long dark hair', 'black-and-green close-fitting bodysuit', 'snake, fang or serpent motifs', 'twin tanks or emitter canisters on the back or belt',
+                'tubes or hoses from the back to the face or the wrists', 'lab coat or long white coat', 'toxic dome or gas wall as a worn prop',
+                'long dark open coat over a fitted suit', 'flask or vial of glowing green liquid or gas', 'hand-on-hip pose', 'green glow or green preview light',
+                'headset, earpiece or throat mic (radio comms gear)', 'any lens, plate or device in front of or beside one eye'],
+            rig: 'tall', height: 1.03, shoulderScale: 0.92, hips: 0.95,
+            stance: { kind: 'square', weight: 'back', carry: 'low' },
+            palette: { base: { c: 0x4a2a14, r: 0.35, m: 0.1 }, under: { c: 0x8f8372, r: 0.85 }, trim: { c: 0xb87333, r: 0.3, m: 0.85 },
+                dark: { c: 0x120d0e, r: 0.7 }, skin: { c: 0xd9b08c, r: 0.55 }, glove: { c: 0x6e4a32, r: 0.6 },
+                glow: { c: 0x4aa8ff, e: 0x2a7fe0, ei: 1 }, hair: { c: 0x2a211d, r: 0.9 } },
+            head: { hair: null, gear: ['choker'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'gownCoat', slot: 'base', p: { len: 0.6 } }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'alembic', slot: 'trim' },
+            equipment: [],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'coilBand', n: 1 } },
+            prop: { m: 'viperFlask', hold: 'handR', slot: 'glow' },
+            motion: { tempo: 0.85, snap: 0.6, sway: 0.45, asym: 0.25 },
+            idle: { style: 'deliberate', breath: [0.009, 4.8], shift: [6, 9], look: 0.35, hands: 'cup', tic: { clip: 'wristRoll', every: [5, 8] } },
+            showroom: { intro: 'materialize', introMs: 1100, lockIn: 'palmOpen', detail: ['back', 'wristR'] },
+            gestures: { c: 'overhandThrow', q: 'underhandLob', e: 'twoHandPart', x: 'twoHandChannel.down' },
+            previews: {  },
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'coilBand' },
+            sound: { family: 'hiss', wave: 'sine', base: 104, intervals: [0, 3, 10], noise: { type: 'bandpass', f: 2800, q: 1.5 }, attack: 0.03, tail: 0.6, shimmer: 0, sub: 0.5, footwear: 'boot' },
+            bot: { pool: 'standard', kit: [13, 19], accent: 'glow', verbs: ['smokeChoke'] },
+            mvp: 'gatherHands'
+        });
         // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
         // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.CONTROLLER until the role batch replaces each line
-        defineAgentLook('brimstone', { stub: true, codename: 'Beacon Quartermaster', avoid: ['wrist tablet', 'beard', 'beret'],
-            palette: { base: { c: 0x4a3b2f, r: 0.55, m: 0.15 }, trim: { c: 0xb38b4d, r: 0.4, m: 0.5 }, glow: { c: 0xff8c42, e: 0xff8c42, ei: 0.9 }, skin: { c: 0xf0c8a8, r: 0.55 } },
-            bot: { pool: 'armored', kit: [13, 18, 21] } });
-        defineAgentLook('viper', { stub: true, codename: 'Distiller', avoid: ['respirator mask', 'lab suit', 'gas canisters'],
-            palette: { base: { c: 0x1f3b2c, r: 0.55, m: 0.15 }, trim: { c: 0xb87333, r: 0.4, m: 0.5 }, glow: { c: 0x4ade80, e: 0x4ade80, ei: 0.9 }, skin: { c: 0xd9b08c, r: 0.55 } },
-            bot: { pool: 'standard', kit: [13, 20] } });
         defineAgentLook('clove', { stub: true, codename: 'Encore Illusionist', avoid: ['butterflies', 'pink-and-black streetwear'],
             palette: { base: { c: 0x2d2a3a, r: 0.55, m: 0.15 }, trim: { c: 0xe6d3a3, r: 0.4, m: 0.5 }, glow: { c: 0xff7ac6, e: 0xff7ac6, ei: 0.9 }, skin: { c: 0xe8c0a0, r: 0.55 } },
             bot: { pool: 'standard', kit: [6, 13] } });
