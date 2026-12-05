@@ -16,12 +16,17 @@
 //  - for every agent, each slot's cast (and the ultimate) plays the look's mapped gesture, reaches its release key at p
 //    0.10-0.16 with the hand at the key (the raw key, or for a key under the view the FP block's in-view floor, listed)
 //    and castFX.core on the energy point, makes no Math.random call, and leaves the gun exactly at rest (drift < 1e-6);
-//    with Enhanced Animations off and on;
+//    with Enhanced Animations off and on; V2.3 (EP-C, coordinator item C38): so does every second press (a tap of the
+//    ability: the look's gestures.c2 / q2 / e2, a one-hand gesture) and every X tap (wristTap: there is no x2 key, and
+//    V23.core.define rejects one), each with its own key on castFX's tap clip; the second presses and X taps listed here
+//    are the castAbility H17 branches and the shoot H19 keys, checked against the game source (no browser);
 //  - a gesture cut off by a clock jump leaves no hand2 and no stale pose behind (Enhanced Animations' off hand after it);
-//  - an ultimate leaves the centre clear: after p 0.25 no energy card within 0.28 NDC of the centre, the centre crop's
-//    luminance within 10% at p 0.7, and the #ult-cue vignette (clear centre, opacity caps, below the crosshair);
-//  - the first-person draw budget (design 15) for Sage, Omen and 4 others in gun views, casts (one- and two-hand), the
-//    ultimate, taps and Enhanced Animations' off hand, at the hip and aiming down sights (pistol and rifle, Enhanced
+//  - an ultimate leaves the centre clear for every agent (AGENT_ORDER; ROLE filters; V2.3 (EP-C, coordinator item C36):
+//    the matrix cell 'ultimate cue keeps the centre clear' is measured for every agent in every run): after p 0.25 no
+//    energy card within 0.28 NDC of the centre, the centre crop's luminance within 10% at p 0.7, and the #ult-cue
+//    vignette (clear centre, opacity caps, below the crosshair);
+//  - the first-person draw budget (design 15) for every agent (ROLE filters; EP-C, C36) in gun views, casts (one- and
+//    two-hand), the ultimate, taps and Enhanced Animations' off hand, at the hip and aiming down sights (pistol and rifle, Enhanced
 //    Animations off and on): the identity's draws over the V2.2 objects they stand for (the gun hands, the cast hand
 //    and sleeve, each counted where V2.2's own geometry would be drawn at the same place), at most +6 fingerless and +3
 //    gloved, and at mid gesture (casts at p 0.3, ultimates at p 0.5; where V2.2's own gesture has its cast hand and
@@ -50,6 +55,44 @@ const ROLE = process.env.ROLE ? String(process.env.ROLE).toUpperCase() : null;
 const SHOTS = process.env.FP_SHOTS || null;
 const CROP_AGENTS = ['sage', 'omen', 'jett', 'sova', 'killjoy', 'viper'];
 const matrix = (agent, column, ok, detail) => console.log('V23MATRIX ' + JSON.stringify({ agent, column, ok: !!ok, detail: detail === undefined ? '' : detail }));
+// V2.3 (EP-C, coordinator item C38): the second presses (a tap of an ability already out: castAbility's H17 branches) and
+// the X taps (a press of X while the ultimate runs: H17.1 Omen's, H17.6 Gekko's, and the shoot H19 fires). A second
+// press plays the look's gestures[slot + '2']; an X tap plays wristTap (there is no x2 key)
+const SECOND = { yoru: 'e', iso: 'e', waylay: 'e', skye: 'e', tejo: 'c', harbor: 'c', veto: 'c', chamber: 'e', vyse: 'q' };
+const XTAP = ['omen', 'gekko', 'sova', 'raze', 'neon', 'chamber'];
+
+// V2.3 (EP-C, C38): the taps the game makes, read from its source: each castFX.start('tap', ...) of castAbility (an H17
+// hook) under its branch's condition (the agent named there: agentId === or game.ultAgent ===, else the agent's own
+// object, as this.gekkoThrash; the slot from slotKey ===), and each V23.fp.onSecondaryFire('<agent>.<slot>') (H19)
+function gameTaps(src) {
+    const order = JSON.parse(/const AGENT_ORDER = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
+    const lines = src.split('\n'), h17 = [], h19 = [], problems = [];
+    lines.forEach((line, i) => {
+        const m17 = /castFX\.start\('tap',.*\/\/ V2\.3: (H17\.\d+)/.exec(line);
+        if (m17) {
+            let j = i;
+            while (j > 0 && !/^\s*if \(.*slotKey === '/.test(lines[j])) j--;
+            const cond = lines[j], slot = (/slotKey === '(\w)'/.exec(cond) || [])[1];
+            let ids = [...cond.matchAll(/(?:agentId|game\.ultAgent) === '(\w+)'/g)].map((m) => m[1]);
+            if (!ids.length) ids = order.filter((id) => new RegExp('this\\.' + id + '[A-Z]').test(cond));
+            if (ids.length !== 1 || !slot || i - j > 12) problems.push(m17[1] + ': no single agent and slot in ' + cond.trim());
+            else h17.push(ids[0] + '.' + slot);
+        }
+        const m19 = /V23\.fp\.onSecondaryFire\('(\w+\.\w)'\);.*\/\/ V2\.3: H19\.\d+/.exec(line);
+        if (m19) h19.push(m19[1]);
+    });
+    return { h17, h19, problems };
+}
+
+test('second presses and X taps: the lists match the game\'s H17 branches and H19 keys (no browser)', () => {
+    const { GAME_FILE } = require('./harness');
+    const t = gameTaps(fs.readFileSync(GAME_FILE, 'utf8'));
+    assert.deepEqual(t.problems, []);
+    assert.equal(t.h17.length, 11, `11 H17 branches (${t.h17.join(', ')})`);
+    assert.equal(t.h19.length, 4, `4 H19 keys (${t.h19.join(', ')})`);
+    const listed = Object.entries(SECOND).map(([id, s]) => id + '.' + s).concat(XTAP.map((id) => id + '.x')).sort();
+    assert.deepEqual(listed, t.h17.concat(t.h19).sort(), 'SECOND and XTAP name exactly the taps the game makes');
+});
 
 // In the page: steps the viewmodel animator by hand (synchronously, as cast.test does), so a gesture is sampled at
 // exact clip progress whatever the renderer's speed
@@ -402,9 +445,10 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
     assert.equal(grouped.unknown, false, 'offHand on an unknown model');
 
     // ---- 3. every agent's gestures, Enhanced Animations off and on ---------------------------------------------------------
+    // V2.3 (EP-C, C38): each cast row, then the agent's second press (SECOND) and X tap (XTAP) on castFX's tap clip
     const floored = new Set();
     for (const ea of [false, true]) {
-        const g = await evaluate(([agents, ea]) => {
+        const g = await evaluate(([agents, ea, SECOND, XTAP]) => {
             enhancedAnim.set(ea);
             const out = {}, real = Math.random, floored = [];
             let draws = 0;
@@ -419,16 +463,27 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
                 // pauses in V2.2 as well), so the drift measures what the gesture leaves behind
                 const net = () => { const q = __pose(model); if (enhancedAnim.on) { q[1] -= eaFP.breath.py; q[3] -= eaFP.breath.rx; } return q; };
                 const rest = net();
-                for (const slot of ['c', 'q', 'e', 'x']) {
-                    const kind = slot === 'x' ? 'ult' : 'cast';
+                // V2.3 (EP-C): the rows: every slot's cast (the ultimate for x), then the second press and the X tap; label
+                // names the row in problems and cells (c, q, e, x; e2 for a second press; 'x tap')
+                const rows = ['c', 'q', 'e', 'x'].map((slot) => ({ kind: slot === 'x' ? 'ult' : 'cast', slot, want: look.gestures[slot], label: slot }));
+                if (SECOND[id]) rows.push({ kind: 'tap', slot: SECOND[id], want: look.gestures[SECOND[id] + '2'], label: SECOND[id] + '2' });
+                if (XTAP.indexOf(id) >= 0) rows.push({ kind: 'tap', slot: 'x', want: 'wristTap', label: 'x tap' });
+                if (look.gestures.x2 !== undefined) probs.push('the look names an x2 gesture (' + look.gestures.x2 + '): X taps play wristTap');
+                for (const row of rows) {
+                    const { kind, slot, want, label } = row;
                     __clearCast();
                     castFX.start(kind, AGENT_DEFS[id].themeColor, id + '.' + slot);
                     const A = castFX.active, cur = V23.fp.state.cur;
-                    const want = look.gestures[slot];
-                    if (!cur || cur.name !== want) { probs.push(slot + ': gesture ' + (cur && cur.name) + ', mapped ' + want); continue; }
+                    if (!cur || cur.name !== want) { probs.push(label + ': gesture ' + (cur && cur.name) + ', mapped ' + want); continue; }
+                    if (kind === 'tap') {
+                        // a tap names its own ability (H17, H19) on castFX's tap clip; a second press is a one-hand gesture (a tap
+                        // moves the gun aside only 0.55, so no budget or centre-clear view covers a two-hand one)
+                        if (A.kind !== 'tap' || cur.key !== id + '.' + slot) probs.push(label + ': clip ' + A.kind + ', key ' + cur.key);
+                        if (slot !== 'x' && V23.motion.gesture(want).hands !== 1) probs.push(label + ': ' + want + ' is a ' + V23.motion.gesture(want).hands + '-hand gesture');
+                    }
                     A.start = t;
                     const pr = cur.pr, gest = V23.motion.gesture(want), key = gest.fp[1], hand = 1, M = look.motion;
-                    if (!(pr >= 0.10 - 1e-9 && pr <= 0.16 + 1e-9)) probs.push(slot + ': release at p ' + pr.toFixed(3));
+                    if (!(pr >= 0.10 - 1e-9 && pr <= 0.16 + 1e-9)) probs.push(label + ': release at p ' + pr.toFixed(3));
                     // the release key's palm height: the raw key, or (a key whose palm sits under the view, NDC y < -0.85
                     // at its depth) the FP block's in-view floor; such keys are listed
                     const P5 = viewmodelCamera.projectionMatrix.elements[5], depth = Math.max(0.05, -key[3]);
@@ -453,20 +508,20 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
                         __vmStep(tRel + 16, t + A.dur + 200);
                         released = cur.released;
                     } finally { Math.random = real; }
-                    if (atRelease.pos > 2e-3 || atRelease.rot > 2e-3) probs.push(slot + ': at the release key the hand is ' + atRelease.pos.toFixed(4) + ' m / ' + atRelease.rot.toFixed(4) + ' rad off the key' + (low ? ' (floored)' : ''));
-                    if (atRelease.ndcY < -0.85 - 1e-3) probs.push(slot + ': the palm is under the view at the release key (NDC y ' + atRelease.ndcY.toFixed(3) + ')');
-                    if (atRelease.core > 1e-9 || atRelease.toHand > 0.12) probs.push(slot + ': castFX.core ' + atRelease.core + ' off the energy point, which is ' + atRelease.toHand.toFixed(3) + ' m from the hand');
-                    if (!atRelease.visible || !atRelease.released || !released) probs.push(slot + ': hand shown and the release key passed');
+                    if (atRelease.pos > 2e-3 || atRelease.rot > 2e-3) probs.push(label + ': at the release key the hand is ' + atRelease.pos.toFixed(4) + ' m / ' + atRelease.rot.toFixed(4) + ' rad off the key' + (low ? ' (floored)' : ''));
+                    if (atRelease.ndcY < -0.85 - 1e-3) probs.push(label + ': the palm is under the view at the release key (NDC y ' + atRelease.ndcY.toFixed(3) + ')');
+                    if (atRelease.core > 1e-9 || atRelease.toHand > 0.12) probs.push(label + ': castFX.core ' + atRelease.core + ' off the energy point, which is ' + atRelease.toHand.toFixed(3) + ' m from the hand');
+                    if (!atRelease.visible || !atRelease.released || !released) probs.push(label + ': hand shown and the release key passed');
                     const drift = __dist(net(), rest);
-                    if (drift >= 1e-6) probs.push(slot + ': drift ' + drift);
-                    if (castFX.active !== null || castFX.group.visible) probs.push(slot + ': still shown after the clip');
-                    cells.push(slot + ' ' + want + ' @' + pr.toFixed(3));
+                    if (drift >= 1e-6) probs.push(label + ': drift ' + drift);
+                    if (castFX.active !== null || castFX.group.visible) probs.push(label + ': still shown after the clip');
+                    cells.push(label + ' ' + want + ' @' + pr.toFixed(3));
                 }
                 out[id] = { probs, cells };
             }
             enhancedAnim.set(false);
             return { out, draws, floored };
-        }, [agents, ea]);
+        }, [agents, ea, SECOND, XTAP]);
         assert.equal(g.draws, 0, `EA ${ea ? 'on' : 'off'}: no Math.random call while gestures play`);
         for (const f of g.floored) floored.add(f);
         for (const id of agents) {
@@ -476,6 +531,17 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
     }
     // the gestures whose first-person release key sits under the view (WP2's GESTURES data): the FP block's floor holds them
     console.log('V23FLOOR ' + JSON.stringify([...floored].sort()));
+    // V2.3 (EP-C, C38): there is no x2 key (X taps play wristTap): V23.core.define refuses a look that names one, on the
+    // gestures rule, and keeps the look it had
+    const x2 = await evaluate(() => {
+        const before = V23.core.resolve('omen'), d = JSON.parse(JSON.stringify(AGENT_LOOKS.omen));
+        d.gestures = Object.assign({}, before.gestures, { x2: 'wristTap' });
+        let err = null;
+        try { V23.core.define('omen', d); } catch (e) { err = String((e && e.message) || e); }
+        return { err, kept: V23.core.resolve('omen') === before };
+    });
+    assert.match(x2.err || 'accepted', /gestures \{c, q, e, x, c2\?, q2\?, e2\?\} from GESTURES/, 'a look naming x2 is refused');
+    assert.equal(x2.kept, true, 'and the look stays as it was');
 
     // ---- 3b. a gesture cut off by a clock jump: no hand2 or stale pose left for Enhanced Animations' off hand -----------
     const cut = await evaluate(() => {
@@ -508,7 +574,8 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
     assert.deepEqual(cut.mantle, { offKind: 'mantle', group: true, hand2: false, pose: true, fore: 'L', level: 0 }, 'after the cut: hand2 hidden, the open hand with its forearm, every run drawn');
 
     // ---- 4. ultimates leave the centre clear; the #ult-cue vignette ------------------------------------------------------
-    const ultAgents = agents.filter((id) => CROP_AGENTS.includes(id));
+    // V2.3 (EP-C, C36): every agent in every run (the matrix cell is measured, never filled by eye); ROLE filters
+    const ultAgents = agents;
     const ult = await evaluate((ultAgents) => {
         const out = {};
         switchWeapon('rifle');
@@ -577,7 +644,9 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
     assert.ok(cue.rf < cue.comp && cue.rfComp <= cue.rf / 2 + 1e-6 && /(?:transparent|rgba\(0, 0, 0, 0\)) 8\d%/.test(cue.rfBg), `Reduce Flashes: thin and dim (${cue.rf}, ${cue.rfComp}, ${cue.rfBg})`);
 
     // ---- 4b. the first-person draw budget (design 15) -----------------------------------------------------------------
-    const budgetAgents = agents.filter((id) => CROP_AGENTS.includes(id));
+    // V2.3 (EP-C, C36): every agent in every run (a V23BUDGET line each); ROLE filters. CROP_AGENTS stays for the render
+    // crops (section 5) and the cast forearms' frames (1b)
+    const budgetAgents = agents;
     const budget = await evaluate((budgetAgents) => {
         const out = {};
         const cc = characterController;
