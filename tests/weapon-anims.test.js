@@ -1008,6 +1008,48 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         characterDetail.set(false);
         __vm(T, T + 16); T += 32;
         out.cut = cut;
+        // the closest each gun comes to the viewmodel camera in each of its clips (its meshes' bounding spheres in
+        // weaponGroup's space, where the camera sits at the origin; every other frame), 'v23' and V2.2's own ('classic')
+        const sph = new THREE.Sphere();
+        const near = () => {
+            let best = Infinity;
+            const walk = (o, mat) => {
+                if (!o.visible) return;
+                if (o.matrixAutoUpdate) o.updateMatrix();
+                const mm = new THREE.Matrix4().multiplyMatrices(mat, o.matrix);
+                if (o.isMesh && o.geometry && !o.userData.isHands && !o.userData.isAgentArm) {
+                    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+                    sph.copy(o.geometry.boundingSphere).applyMatrix4(mm);
+                    best = Math.min(best, sph.center.length() - sph.radius);
+                }
+                for (const k of o.children) walk(k, mm);
+            };
+            walk(game.weapons[game.activeWeapon].model, new THREE.Matrix4());
+            return best;
+        };
+        const clipNear = (gun, kind) => {
+            const slot = slotOf(gun), w = game.weapons[slot];
+            if (kind === 'draw') { switchWeapon(slot === 'rifle' ? 'pistol' : 'rifle'); if (vmAnim.clip) vmAnim.clip.start = T; __vm(T, T + 500); T += 516; switchWeapon(slot); }
+            else if (kind === 'inspect') { game.reloading = false; inspectWeapon(); }
+            else { if (w.maxAmmo !== undefined) w.ammo = kind === 'empty' ? 0 : 1; game.reloading = false; reload(); }
+            const c = vmAnim.clip;
+            c.start = T;
+            let min = Infinity, at = -1, i = 0;
+            __vm(T, T + c.dur, (t) => { if (i++ % 2) return; const d = near(); if (d < min) { min = d; at = (t - T) / c.dur; } }); T += c.dur + 16;
+            game.reloading = false;
+            settle();
+            return [+min.toFixed(4), +at.toFixed(2)];
+        };
+        out.near = {};
+        for (const mode of ['classic', 'v23']) {
+            U.weaponAnims = mode;
+            for (const gun of GUN_ORDER.concat(['knife'])) {
+                take(gun);
+                const nr = out.near[mode + '.' + gun] = {};
+                for (const k of (gun === 'knife' ? ['flourish', 'inspect', 'draw'] : ['tac', 'empty', 'inspect', 'draw'])) nr[k] = clipNear(gun, k);
+            }
+        }
+        U.weaponAnims = 'v23';
         out.partsFound = VS.parts;
         take('vandal');
         return out;
@@ -1056,6 +1098,14 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     assert.notEqual(every.guns.judge.draw.path, every.guns.bucky.draw.path, 'the Judge does not draw like the Bucky');
     assert.deepEqual(every.cut, { buckyInspect: [4, 0], banditInspect: [1, 0], marshalInspect: [2, 0], buckyReload: [4, 0], operatorReload: [2, 0], vandalReload: [1, 0], outlawReload: [4, 0] },
         'moving parts cut short (a shot, ADS, a cast, a cancel) go back at once');
+    // no V2.3 clip brings a gun closer to the camera than V2.2's own clips ever bring any gun (V2.2's sniper inspect, about
+    // 2 mm of bounding sphere), with 5 mm of slack (M1's Outlaw break check swung its stock 9 cm into the camera)
+    const nearV22 = Math.min(...Object.entries(every.near).filter(([k]) => k.startsWith('classic.')).flatMap(([, r]) => Object.values(r).map((x) => x[0])));
+    for (const [k, r] of Object.entries(every.near)) {
+        if (!k.startsWith('v23.')) continue;
+        for (const [kind, [d, at]] of Object.entries(r)) assert.ok(d >= nearV22 - 0.005, `${k.slice(4)} ${kind}: the gun stays out of the camera (${d} m at p ${at}; V2.2's closest ${nearV22} m)`);
+    }
+    console.log('V23WP5NEAR ' + JSON.stringify({ v22: nearV22, v23: Object.fromEntries(Object.entries(every.near).filter(([k]) => k.startsWith('v23.')).map(([k, r]) => [k.slice(4), Math.min(...Object.values(r).map((x) => x[0]))])) }));
     assert.deepEqual(every.partsFound, { charge: [1, 0], pump: [4, 0], bolt: [2, 0], hammer: [1, 0], barrel: [1, 0], barrelHD: [3, 0] }, 'the moving parts found, all at rest');
     console.log('V23WP5EVERY ' + JSON.stringify(Object.fromEntries(Object.entries(every.guns).map(([g, o]) => [g, { magfx: o.magfx && [o.magfx.max, o.magfx.alive, o.magfx.high ? o.magfx.high.max : null], drops: o.cancel && o.cancel.alive, drawParts: o.draw.parts, inspectParts: o.inspect.parts }]))));
     const [programs, watermark, stalls] = await programState(page);
