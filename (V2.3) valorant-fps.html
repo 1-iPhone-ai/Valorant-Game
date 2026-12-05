@@ -22244,7 +22244,17 @@
         //  - Draws (H20.1, H20.6): visual only; the 380 / 280 ms clip and the synchronous switchWeapon are V2.2's. Class-shaped:
         //    the rifle rolls in low, the pistol snaps up, the sniper is a heavy lift, the SMG flips, the shotgun pumps, the heavy
         //    heaves, the knife spins in. The gun put away stays visible as a ghost that sinks for the first 30% of the draw;
-        //    a shot in that window (H19.5) snaps it away.
+        //    a shot in that window (H19.5) snaps it away. V2.3 (M2): so does anything that replaces the draw's clip (the
+        //    knife's slash, which never reaches H19.5; a reload; an inspect): the ghost belongs to its draw. A gun can end its
+        //    draw its own way (drawB: the Judge, an auto shotgun, tugs its charging handle instead of the class's pump).
+        //  - Moving parts (V2.3 (M2), PARTS): where a gun's kit (viewmodelKits) or High Detail's kit has the part, the clip
+        //    moves it with the hand: the Bucky's fore-end racks on its empty reload, its draw and its inspect; the Bandit's
+        //    hammer is thumbed back in its inspect; High Detail's charging handle comes back with the hand on the
+        //    charging-handle releases (Vandal, Judge, Ares, Odin) and its bolt handle lifts and draws back on the Operator's
+        //    bolt, the Marshal's bolt and the Marshal's inspect; the Outlaw's barrel (the sniper's own, with High Detail's
+        //    brake and shroud) drops open about the receiver's front foot with the gun's break and snaps shut with it, and its
+        //    spent shell leaves from that breech. Parts are posed from the clip's progress only (smoothstep,
+        //    as the hand) and put back exactly at their rest by reset() (finishClip, cancelReload) and whenever a clip ends.
         //  - Inspects (H20.2): 2400 ms per class with per-gun accents, ending in the agent's flourish (the active look's motion:
         //    tempo, snap, sway, asym, shaped by its idle tic); the knife's 560 ms flourish takes its snap from the look. Ended
         //    by ADS and by a cast (V2.2) and by a shot (H19.5).
@@ -22320,10 +22330,12 @@
                 // SMG magazine, bolt slap on empty (the SMG preset)
                 stinger: { insp: 'flick' },
                 spectre: { insp: 'twist' },                               // the suppressor twisted
-                // min(missing, 4) shell pushes, a pump on empty (the shotgun preset)
-                bucky: { insp: 'pump' },
-                // the Judge's model is the rifle body with no kit: a magazine swap, the charging handle on empty
-                judge: { r: 'mag', post: [null, 'charge'], insp: 'magCheck' },
+                // min(missing, 4) shell pushes, a pump on empty (the shotgun preset); V2.3 (M2): its kit's fore-end racks
+                // with the hand (the empty reload's pump, the draw, the inspect)
+                bucky: { insp: 'pump', pump: 'pump', drawParts: 'bucky' },
+                // the Judge's model is the rifle body with no kit: a magazine swap, the charging handle on empty; V2.3 (M2):
+                // an auto shotgun has no pump, so its draw ends on a charging-handle tug instead of the class's pump
+                judge: { r: 'mag', post: [null, 'charge'], insp: 'magCheck', drawB: 'charge' },
                 // pistol magazine, the slide locked back after the last shot (the pistol preset)
                 frenzy: { insp: 'spin' },
                 ghost: { insp: 'twist' },
@@ -22337,6 +22349,53 @@
                 ares: { insp: 'heft' },
                 odin: { insp: 'heft' }
             };
+            // V2.3 (M2): the moving parts a gun's kit (viewmodelKits) or High Detail's kit (characterDetail) gives it: meshes
+            // of the slot's model, posed from a clip's progress only and put back exactly (their rest is read the first time
+            // one is used, before any clip has moved it; nothing else moves these parts: both kits build them with
+            // matrixAutoUpdate off, so a pose calls updateMatrix). Values are offsets from rest:
+            //   pump    the Bucky's fore-end and its three grooves (its kit's parts 2-5): back along the tube (+z, metres)
+            //   charge  High Detail's rifle charging handle (its part 15): back (+z)
+            //   bolt    High Detail's sniper bolt handle and knob (its parts 5, 6): lifted about the bore (rad), then back (+z)
+            //   hammer  the Bandit's hammer (its kit's slide part 3): cocked back about its foot (rad)
+            //   barrel  the sniper's own barrel (createWeapons' child 1) and High Detail's muzzle brake and barrel shroud (its
+            //           parts 0-2): the Outlaw's break action, turned down about the hinge at the receiver's front foot (rad,
+            //           negative drops the muzzle)
+            // Without High Detail the rifle and sniper have no charging handle or bolt (V2.2's models): the hand works the gun
+            // as before.
+            const PARTS = {
+                pump: { slot: 'rifle', kit: 'bucky', idx: [2, 3, 4, 5], move: 'z' },
+                charge: { slot: 'rifle', hd: true, idx: [15], move: 'z' },
+                bolt: { slot: 'sniper', hd: true, idx: [5, 6], move: 'bolt', pivotY: 0.025 },
+                hammer: { slot: 'pistol', kit: 'bandit', slideKit: true, idx: [3], move: 'hinge', half: 0.015 },
+                barrel: { slot: 'sniper', base: true, idx: [1], move: 'pivot', pivot: [-0.05, -0.4] },
+                barrelHD: { slot: 'sniper', hd: true, idx: [0, 1, 2], move: 'pivot', pivot: [-0.05, -0.4] }
+            };
+            // V2.3 (M2): the part tracks ([t, value, value2]): the Bucky's pump racked 8 cm (the hand's PU to PU2), the charging
+            // handle pulled 8 cm (CH to CH2), the bolt lifted 1.1 rad and drawn 6 cm, the hammer cocked 0.9 rad
+            const PUMP = 0.08, CHARGE = 0.08, LIFT = 1.1, DRAWN = 0.06, COCK = 0.9;
+            const TRACK = {
+                // the Operator's bolt after its magazine (the trigger hand's: with the gun's roll out at 0.76, pull 0.79, push 0.84)
+                boltCycle: [[0, 0, 0], [0.72, 0, 0], [0.76, LIFT, 0], [0.79, LIFT, DRAWN], [0.83, LIFT, 0], [0.86, 0, 0], [1, 0, 0]],
+                // the Marshal's: opened (tactical at 0.18 with the gun's roll; empty at once), held open for the round, closed at 0.78
+                bolt1Tac: [[0, 0, 0], [0.14, 0, 0], [0.18, LIFT, 0], [0.22, LIFT, DRAWN], [0.76, LIFT, DRAWN], [0.79, LIFT, 0], [0.83, 0, 0], [1, 0, 0]],
+                bolt1Empty: [[0, 0, 0], [0.03, 0, 0], [0.07, LIFT, 0], [0.1, LIFT, DRAWN], [0.76, LIFT, DRAWN], [0.79, LIFT, 0], [0.83, 0, 0], [1, 0, 0]],
+                // the inspect's bolt check (the Marshal's accent at 0.58)
+                boltCheck: [[0, 0, 0], [0.52, 0, 0], [0.55, LIFT, 0], [0.58, LIFT, 0.05], [0.61, LIFT, 0], [0.64, 0, 0], [1, 0, 0]],
+                // the Bucky: the empty reload's pump (the hand at PU 0.76, PU2 0.81, PU 0.85), the draw's (the class's pump
+                // bumps at 0.74 and 0.86), the inspect's (its accent's at 0.4 and 0.45)
+                pumpReload: [[0, 0], [0.76, 0], [0.81, PUMP], [0.85, 0], [1, 0]],
+                pumpDraw: [[0, 0], [0.66, 0], [0.74, PUMP], [0.84, 0], [1, 0]],
+                pumpCheck: [[0, 0], [0.37, 0], [0.41, PUMP], [0.46, 0], [1, 0]],
+                // the Bandit's inspect: the hammer thumbed back, the gun lifted (its accent at 0.68), the hammer eased down
+                hammerCheck: [[0, 0], [0.6, 0], [0.64, COCK], [0.7, COCK], [0.75, 0], [1, 0]],
+                // the Outlaw: its barrels drop open with the gun's break (0.12-0.2) and snap shut with it (0.68-0.74), wider after
+                // both barrels; its inspect's break check (its accent at 0.6)
+                breakTac: [[0, 0], [0.13, 0], [0.21, -0.26], [0.68, -0.26], [0.735, 0], [1, 0]],
+                breakEmpty: [[0, 0], [0.13, 0], [0.21, -0.34], [0.68, -0.34], [0.735, 0], [1, 0]],
+                breakCheck: [[0, 0], [0.55, 0], [0.59, -0.3], [0.63, -0.3], [0.67, 0], [1, 0]]
+            };
+            // V2.3 (M2): the draws' part tracks by the draw's name (a gun's drawParts)
+            const DRAW_PARTS = { bucky: { pump: TRACK.pumpDraw } };
             // V2.3: a gun's preset with its overrides (merged once per gun, then read from the cache)
             const _defs = new Map();
             function _def(gun, cls) {
@@ -22381,8 +22440,10 @@
                 hand: { on: false, model: null, p: new THREE.Vector3(), q: new THREE.Quaternion(), h: 1, spare: false, shells: 0, R: null },
                 off: { model: null, h: 1 },   // the model whose support hand V23.fp.offHand took away, and on which side
                 owned: false,                 // castFX.group was posed by the reload hand last frame
-                ghost: { model: null, start: 0, dur: 0, cls: null, h: 1, p0: new THREE.Vector3(), r0: new THREE.Euler() },
+                // V2.3 (M2): clip, the draw it belongs to (a draw replaced by another clip ends it)
+                ghost: { model: null, start: 0, dur: 0, cls: null, h: 1, p0: new THREE.Vector3(), r0: new THREE.Euler(), clip: null },
                 released: { pistol: false },  // a slide released by an empty reload, until the refill (the lock waits for the next 0)
+                parts: {},                    // V2.3 (M2): part id -> [{ m: mesh, x, y, z, rx, ry, rz (its rest), moved }] (PARTS)
                 scripts: new Map(),
                 rng: null,                    // V2.3: the drop spins: a V23.rand stream (never Math.random), made at the first drop (CORE defines V23.rand after this block)
                 seq: null,                    // V2.3: the running reload's game.reloadSeq (reload() takes it right after onReload); null when none
@@ -22396,6 +22457,9 @@
             const _n = { rifle: 0, pistol: 0, sniper: 0, shell: 0 };
             const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3();
             const CAP = 8, LIFE = 6;
+            // V2.3: where brass leaves the gun (its own space, right-handed): the action's ejection side (V2.3 (M2): BREECH,
+            // the Outlaw's breech at the hinge, where its barrels drop open)
+            const BRASS = [-0.02, 0.03, 0.05], BREECH = [0, -0.01, -0.39];
 
             // ---- build (once, inside V23.core._quiet, at the boot's first switchWeapon: before the warm-up) ----------------------
             function build() {
@@ -22476,7 +22540,8 @@
             // visible magazine (offsets in its own rest frame: dx, dy, dz, rx, ry, rz), ph: holder phases [[t, 'G' gun | 'H'
             // hand | 'N' none], ...], drop: { t, cls, n } (into magFX), hand: keys [[t, anchor], ...] (an anchor name, 'M' the
             // grip on the magazine at that time, or a pose), hOn: [t0, t1] (the reload hand's window), slide: keys of [t, dz],
-            // shells: keys of [t, n] (shells in the hand), release: t (the slide's release) }
+            // shells: keys of [t, n] (shells in the hand), release: t (the slide's release), parts: { part id: keys } (V2.3
+            // (M2): the gun's moving parts, PARTS) }
             function _stanceKeys(cls, tIn, tOut, meetAt, meet) {
                 const s = STANCE[cls] || STANCE.rifle;
                 const keys = [Z6(0), K(tIn, s)];
@@ -22504,7 +22569,7 @@
                 // V2.2's eject at 0.78
                 const P = post ? (post === 'bolt' ? [0.78, 0.86] : [slap + 0.095, slap + 0.165]) : null;
                 const back = post ? P[1] + (post === 'bolt' ? 0.04 : 0.05) : seat + 0.12;
-                const sc = { gun: null, bumps: [], ea: [], mag: null, ph: null, drop: null, hand: null, hOn: [out, back], slide: null, shells: null, release: -1 };
+                const sc = { gun: null, bumps: [], ea: [], mag: null, ph: null, drop: null, hand: null, hOn: [out, back], slide: null, shells: null, release: -1, parts: null };
                 const deep = pistol ? -0.075 : -0.09;                // how far down the magazine comes out (still in view)
                 const meet = [0, 0, 0, 0.02, -0.06, 0.05];           // the gun turns to meet the fresh magazine
                 sc.gun = _stanceKeys(box ? 'heavy' : cls, 0.14, Math.max(back - 0.02, 0.86), align + 0.04, meet);
@@ -22548,7 +22613,10 @@
                 if (post === 'bolt') {
                     // the bolt (the trigger hand's): roll out, pull, push, down (the brass leaves at 0.78, V2.2's eject)
                     sc.bumps.push([0.76, 0.05, 0, 0.01, 0, 0, 0, 0.22], [0.79, 0.03, 0, 0, 0.05, 0, 0, 0], [0.84, 0.03, 0, 0, -0.025, 0, 0, -0.12]);
+                    sc.parts = { bolt: TRACK.boltCycle };   // V2.3 (M2): High Detail's bolt handle lifts, draws back and closes with it
                 }
+                // V2.3 (M2): High Detail's charging handle comes back with the hand (CH to CH2) and runs home
+                if (post === 'charge') sc.parts = { charge: [[0, 0], [P[0], 0], [P[0] + 0.04, CHARGE], [P[1], 0], [1, 0]] };
                 // a locked slide (pistols, empty) stays back until the release; tactical leaves it alone
                 if (pistol && G.lock && empty) sc.slide = [[0, 0.05], [P[0] + 0.044, 0.05], [P[0] + 0.05, 0], [1, 0]];
                 if (box) {
@@ -22563,7 +22631,7 @@
                 const n = Math.max(1, Math.min(4, missing || 4));
                 const t0 = 0.16, step = empty ? 0.145 : 0.17;   // a push takes the same time however many there are
                 const sc = { gun: _stanceKeys('shotgun', 0.13, empty ? 0.88 : Math.min(0.9, t0 + n * step + 0.08)), bumps: [], ea: [], mag: null, ph: null, drop: null,
-                    hand: null, hOn: [0.09, 0], slide: null, shells: [], release: -1 };
+                    hand: null, hOn: [0.09, 0], slide: null, shells: [], release: -1, parts: null };
                 const H = [[0, 'G'], [0.09, 'G']], SH = [];
                 for (let i = 0; i < n; i++) {
                     const a = t0 + i * step;
@@ -22578,6 +22646,9 @@
                     H.push([0.76, 'PU'], [0.81, 'PU2'], [0.85, 'PU']);
                     sc.bumps.push([0.81, 0.03, 0, 0, 0.05, -0.04, 0, 0], [0.85, 0.025, 0, 0, -0.03, 0.03, 0, 0]);
                     end = 0.85;
+                    // V2.3 (M2): the gun's own pump part (the Bucky's kit) racks under the hand
+                    const G = _def(gun, cls);
+                    if (G.pump) { sc.parts = {}; sc.parts[G.pump] = TRACK.pumpReload; }
                 }
                 const home = Math.min(0.94, end + (empty ? 0.09 : 0.05));
                 H.push([home, 'G']);
@@ -22597,16 +22668,21 @@
                 const sc = { gun: [Z6(0), K(0.12, s), K(0.2, open), K(0.68, open), K(0.74, shut), K(0.86, s), Z6(1)],
                     bumps: [[0.2, 0.03, 0, -0.012, 0, -0.06, 0, 0], [0.74, 0.03, 0, 0.018, 0, 0.07, 0, 0]].concat(empty ? [[0.52, 0.02, 0, -0.008, 0, -0.03, 0, 0], [0.56, 0.02, 0, -0.008, 0, -0.03, 0, 0]] : [[0.56, 0.02, 0, -0.008, 0, -0.03, 0, 0]]),
                     ea: [[0.25, 0.06, 0, -0.006, 0, 0, 0, 0.03]],
-                    mag: null, ph: null, drop: k > 1 ? { t: 0.24, cls: 'shell', n: k - 1 } : null, hand: [[0, 'G'], [0.1, 'G'], [0.3, 'LOW'], [0.46, 'BRK'], [0.56, 'BRK2'], [0.6, 'BRK'], [0.8, 'G']],
-                    hOn: [0.1, 0.8], slide: null, shells: _steps([[0.3, k], [0.56, 0]]), release: -1 };
+                    mag: null, ph: null, drop: k > 1 ? { t: 0.24, cls: 'shell', n: k - 1, at: BREECH } : null, hand: [[0, 'G'], [0.1, 'G'], [0.3, 'LOW'], [0.46, 'BRK'], [0.56, 'BRK2'], [0.6, 'BRK'], [0.8, 'G']],
+                    hOn: [0.1, 0.8], slide: null, shells: _steps([[0.3, k], [0.56, 0]]), release: -1, parts: null };
+                // V2.3 (M2): the barrels themselves drop open about the hinge (and High Detail's muzzle brake and shroud with
+                // them), and the spent shell leaves from the breech
+                const tr = empty ? TRACK.breakEmpty : TRACK.breakTac;
+                sc.parts = { barrel: tr, barrelHD: tr };
                 return sc;
             }
-            // V2.3: Marshal: the bolt opens, one round pressed in from the top, the bolt closes (empty: the bolt is open already)
+            // V2.3: Marshal: the bolt opens, one round pressed in from the top, the bolt closes (empty: the bolt is opened at
+            // once, with no roll of the gun). V2.3 (M2): High Detail's bolt handle opens and closes with it
             function _bolt1Script(gun, cls, slot, empty) {
                 const open = empty ? 0.1 : 0.22;
                 const sc = { gun: _stanceKeys('sniper', 0.12, 0.88), bumps: [], ea: [[0.6, 0.06, 0, -0.005, 0, 0, 0, 0.03]], mag: null, ph: null, drop: null,
                     hand: [[0, 'G'], [0.28, 'G'], [0.4, 'LOW'], [0.53, 'TOP'], [0.6, 'TOP2'], [0.64, 'TOP'], [0.76, 'G']], hOn: [0.28, 0.76],
-                    slide: null, shells: _steps([[0.4, 1], [0.6, 0]]), release: -1 };
+                    slide: null, shells: _steps([[0.4, 1], [0.6, 0]]), release: -1, parts: { bolt: empty ? TRACK.bolt1Empty : TRACK.bolt1Tac } };
                 if (!empty) sc.bumps.push([open - 0.04, 0.04, 0, 0.01, 0, 0, 0, 0.2], [open, 0.03, 0, 0, 0.055, 0, 0, 0]);
                 sc.bumps.push([0.62, 0.025, 0, 0.012, 0, 0.04, 0, 0], [0.78, 0.04, 0, 0, -0.03, 0, 0, 0], [0.82, 0.04, 0, 0.01, 0, 0, 0, -0.18]);
                 return sc;
@@ -22616,7 +22692,7 @@
             // falls out
             function _sideScript(gun, cls, slot, empty) {
                 const sc = { gun: null, bumps: [], ea: [[0.3, 0.06, 0, -0.006, 0, 0, 0, 0.03]], mag: null, ph: [[0, 'G']], drop: null, hand: null, hOn: [0.36, 0.82],
-                    slide: null, shells: null, release: -1 };
+                    slide: null, shells: null, release: -1, parts: null };
                 const st = STANCE.pistol;
                 const tipped = [st[0], st[1] + 0.02, st[2], 0.75, st[4], st[5]];
                 sc.gun = empty ? [Z6(0), K(0.12, st), K(0.2, tipped), K(0.3, tipped), K(0.38, st), K(0.86, st), Z6(1)] : _stanceKeys('pistol', 0.12, 0.86);
@@ -22668,7 +22744,8 @@
                 knife: [Z6(0), K(0.14, [-0.05, 0.06, 0.04, 0.2, 0.7, 0.5]), K(0.3, [-0.05, 0.07, 0.04, 0.22, 0.75, 0.55]), K(0.36, [-0.03, 0.1, 0.03, 0.1, 0.3, 0.2]),
                     K(0.52, [-0.03, 0.12, 0.03, 0.1 - TAU, 0.3, 0.2]), K(0.6, [-0.02, 0.05, 0.03, -TAU, 0, 0]), K(0.72, [0, 0.04, 0.03, -TAU, -0.8, -0.3]), K(0.8, [0, 0, 0, -TAU, 0, 0])]
             };
-            // V2.3: per-gun inspect accents (bumps on the class inspect, and the parts they move)
+            // V2.3: per-gun inspect accents (bumps on the class inspect, and the parts they move; V2.3 (M2): parts, the gun's
+            // moving parts' tracks)
             const ACCENT = {
                 magCheck: { bumps: [[0.26, 0.03, 0, 0.012, 0, 0.03, 0, 0]], mag: [Z6(0), Z6(0.18), K(0.22, [0, -0.03, 0, 0.04, 0, 0]), K(0.24, [0, -0.03, 0, 0.04, 0, 0]), Z6(0.26), Z6(1)] },
                 pressCheck: { bumps: [[0.3, 0.03, 0, 0, 0.012, 0.02, 0, 0]], slide: [[0, 0], [0.24, 0], [0.28, 0.025], [0.32, 0.025], [0.36, 0], [1, 0]] },
@@ -22677,12 +22754,12 @@
                 scope: { bumps: [[0.64, 0.07, 0.03, 0.02, 0.06, 0.1, 0.25, 0]] },
                 flick: { bumps: [[0.46, 0.03, 0, 0.02, 0, 0, 0, 0.35]] },
                 twist: { bumps: [[0.62, 0.05, 0, 0, 0, 0, 0, 0.3], [0.68, 0.03, 0, 0, 0, 0, 0, -0.15]] },
-                pump: { bumps: [[0.4, 0.03, 0, 0, 0.05, -0.04, 0, 0], [0.45, 0.03, 0, 0, -0.03, 0.03, 0, 0]] },
+                pump: { bumps: [[0.4, 0.03, 0, 0, 0.05, -0.04, 0, 0], [0.45, 0.03, 0, 0, -0.03, 0.03, 0, 0]], parts: { pump: TRACK.pumpCheck } },
                 spin: { bumps: [[0.5, 0.1, 0, 0.02, 0, 0, 1.2, 0]] },
-                hammer: { bumps: [[0.68, 0.025, 0, 0, 0, 0.12, 0, 0]] },
+                hammer: { bumps: [[0.68, 0.025, 0, 0, 0, 0.12, 0, 0]], parts: { hammer: TRACK.hammerCheck } },
                 cylinder: { bumps: [[0.38, 0.05, 0, 0, 0, 0, 0, 0.5]], mag: [Z6(0), Z6(0.3), K(0.34, [-0.04, 0.01, 0, 0, 0, 0.6]), K(0.44, [-0.04, 0.01, 0, 0, 0, 0.6]), Z6(0.48), Z6(1)] },
-                bolt: { bumps: [[0.58, 0.04, 0, 0, 0.05, 0, 0, 0.18]] },
-                breakCheck: { bumps: [[0.6, 0.05, 0, 0, 0, -0.35, 0, 0]] },
+                bolt: { bumps: [[0.58, 0.04, 0, 0, 0.05, 0, 0, 0.18]], parts: { bolt: TRACK.boltCheck } },
+                breakCheck: { bumps: [[0.6, 0.05, 0, 0, 0, -0.35, 0, 0]], parts: { barrel: TRACK.breakCheck, barrelHD: TRACK.breakCheck } },
                 heft: { bumps: [[0.4, 0.012, 0, 0.005, 0, 0, 0, 0.04], [0.43, 0.012, 0, -0.005, 0, 0, 0, -0.04], [0.46, 0.012, 0, 0.005, 0, 0, 0, 0.04], [0.49, 0.012, 0, -0.004, 0, 0, 0, -0.03]] },
                 knife: { bumps: [[0.44, 0.08, 0, 0.04, 0, 0, 0, 0]] }
             };
@@ -22692,7 +22769,8 @@
                 let sc = S.scripts.get(key);
                 if (sc) return sc;
                 const A = ACCENT[G.insp] || {};
-                sc = { gun: INSPECT[st.cls] || INSPECT.rifle, bumps: A.bumps || null, mag: A.mag || null, ph: A.mag ? [[0, 'G']] : null, slide: A.slide || null, quick: quick, flourish: !quick };
+                sc = { gun: INSPECT[st.cls] || INSPECT.rifle, bumps: A.bumps || null, mag: A.mag || null, ph: A.mag ? [[0, 'G']] : null, slide: A.slide || null, quick: quick, flourish: !quick,
+                    parts: quick ? null : (A.parts || null) };
                 S.scripts.set(key, sc);
                 return sc;
             }
@@ -22706,7 +22784,9 @@
                 heavy: [K(0, [0.03, -0.34, 0.05, 0.3, 0.15, 0.6]), K(0.6, [0.01, -0.05, 0.01, 0.04, 0.02, 0.08]), K(0.82, [0, -0.016, 0, -0.025, 0, 0]), Z6(1)],
                 knife: [K(0, [0, -0.2, 0.02, -TAU + 0.4, 0, 0.35]), K(0.68, [0, 0.012, 0, 0.06, 0, 0]), Z6(1)]
             };
-            const DRAW_BUMPS = { shotgun: [[0.74, 0.08, 0, 0, 0.05, -0.04, 0, 0], [0.86, 0.06, 0, 0, -0.025, 0.02, 0, 0]], heavy: [[0.9, 0.05, 0, -0.006, 0, 0, 0, 0.02]] };
+            const DRAW_BUMPS = { shotgun: [[0.74, 0.08, 0, 0, 0.05, -0.04, 0, 0], [0.86, 0.06, 0, 0, -0.025, 0.02, 0, 0]], heavy: [[0.9, 0.05, 0, -0.006, 0, 0, 0, 0.02]],
+                // V2.3 (M2): a gun's own draw ending (its drawB): the Judge's charging-handle tug, a short pull back and settle
+                charge: [[0.76, 0.05, 0, 0, 0.03, -0.05, 0, 0], [0.86, 0.04, 0, 0.004, -0.012, 0.02, 0, 0]] };
             // V2.3: the holster ghost's sink over the first 30% of the draw (by the outgoing gun's class)
             const GHOST = {
                 rifle: [Z6(0), K(1, [0.05, -0.34, 0.02, -0.5, -0.1, -0.4])], smg: [Z6(0), K(1, [0.05, -0.32, 0.02, -0.55, -0.1, -0.6])],
@@ -22786,10 +22866,79 @@
                     const w = game.weapons[R.slot];
                     R.slide.position.z = w && w.slideRestZ !== undefined ? w.slideRestZ : R.slideRest;
                 }
+                _partsRest();   // V2.3 (M2): the gun's moving parts at rest
                 _offHand(null, 1);
                 S.hand.on = false;
                 if (S.owned) _release();
                 st.clip = null; st.scr = null; st.R = null; st.w = null; st.dropPending = null; st.dropDone = false;
+            }
+            // V2.3 (M2): a part's meshes (PARTS), found the first time they are used and their rest read then; null while
+            // there are none (High Detail's kit is built the first time High Detail is turned on)
+            function _partRecs(id) {
+                const have = S.parts[id];
+                if (have) return have;
+                const P = PARTS[id], w = P ? game.weapons[P.slot] : null;
+                if (!w || !w.model || typeof viewmodelKits === 'undefined') return null;
+                let g = null;
+                if (P.kit) { const k = viewmodelKits.groups[P.kit]; g = k ? (P.slideKit ? k.slideGroup : k.group) : null; }
+                else if (P.hd) g = viewmodelKits.detailKit(w, P.slot);
+                else if (P.base) g = w.model;
+                if (!g) return null;
+                const list = [];
+                for (const i of P.idx) {
+                    const m = g.children[i];
+                    if (m && m.isMesh) list.push({ m: m, x: m.position.x, y: m.position.y, z: m.position.z, rx: m.rotation.x, ry: m.rotation.y, rz: m.rotation.z, moved: false });
+                }
+                S.parts[id] = list;
+                return list;
+            }
+            // V2.3 (M2): a script's part tracks at p, eased like the hand (smoothstep), so a part and the hand on it move together
+            function _partsPose(tracks, p) {
+                if (!tracks) return;
+                for (const id in tracks) {
+                    const list = _partRecs(id);
+                    if (!list) continue;
+                    _tk(tracks[id], p, _x6, _smooth);
+                    const P = PARTS[id], a = _x6[0], b = tracks[id][0].length > 2 ? _x6[1] : 0;
+                    for (let i = 0; i < list.length; i++) {
+                        const r = list[i], m = r.m;
+                        if (P.move === 'z') m.position.z = r.z + a;
+                        else if (P.move === 'bolt') {
+                            // turned by a about the bore (an axis along z at y pivotY), then drawn back by b
+                            const c = Math.cos(a), sn = Math.sin(a), y = r.y - P.pivotY;
+                            m.position.set(r.x * c - y * sn, P.pivotY + r.x * sn + y * c, r.z + b);
+                            m.rotation.z = r.rz + a;
+                        } else if (P.move === 'pivot') {
+                            // turned by a about the x axis through (pivot y, pivot z)
+                            const c = Math.cos(a), sn = Math.sin(a), y = r.y - P.pivot[0], z = r.z - P.pivot[1];
+                            m.position.y = P.pivot[0] + y * c - z * sn;
+                            m.position.z = P.pivot[1] + y * sn + z * c;
+                            m.rotation.x = r.rx + a;
+                        } else if (P.move === 'hinge') {
+                            // turned by a about its foot (half its height below its centre), which stays where it was
+                            const h = P.half, t0 = r.rx, t1 = r.rx + a;
+                            m.position.y = r.y + h * (Math.cos(t1) - Math.cos(t0));
+                            m.position.z = r.z + h * (Math.sin(t1) - Math.sin(t0));
+                            m.rotation.x = t1;
+                        }
+                        m.updateMatrix();
+                        r.moved = true;
+                    }
+                }
+            }
+            // V2.3 (M2): every moved part back at its rest exactly
+            function _partsRest() {
+                for (const id in S.parts) {
+                    const list = S.parts[id];
+                    for (let i = 0; i < list.length; i++) {
+                        const r = list[i];
+                        if (!r.moved) continue;
+                        r.m.position.set(r.x, r.y, r.z);
+                        r.m.rotation.set(r.rx, r.ry, r.rz);
+                        r.m.updateMatrix();
+                        r.moved = false;
+                    }
+                }
             }
             // V2.3: the support hand (WP4's off-hand API): hidden on model (the side by h), or back (model null)
             function _offHand(model, h) {
@@ -22866,6 +23015,7 @@
                 _tk(sc.gun, p, _v6); _add6(_v6, o, h, 1);
                 _bumps(sc.bumps, p, o, h);
                 if (ea) _bumps(sc.ea, p, o, h);
+                _partsPose(sc.parts, p);   // V2.3 (M2): the pump, charging handle or bolt with the hand
                 if (!R) return;
                 const free = !_handTaken();
                 let phase = _phaseAt(sc.ph, p);
@@ -22927,10 +23077,14 @@
                 const R = st.R;
                 if (R && R.mag && sc.mag) _magPose(st, p, h, R.mag.position, R.mag.quaternion);
                 if (R && R.slide && sc.slide) { _tk(sc.slide, p, _v1); R.slide.position.z = (w.slideRestZ !== undefined ? w.slideRestZ : R.slideRest) + _v1[0]; }
+                _partsPose(sc.parts, p);   // V2.3 (M2): the accent's part (the Bucky's pump, the Bandit's hammer, the bolt)
             }
+            // V2.3: a draw: the class's keys, then its ending (V2.3 (M2): a gun's own, drawB) and its parts (drawParts)
             function _draw(st, p, o, h) {
+                const G = st.slot === 'knife' ? null : _def(st.gun, st.cls);
                 _tk(DRAW[st.cls] || DRAW.rifle, p, _v6); _add6(_v6, o, h, 1);
-                _bumps(DRAW_BUMPS[st.cls], p, o, h);
+                _bumps(DRAW_BUMPS[(G && G.drawB) || st.cls], p, o, h);
+                if (G && G.drawParts) _partsPose(DRAW_PARTS[G.drawParts], p);
             }
 
             // ---- step (every frame, after vmAnim.end and shellFX) ----------------------------------------------------------------
@@ -22993,10 +23147,11 @@
                     if (s.alive) S.stats.reused++;
                     s.cls = drop.cls === 'shell' ? 'shell' : (P.meshes[drop.cls] ? drop.cls : 'rifle');
                     if (s.cls === 'shell' || !R || !R.mag) {
-                        // brass from the action: a little above the gun's middle, out to the side
-                        const mdl = R ? R.model : game.weapons[game.activeWeapon].model;
+                        // brass from the action: a little above the gun's middle, out to the side (V2.3 (M2): or where the
+                        // drop says, at: the Outlaw's breech)
+                        const mdl = R ? R.model : game.weapons[game.activeWeapon].model, A = drop.at || BRASS;
                         _worldOf(mdl, _M);
-                        s.p.set(-0.02 * h + k * 0.012, 0.03, 0.05).applyMatrix4(_M);
+                        s.p.set(A[0] * h + k * 0.012, A[1], A[2]).applyMatrix4(_M);
                         _q.setFromRotationMatrix(_M);
                         s.s.set(1, 1, 1);
                         s.half = 0.0115;
@@ -23091,7 +23246,8 @@
                 const G = S.ghost;
                 if (!G.model) return;
                 const g = (now - G.start) / G.dur;
-                if (!on() || !(g < 1) || game.weapons[game.activeWeapon].model === G.model) { _endGhost(game.weapons[game.activeWeapon].model !== G.model); return; }
+                // V2.3 (M2): its draw replaced by another clip (the knife's slash, a reload, an inspect) ends it too
+                if (!on() || !(g < 1) || game.weapons[game.activeWeapon].model === G.model || (G.clip && vmAnim.clip !== G.clip)) { _endGhost(game.weapons[game.activeWeapon].model !== G.model); return; }
                 _tk(GHOST[G.cls] || GHOST.rifle, Math.max(0, g), _v6, _easeIn);
                 G.model.position.set(G.p0.x + _v6[0] * G.h, G.p0.y + _v6[1], G.p0.z + _v6[2]);
                 G.model.rotation.set(G.r0.x + _v6[3], G.r0.y + _v6[4] * G.h, G.r0.z + _v6[5] * G.h);
@@ -23100,7 +23256,7 @@
                 const G = S.ghost;
                 if (!G.model) return;
                 if (hide) { G.model.visible = false; G.model.position.copy(G.p0); G.model.rotation.copy(G.r0); }
-                G.model = null;
+                G.model = null; G.clip = null;
             }
             // V2.3: the slide locked back after the last shot (Classic, Frenzy, Ghost, Bandit), until an empty reload releases it
             function _lockStep() {
@@ -23134,6 +23290,7 @@
                 reset: function () {
                     if (S.seq !== null && game.reloadSeq !== S.seq) { S.seq = null; _clearPool(); }
                     if (S.st.clip) _restore();
+                    _partsRest();   // V2.3 (M2): (already done by _restore when a clip ran: a no-op then)
                     if (S.ghost.model) _endGhost(game.weapons[game.activeWeapon].model !== S.ghost.model);
                     _offHand(null, 1);
                     if (S.owned) _release();
@@ -23158,7 +23315,7 @@
                     const pw = game.weapons[prev], c = vmAnim.clip;
                     if (!pw || !pw.model || !nw || pw.model === nw.model || !c || c.kind !== 'draw') return null;
                     const G = S.ghost;
-                    G.model = pw.model; G.start = c.start; G.dur = 0.3 * c.dur; G.cls = _cls(pw, prev); G.h = lefty();
+                    G.model = pw.model; G.start = c.start; G.dur = 0.3 * c.dur; G.cls = _cls(pw, prev); G.h = lefty(); G.clip = c;
                     G.p0.copy(pw.model.position); G.r0.copy(pw.model.rotation);
                     pw.model.visible = true;
                     return null;
@@ -23202,14 +23359,20 @@
                     get handOn() { return S.owned; }, get offModel() { return S.off.model; }, get ghost() { return S.ghost.model; },
                     get alive() { return S.pool ? S.pool.recs.filter((r) => r.alive).length : 0; }, get cap() { return _cap(); },
                     get meshes() { return S.pool ? S.pool.meshes : null; }, get slots() { return S.slots; }, get stats() { return Object.assign({}, S.stats); },
-                    get scripts() { return S.scripts.size; }, get locked() { const w = game.weapons.pistol; return !!(w && w.slide && w.slideRestZ !== undefined && w.slide.position.z > w.slideRestZ + 0.04); }
+                    get scripts() { return S.scripts.size; },
+                    // V2.3 (M2): the moving parts found so far: id -> [how many meshes, how many off their rest]
+                    get parts() { const o = {}; for (const id in S.parts) o[id] = [S.parts[id].length, S.parts[id].filter((r) => r.moved).length]; return o; },
+                    get locked() { const w = game.weapons.pistol; return !!(w && w.slide && w.slideRestZ !== undefined && w.slide.position.z > w.slideRestZ + 0.04); }
                 },
                 // V2.3 (private, the tests and tools): the class presets, the per-gun overrides and a gun's merged definition
                 _PRESET: _PRESET, _GUNS: _GUNS, _def: function (gun) { const d = GUN_DEFS[gun]; return _def(gun, gun === 'knife' ? 'knife' : (d && d.cls) || 'rifle'); },
                 // V2.3 (private, the tests and tests/tools/vm-shots.js): the holster ghost's record (its timer can be stretched to freeze it)
                 _ghost: S.ghost,
                 // V2.3 (private, the tools): the tables the clips are built from (clearing _scripts rebuilds them)
-                _tables: { STANCE: STANCE, ANCHOR: ANCHOR, INSPECT: INSPECT, DRAW: DRAW, GHOST: GHOST, ACCENT: ACCENT, GRIP: GRIP }, _scripts: S.scripts
+                _tables: { STANCE: STANCE, ANCHOR: ANCHOR, INSPECT: INSPECT, DRAW: DRAW, GHOST: GHOST, ACCENT: ACCENT, GRIP: GRIP, PARTS: PARTS, TRACK: TRACK, DRAW_PARTS: DRAW_PARTS, DRAW_BUMPS: DRAW_BUMPS },
+                _scripts: S.scripts,
+                // V2.3 (M2) (private, the tests): a part's meshes (null until it exists) and their recorded rest
+                _parts: function (id) { const l = _partRecs(id); return l ? l.map((r) => ({ m: r.m, rest: [r.x, r.y, r.z, r.rx, r.ry, r.rz], moved: r.moved })) : null; }
             };
             return api;
         })();
