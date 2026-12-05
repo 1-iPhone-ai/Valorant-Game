@@ -25,8 +25,11 @@
 // at most; and no full look plays the same recipe chain (startPreview's recipe, then its impact) on two slots (a stub
 // plays its slots' look-tag defaults until its role batch lands: its repeats are listed, not failed). V2.3 (EP-C, review
 // 1): RECIPES_STRICT=1 closes that exemption: every look, stubs included, is held to the one-chain-per-slot rule, so an
-// agent still a stub when the role batches are merged fails. The M3 and delivery runs set it (with ROLE=<any role> the
-// guard still covers the whole roster). Each slot also
+// agent still a stub when the role batches are merged fails. The M3 and delivery checklists (and CI, once the role
+// batches are merged) must run `RECIPES_STRICT=1 node --test tests/agent-previews.test.js`; nothing in this test turns
+// it on (with ROLE=<any role> the guard still covers the whole roster). V2.3 (EP-C, review 2): RECIPES_STRICT is read
+// strictly: 1, true, yes or on (any case) is strict; unset, empty, 0, false, no or off is lax; any other value is an
+// error before the boot, so a misspelt value never runs lax in silence. The RECIPES line prints which. Each slot also
 // prints its coverage-matrix cell (V23MATRIX 'preview C (gesture + FX + sound)', 'preview Q', 'preview E', 'preview X').
 // Sage and Omen (the pilots, full looks) are asserted in full: each preview plays the look's own override recipe (not
 // a tag fallback), and their signature intros are checked at 0.2, 0.5 and 1.0 s (Sage's shards converge on the crystal,
@@ -66,7 +69,14 @@ function readPreviewNames() {
 
 // V2.3 (EP-C): the guard's problems from readPreviewNames' data (C18, C20, G11, X29); notes are listed, not failed
 // V2.3 (EP-C, review 1): strict (RECIPES_STRICT=1) makes a stub's repeated chain a problem, as a full look's is
-const RECIPES_STRICT = process.env.RECIPES_STRICT === '1';
+// V2.3 (EP-C, review 2): its value read strictly: on, off, or an error (thrown at load: the file fails before the boot)
+function readStrict(v) {
+    const k = String(v === undefined ? '' : v).trim().toLowerCase();
+    if (['1', 'true', 'yes', 'on'].indexOf(k) >= 0) return true;
+    if (['', '0', 'false', 'no', 'off'].indexOf(k) >= 0) return false;
+    throw new Error(`RECIPES_STRICT=${JSON.stringify(v)}: use 1 (or true, yes, on) for strict, 0 (or false, no, off, or leave it unset) for lax`);
+}
+const RECIPES_STRICT = readStrict(process.env.RECIPES_STRICT);
 function recipeGuard(d, strict) {
     const problems = [], notes = [], S = ['c', 'q', 'e', 'x'];
     const isRecipe = (n) => d.recipes.indexOf(n) >= 0, isTag = (n) => d.tag.indexOf(n) >= 0;
