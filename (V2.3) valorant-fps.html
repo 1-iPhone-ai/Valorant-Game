@@ -13855,10 +13855,10 @@
                 if (v23 > 0.5) {
                     // V2.3: the throwing arm (the windup orb rides this hand): up and back over the shoulder, then over and
                     // through, the rifle hanging from the hand; the lob swings low and back, then forward and up; the
-                    // channel brings the rifle in to the chest with the other hand
-                    rp += w7o * (2.45 * load + 1.15 * fire) + w7u * (-0.7 * load + 1.0 * fire) + w8 * (0.75 * load + 1.2 * fire);
+                    // channel holds the rifle low in front while the other hand gathers and pushes
+                    rp += w7o * (2.45 * load + 1.15 * fire) + w7u * (-0.7 * load + 1.0 * fire) + w8 * (0.55 * load + 0.65 * fire);
                     re += w7o * (-1.45 * load + 0.1 * fire) + w7u * (-0.3 * load - 0.2 * fire) - 0.5 * w8 * load;
-                    wpi += -1.2 * (w7o + w7u) * hold - 0.85 * w8 * hold;
+                    wpi += -1.2 * (w7o + w7u) * hold - 0.6 * w8 * hold;
                     rz += 0.25 * w7o * load;
                 }
                 eaJoint(R, T, eaRZ(rz) * eaRX(rp), vec3(0.41, 1.52, 0.0));
@@ -18067,9 +18067,9 @@
                 let wpi = -0.15 * tilt + (0.02 + 0.1 * Math.sin(gp)) * wClimb - 1.3 * wPush;
                 let rz = 0.35 * wClimb;
                 if (v23) {
-                    rp += w7o * (2.45 * load + 1.15 * fire) + w7u * (-0.7 * load + 1.0 * fire) + w8 * (0.75 * load + 1.2 * fire);
+                    rp += w7o * (2.45 * load + 1.15 * fire) + w7u * (-0.7 * load + 1.0 * fire) + w8 * (0.55 * load + 0.65 * fire);
                     re += w7o * (-1.45 * load + 0.1 * fire) + w7u * (-0.3 * load - 0.2 * fire) - 0.5 * w8 * load;
-                    wpi += -1.2 * (w7o + w7u) * hold - 0.85 * w8 * hold;
+                    wpi += -1.2 * (w7o + w7u) * hold - 0.6 * w8 * hold;
                     rz += 0.25 * w7o * load;
                 }
                 joint(mul3(_Q, rz3(_A, rz), rx3(_B, rp)), 0.41, 1.52, 0);
