@@ -967,3 +967,15 @@ test('lane L6: v1.botCue is the corrected entry and names AUDIO\'s kinds', () =>
     assert.ok(c.v1.botCue[2].includes('AUDIO plays sig.<k> for any non-empty k'), 'v1.botCue: sig.<k> for any k');
     assert.ok(c.v1.botCue[3].includes('answers windup.flash, arm.mortar and every sig.<k>, and nothing else') && c.v1.botCue[3].includes('stats.unknown'), 'v1.botCue: the sting and the unknown kinds');
 });
+
+// V2.3 (lane, L7): the ARENA watch is a recorded clock (V23.CONTRACT.clocks.arena, v1.arenaClock: M2 additive) and is
+// the onBeforeRender watch the block runs, once per frameIndex
+test('lane L7: the ARENA watch is a recorded clock (M2 additive), once per frameIndex from onBeforeRender', () => {
+    const c = loadContract();
+    assert.equal(c.version, 1, 'additive entries keep contract v1');
+    assert.ok(typeof c.clocks.arena === 'string' && c.clocks.arena.startsWith('(M2 additive) '), 'clocks.arena is an M2 additive entry');
+    assert.ok(c.clocks.arena.includes('once per drawn frame (frameIndex) from onBeforeRender'), 'clocks.arena: once per drawn frame from onBeforeRender');
+    assert.ok(typeof c.v1.arenaClock === 'string' && c.v1.arenaClock.startsWith('(M2 additive) '), 'v1.arenaClock is an M2 additive entry');
+    const b = JS.blocks.find((x) => x.name === 'ARENA'), arena = SCAN.codeOnly.slice(b.start, b.end);
+    assert.ok(/if \(S\.frame === frameIndex\) return;/.test(arena) && /\.onBeforeRender = onBeforeRender;/.test(arena), 'ARENA\'s watch is that onBeforeRender clock, once per frameIndex');
+});

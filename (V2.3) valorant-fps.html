@@ -12393,8 +12393,8 @@
         // Clocks: the build, the bake and the uniforms follow map builds, tier and atmosphere changes (H32.1-H32.3). While
         //   the arena is up (Ascent, Medium and up, enabled), a watch runs once per drawn frame (frameIndex) from the
         //   onBeforeRender of the frames batch (High up: drawn every frame anyway) or of an empty host batch (count 0: no
-        //   GL draw) while that one is hidden: the contract has no per-frame ARENA clock yet (a gap reported to the
-        //   coordinator: a hook such as V23.arena.step(now) after abilityLights.update would replace it). It reads castFX
+        //   GL draw) while that one is hidden. V2.3 (lane, L7): the contract records this clock as V23.CONTRACT.clocks.arena
+        //   (an M2 additive entry; coordinator ruling L7). It reads castFX
         //   (the real clock: release keys), agentSystem's ability items through abilityLook's registry (gameNow: their
         //   lives), the bots' hazards (gameNow: pops) and the Ultra kit's state. Its lights fade on abilityLights' clock,
         //   its marks on the decal pool's (performance.now), its particles on fxKit's.
@@ -30868,7 +30868,13 @@
                 audio: 'AudioContext time: palette voices',
                 game: 'gNow (game time): bot windups, releases, hazards, botDash',
                 sim: '60 Hz sim ticks: EA bot motion, classic death styles, dissolve value',
-                replay: 'replayRec real clock: identity per recorded frame'
+                replay: 'replayRec real clock: identity per recorded frame',
+                // V2.3 (lane, L7): M2 additive (coordinator ruling L7): WP11's per-frame watch
+                arena: '(M2 additive) the ARENA watch: once per drawn frame (frameIndex) from onBeforeRender of the frames batch (High ' +
+                    'and up) or of an empty count-0 host batch on mapMaterial (Medium; while the Ultra kit shows), only while the polish is ' +
+                    'up (Ascent, Medium and up, V23.arena.enabled, the game initialized): castFX release keys (real clock), abilityLook\'s ' +
+                    'items and tacticalDirector.botHazardsPool pops (gameNow), read only; its lights fade on abilityLights\' clock, its ' +
+                    'marks on the decal pool\'s (performance.now), its particles on fxKit\'s'
             }),
             materialRule: 'V23.mat is the only material factory; every signature reuses a V2.2 program; toneMapped set explicitly; ' +
                 'runtime colours use setHex(h).convertSRGBToLinear(); the stage has exactly one HemisphereLight and one DirectionalLight, ' +
@@ -31000,6 +31006,10 @@
                     'its gesture code 7-10; kind: flash, smoke, mortar, sonar, teleport, or agent mode\'s slow or peekFlash), null when the ' +
                     'slot never had one; a new object each call (the record is never handed out); BOTMOTION reads it for a windup\'s ' +
                     'gesture variant and never reads V23.util._w',
+                // V2.3 (lane, L7): the ARENA watch's clock (M2 additive; the text is V23.CONTRACT.clocks.arena)
+                arenaClock: '(M2 additive) V23.CONTRACT.clocks.arena: the ARENA watch runs once per drawn frame from a polish batch\'s ' +
+                    'onBeforeRender (no animate hook line); it reads castFX, abilityLook\'s registry and the bots\' hazards and writes only ' +
+                    'ARENA\'s own lights, marks and particles',
                 motionKilled: '(M2 additive) V23.bots.motionKilled(enemy, hitZone, source) -> void: BOTKIT\'s onKilled (H25.2) calls it ' +
                     'last, after its own dissolve reset; BOTKIT defines it as a no-op and BOTMOTION sets it (the kill\'s zone and shot ' +
                     'direction for the death style); nothing wraps or reassigns V23.bots.onKilled',
