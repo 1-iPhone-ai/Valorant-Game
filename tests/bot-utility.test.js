@@ -19,6 +19,13 @@ const V22 = '(V2.2) valorant-fps.html';
 const TICK = 1000 / 60;
 
 const HELPERS = () => {
+    // V2.3 (gate, coordinator decision 4): Agent Identity changes go through the settings path (CORE's applySettings, as
+    // the pill does), since BOTUTIL reads V23.core.enabled() (the recorded setting), not game.userSettings; V2.3 only
+    window.__idSet = (v) => {
+        if (typeof V23 === 'undefined') return;
+        game.userSettings.agentIdentity = v;
+        V23.core.applySettings(game.userSettings, 'agentIdentity');
+    };
     // (t0: the game-time origin of the run, the same in both builds)
     window.__det = (fn, t0) => {
         // The sound buffers made on first use take Math.random() calls: made here, before the seeded numbers
@@ -162,7 +169,7 @@ const HELPERS = () => {
     window.__scenRusher = (t0, id) => __det((tick, T0, draws) => {
         __setup(4);
         const V = typeof V23 !== 'undefined';
-        if (V && id === 'off') game.userSettings.agentIdentity = 'off';
+        if (V && id === 'off') __idSet('off');
         const sp = __spot(12);
         const e = __bot(0, sp[0], sp[1], 'rusher');
         const hy = e.mesh.position.y;
@@ -174,7 +181,7 @@ const HELPERS = () => {
                 tick();
                 r.sample(k); if (s.orb) s.orb(k);
             }
-        } finally { s.restore(); if (V) game.userSettings.agentIdentity = 'on'; }
+        } finally { s.restore(); if (V) __idSet('on'); }
         return __out(r, s, draws, { spot: sp, arch: e.archetype, slot: e.slot });
     }, t0);
 
@@ -213,7 +220,7 @@ const HELPERS = () => {
         const near = [p.x + (far[0] - p.x) * 5 / 12, p.z + (far[1] - p.z) * 5 / 12];
         const out24 = [p.x + (far[0] - p.x) * 2, p.z + (far[1] - p.z) * 2];
         const V = typeof V23 !== 'undefined';
-        const idSet = (v) => { if (V) game.userSettings.agentIdentity = v; };
+        const idSet = (v) => { if (V) __idSet(v); };
         if (what === 'off') game.botAbilityAI = false;
         const r = __rec(T0), s = __spy();
         let at = -1, spot = far;
@@ -317,7 +324,7 @@ const HELPERS = () => {
                     r.stepped = U._stepAt === gameNow() && U._w[0].seenAt < U._stepAt;   // the second bot was stepped on it
                 } else {
                     if (what === 'botAI') game.botAbilityAI = false;
-                    else if (what === 'idoff') game.userSettings.agentIdentity = 'off';
+                    else if (what === 'idoff') __idSet('off');
                     else if (what === 'blind') e.blindedUntil = gameNow() + 1500;
                     else if (what === 'mode') game.userSettings.botUtility = 'agent';
                     tacticalDirector.updateBotAbilities(0, gameNow());
@@ -334,7 +341,7 @@ const HELPERS = () => {
                     }
                 }
             } finally {
-                game.botAbilityAI = true; game.userSettings.agentIdentity = 'on'; game.userSettings.botUtility = 'classic';
+                game.botAbilityAI = true; __idSet('on'); game.userSettings.botUtility = 'classic';
                 e.blindedUntil = 0;
             }
             out[what] = r;
@@ -663,7 +670,7 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
             e.agentId = undefined;
             hz = cast(e);
             const flying = hz.orbMesh.position.length();
-            game.userSettings.agentIdentity = 'off';
+            __idSet('off');
             tacticalDirector.updateBotAbilities(1 / 60, gameNow());
             out.offFlight = [flying > 1, hz.orbMesh.position.length()];
             // identity off: V2.2's picture: no flight, V2.2's colour, no windup or cue calls
@@ -677,22 +684,22 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
             // identity switched off with a tinted orb live: V2.2's colour back on the next update (design 16), for a smoke
             // and for a flash before its pop
             const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-            game.userSettings.agentIdentity = 'on';
+            __idSet('on');
             const s3 = __bot(3, sp[0], sp[1], 'standard');
             s3.agentId = 'sage'; s3.hasSight = false;
             hz = cast(s3, 10);
             const tintedSmoke = eq(col(hz), lin(mix));
-            game.userSettings.agentIdentity = 'off';
+            __idSet('off');
             tacticalDirector.updateBotAbilities(1 / 60, gameNow());
             out.smokeOff = [tintedSmoke, eq(col(hz), lin(0x991b1b)), hz.inUse, V23.util._tinted];
-            game.userSettings.agentIdentity = 'on';
+            __idSet('on');
             e.agentId = 'sage';
             hz = cast(e);
             const tintedFlash = eq(col(hz), lin(0x2dd4bf));
-            game.userSettings.agentIdentity = 'off';
+            __idSet('off');
             tacticalDirector.updateBotAbilities(1 / 60, gameNow());
             out.flashOff = [tintedFlash, eq(col(hz), lin(0xfbbf24)), hz.detonated, V23.util._tinted];
-            game.userSettings.agentIdentity = 'on';
+            __idSet('on');
             // a tinted flash pops V2.2's white, and its tint ends there
             hz = cast(e);
             tacticalDirector.updateBotAbilities(1 / 60, hz.detonateAt);
@@ -712,7 +719,7 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
             for (const h of pool) { h.inUse = false; h.group.visible = false; }
         } finally {
             V23.core.resolve = realResolve;
-            game.userSettings.agentIdentity = 'on';
+            __idSet('on');
             e.agentId = undefined;
         }
         // the mortar: the caster on the hazard and on the tick's source, never source.enemy; the arming sting from the
@@ -739,14 +746,14 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
             arm(hz);
             out.armDead = [hz.detonated, cues.splice(0).map((c) => c[1])];
             __bot(2, sp[0], sp[1], 'armored');
-            game.userSettings.agentIdentity = 'off';
+            __idSet('off');
             hz = cast(m, 10);
             arm(hz);
             out.armOff = [hz.detonated, cues.splice(0).length];
         } finally {
             window.takeDamage = realTake;
             V23.audio.botCue = realCue;
-            game.userSettings.agentIdentity = 'on';
+            __idSet('on');
         }
         // the Ranked pin: 'classic' for the match without touching the saved setting
         const u = game.userSettings, diff = u.botDifficulty;
@@ -759,6 +766,19 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
         u.botUtility = 'classic';
         pin.push(V23.util.poolLimit());
         out.pin = pin;
+        // V2.3 (gate, coordinator decision 4): BOTUTIL's identity check is V23.core.enabled(), the setting the settings path
+        // recorded: a raw write to game.userSettings that path never saw does not reach it (nor CORE), the settings pill
+        // does, in the same call
+        const pill = (v) => document.querySelector('#setting-agent-identity-pills [data-agentidentity="' + v + '"]').click();
+        const idc = [V23.util._identity(), V23.core.enabled()];
+        u.agentIdentity = 'off';
+        idc.push(V23.util._identity(), V23.core.enabled());
+        u.agentIdentity = 'on';
+        pill('off');
+        idc.push(V23.util._identity(), V23.core.enabled(), u.agentIdentity);
+        pill('on');
+        idc.push(V23.util._identity(), V23.core.enabled(), u.agentIdentity);
+        out.idCheck = idc;
         // a flash in flight for the frames below
         cast(e);
         return out;
@@ -783,6 +803,8 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
     assert.deepEqual(r.armDead, [true, ['cast.mortar']], 'no arming sting from a dead caster');
     assert.deepEqual(r.armOff, [true, 0], 'identity off: the mortar arms with no cue');
     assert.deepEqual(r.pin, [10, 6, 'agent', 10, true, 6], 'Ranked pins classic for the match; the setting itself is untouched');
+    assert.deepEqual(r.idCheck, [true, true, true, true, false, false, 'off', true, true, 'on'],
+        'BOTUTIL\'s identity check is V23.core.enabled(): a raw write the settings path never saw changes neither; the pill changes both');
 
     // the orb flies over real frames with no new program and no stall
     await frames(30);
