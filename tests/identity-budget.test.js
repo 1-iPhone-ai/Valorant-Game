@@ -295,9 +295,10 @@ test('staged builder (EP-B): a boot that skips the start screen draws every firs
 
 // V2.3 (EP-B, review 1): the first switch-on after an identity-off boot, the pill clicked in the start screen: each
 // switch-on frame sends at most 256 KB but the shared pose buffer's (alone in its frame), and so do the staged steps
-// that then build the active agent's show and world LODs and the other agents' sets; identityBuilt only at its end:
-// identity turned off part way stops the frames where they are (none runs while it is off), and turned on again they
-// go on from there (the first-person build made once, nothing built late)
+// that then build the active agent's show and world LODs and the other agents' sets; identity turned off part way
+// stops the frames where they are (none runs while it is off, nothing is applied), and turned on again they go on from
+// there (the first-person build made once, nothing built late; review 1: round 1 dropped them, and the next switch-on
+// built the whole set at once)
 test('staged builder (EP-B): the switch-on after an identity-off boot sends at most 256 KB a frame (the shared pose buffer alone in its frame); off part way, it resumes', { timeout: 600000 }, async () => {
     const { errors, evaluate, page, frames } = await boot({ menu: true, initScript: initStaged, initArg: true });
     const call = await evaluate(() => {
@@ -308,18 +309,18 @@ test('staged builder (EP-B): the switch-on after an identity-off boot sends at m
         __staged.inStep = false;
         return { bytes: __staged.bytes, enabled: V23.core.enabled(), switching: V23.core.stats.switching, built: V23.core.stats.identityBuilt, state: V23.core.stats.state, ms: performance.now() - t0 };
     });
-    assert.deepEqual([call.enabled, call.switching, call.built, call.state & 1], [true, true, false, 1], 'the pill in the start screen starts the switch-on frames (identityBuilt only at their end)');
+    assert.deepEqual([call.enabled, call.switching, call.built, call.state & 1], [true, true, true, 1], 'the pill in the start screen starts the switch-on frames (the call built the kit superset: identityBuilt)');
     // off part way (after a few frames), then on again
     await page.waitForFunction(() => V23.core.stats.switchOn.frames.length >= 4, null, { timeout: 120000, polling: 20 });
     const off = await evaluate(() => { document.querySelector('#setting-agent-identity-pills [data-agentidentity="off"]').click(); return { n: V23.core.stats.switchOn.frames.length, enabled: V23.core.enabled(), built: V23.core.stats.identityBuilt, applied: V23.fp.state.applied }; });
     await frames(6);
     const held = await evaluate(() => ({ n: V23.core.stats.switchOn.frames.length, switching: V23.core.stats.switching, built: V23.core.stats.identityBuilt, applied: V23.fp.state.applied }));
-    assert.deepEqual([off.enabled, off.built, held.n, held.switching, held.built, held.applied], [false, false, off.n, true, false, false], `identity off part way: the switch-on stops where it is (${off.n} frames) and nothing is applied`);
+    assert.deepEqual([off.enabled, held.n, held.switching, held.applied], [false, off.n, true, false], `identity off part way: the switch-on stops where it is (${off.n} frames, still pending) and nothing is applied`);
     await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
     await page.waitForFunction(() => !V23.core.stats.switching, null, { timeout: 180000, polling: 50 });
     const resumed = await evaluate(() => ({ rec: V23.core.stats.switchOn, builds: V23.fp.state.builds, late: V23.fp.state.lateSets, built: V23.core.stats.identityBuilt, applied: V23.fp.state.applied }));
     assert.deepEqual([resumed.rec.cancelled, resumed.rec.resumed, resumed.rec.done, resumed.builds, resumed.late, resumed.built, resumed.applied], [1, 1, true, 1, 0, true, true],
-        'on again: the switch-on went on from where it stopped and finished (the first-person build made once, nothing built late, identityBuilt at its end)');
+        'on again: the switch-on went on from where it stopped and finished (the first-person build made once, nothing built late)');
     assert.deepEqual(resumed.rec.frames.map((f) => f.phase).filter((p, i, a) => i === 0 || p !== a[i - 1]), ['fpArms', 'fpPlan', 'fpPose', 'fpShared', 'fpCast', 'fpBuild', 'fpApply', 'fpUp'], 'every phase once, in order');
     await page.waitForFunction(() => V23.core.stats.queue.length === 0 && !V23.core.stats.job, null, { timeout: 480000, polling: 200 });
     const r = await evaluate(() => ({ sw: __staged.sw.slice(), steps: __staged.steps.map((s) => ({ key: s.key, bytes: s.bytes })), rec: V23.core.stats.switchOn, built: V23.core.stats.identityBuilt,
@@ -327,7 +328,7 @@ test('staged builder (EP-B): the switch-on after an identity-off boot sends at m
     const KB = 256 * 1024;
     console.log('# EPB switch-on: call ' + JSON.stringify(call) + ', frames ' + JSON.stringify(r.sw.map((f) => f.unit + ' ' + (f.ms).toFixed(1) + ' ms ' + Math.round(f.bytes / 1024) + ' KB')) + ', then ' + r.steps.length + ' staged steps, max ' + Math.max(...r.steps.map((s) => s.bytes)) + ' B');
     assert.equal(call.bytes, 0, 'the call itself sends nothing');
-    assert.deepEqual([r.rec.done, r.built, r.sets, r.flush], [true, true, r.n, null], 'the switch-on done (identityBuilt), every agent\'s set drawn, no flush');
+    assert.deepEqual([r.rec.done, r.built, r.sets, r.flush], [true, true, r.n, null], 'the switch-on done, every agent\'s set drawn, no flush');
     const pb = r.sw.filter((f) => f.unit === 'fp:poseBuffer');
     assert.equal(pb.length, 1, 'the shared pose buffer is one unit, in a frame of its own');
     // (its bytes: the shared buffer's positions and normals, nv x 3 x 4 B each, and that pose geometry's index)

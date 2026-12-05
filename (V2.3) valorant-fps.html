@@ -29437,8 +29437,9 @@
             // set follow as ordinary staged units (3 ms a frame, 256 KB). The phases run only in the staged builder's states
             // (the menu, the picker, post-round, dead, a killcam, a buy phase: never in live play; a pill clicked in a
             // round's settings panel waits for the next of them) and yield the frame such a window opens. Identity turned
-            // off before the end keeps the phases where they stopped; turned on again, they go on from there (the switch is
-            // complete, identityBuilt, only after its last phase). Until a phase runs, each part stays as identity off
+            // off before the end keeps the phases where they stopped; turned on again, they go on from there (S.sw stays
+            // until its last phase; identityBuilt, BOTKIT's 'the boot set is built', is set by the call, which builds the
+            // kit superset). Until a phase runs, each part stays as identity off
             // draws it (FP not applied: V2.2's hands; no LOD: no stage figure, V2.2's ghost)
             const SW_PHASES = ['fpArms', 'fpPlan', 'fpPose', 'fpShared', 'fpCast', 'fpBuild', 'fpApply', 'fpUp'];
             // the next chunk of a group's meshes still to upload (S.upSeen), within cap (a mesh over cap alone); null: none
@@ -29481,7 +29482,6 @@
                     fp._activeDrawn();
                     fp._hold(null);
                     S.sw = null;
-                    S.identityBuilt = true;
                     S.swRec.done = true;
                     queueFp();
                 }
@@ -29489,6 +29489,7 @@
             }
             function startSwitch() {
                 const t0 = performance.now();
+                S.identityBuilt = true;   // (the kit superset, BOTKIT's boot set, built here; a cancelled switch-on resumes: S.sw)
                 V23.parts.kitSuperset(contentTier());
                 V23.bots && V23.bots._sync && V23.bots._sync();
                 enqueue(S.active + '|world', true);
@@ -29631,7 +29632,7 @@
                         // V2.3 (EP-B): the first switch-on after an identity-off boot is split over the frames that follow (startSwitch,
                         // switchStep: each under 30 ms); turned off before its end, its phases stop where they are and a later
                         // switch-on goes on from there; after it, a switch only reapplies (references and values)
-                        if (enabledNow() && !S.identityBuilt && !S.sw) { startSwitch(); return null; }
+                        if (enabledNow() && !S.identityBuilt) { startSwitch(); return null; }
                         if (S.sw) { if (enabledNow()) S.swRec.resumed++; else S.swRec.cancelled++; }
                         V23.fp && V23.fp.reapply();   // (FP's hold: a switch-on's parts are applied only by their phase)
                         if (enabledNow() && !S.sw) queueFp();
