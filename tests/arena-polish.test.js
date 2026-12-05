@@ -275,8 +275,11 @@ test('brief lights at release keys without a light of their own and at bot pops;
             Object.assign(hz, { inUse: true, type, x, y: 0.1, z, radius: 3.8, startTime: now, detonateAt: now + 50, endTime: now + 6000, detonated: false, lastTickAt: now });
             hz.group.position.set(x, 0.1, z); hz.group.visible = true;
         };
-        put(pool[4], 'flash', 40, -30);
-        put(pool[5], 'mortar', 44, 30);
+        // (within the arena's 30 m pop-light range of the player at the kit's spot (0, 22), outside the flash's 17.5 m
+        // blind check and the mortar's reach)
+        const cc = characterController;
+        put(pool[4], 'flash', cc.position.x + 20, cc.position.z - 14);
+        put(pool[5], 'mortar', cc.position.x - 20, cc.position.z - 12);
         return { pops: st.pops, lights: st.lights, made: st.marksMade };
     });
     await g.page.waitForFunction((p0) => V23.arena._state().pops >= p0.pops + 2, p0, { timeout: 300000, polling: 100 });

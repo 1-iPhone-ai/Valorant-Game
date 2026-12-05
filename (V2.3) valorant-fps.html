@@ -12423,8 +12423,9 @@
         //    The bots' armed mortars get a scorch mark too.
         //  - Lights: a release key (castFX's clip at p 0.13; not the ultimate, whose release already lights) that found no
         //    light of its own since the cast started flashes abilityLights (its 6-slot pool) in the agent's palette glow
-        //    (its theme colour with Agent Identity off) for 220 ms; a bot hazard's pop (hz.detonated) flashes in its caster's
-        //    palette glow for 240 ms.
+        //    (its theme colour with Agent Identity off) for 220 ms; a bot hazard's pop (hz.detonated) within 30 m of the
+        //    camera flashes in its caster's palette glow for 240 ms (a far one would light nothing in view, yet any light runs
+        //    the 6-slot loop on every map and floor pixel while it lives).
         //  - Signature particles: at every mark and bot pop, a few seeded fxKit particles (frost glints and mist, embers and
         //    soot, sparks) inside V23.seeded with the arena's stream; Medium n, High 2n (at most 22 additive and 4 smoke per
         //    event, far inside ADD_CAP 420 and SMOKE_CAP 160); Competitive alpha x0.5.
@@ -12469,6 +12470,7 @@
             // the frames and lintel bands, the marks and the lights
             const FLOOR_TIER = 2;
             const RELEASE_P = 0.13;                           // castFX clip progress of the release key (FP: p 0.10-0.16)
+            const POP_LIGHT_M = 30;                           // a bot pop lights (and sparks) only this near the camera
             const FROST = { ice: 1, slow: 1 }, SCORCH = { fire: 1, electric: 1, concussive: 1, toxic: 1, cosmic: 1 };
             const SCORCH_TINT = { fire: 0x1b140f, electric: 0x131823, concussive: 0x1d1813, toxic: 0x161d0f, cosmic: 0x1b1424 };
             const EMBER = { fire: 0xff8a3a, electric: 0x8fd0ff, concussive: 0xffc27a, toxic: 0x9be15d, cosmic: 0xc9a2ff };
@@ -12955,12 +12957,16 @@
                     const agent = hz.caster && hz.caster.agentId;
                     const base = hz.type === 'mortar' ? 0xff7a2a : hz.type === 'flash' ? 0xfff1c2 : 0xb8c4d6;
                     const hex = glowOf(agent, base);
-                    abilityLights.flash(hz.x, hz.y + 0.6, hz.z, hex, hz.type === 'flash' ? 6 : 5, 2.0, 240);
-                    S.lights++; S.pops++;
+                    S.pops++;
+                    // V2.3: a light only for a pop within POP_LIGHT_M of the camera: a far one lights nothing in view, yet any
+                    // light runs the 6-slot loop on every map and floor pixel for its life (the A/B's slowest frames)
+                    const cdx = hz.x - camera.position.x, cdz = hz.z - camera.position.z;
+                    const near = cdx * cdx + cdz * cdz < POP_LIGHT_M * POP_LIGHT_M;
+                    if (near) { abilityLights.flash(hz.x, hz.y + 0.6, hz.z, hex, hz.type === 'flash' ? 6 : 5, 2.0, 240); S.lights++; }
                     if (hz.type === 'mortar') {
                         S.fxEmber = 0xff8a3a;
                         if (abilityLook.mode !== 'hifi') place(hz.x, groundY(hz.x, hz.y + 0.5, hz.z), hz.z, 'scorch', 0x1b140f, Math.min(3.2, (hz.radius || 3.8) * 0.75), 700, V23.core.enabled() ? hex : 0xff8a3a, hz, 'hazard', hz.startTime);
-                    } else signature('pop', hz.x, hz.y + 0.6, hz.z, 1.2, hex);
+                    } else if (near) signature('pop', hz.x, hz.y + 0.6, hz.z, 1.2, hex);
                 }
             }
             function watch() {
