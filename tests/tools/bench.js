@@ -38,7 +38,8 @@ const HELP = `V2.3 benchmark tool (tests/tools/bench.js)
                     (then settingsManager.applyAllSettings)
   --aPre/--bPre     JSON merged into the saved settings written before load (contentTierMode and the like)
   --quick           smoke check: 300 frames and 1 pair
-  --out <file>      JSON report (per run, per build, ratios, the frame hashes), rewritten after every run
+  --out <file>      JSON report (per run, per build, ratios, the frame hashes), rewritten after every run; refused
+                    when the path exists and is not a regular file (a folder, a device or a link)
   --keep-going      a run that fails is recorded and the next one starts (default: stop, after writing the report)
   --run-dir <dir>   where the copies of A and B go (default <out>.builds/, or a new folder in the OS temp dir);
                     every run loads these copies, so edits to the sources during the benchmark change nothing
@@ -128,9 +129,18 @@ function parseArgs(argv) {
     if (o.quick) { if (!o.framesGiven) o.frames = 300; if (!o.pairsGiven) o.pairs = 1; }
     if (o.mode === 'D' && !o.frames) o.frames = 3600;
     if (!o.hashEvery) o.hashEvery = Math.max(15, Math.round((o.frames || 3600) / 24));
+    // V2.3 (EP-C): the report is written to <out>.<pid>.tmp and renamed over --out (writeReport), so --out must be a
+    // regular file or not exist yet: a folder, a device or a link there would be replaced by the rename (as hitch.js)
+    if (o.out !== null && !outIsRegular(o.out)) throw new Error(`--out ${o.out} exists and is not a regular file`);
     o.aFile = resolveBuild(o.a);
     o.bFile = /^none$/i.test(o.b) ? null : resolveBuild(o.b);
     return o;
+}
+// V2.3 (EP-C): true when the path does not exist or is a regular file (lstat: a link is not one)
+function outIsRegular(f) {
+    let st;
+    try { st = fs.lstatSync(path.resolve(f)); } catch (e) { if (e && e.code === 'ENOENT') return true; throw e; }
+    return st.isFile();
 }
 function resolveBuild(f) {
     const cands = path.isAbsolute(f) ? [f] : [path.resolve(process.cwd(), f), path.resolve(REPO, f)];
@@ -152,8 +162,9 @@ function fileInfo(f) {
     return { sha256: crypto.createHash('sha256').update(buf).digest('hex'), size: st.size, mtime: st.mtime.toISOString(), versionLabel: m ? m[1] : null };
 }
 function prepareBuilds(args) {
+    // V2.3 (EP-C): <out>.builds only beside a regular-file --out (parseArgs refuses any other)
     const dir = args.runDir ? path.resolve(args.runDir)
-        : args.out ? path.resolve(args.out).replace(/\.json$/i, '') + '.builds'
+        : args.out && outIsRegular(args.out) ? path.resolve(args.out).replace(/\.json$/i, '') + '.builds'
         : fs.mkdtempSync(path.join(os.tmpdir(), 'valorant-bench-'));
     const out = {};
     for (const [L, src] of [['A', args.aFile], ['B', args.bFile]]) {
@@ -1290,12 +1301,17 @@ function makeReport(ctx, runs, failures, status) {
     if (args.mode === 'D' && runs.length) report.determinism = determinism(runs, args.noRender);
     return report;
 }
+// V2.3 (EP-C): written to a temporary file beside --out (created exclusively) and renamed over it; --out must be a
+// regular file or not exist (parseArgs checks it, and so does every write: the path can change during a long run)
 function writeReport(args, report) {
     if (!args.out) return;
     const f = path.resolve(args.out);
+    if (!outIsRegular(f)) throw new Error(`--out ${args.out} exists and is not a regular file`);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f + '.tmp', JSON.stringify(report, null, 1));
-    fs.renameSync(f + '.tmp', f);
+    const tmp = f + '.' + process.pid + '.tmp';
+    if (fs.existsSync(tmp)) { if (!fs.lstatSync(tmp).isFile()) throw new Error(tmp + ' exists and is not a regular file'); fs.unlinkSync(tmp); }
+    fs.writeFileSync(tmp, JSON.stringify(report, null, 1), { flag: 'wx' });
+    fs.renameSync(tmp, f);
 }
 function pad(s, n) { s = String(s); return s.length >= n ? s : s + ' '.repeat(n - s.length); }
 function lpad(s, n) { s = String(s); return s.length >= n ? s : ' '.repeat(n - s.length) + s; }
@@ -1426,8 +1442,13 @@ async function main() {
     if (failures.length) process.exitCode = 1;
 }
 
-main().catch(async (e) => {
-    console.error(e && e.stack || e);
-    await closeAll();
-    process.exit(1);
-});
+// V2.3 (EP-C): the option and report parts, for tests/bench-tool.test.js (no browser); run as a command, the tool
+// starts here
+module.exports = { parseArgs, outIsRegular, writeReport };
+if (require.main === module) {
+    main().catch(async (e) => {
+        console.error(e && e.stack || e);
+        await closeAll();
+        process.exit(1);
+    });
+}
