@@ -1051,6 +1051,10 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         }
         U.weaponAnims = 'v23';
         out.partsFound = VS.parts;
+        // (which meshes they are: their rest positions, as the kits author them; a kit whose parts were reordered would
+        // move the wrong meshes)
+        out.partsAt = {};
+        for (const id of Object.keys(VS.parts)) out.partsAt[id] = V23.vm._parts(id).map((x) => x.rest.slice(0, 3).map((v) => +v.toFixed(4)));
         take('vandal');
         return out;
     });
@@ -1107,6 +1111,14 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     }
     console.log('V23WP5NEAR ' + JSON.stringify({ v22: nearV22, v23: Object.fromEntries(Object.entries(every.near).filter(([k]) => k.startsWith('v23.')).map(([k, r]) => [k.slice(4), Math.min(...Object.values(r).map((x) => x[0]))])) }));
     assert.deepEqual(every.partsFound, { charge: [1, 0], pump: [4, 0], bolt: [2, 0], hammer: [1, 0], barrel: [1, 0], barrelHD: [3, 0] }, 'the moving parts found, all at rest');
+    assert.deepEqual(every.partsAt, {
+        pump: [[0, -0.042, -0.38], [0, -0.012, -0.33], [0, -0.012, -0.38], [0, -0.012, -0.43]],   // the Bucky's fore-end and grooves
+        charge: [[0, 0.054, 0.27]],                                                              // High Detail's charging handle
+        bolt: [[0.075, 0.025, 0.24], [0.112, 0.025, 0.24]],                                      // High Detail's bolt handle, knob
+        hammer: [[0, 0.02, 0.19]],                                                               // the Bandit's hammer (on the slide)
+        barrel: [[0, 0, -0.7]],                                                                  // the sniper's barrel
+        barrelHD: [[0, 0, -1.03], [0, 0, -1.03], [0, 0, -0.45]]                                  // High Detail's brake and shroud
+    }, 'the moving parts are the kits\' meshes they are meant to be');
     console.log('V23WP5EVERY ' + JSON.stringify(Object.fromEntries(Object.entries(every.guns).map(([g, o]) => [g, { magfx: o.magfx && [o.magfx.max, o.magfx.alive, o.magfx.high ? o.magfx.high.max : null], drops: o.cancel && o.cancel.alive, drawParts: o.draw.parts, inspectParts: o.inspect.parts }]))));
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'no new shader programs');
