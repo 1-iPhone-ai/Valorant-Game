@@ -32975,14 +32975,133 @@
             bot: { pool: 'rusher', kit: [0, 12], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
+        // V2.3 (WP13): yoruSeamGuard (shoulders.R, slot trim; at shoulderR, side R): both arms bare (sleeve and forearm slots
+        // skin; the tabard has no sleeves) and one straight-cut seamed brass plate over the right shoulder cap only, on bone 3:
+        // an rbox [0.17, 0.024, 0.21] turned outward 0.4 rad, its centre 8.7 cm from the shoulder pivot along its normal (its
+        // underside 1 cm off the capsule's dome), and one raised seam strip along its outer edge, 3 mm proud, its outer face 4
+        // mm inside the plate's edge and its ends inside the plate's ends (no shared faces). Nothing on bone 4, no sphere, no
+        // second plate, no ear piece. Keeps clear of 'one armoured arm or a single gauntlet', 'a mechanical or prosthetic-
+        // looking arm' and 'one bare arm beside one sleeved or armoured arm' (both arms bare and banded alike), the shared
+        // single-eye item (nothing on the head) and Omen's layered settling pauldron (one straight plate, no settle)
+        if (!agentParts.define('yoruSeamGuard', function (cx, p, slot, at, side) {
+            const s = slot || 'trim', k = side === 'L' ? -1 : 1, bone = side === 'L' ? 5 : 3, a = 0.4;
+            cx.flags.sleeveSlot = 'skin'; cx.flags.foreSlot = 'skin';
+            const r = [0, 0, -k * a], n = [k * Math.sin(a), Math.cos(a), 0], c = [k * 0.41 + n[0] * 0.087, 1.52 + n[1] * 0.087, 0];
+            cx.add({ prim: 'rbox', size: [0.17, 0.024, 0.21], r: 0.01, at: c, rot: r, bone: bone, slot: s });
+            cx.add({ prim: 'box', size: [0.006, 0.01, 0.2], at: _wp13.at(c, [k * 0.078, 0.01, 0], r), rot: r, bone: bone, slot: s });
+        })) throw new Error('V2.3 (WP13): yoruSeamGuard is taken');
+        // V2.3 (WP13): yoruSeamFrame (prop, hold handL, slot glow): a small straight-edged frame hanging from the left fist by
+        // its top bars, shown half-unfolded: two 0.16 x 0.22 m leaves of four thin trim bars each, hinged on the inner side,
+        // the second leaf turned 30 degrees forward, with a thin glow strip along each leaf's free vertical inner edge (the
+        // bars' faces never shared: the cross bars are 3 mm shallower and end 4 mm below the posts' ends). No fill, no jagged
+        // or torn shape, no sphere; never orbiting. Show: the 'prop' node on the left forearm (cx.propNode); world: bone 6.
+        // Keeps clear of 'jagged blue rift tears' and 'swords' (straight bars, no blade, no edge pointing out)
+        if (!agentParts.define('yoruSeamFrame', function (cx, p, slot) {
+            const P = cx.propNode(), c = P.at, o = P.o || {}, g = slot || 'glow';
+            const hinge = [c[0] + 0.08, c[1] - 0.11, c[2] + 0.01];
+            cx.add(Object.assign({ prim: 'box', size: [0.012, 0.22, 0.012], at: hinge.slice(), bone: P.bone, slot: 'trim' }, o));
+            for (const turn of [0, Math.PI / 6]) {
+                const r = [0, -turn, 0], put = (size, v, sl) => cx.add(Object.assign({ prim: 'box', size: size, at: _wp13.at(hinge, v, r), rot: r, bone: P.bone, slot: sl }, o));
+                put([0.012, 0.22, 0.012], [-0.16, 0, 0], 'trim');
+                for (const y of [-0.1, 0.1]) put([0.152, 0.012, 0.009], [-0.08, y, 0], 'trim');
+                put([0.004, 0.2, 0.004], [-0.16 + 0.0075, 0, 0], g);
+            }
+        })) throw new Error('V2.3 (WP13): yoruSeamFrame is taken');
+        // V2.3 (WP13): Yoru slot, the Seam Walker: a lean seam walker in a sleeveless rust longline vest of four straight-cut panels to
+        // mid-thigh, bare arms with plain bands, a single seamed aged-brass plate over the right shoulder, a short low dark tail,
+        // three brass seam tags at the belt, and a small straight-edged frame hanging from the left hand, half unfolded, with
+        // pale-brass light along its edges. The face stays open; no mask, no armoured arm.
+        defineAgentLook('yoru', {
+            codename: 'Seam Walker',
+            concept: 'a lean seam walker in a sleeveless rust longline vest of four straight-cut panels to mid-thigh, bare arms with plain metal bands, a single seamed aged-brass plate over the right shoulder, a short low dark tail, three brass seam tags at the belt, and a small straight-edged frame in the left hand that unfolds like a doorway of pale brass light',
+            avoid: ['oni or half face mask', 'a plate or mask over one eye', 'hooded blue jacket', 'swords', 'spiky blue hair', 'blue, black and white scheme',
+                'blue glow on the figure or in previews', 'jagged blue rift tears', 'a running decoy copy of the figure', 'a hand-to-face mask gesture',
+                'a mechanical or prosthetic-looking arm', 'one armoured arm or a single gauntlet', 'one bare arm beside one sleeved or armoured arm',
+                'a hand-on-hip pose', 'any lens, plate or device in front of or beside one eye'],
+            rig: 'lean', height: 1.01, shoulderScale: 1, hips: 0.95,
+            stance: { kind: 'bladed', weight: 'back', carry: 'low' },
+            palette: { base: { c: 0x7a3e2a, r: 0.6, m: 0.25 }, under: { c: 0x1c1a19, r: 0.85 }, trim: { c: 0x9c7a3c, r: 0.4, m: 0.6 },
+                dark: { c: 0x121110, r: 0.6 }, skin: { c: 0xd8b291, r: 0.55 }, glove: { c: 0x2a2624, r: 0.5, m: 0.3 },
+                glow: { c: 0xffe39a, e: 0xf2c96a, ei: 0.9 }, hair: { c: 0x141416, r: 0.7 } },
+            head: { hair: 'tail', gear: [], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'tabard', slot: 'base', p: { panels: 8, len: 0.55 } }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            shoulders: { L: null, R: { m: 'yoruSeamGuard', slot: 'trim' } },
+            back: null,
+            equipment: [{ m: 'beltPouches', at: 'belt', slot: 'trim' }],
+            gloves: { type: 'fingerless', slot: 'glove', tips: 'skin', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'yoruSeamFrame', hold: 'handL', slot: 'glow' },
+            motion: { tempo: 1.15, snap: 0.8, sway: 0.3, asym: 0.55 },
+            idle: { style: 'deliberate', breath: [0.006, 3.6], shift: [8, 11], look: 0.55, hands: 'relaxed', tic: { clip: 'glanceBack', every: [6, 9] } },
+            showroom: { intro: 'unfold', introMs: 1000, lockIn: 'pointOut', detail: ['face', 'shoulderR'] },
+            gestures: { c: 'palmPlace', q: 'overhandThrow.long', e: 'palmPress', x: 'twoHandRaise', e2: 'wristTap' },
+            previews: {  },
+            fp: { sleeve: 'skin', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'glitch', wave: 'square', base: 523, intervals: [0, 1, 6], noise: { type: 'highpass', f: 3000, q: 0.7 }, attack: 0.001, tail: 0.25, shimmer: 0.15, sub: 0, footwear: 'soft' },
+            bot: { pool: 'rusher', kit: [16, 13], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP13): neonCell (equipment at hipL, slot trim; a composite: everything it draws is worn): on bone 0, a copper
+        // battery pod rbox [0.08, 0.14, 0.06] at the left hip, its inner face 1 cm outside the pelvis shell, two dark contact
+        // caps seated in its top and a thin glow charge window down its front (tiny); on bone 2, the head's seam of light: a
+        // flat glow strip [0.012, 0.012, 0.2] along the top of the shaved layer from the brow to the crown, 7 mm proud of the
+        // scalp (tiny: the world tier drops it with the shaved layer, so nothing floats there). No lathe. Keeps clear of
+        // 'glowing line down the spine' (nothing on the back), 'lightning-bolt emblem' (straight strips) and the sheet's 'no
+        // hair crest' (a flat seam, not the built-in ridge's 3 cm crest)
+        if (!agentParts.define('neonCell', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', hipR = Math.max(D.hipW * 0.5, 0.14 + D.thigh + 0.012), x = -(hipR + 0.05), y = 0.92;
+            cx.add({ prim: 'rbox', size: [0.08, 0.14, 0.06], r: 0.015, at: [x, y, 0], bone: 0, slot: s });
+            for (const k of [-1, 1]) cx.add({ prim: 'cyl', size: [0.012, 0.012, 0.015], seg: 8, at: [x + k * 0.018, y + 0.07 + 0.0045, 0], bone: 0, slot: 'dark' });
+            cx.add({ prim: 'box', size: [0.006, 0.08, 0.004], at: [x, y, -0.031], bone: 0, slot: 'glow', tiny: true });
+            cx.add({ prim: 'box', size: [0.012, 0.012, 0.2], at: [0, 2.0565, -0.01], bone: 2, slot: 'glow', tiny: true });
+        })) throw new Error('V2.3 (WP13): neonCell is taken');
+        // V2.3 (WP13): neonBaton (prop, hold handR, slot glow): a short baton held still in the right hand (no orbit, no
+        // spin), its axis along the grip: a dark grip rod cyl [0.014, 0.014, 0.29], two glow rings 8 mm outside it near the
+        // ends and trim end caps 7.5 mm outside it, 4 mm off the rings (coaxial parts 6 mm or more apart). Show: the 'prop'
+        // node on the right forearm (cx.propNode); world: bone 4. Keeps clear of 'white hair or a long bat with a glowing
+        // head' (0.3 m, unlit ends) and of any blade or lightning shape (round and straight)
+        if (!agentParts.define('neonBaton', function (cx, p, slot) {
+            const P = cx.propNode(), c = P.at, o = P.o || {}, g = slot || 'glow', ax = [0, 0, Math.PI / 2];
+            const add = (sp) => cx.add(Object.assign(sp, { rot: ax, bone: P.bone }, o));
+            add({ prim: 'cyl', size: [0.014, 0.014, 0.29], seg: 10, at: c.slice(), slot: 'dark' });
+            for (const k of [-1, 1]) {
+                add({ prim: 'cyl', size: [0.022, 0.022, 0.014], seg: 10, at: [c[0] + k * 0.12, c[1], c[2]], slot: g });
+                add({ prim: 'cyl', size: [0.0215, 0.0215, 0.016], seg: 10, at: [c[0] + k * 0.139, c[1], c[2]], slot: 'trim' });
+            }
+        })) throw new Error('V2.3 (WP13): neonBaton is taken');
+        // V2.3 (WP13): Neon slot, the Coil Sprinter: a tall sprinter in a deep-teal runner's singlet over a dark mesh suit, enamelled-
+        // copper coil bands on both shins, a close-shaved head with a raised aqua ridge from brow to crown, a small dark pack at
+        // mid-back, a copper battery cell at the left hip, and a short baton with two aqua rings held still in the right hand.
+        defineAgentLook('neon', {
+            codename: 'Coil Sprinter',
+            concept: 'a tall sprinter in a deep-teal runner\'s singlet over a dark mesh suit, enamelled-copper coil bands on both shins, a close-shaved head with a flat raised seam of light from brow to crown, a small dark pack at mid-back, a copper battery cell at the left hip, and a short baton with two glowing rings held in the right hand',
+            avoid: ['twin hair buns', 'electric-blue jumpsuit', 'lightning prints', 'lightning-bolt emblem', 'beam or lightning from a pointed fingertip',
+                'finger-gun pose', 'jagged lightning walls', 'blue and yellow electric scheme', 'glowing line down the spine',
+                'any lens, plate or device in front of or beside one eye', 'a lime or yellow-green accent beside a cyan or aqua glow',
+                'a glow aura or crackle wrapping the whole body in any preview', 'white hair or a long bat with a glowing head'],
+            rig: 'std', height: 1.03, shoulderScale: 0.96, hips: 0.98,
+            stance: { kind: 'bladed', weight: 'front', carry: 'ready' },
+            palette: { base: { c: 0x0c4c48, r: 0.5, m: 0.3 }, under: { c: 0x101a1a, r: 0.7, m: 0.2 }, trim: { c: 0xa4492d, r: 0.35, m: 0.6 },
+                dark: { c: 0x0c1212, r: 0.6 }, skin: { c: 0x9b6a48, r: 0.55 }, glove: { c: 0x1f2a2a, r: 0.5, m: 0.4 },
+                glow: { c: 0x00f5d4, e: 0x00d4b4, ei: 1 }, hair: { c: 0x0f0f10, r: 0.7 } },
+            head: { hair: 'shaved', gear: [], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'singlet', slot: 'base' }, { m: 'compressionSuit', slot: 'under' }, { m: 'wrapped', slot: 'trim' }, { m: 'boot.runner', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'packSmall', slot: 'dark' },
+            equipment: [{ m: 'neonCell', at: 'hipL', slot: 'trim' }],
+            gloves: { type: 'tech', slot: 'glove', tips: 'glove', wrist: { m: 'capacitor', n: 1 } },
+            prop: { m: 'neonBaton', hold: 'handR', slot: 'glow' },
+            motion: { tempo: 1.3, snap: 0.75, sway: 0.5, asym: 0.2 },
+            idle: { style: 'rhythmic', breath: [0.009, 2.8], shift: [3, 5], look: 0.5, hands: 'open', tic: { clip: 'shakeOut', every: [4, 7] } },
+            showroom: { intro: 'dropIn', introMs: 900, lockIn: 'pointOut', detail: ['head', 'hipL'] },
+            gestures: { c: 'twoHandPart', q: 'overhandThrow', e: 'wristTap', x: 'twoHandChannel' },
+            previews: { e: { recipe: 'groundDisc' }, x: { recipe: 'beamCard', impact: null } },
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'capacitor' },
+            sound: { family: 'buzz', wave: 'square', base: 196, intervals: [0, 4, 11], noise: { type: 'bandpass', f: 3500, q: 1 }, attack: 0.002, tail: 0.28, shimmer: 0.2, sub: 0.2, footwear: 'runner' },
+            bot: { pool: 'rusher', kit: [7, 12, 19], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
         // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
         // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.DUELIST until the role batch replaces each line
-        defineAgentLook('yoru', { stub: true, codename: 'Seam Walker', avoid: ['oni or half face mask', 'hooded blue jacket', 'swords'],
-            palette: { base: { c: 0x1f2a44, r: 0.55, m: 0.15 }, trim: { c: 0x9fb3d1, r: 0.4, m: 0.5 }, glow: { c: 0x5aa2ff, e: 0x5aa2ff, ei: 0.9 }, skin: { c: 0xd8b291, r: 0.55 } },
-            bot: { pool: 'rusher', kit: [16, 13] } });
-        defineAgentLook('neon', { stub: true, codename: 'Relay Sprinter', avoid: ['twin hair buns', 'electric-blue jumpsuit', 'lightning prints'],
-            palette: { base: { c: 0x1b2b2a, r: 0.55, m: 0.15 }, trim: { c: 0xd9f99d, r: 0.4, m: 0.5 }, glow: { c: 0x00f5d4, e: 0x00f5d4, ei: 0.9 }, skin: { c: 0x9b6a48, r: 0.55 } },
-            bot: { pool: 'rusher', kit: [7, 19] } });
         defineAgentLook('iso', { stub: true, codename: 'Contract Duelist', avoid: ['hexagonal shields', 'undercut with high collar'],
             palette: { base: { c: 0x2b2540, r: 0.55, m: 0.15 }, trim: { c: 0xcfc8e8, r: 0.4, m: 0.5 }, glow: { c: 0x9a6bff, e: 0x9a6bff, ei: 0.9 }, skin: { c: 0xe0bc9a, r: 0.55 } },
             bot: { pool: 'rusher', kit: [15, 9] } });
