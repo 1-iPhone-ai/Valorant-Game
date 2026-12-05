@@ -33139,14 +33139,155 @@
             bot: { pool: 'standard', kit: [13, 19], accent: 'glow', verbs: ['smokeChoke'] },
             mvp: 'gatherHands'
         });
+        // V2.3 (WP15): cloveKit (equipment at hipL; bone 0, entry slot trim): a flat cream card case hung flat on the left hip
+        // outside the tailcoat's short skirt, with a tiny dark clasp on its outer face. Blank (no suit, pip or letter), and
+        // nothing rod-like at the belt or on the case ('a short wand or baton at the belt or in the hand')
+        if (!agentParts.define('cloveKit', function (cx, p, slot, at) {
+            if (at !== 'hipL') return;
+            const D = cx.D, c = [-(D.hipW / 2 + 0.082), 0.88, 0.0];
+            cx.add({ prim: 'rbox', size: [0.03, 0.1, 0.07], r: 0.008, at: c, bone: 0, slot: slot || 'trim' });
+            cx.add({ prim: 'box', size: [0.006, 0.015, 0.02], at: [c[0] - 0.017, c[1] + 0.025, c[2]], bone: 0, slot: 'dark', tiny: true });
+        })) throw new Error('V2.3 (WP15): cloveKit is taken');
+        // V2.3 (WP15): cloveCards (prop, hold handL, slot trim): five blank cream cards (0.06 x 0.09 x 0.004) fanned open from a
+        // common corner in the left hand over about 70 degrees (-0.6 to 0.6 rad in steps of 0.3), 6 mm apart (no shared
+        // planes), each with a thin champagne strip on its outer long edge (tiny). The fan is laid out upright and facing
+        // front in the stance (carry 'ready' raises the forearm) and held there by _wp15.held with the inverse of the left
+        // forearm's stance rotation (FK of her 'stance' clip at t 0). Show: the 'prop' node on the left forearm (cx.propNode); world: bone 6.
+        // Rounded-rectangle cards, never pointed ('a fan of blades or knives'); no marks ('card suits, pips, faces, letters
+        // or numbers'); they never orbit ('cards orbiting the right hand')
+        const _cloveHold = Object.freeze([-1.8252, 0.5572, 0.2708]);
+        if (!agentParts.define('cloveCards', function (cx, p, slot) {
+            const P = cx.propNode(), o = P.o || {}, s = slot || 'trim', H = _wp15.held(P.at, _cloveHold);
+            const add = (sp, d, r) => { const q = H(d, r); cx.add(Object.assign(sp, { at: q.at, rot: q.rot, bone: P.bone }, o)); };
+            for (let k = 0; k < 5; k++) {
+                const a = -0.6 + k * 0.3, r = [0, 0, a], side = a <= 0 ? 1 : -1, z = 0.006 * (k - 2);
+                add({ prim: 'rbox', size: [0.06, 0.09, 0.004], r: 0.0015, slot: s }, _wp15.at([0, -0.01, z], [0, 0.045, 0], r), r);
+                add({ prim: 'box', size: [0.004, 0.09, 0.005], slot: 'glow', tiny: true }, _wp15.at([0, -0.01, z], [side * 0.032, 0.045, 0], r), r);
+            }
+        })) throw new Error('V2.3 (WP15): cloveCards is taken');
+        // V2.3 (WP15): Clove slot, the Encore Illusionist: a compact stage illusionist in a royal-blue velvet tailcoat with long tails
+        // and cream lapels over a solid berry waistcoat and matching trousers, berry gloves, chestnut hair in a low knot under a
+        // small midnight-blue hat clipped at an angle, a flat card case at the left hip, and five blank cream cards fanned in the
+        // left hand with thin champagne-lit edges. No wand or baton, no white gloves, no marks on the cards.
+        defineAgentLook('clove', {
+            codename: 'Encore Illusionist',
+            concept: 'A compact stage illusionist in a royal-blue velvet tailcoat with long tails and cream lapels over a solid berry waistcoat and matching trousers, berry gloves to match, chestnut hair drawn into a low knot under a small midnight-blue hat clipped at an angle; a flat card case rides at the left hip, and five blank cards fan open in the left hand with thin champagne-lit edges.',
+            avoid: ['butterflies', 'pink-and-black streetwear', 'messy or tousled hair', 'dyed hair tips or streaks',
+                'butterfly or moth wing shapes anywhere (cards, coat tails, effects)', 'hoodie, cropped jacket or casual street layers',
+                'black outfit with pink accents', 'card suits, pips, faces, letters or numbers on the cards', 'wide-brimmed hat or long duster coat',
+                'full top hat, black tuxedo tailcoat, leotard with tights (the stage-magician costume)', 'black wand with white tips',
+                'cards orbiting the right hand', 'a card tucked in the hat band',
+                'all-white tailcoat or white top hat with a cape and monocle (a gentleman-thief costume)',
+                'pink motes or sprites fluttering around the body like butterflies', 'a fan of blades or knives held up to throw',
+                'pink or magenta glow or preview light', 'a tailored blue, white and gold gentleman\'s suit (the chamber-slot look)',
+                'necktie, cravat or a shirt and tie under the waistcoat', 'gold buttons, gold watch or a gold chain across the front',
+                'a short wand or baton at the belt or in the hand', 'white gloves with the tailcoat (a stage-magician cue)',
+                'any lens, plate or device in front of or beside one eye'],
+            rig: 'compact', height: 0.96, shoulderScale: 0.95, hips: 1,
+            stance: { kind: 'hipCocked', weight: 'front', carry: 'ready' },
+            palette: { base: { c: 0x2a3f7a, r: 0.75, m: 0 }, under: { c: 0x7a2f45, r: 0.8 }, trim: { c: 0xe6d3a3, r: 0.4, m: 0.2 },
+                dark: { c: 0x1b2340, r: 0.7 }, skin: { c: 0xe8c0a0, r: 0.55 }, glove: { c: 0x7a2f45, r: 0.7 },
+                glow: { c: 0xffd98c, e: 0xf0b84a, ei: 1 }, hair: { c: 0x5a3a28, r: 0.8 } },
+            head: { hair: 'knotLow', gear: ['tallHatMini'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'tailcoat', slot: 'base' }, { m: 'collarFold', slot: 'trim' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: null,
+            equipment: [{ m: 'cloveKit', at: 'hipL', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'cloveCards', hold: 'handL', slot: 'trim' },
+            motion: { tempo: 1.15, snap: 0.65, sway: 0.55, asym: 0.35 },
+            idle: { style: 'bouncy', breath: [0.008, 3.8], shift: [4, 6], look: 0.5, hands: 'open', tic: { clip: 'shakeOut', every: [6, 9] } },
+            showroom: { intro: 'spinUp', introMs: 1000, lockIn: 'pointOut', detail: ['head', 'hipL'] },
+            gestures: { c: 'palmPress', q: 'sideFlick', e: 'fanSpread.wide', x: 'twoHandRaise' },
+            previews: { c: { recipe: 'groundDisc' }, x: { recipe: 'riseSlabs' } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'chime', wave: 'sine', base: 1175, intervals: [0, 4, 10], noise: { type: 'bandpass', f: 6000, q: 3 }, attack: 0.001, tail: 0.25, shimmer: 0.5, sub: 0, footwear: 'soft' },
+            bot: { pool: 'standard', kit: [6, 13], accent: 'glow', verbs: ['smokeChoke'] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP15): harborGear (head gear, and equipment at sternum and shoulderR; one name, its only null-at role is head
+        // gear, C12 a-e). Head (at null; bone 2): a real sou'wester in black rubber (slot dark, pushed by the module; WP15 sheet:
+        // in the coat's rust it made a rust brimmed hat with a matching long belted coat, an avoid item): a rounded crown and
+        // one thin lathe brim, 5 mm thick, rooted inside the crown on an axis tilted 0.11 rad back, sloping
+        // down all round at 32 degrees: 5 cm past the face at the front (its edge above the eyes), 15 cm at the back where it
+        // is lowest; a navy band round the crown (tiny); the hair is hidden (hair null). Nothing flat over the brow ('flat
+        // wide brim pulled low over the brow'). At 'sternum' (bone 1, entry slot trim): a small upright stepped lamp lens on
+        // two thin navy cords (tiny), hung in the parted coat front 6 mm or more off the knit, with one thin lit ring round its
+        // waist: no forward-facing disc ('glowing round disc or reactor on the chest'). At 'shoulderR' (bone 1): a navy rope
+        // coil hung on the right shoulder blade, 2 cm or more behind the coat's back. World: crown, brim, lens and coil only
+        if (!agentParts.define('harborGear', function (cx, p, slot, at) {
+            const D = cx.D, dz = D.chestD / 2;
+            if (at === null || at === undefined) {
+                cx.flags.hairHidden = true;
+                const t = 0.11, th = 0.005, sl = Math.tan(32 * Math.PI / 180), r0 = 0.13, r1 = 0.245;
+                cx.add({ prim: 'rbox', size: [0.33, 0.15, 0.35], r: 0.1, at: [0, 2.0, 0.01], bone: 2, slot: 'dark' });
+                const y = (r) => -(r - r0) * sl;
+                cx.add({ prim: 'lathe', size: null, at: [0, 1.965, 0.035], rot: [t, 0, 0], bone: 2, slot: 'dark', seg: 20,
+                    pts: [[r0, y(r0) - th], [r1, y(r1) - th], [r1, y(r1) - th], [r1, y(r1)], [r1, y(r1)], [r0, y(r0)], [r0, y(r0)], [r0, y(r0) - th]] });
+                cx.add({ prim: 'cyl', size: [0.164, 0.164, 0.015], seg: 16, at: [0, 1.963, 0.01], bone: 2, slot: 'trim', open: true, scl: [1, 1, 1.07], tiny: true });
+            } else if (at === 'sternum') {
+                const s = slot || 'trim', a = cx.A.sternum, c = [0, a[2] - 0.03, -dz - 0.037];
+                cx.add({ prim: 'lathe', size: null, at: c, bone: 1, slot: s, seg: 12,
+                    pts: [[0, -0.025], [0.02, -0.025], [0.02, -0.025], [0.02, -0.015], [0.02, -0.015], [0.012, -0.01], [0.012, 0.008], [0.018, 0.013], [0.018, 0.022], [0.008, 0.025], [0, 0.025]] });
+                cx.add({ prim: 'torus', size: [0.022, 0.003], seg: [4, 16], at: [c[0], c[1] - 0.001, c[2]], rot: [Math.PI / 2, 0, 0], bone: 1, slot: 'glow' });
+                for (const k of [-1, 1]) { const A = _wp15.ax([k * 0.006, c[1] + 0.025, c[2]], [k * 0.07, 1.585, -0.18]); cx.add({ prim: 'cyl', size: [0.003, 0.003, A.len], seg: 5, at: A.at, rot: A.rot, bone: 1, slot: s, tiny: true }); }
+            } else if (at === 'shoulderR') {
+                cx.add({ prim: 'torus', size: [0.11, 0.018], seg: [6, 18], at: [0.2, 1.42, dz + 0.05], rot: [0, 0, 0.5], bone: 1, slot: slot || 'trim' });
+            }
+        })) throw new Error('V2.3 (WP15): harborGear is taken');
+        // V2.3 (WP15): harborLens (prop, hold handR, slot glow): a ring lens carried low by its frame in the right hand, upright
+        // beside the thigh with its plane parallel to the body side: a navy torus frame (R 0.08, r 0.008) whose top passes
+        // through the fist, a warm-white glow disc set 6 mm in from the frame, and three tiny glow beads on its outer face,
+        // laid out upright in the stance (_wp15.held, the inverse of his right forearm's stance rotation). Show: the 'prop' node on the right forearm (cx.propNode); world: bone 4. Nothing is worn on the forearm ('ornate
+        // gold bracer, armlet or gauntlet on either forearm', 'ancient relic worn on the arm')
+        const _harborHold = Object.freeze([-0.4502, -0.0925, -0.0796]);
+        if (!agentParts.define('harborLens', function (cx, p, slot) {
+            const P = cx.propNode(), o = P.o || {}, g = slot || 'glow', H = _wp15.held(P.at, _harborHold), c = [0.005, -0.08, 0.0];
+            const add = (s, d, r) => { const q = H(d, r); cx.add(Object.assign(s, { at: q.at, rot: q.rot, bone: P.bone }, o)); };
+            add({ prim: 'torus', size: [0.08, 0.008], seg: [6, 24], slot: 'trim' }, c, [0, Math.PI / 2, 0]);
+            add({ prim: 'cyl', size: [0.07, 0.07, 0.006], seg: 20, slot: g }, [c[0] - 0.006, c[1], c[2]], [0, 0, Math.PI / 2]);
+            for (let k = 0; k < 3; k++) { const a = Math.PI / 2 + k * Math.PI * 2 / 3; add({ prim: 'sph', size: [0.008, 0.008, 0.008], seg: [8, 6], slot: g, tiny: true }, [c[0] + 0.001, c[1] + Math.sin(a) * 0.045, c[2] + Math.cos(a) * 0.045]); }
+        })) throw new Error('V2.3 (WP15): harborLens is taken');
+        // V2.3 (WP15): Harbor slot, the Lighthouse Keeper: a broad keeper in a knee-length glossy barked-rust oilskin worn open over a
+        // charcoal knit, its belt band tied as a rope belt, a domed sou'wester whose brim slopes down all round (short at the
+        // front, longest at the back), a small upright lamp lens on a navy cord at the chest, a rope coil slung on the right
+        // shoulder, and a navy-framed tide lens glowing with warm lamplight carried low in the right hand. Nothing on the forearms.
+        defineAgentLook('harbor', {
+            codename: 'Lighthouse Keeper',
+            concept: 'A broad lighthouse keeper in a knee-length glossy barked-rust oilskin worn open over a charcoal knit, its belt band tied as a rope belt, a domed sou\'wester with a brim that slopes down all round, and rubber boots; a small upright lamp lens hangs on a navy cord at his chest, a coil of rope is slung from his right shoulder, and he carries a ring-framed tide lens low in his right hand that glows with warm lamplight.',
+            avoid: ['artifact bracer', 'water-mage robes', 'beard', 'teal-and-gold outfit', 'ornate gold bracer, armlet or gauntlet on either forearm',
+                'ancient relic worn on the arm', 'raised-arm water-summoning pose', 'water wall or bubble shield as a worn prop', 'gold or mustard oilskin or hat',
+                'yellow oilskin with a matching sou\'wester (the stock fisherman look)',
+                'wide-brimmed hat with a long open belted coat (a duster or trench outline)', 'glowing round disc or reactor on the chest',
+                'high collar, scarf or mask under the hat brim', 'hand at the hat brim',
+                'flat wide brim pulled low over the brow (a fedora, ranger or gunslinger hat)',
+                'red or rust brimmed hat with a matching long belted coat (a red fedora-and-trench look)',
+                'glowing lens or disc held or worn at the centre of the chest', 'cyan, aqua or teal glow or preview light (water light)',
+                'any lens, plate or device in front of or beside one eye'],
+            rig: 'broad', height: 1.02, shoulderScale: 1.06, hips: 1.04,
+            stance: { kind: 'wide', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x9c3d1c, r: 0.25, m: 0.05 }, under: { c: 0x2b3036, r: 0.85 }, trim: { c: 0x203448, r: 0.6, m: 0.1 },
+                dark: { c: 0x14181c, r: 0.5 }, skin: { c: 0x7c4d31, r: 0.55 }, glove: { c: 0x4a4f57, r: 0.9 },
+                glow: { c: 0xfff0c4, e: 0xf2d48a, ei: 1 } },
+            head: { hair: null, gear: ['harborGear'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'oilskin', slot: 'base', p: { len: 0.8 } }, { m: 'collarFold', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.rubber', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: null,
+            equipment: [{ m: 'harborGear', at: 'sternum', slot: 'trim' }, { m: 'harborGear', at: 'shoulderR', slot: 'trim' }],
+            gloves: { type: 'fingerless', slot: 'glove', tips: 'skin', wrist: { m: 'coilBand', n: 1 } },
+            prop: { m: 'harborLens', hold: 'handR', slot: 'glow' },
+            motion: { tempo: 0.85, snap: 0.4, sway: 0.65, asym: 0.15 },
+            idle: { style: 'heavy', breath: [0.012, 5.6], shift: [8, 12], look: 0.25, hands: 'relaxed', tic: { clip: 'checkAmpoule', every: [8, 11] } },
+            showroom: { intro: 'lensRise', introMs: 1000, lockIn: 'pointOut', detail: ['sternum', 'head'] },
+            gestures: { c: 'palmPush', q: 'overhandThrow', e: 'palmPushDown', x: 'groundSlam', c2: 'fistPull' },
+            previews: { c: { recipe: 'beamCard' } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'coilBand' },
+            sound: { family: 'swell', wave: 'sine', base: 65, intervals: [0, 5, 12], noise: { type: 'lowpass', f: 600, q: 0.7 }, attack: 0.12, tail: 1, shimmer: 0.05, sub: 0.4, footwear: 'heavy' },
+            bot: { pool: 'standard', kit: [3, 11, 16], accent: 'glow', verbs: ['smokeChoke'] },
+            mvp: 'heroStance'
+        });
         // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
         // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.CONTROLLER until the role batch replaces each line
-        defineAgentLook('clove', { stub: true, codename: 'Encore Illusionist', avoid: ['butterflies', 'pink-and-black streetwear'],
-            palette: { base: { c: 0x2d2a3a, r: 0.55, m: 0.15 }, trim: { c: 0xe6d3a3, r: 0.4, m: 0.5 }, glow: { c: 0xff7ac6, e: 0xff7ac6, ei: 0.9 }, skin: { c: 0xe8c0a0, r: 0.55 } },
-            bot: { pool: 'standard', kit: [6, 13] } });
-        defineAgentLook('harbor', { stub: true, codename: 'Lighthouse Keeper', avoid: ['artifact bracer', 'water-mage robes'],
-            palette: { base: { c: 0x1e4e5f, r: 0.55, m: 0.15 }, trim: { c: 0xd8c27a, r: 0.4, m: 0.5 }, glow: { c: 0x38d6f0, e: 0x38d6f0, ei: 0.9 }, skin: { c: 0x7c4d31, r: 0.55 } },
-            bot: { pool: 'standard', kit: [3, 11, 13] } });
         defineAgentLook('astra', { stub: true, codename: 'Archive Astronomer', avoid: ['star circlet', 'cosmic patterns on skin'],
             palette: { base: { c: 0x2c2b55, r: 0.55, m: 0.15 }, trim: { c: 0xd4a72c, r: 0.4, m: 0.5 }, glow: { c: 0xf5c542, e: 0xf5c542, ei: 0.9 }, skin: { c: 0x5a3726, r: 0.55 } },
             bot: { pool: 'standard', kit: [13, 22] } });
