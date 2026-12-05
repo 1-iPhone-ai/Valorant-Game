@@ -19,9 +19,9 @@
 // the game's frame loop is held from the setup to the end, so no frame runs between those calls (as in the single call
 // the sheet used to make: animated world effects, a bot's spawn effect among them, stay where the first image found them).
 // V2.3 (EP-C): what is reproducible: the crops and the grids are pixel-identical from run to run (the contact sheet uses
-// only those); the full frames are not: where the world's animated decorations stand (the anti-aliased edge of an arc
-// above the bot, say) depends on when, in real time, the hold begins, so two runs' full frames differ by a few hundred
-// pixels each (as with the sheet before C17).
+// only those); the full frames are not guaranteed to be: where the world's animated decorations stand (the anti-aliased
+// edge of an arc above the bot, say) depends on when, in real time, the hold begins, so two runs' full frames can differ
+// by up to a few hundred pixels each (as with the sheet before C17), and two other runs can match.
 // --agents given with no ids (a bare --agents, or only commas) exits 2 before the boot.
 //
 // Usage (from the repository root): node tests/tools/botsheet.js --out <dir> [--size 960x540] [--tier medium]
