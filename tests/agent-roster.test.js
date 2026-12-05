@@ -28,6 +28,18 @@
 //    scene): programs == watermark == V2.2's, 0 stalls;
 //  - silhouettes (64 x 64 masks, front and 3/4) and idle feature vectors between full entries; palette pairs;
 //  - V23MATRIX rows for the coverage matrix (tests/tools/matrix.js reads them).
+// V2.3 (EP-A) adds, for the role batches (coordinator items C1, C2, C12, C21, C27, C39, C41, C46, C47, C48, E5):
+//  - bot verbs: V23.CONTRACT.botVerbs and every agent's resolved verbs equal design 10's table (C41); verbs outside the
+//    vocabulary or another pool's are rejected; the custom-module count includes the wrist (C39), a custom name takes no
+//    variant and one null-at role at most (C12); the roster-wide colour rules (E5, G8) on a planted list and on a pair
+//    planted in the registry for a moment (restored after);
+//  - seams: a look that names a custom module skips the node-count comparison (its pool count is by expansion, C1), node
+//    names are unique, and the base body's parts are picked as the last match (the body runs last; custom traps on the
+//    limb and pelvis bones no longer fail it with a misleading message, C46); every full entry's prop node clears the body
+//    by 6 mm with no crossing on its stance, idle and tic (a known contact is listed exactly, C47), and every orbiting prop
+//    clears its forearm by 1.5 cm in every clip;
+//  - PARTS: the tabard preset's skirt (C21), tanksPair p.lie (G15), agentParts.define and the cx helpers (C2, C48), a
+//    composite custom module (C12), and last, a look with a custom prop through the seams' node-count predicate (C1).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -98,9 +110,11 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
             const L = V23.core.resolve(id);
             res[id] = L ? { stub: L.stub, entryStub: !!(AGENT_LOOKS[id] && AGENT_LOOKS[id].stub), role: L.role, frozen: Object.isFrozen(L) && Object.isFrozen(L.palette) && Object.isFrozen(L.previews.c), same: V23.core.resolve(id) === L,
                 gestures: ['c', 'q', 'e', 'x'].map((s) => L.gestures[s]), recipes: ['c', 'q', 'e', 'x'].map((s) => L.previews[s].recipe), sounds: ['c', 'q', 'e', 'x'].map((s) => (L.previews[s].sound.calls || []).length),
-                introMs: V23.motion.idle(id).introMs, intro: L.showroom.intro, pool: L.bot.pool, kit: L.bot.kit.slice(), codename: L.codename, avoid: L.avoid.length } : null;
+                introMs: V23.motion.idle(id).introMs, intro: L.showroom.intro, pool: L.bot.pool, kit: L.bot.kit.slice(), codename: L.codename, avoid: L.avoid.length,
+                verbs: L.bot.verbs.slice() } : null;
         }
-        return { order: AGENT_ORDER.slice(), keysLooks, keysDefs, res, validate: V23.core.validate(), menuOpen: mainMenu.open, paused: mainMenu.paused() };
+        return { order: AGENT_ORDER.slice(), keysLooks, keysDefs, res, validate: V23.core.validate(), menuOpen: mainMenu.open, paused: mainMenu.paused(),
+            botVerbs: Object.assign({}, V23.CONTRACT.botVerbs), pools: Object.keys(BOT_POOLS) };
     });
     assert.equal(reg.order.length, 29, '29 agents in AGENT_ORDER');
     assert.deepEqual([...reg.keysDefs].sort(), [...reg.order].sort(), 'AGENT_DEFS holds exactly AGENT_ORDER');
@@ -122,6 +136,16 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     }
     assert.equal(reg.res.sage.codename, 'Crystal Medic');
     assert.equal(reg.res.omen.codename, 'Rift Infiltrator');
+    // V2.3 (EP-A, C41): the verb vocabulary, one non-rusher pool per verb, and design 10's verbs for every agent (resolve
+    // fills them in for stubs; a full entry's own verbs must match)
+    assert.deepEqual(Object.keys(reg.botVerbs).sort(), ['flashPeek', 'slowEntry', 'smokeChoke'], 'V23.CONTRACT.botVerbs holds exactly the three verbs');
+    for (const [v, p] of Object.entries(reg.botVerbs)) assert.ok(reg.pools.includes(p) && p !== 'rusher', v + ' belongs to a non-rusher pool (' + p + ')');
+    const VERBS = { flashPeek: ['kayo', 'skye', 'fade', 'cypher'], slowEntry: ['sage', 'breach', 'gekko', 'tejo', 'deadlock', 'vyse', 'veto'],
+        smokeChoke: ['omen', 'viper', 'clove', 'harbor', 'astra', 'miks'] };
+    const wantVerbs = (id) => Object.keys(VERBS).filter((v) => VERBS[v].includes(id));
+    assert.deepEqual(reg.order.filter((id) => JSON.stringify(reg.res[id].verbs) !== JSON.stringify(wantVerbs(id))).map((id) => id + ' ' + JSON.stringify(reg.res[id].verbs)), [],
+        'every agent\'s bot.verbs are design 10\'s (17 with one verb, the other 12 none)');
+    assert.equal(reg.order.filter((id) => reg.res[id].verbs.length === 0).length, 12, '12 agents carry no verb');
     for (const id of agents) {
         const r = reg.res[id];
         matrix(id, 'look entry valid (validator)', true, r.stub ? 'stub (role default ' + r.role + ')' : 'full entry, lint clean');
@@ -146,6 +170,9 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
             try { V23.core.define(id, d); } catch (e) { threw = e.message; }
             return { threw, kept: JSON.stringify(AGENT_LOOKS[id]) === before && V23.core.resolve(id) === resolved };
         };
+        // V2.3 (EP-A, C39, C12): empty custom modules registered in this page only (no look uses them, so later sections are
+        // unaffected; V23.parts.define is the run-time form of agentParts.define)
+        out.defined = ['cTestCoat', 'cTestPack', 'cTestCuff', 'cTestPiece'].map((n) => V23.parts.define(n, () => {}));
         out.broken = [
             tryDef('sage', (d) => { delete d.gloves; }),
             tryDef('sage', (d) => { d.showroom.introMs = 2000; }),
@@ -156,11 +183,46 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
             tryDef('sage', (d) => { d.stance.carry = 'juggle'; }),
             tryDef('omen', (d) => { d.motion.tempo = 2; }),
             // design 3.1: second presses are c2, q2 and e2 only
-            tryDef('omen', (d) => { d.gestures.x2 = 'fingerSnap'; })
+            tryDef('omen', (d) => { d.gestures.x2 = 'fingerSnap'; }),
+            // V2.3 (EP-A, C41): a verb outside the vocabulary; another pool's verb
+            tryDef('omen', (d) => { d.bot.verbs = ['rushPush']; }),
+            tryDef('sage', (d) => { d.bot.verbs = ['flashPeek']; }),
+            // V2.3 (EP-A, C12 a): a custom module named with a variant; (C12 b) one custom module as the outfit and the prop
+            tryDef('omen', (d) => { d.equipment = d.equipment.concat([{ m: 'cTestPiece.v', at: 'belt', slot: 'trim' }]); }),
+            tryDef('omen', (d) => { d.outfit[0].m = 'cTestPiece'; d.prop = Object.assign({}, d.prop, { m: 'cTestPiece' }); }),
+            // V2.3 (EP-A, C39): the wrist module counts toward the 2 custom modules (these two stay last: their message is checked)
+            tryDef('omen', (d) => { d.outfit[0].m = 'cTestCoat'; d.back = { m: 'cTestPack', slot: 'trim' }; d.gloves.wrist.m = 'cTestCuff'; d.fp.wrist = 'cTestCuff'; }),
+            tryDef('omen', (d) => { d.outfit[0].m = 'cTestCoat'; d.back = { m: 'cTestPack', slot: 'trim' }; d.fp.wrist = 'cTestCuff'; })
         ];
+        // V2.3 (EP-A, C12): the same module under two keys counts once (a composite: a coat and its own back piece), and a
+        // custom wrist that is the second key is accepted: define then restore Omen's entry
+        const omen0 = JSON.stringify(AGENT_LOOKS.omen);
+        const comp = JSON.parse(omen0);
+        comp.outfit[0].m = 'cTestCoat'; comp.back = { m: 'cTestCoat', slot: 'trim' }; comp.gloves.wrist.m = 'cTestCuff'; comp.fp.wrist = 'cTestCuff';
+        try { V23.core.define('omen', comp); out.composite = 'accepted'; } catch (e) { out.composite = e.message; }
+        V23.core.define('omen', JSON.parse(omen0));
+        out.compositeRestored = JSON.stringify(AGENT_LOOKS.omen) === omen0;
         let unknown = null;
         try { V23.core.define('notAnAgent', JSON.parse(JSON.stringify(AGENT_LOOKS.sage))); } catch (e) { unknown = e.message; }
         out.unknown = unknown;
+        // V2.3 (EP-A, E5 / G8): the roster-wide colour rules on a planted list (pure data, no roster entry): plain pairs under 10,
+        // pairs on a shared rig or pool under 15, glows under 10 where the bases are within 25; passing pairs say nothing
+        out.planted = V23.core._paletteRules([{ id: 'pa', rig: 'lean', pool: 'rusher', base: 0x5a6070, glow: 0xff5a36 }, { id: 'pb', rig: 'std', pool: 'sniper', base: 0x606878, glow: 0x36a0ff },
+            { id: 'pc', rig: 'lean', pool: 'armored', base: 0x4a5a7a, glow: 0xff6a40 }, { id: 'pd', rig: 'heavy', pool: 'sniper', base: 0x6a6050, glow: 0xff5a36 },
+            { id: 'pe', rig: 'compact', pool: 'sniper', base: 0x506a80, glow: 0x9a6bff }, { id: 'pf', rig: 'lean', pool: 'rusher', base: 0x5c6274, glow: 0xffd166 }]);
+        // and through validate(): chamber's stub replaced for a moment by a copy of Sage's entry (sniper pool) with a base 9 dE76
+        // from hers, then with a far base, then restored (its stub entry comes back exactly)
+        const chamber0 = JSON.stringify(AGENT_LOOKS.chamber);
+        const twin = JSON.parse(JSON.stringify(AGENT_LOOKS.sage));
+        twin.bot = { pool: 'sniper', kit: [9, 14], accent: 'glow', verbs: [] };
+        twin.palette.base.c = 0xe9e1d0;
+        V23.core.define('chamber', twin);
+        out.twinNear = V23.core.validate().filter((p) => p.rule === 'palette');
+        twin.palette.base.c = 0x355e3b;
+        V23.core.define('chamber', twin);
+        out.twinFar = V23.core.validate().filter((p) => p.rule === 'palette');
+        V23.core.define('chamber', JSON.parse(chamber0));
+        out.chamberRestored = JSON.stringify(AGENT_LOOKS.chamber) === chamber0 && V23.core.resolve('chamber').stub === true;
         out.validateAfter = V23.core.validate();
         return out;
     });
@@ -180,6 +242,34 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         assert.ok(b.kept, 'and the registry keeps the entry it had');
     }
     assert.ok(lint.unknown && /unknown agent/.test(lint.unknown), 'an id outside AGENT_DEFS is rejected');
+    // V2.3 (EP-A): what each new rejection says
+    assert.deepEqual(lint.defined, [true, true, true, true], 'the test modules registered (letters-only names)');
+    const said = (k) => lint.broken[lint.broken.length - k].threw;
+    assert.match(said(6), /bot\.verbs holds its pool's verbs/, 'C41: a verb outside the vocabulary is rejected');
+    assert.match(said(5), /bot\.verbs holds its pool's verbs/, 'C41: another pool\'s verb is rejected');
+    assert.match(said(4), /custom module cTestPiece\.v takes no \.variant or :count \(name it cTestPiece\)/, 'C12 a: a custom name takes no variant');
+    assert.match(said(3), /custom module cTestPiece takes at most one null-at role \(outfit, prop\)/, 'C12 b: one null-at role per custom module');
+    assert.ok(lint.broken.slice(-2).every((b) => /at most 2 custom modules/.test(b.threw)), 'design 3.4: the wrist module counts toward the 2 custom modules (C39)');
+    assert.equal(lint.composite, 'accepted', 'C12: one custom module in two fields counts once, a custom wrist as the second');
+    assert.ok(lint.compositeRestored, 'and Omen\'s entry was restored');
+    // V2.3 (EP-A, E5 / G8): the exact problems for the planted list, and for the pair planted in the registry
+    assert.deepEqual(lint.planted, [
+        { id: 'pa/pb', rule: 'palette', msg: 'base Lab dE76 3.2 < 10' },
+        { id: 'pa/pc', rule: 'palette', msg: 'base Lab dE76 10.6 < 15 (shared rig lean)' },
+        { id: 'pa/pc', rule: 'palette', msg: 'glow Lab dE76 7.3 < 10 (bases 10.6 apart, within 25)' },
+        { id: 'pa/pd', rule: 'palette', msg: 'glow Lab dE76 0.0 < 10 (bases 20.4 apart, within 25)' },
+        { id: 'pa/pe', rule: 'palette', msg: 'base Lab dE76 8.0 < 10' },
+        { id: 'pa/pf', rule: 'palette', msg: 'base Lab dE76 1.5 < 15 (shared rig lean and pool rusher)' },
+        { id: 'pb/pe', rule: 'palette', msg: 'base Lab dE76 6.8 < 15 (shared pool sniper)' },
+        { id: 'pb/pf', rule: 'palette', msg: 'base Lab dE76 2.7 < 10' },
+        { id: 'pc/pe', rule: 'palette', msg: 'base Lab dE76 9.6 < 10' },
+        { id: 'pc/pf', rule: 'palette', msg: 'base Lab dE76 9.8 < 15 (shared rig lean)' },
+        { id: 'pe/pf', rule: 'palette', msg: 'base Lab dE76 7.3 < 10' }
+    ], 'E5: the colour rules on the planted list');
+    assert.deepEqual(lint.twinNear, [{ id: 'sage/chamber', rule: 'palette', msg: 'base Lab dE76 9.0 < 15 (shared rig lean)' },
+        { id: 'sage/chamber', rule: 'palette', msg: 'glow Lab dE76 0.0 < 10 (bases 9.0 apart, within 25)' }], 'E5: validate() reports a near pair of full entries');
+    assert.deepEqual(lint.twinFar, [], 'E5: and nothing once the bases are far apart');
+    assert.ok(lint.chamberRestored, 'chamber\'s stub entry was restored');
     assert.deepEqual(lint.validateAfter, [], 'the roster still validates after the rejected entries');
 
     // ---- builds: no Math.random once the pool exists, budgets, deterministic hashes, build times ---------------------
@@ -259,7 +349,8 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.ok(builds.fpCached, 'fpArms is cached per agent');
     assert.ok(builds.fpTaken <= 2 * 29, 'one arm set (2 geometries) per agent at most: ' + builds.fpTaken);
     console.log('# pool', JSON.stringify(builds.poolSize), 'sized in', builds.poolNeedsMs.toFixed(1), 'ms, made in', builds.pool.madeMs.toFixed(1), 'ms');
-    // the pool's node count, read from the entries without expanding them, is exactly what the built figures hold
+    // the pool's node count, read from the entries, or by expansion for a look that names a custom module (V2.3 (EP-A,
+    // C1)), is exactly what the built figures hold
     const shownMeshes = reg.order.reduce((n, id) => n + 11 + builds.show[id].nodes, 0);
     assert.equal(builds.poolSize.showMeshes, shownMeshes, 'the pool counts each agent\'s show meshes exactly (11 bones + its nodes)');
     // medians: the true middle (the mean of the two middle values for an even count)
@@ -431,7 +522,7 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
 
     // ---- seams and clearances on the show LODs' primitives (no coincident or grazing shells) ---------------------------
     const seams = await evaluate(() => {
-        const R0 = V23.parts.rig().rest, out = { problems: [], pairs: 0, checked: {} };
+        const R0 = V23.parts.rig().rest, out = { problems: [], pairs: 0, checked: {}, traps: {}, keys: {}, clear: {} };
         const bad = (id, what) => out.problems.push(id + ': ' + what);
         const S1 = new THREE.Vector3(1, 1, 1);
         // a primitive's frame (position and rotation; non-uniformly scaled primitives are left out of the cylinder pairs)
@@ -440,10 +531,87 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         const axisOf = (s) => new THREE.Vector3(0, 1, 0).transformDirection(frame(s));
         const keyOf = (s) => (s.node !== undefined && s.node !== null ? 'n:' + s.node : 'b' + (s.bone === undefined ? 0 : s.bone));
         const uniform = (s) => !s.scl || s.scl.every((v) => Math.abs(v - 1) < 1e-9);
+        const near = (s, p) => new THREE.Vector3(...s.at).distanceTo(new THREE.Vector3(p[0], p[1], p[2])) < 1e-6;
+        // V2.3 (EP-A, C46): sections (2)-(4) on one look's primitives, reporting through report(what). The base body runs after
+        // every module (_expand), so each body part is the LAST primitive its pick matches: a custom part on a limb or pelvis
+        // bone comes earlier and is never taken for the body's own (the old first or longest match could take a strap for
+        // the sleeve and fail with a misleading message). A missing part is reported, not thrown.
+        function check(X, report, log) {
+            const P = X.prims, done = [];
+            // (2) each arm: a capsule (the dome on the sleeve's axis at its top end, the same radius and columns) and, unless a
+            // rolled sleeve's roll covers it, an elbow of two shells on the pivot: a hemisphere coaxial with the upper arm and
+            // in phase with it, 9 mm or more proud of both limb ends, and a whole ball inside it, coaxial with the forearm
+            for (const side of ['R', 'L']) {
+                const up = side === 'R' ? 3 : 5, fo = up + 1, el = side === 'R' ? R0.elbowR : R0.elbowL;
+                const arm = P.filter((s) => s.prim === 'cyl' && s.bone === up && s.node === undefined).pop();
+                const fore = P.filter((s) => s.prim === 'cyl' && s.bone === fo && s.node === undefined && !s.hand).pop();
+                if (!arm || !fore) { report(side + ': no upper-arm/forearm cylinder'); continue; }
+                const top = new THREE.Vector3(0, arm.size[2] / 2, 0).applyMatrix4(frame(arm));
+                const dome = P.filter((s) => s.prim === 'sph' && s.bone === up && s.hemi === 0.5 && near(s, top.toArray())).pop();
+                if (!dome) report(side + ': no capsule dome on the sleeve\'s top end');
+                else if (Math.abs(dome.size[0] - arm.size[0]) > 1e-9 || dome.seg[0] !== arm.seg || axisOf(dome).dot(axisOf(arm)) < 0.999999) report(side + ': the capsule dome does not share the sleeve\'s end ring');
+                const upper = P.filter((s) => s.prim === 'sph' && s.bone === up && s.hemi === 0.5 && near(s, el)).pop();
+                const ball = P.filter((s) => s.prim === 'sph' && !s.hemi && s.bone === fo && near(s, el)).pop();
+                if (X.flags.rolled) { if (upper || ball) report(side + ': an elbow joint under a rolled sleeve'); }
+                else if (!upper || !ball) report(side + ': the elbow joint is missing a shell');
+                else {
+                    const proud = upper.size[0] - Math.max(arm.size[1], fore.size[0]);
+                    if (proud < 0.009) report(side + ': the elbow is only ' + (proud * 1000).toFixed(1) + ' mm proud of the limbs');
+                    if (upper.seg[0] !== arm.seg || axisOf(upper).dot(axisOf(arm)) < 0.999999) report(side + ': the elbow hemisphere is not coaxial and in phase with the upper arm');
+                    if (ball.seg[0] !== fore.seg || axisOf(ball).dot(axisOf(fore)) < 0.999999) report(side + ': the elbow ball is not coaxial and in phase with the forearm');
+                    if (!(ball.size[0] < upper.size[0] && ball.size[0] >= fore.size[0] + 0.009 && ball.size[0] > arm.size[1] + 0.004)) report(side + ': the forearm ball does not sit inside the hemisphere and proud of both limbs');
+                }
+                // (3) every open dome on the upper arm (a shoulder cap, or any module's dome there) clears the capsule everywhere
+                // by 6 mm (a real grazing rule: the message names the dome, not a shoulder cap, since a custom part can be one)
+                for (const cap of P.filter((s) => s.prim === 'sph' && s.bone === up && s.hemi > 0.5 && s.hemi < 1)) {
+                    const F = frame(cap), a = new THREE.Vector3(...el), b = top, ab = b.clone().sub(a), L2 = ab.lengthSq();
+                    let min = 1e9;
+                    for (let j = 0; j <= 24; j++) for (let k = 0; k < 48; k++) {
+                        const th = Math.PI * cap.hemi * j / 24, ph = k / 48 * Math.PI * 2;
+                        const q = new THREE.Vector3(-Math.cos(ph) * Math.sin(th) * cap.size[0], Math.cos(th) * cap.size[1], Math.sin(ph) * Math.sin(th) * cap.size[2]).applyMatrix4(F);
+                        const t = Math.max(0, Math.min(1, q.clone().sub(a).dot(ab) / L2));
+                        const dist = q.distanceTo(a.clone().add(ab.clone().multiplyScalar(t))) - (arm.size[1] + (arm.size[0] - arm.size[1]) * t);
+                        if (dist < min) min = dist;
+                    }
+                    if (min < 0.006) report(side + ': an open dome on the upper arm (hemi ' + cap.hemi + ' at ' + cap.at.map((v) => v.toFixed(3)) + ') comes within ' + (min * 1000).toFixed(1) + ' mm of the sleeve');
+                    if (log) log('cap', (min * 1000).toFixed(1));
+                }
+            }
+            done.push('arms');
+            // (4) the pelvis floor holds both thighs' cross-sections with a centimetre to spare (rest pose)
+            const pel = P.filter((s) => s.prim === 'lathe' && s.bone === 0).pop();
+            if (!pel) report('no pelvis shell');
+            else {
+                const fy = pel.pts[1][1], Rx = pel.pts[1][0], Rz = Rx * (pel.scl ? pel.scl[2] : 1);
+                for (const bone of [9, 11]) {
+                    const th = P.filter((s) => s.prim === 'cyl' && s.bone === bone && s.node === undefined).pop();
+                    if (!th) { report('no thigh cylinder on bone ' + bone); continue; }
+                    const h = th.size[2], u = axisOf(th), c0 = new THREE.Vector3(...th.at);
+                    const t = (fy - c0.y) / u.y, c = c0.clone().add(u.clone().multiplyScalar(t)), r = th.size[1] + (th.size[0] - th.size[1]) * (t + h / 2) / h;
+                    let worst = 1e9;
+                    for (let k = 0; k < 64; k++) {
+                        const a = k / 64 * Math.PI * 2, qx = c.x + Math.cos(a) * r / Math.abs(u.y), qz = c.z + Math.sin(a) * r;
+                        // the gap to the floor's rim along the ray from the pelvis's centre through the point
+                        const e = Math.sqrt((qx / Rx) * (qx / Rx) + (qz / Rz) * (qz / Rz));
+                        worst = Math.min(worst, (1 - e) * Math.hypot(qx, qz) / e);
+                    }
+                    // (a NaN fails too)
+                    if (!(worst >= 0.01)) report('thigh ' + bone + ' passes the pelvis floor only ' + (worst * 1000).toFixed(1) + ' mm inside its rim');
+                    if (log) log('floor', (worst * 1000).toFixed(1));
+                }
+            }
+            done.push('pelvis');
+            return done;
+        }
         for (const id of AGENT_ORDER) {
             const look = V23.core.resolve(id), X = V23.parts._prims(look, 'show'), P = X.prims;
             const done = [];
-            if (X.nodeCount !== X.nodes.length) bad(id, 'node count from the entry ' + X.nodeCount + ' != ' + X.nodes.length);
+            // V2.3 (EP-A, C1): a null node count means the look names a custom module and the pool counts its show nodes by
+            // expansion (_poolNeeds); the built figure has one mesh per expanded node, so there is nothing left to compare
+            // here (the builds section checks the pool against the built figures). Node names stay unique either way (a
+            // custom module that names a node itself bypasses _node's dedupe)
+            if (X.nodeCount !== null && X.nodeCount !== X.nodes.length) bad(id, 'node count from the entry ' + X.nodeCount + ' != ' + X.nodes.length);
+            if (new Set(X.nodes.map((n) => n.name)).size !== X.nodes.length) bad(id, 'duplicate node names ' + X.nodes.map((n) => n.name).join(','));
             // (1) coaxial cylinders on one node: at least 6 mm apart (less any tilt) where they overlap, and facing caps of
             // cylinders that do not overlap at least 3 mm apart across the whole cap
             const cyl = P.filter((s) => s.prim === 'cyl' && uniform(s));
@@ -466,89 +634,215 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
                 } else if (!a.open && !b.open && -ov - 2 * rmax * tilt < 0.003) bad(id, 'stacked caps on ' + keyOf(a) + ' ' + (-ov * 1000).toFixed(1) + ' mm apart, tilted ' + tilt.toFixed(3));
             }
             done.push('cylinders');
-            // (2) each arm: a capsule (the dome on the sleeve's axis at its top end, the same radius and columns) and, unless a
-            // rolled sleeve's roll covers it, an elbow of two shells on the pivot: a hemisphere coaxial with the upper arm and
-            // in phase with it, 9 mm or more proud of both limb ends, and a whole ball inside it, coaxial with the forearm
-            const near = (s, p) => new THREE.Vector3(...s.at).distanceTo(new THREE.Vector3(p[0], p[1], p[2])) < 1e-6;
-            for (const side of ['R', 'L']) {
-                const up = side === 'R' ? 3 : 5, fo = up + 1, el = side === 'R' ? R0.elbowR : R0.elbowL;
-                const arm = P.filter((s) => s.prim === 'cyl' && s.bone === up && s.node === undefined).sort((x, y) => y.size[2] - x.size[2])[0];
-                const fore = P.filter((s) => s.prim === 'cyl' && s.bone === fo && s.node === undefined && !s.hand).sort((x, y) => y.size[2] - x.size[2])[0];
-                const top = new THREE.Vector3(0, arm.size[2] / 2, 0).applyMatrix4(frame(arm));
-                const dome = P.find((s) => s.prim === 'sph' && s.bone === up && s.hemi === 0.5 && near(s, top.toArray()));
-                if (!dome) bad(id, side + ': no capsule dome on the sleeve\'s top end');
-                else if (Math.abs(dome.size[0] - arm.size[0]) > 1e-9 || dome.seg[0] !== arm.seg || axisOf(dome).dot(axisOf(arm)) < 0.999999) bad(id, side + ': the capsule dome does not share the sleeve\'s end ring');
-                const upper = P.find((s) => s.prim === 'sph' && s.bone === up && s.hemi === 0.5 && near(s, el));
-                const ball = P.find((s) => s.prim === 'sph' && !s.hemi && s.bone === fo && near(s, el));
-                if (X.flags.rolled) { if (upper || ball) bad(id, side + ': an elbow joint under a rolled sleeve'); }
-                else if (!upper || !ball) bad(id, side + ': the elbow joint is missing a shell');
-                else {
-                    const proud = upper.size[0] - Math.max(arm.size[1], fore.size[0]);
-                    if (proud < 0.009) bad(id, side + ': the elbow is only ' + (proud * 1000).toFixed(1) + ' mm proud of the limbs');
-                    if (upper.seg[0] !== arm.seg || axisOf(upper).dot(axisOf(arm)) < 0.999999) bad(id, side + ': the elbow hemisphere is not coaxial and in phase with the upper arm');
-                    if (ball.seg[0] !== fore.seg || axisOf(ball).dot(axisOf(fore)) < 0.999999) bad(id, side + ': the elbow ball is not coaxial and in phase with the forearm');
-                    if (!(ball.size[0] < upper.size[0] && ball.size[0] >= fore.size[0] + 0.009 && ball.size[0] > arm.size[1] + 0.004)) bad(id, side + ': the forearm ball does not sit inside the hemisphere and proud of both limbs');
-                }
-                // (3) a shoulder cap (an open dome on the upper arm) clears the capsule everywhere by 6 mm
-                for (const cap of P.filter((s) => s.prim === 'sph' && s.bone === up && s.hemi > 0.5 && s.hemi < 1)) {
-                    const F = frame(cap), a = new THREE.Vector3(...el), b = top, ab = b.clone().sub(a), L2 = ab.lengthSq();
-                    let min = 1e9;
-                    for (let j = 0; j <= 24; j++) for (let k = 0; k < 48; k++) {
-                        const th = Math.PI * cap.hemi * j / 24, ph = k / 48 * Math.PI * 2;
-                        const q = new THREE.Vector3(-Math.cos(ph) * Math.sin(th) * cap.size[0], Math.cos(th) * cap.size[1], Math.sin(ph) * Math.sin(th) * cap.size[2]).applyMatrix4(F);
-                        const t = Math.max(0, Math.min(1, q.clone().sub(a).dot(ab) / L2));
-                        const dist = q.distanceTo(a.clone().add(ab.clone().multiplyScalar(t))) - (arm.size[1] + (arm.size[0] - arm.size[1]) * t);
-                        if (dist < min) min = dist;
-                    }
-                    if (min < 0.006) bad(id, side + ': the shoulder cap comes within ' + (min * 1000).toFixed(1) + ' mm of the sleeve');
-                    (out.checked.cap = out.checked.cap || []).push(id + ' ' + (min * 1000).toFixed(1));
-                }
-            }
-            done.push('arms');
-            // (4) the pelvis floor holds both thighs' cross-sections with a centimetre to spare (rest pose)
-            const pel = P.find((s) => s.prim === 'lathe' && s.bone === 0), fy = pel.pts[1][1], Rx = pel.pts[1][0], Rz = Rx * (pel.scl ? pel.scl[2] : 1);
-            for (const bone of [9, 11]) {
-                const th = P.filter((s) => s.prim === 'cyl' && s.bone === bone).sort((x, y) => y.size[2] - x.size[2])[0];
-                const F = frame(th), h = th.size[2], u = axisOf(th), c0 = new THREE.Vector3(...th.at);
-                const t = (fy - c0.y) / u.y, c = c0.clone().add(u.clone().multiplyScalar(t)), r = th.size[1] + (th.size[0] - th.size[1]) * (t + h / 2) / h;
-                let worst = 1e9;
-                for (let k = 0; k < 64; k++) {
-                    const a = k / 64 * Math.PI * 2, qx = c.x + Math.cos(a) * r / Math.abs(u.y), qz = c.z + Math.sin(a) * r;
-                    // the gap to the floor's rim along the ray from the pelvis's centre through the point
-                    const e = Math.sqrt((qx / Rx) * (qx / Rx) + (qz / Rz) * (qz / Rz));
-                    worst = Math.min(worst, (1 - e) * Math.hypot(qx, qz) / e);
-                }
-                if (worst < 0.01) bad(id, 'thigh ' + bone + ' passes the pelvis floor only ' + (worst * 1000).toFixed(1) + ' mm inside its rim');
-                (out.checked.floor = out.checked.floor || []).push(id + ' ' + (worst * 1000).toFixed(1));
-            }
-            done.push('pelvis');
+            // (2)-(4)
+            for (const k of check(X, (w) => bad(id, w), (kind, mm) => (out.checked[kind] = out.checked[kind] || []).push(id + ' ' + mm))) done.push(k);
             out.checked[id] = done;
         }
-        // (5) Omen's rift key, in his right forearm's frame (where it orbits), stays 1.5 cm or more outside every vertex of
-        // the forearm mesh and the right hand, over the idle, the intro, the lock-in, the MVP pose and every slot clip
-        const root = V23.core.build('omen', 'show'), v = root.userData.v23, fo = v.bones[4], hand = v.nodes.handR, prop = v.nodes.prop;
+        // V2.3 (EP-A, C46): page-only trap modules (letters-only names no agent uses), each one shape where a first or longest
+        // match took it for the body's own part: a reel drum on the pelvis bone, a strap tube along the upper arm (longer
+        // than it), a cuff tube along the forearm, a hemisphere on the elbow pivot, a rod along the thigh (longer than it).
+        // Each is added to a copy of Omen (sleeves not rolled) and of Sage (rolled, with shoulder caps): the body checks
+        // find nothing. (Not the elbow trap on Sage: under a rolled sleeve a dome at the elbow pivot is what (2) forbids.)
+        // A stud dome on the upper arm grazes the sleeve for real and stays reported, under its own name.
+        const put = (s) => function (cx) { cx.out.push(Object.assign({ rot: null, slot: 'trim' }, JSON.parse(JSON.stringify(s)))); };
+        const TRAPS = {
+            seamTrapLathe: { prim: 'lathe', size: null, at: [-0.27, 0.95, 0], rot: [0, 0, Math.PI / 2], bone: 0, seg: 12, pts: [[0.0, -0.03], [0.045, -0.03], [0.045, 0.03], [0.0, 0.03]] },
+            seamTrapArm: { prim: 'cyl', size: [0.018, 0.018, 0.31], at: [0.55, 1.4, 0], rot: [0, 0, 0.05], bone: 3, seg: 8 },
+            seamTrapFore: { prim: 'cyl', size: [0.02, 0.02, 0.27], at: [0.55, 1.12, 0], rot: null, bone: 4, seg: 8 },
+            seamTrapElbow: { prim: 'sph', size: [0.07, 0.07, 0.07], at: R0.elbowR.slice(), rot: [Math.PI, 0, 0], bone: 3, hemi: 0.5, seg: [10, 4] },
+            seamTrapThigh: { prim: 'cyl', size: [0.015, 0.015, 0.5], at: [0.34, 0.7, 0], rot: null, bone: 9, seg: 8 },
+            seamTrapDome: { prim: 'sph', size: [0.02, 0.02, 0.02], at: [0.5, 1.38, 0], rot: [0, 0, -Math.PI / 2], bone: 3, hemi: 0.7, seg: [8, 5] }
+        };
+        out.trapDefined = Object.keys(TRAPS).map((n) => V23.parts.define(n, put(TRAPS[n])));
+        const withTrap = (id, m) => { const L = JSON.parse(JSON.stringify(V23.core.resolve(id))); L.equipment = L.equipment.concat([{ m: m, at: 'belt', slot: 'trim' }]); return L; };
+        const runTrap = (id, m) => { const P = []; check(V23.parts._prims(withTrap(id, m), 'show'), (w) => P.push(w)); return P; };
+        for (const m of ['seamTrapLathe', 'seamTrapArm', 'seamTrapFore', 'seamTrapElbow', 'seamTrapThigh']) out.traps['omen+' + m] = runTrap('omen', m);
+        for (const m of ['seamTrapLathe', 'seamTrapArm', 'seamTrapFore', 'seamTrapThigh']) out.traps['sage+' + m] = runTrap('sage', m);
+        out.trapDome = runTrap('sage', 'seamTrapDome');
+        // (5) an orbiting prop (hold orbitR: Omen's rift key, and any full entry's), in the right forearm's frame where it
+        // orbits, stays 1.5 cm or more outside every vertex of the forearm mesh and the right hand, over the idle, the intro,
+        // the lock-in, the MVP pose and every slot clip. V2.3 (EP-A, C47): for every full entry with that hold
         const inv = new THREE.Matrix4(), m = new THREE.Matrix4(), p = new THREE.Vector3();
         const ext = (mesh, into) => { m.multiplyMatrices(inv, mesh.matrixWorld); const a = mesh.geometry.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(m); if (p.x < into[0]) into[0] = p.x; if (p.x > into[1]) into[1] = p.x; } };
-        let gap = 1e9, samples = 0;
-        for (const clip of ['idle', 'intro', 'lockIn', 'mvp', 'c', 'q', 'e', 'x']) for (let t = 0; t < 6; t += 0.05) {
-            V23.motion.sample('omen', clip, t, root);
-            root.updateMatrixWorld(true);
-            inv.copy(fo.matrixWorld).invert();
-            const k = [1e9, -1e9], h = [1e9, -1e9];
-            ext(prop, k); ext(hand, h); ext(fo, h);
-            gap = Math.min(gap, k[0] - h[1]);
-            samples++;
+        for (const id of AGENT_ORDER) {
+            const look = V23.core.resolve(id);
+            if (look.stub || look.prop.hold !== 'orbitR') continue;
+            const root = V23.core.build(id, 'show'), v = root.userData.v23, fo = v.bones[4], hand = v.nodes.handR, prop = v.nodes.prop;
+            if (!prop) { bad(id, 'the orbiting prop is not a \'prop\' node'); continue; }
+            let gap = 1e9, samples = 0;
+            for (const clip of ['idle', 'intro', 'lockIn', 'mvp', 'c', 'q', 'e', 'x']) for (let t = 0; t < 6; t += 0.05) {
+                V23.motion.sample(id, clip, t, root);
+                root.updateMatrixWorld(true);
+                inv.copy(fo.matrixWorld).invert();
+                const k = [1e9, -1e9], h = [1e9, -1e9];
+                ext(prop, k); ext(hand, h); ext(fo, h);
+                gap = Math.min(gap, k[0] - h[1]);
+                samples++;
+            }
+            V23.motion.sample(id, 'idle', 0, root);
+            out.keys[id] = { parent: prop.parent === fo, gap, samples };
         }
-        V23.motion.sample('omen', 'idle', 0, root);
-        out.key = { parent: prop.parent === fo, gap, samples };
+        out.key = out.keys.omen;
+        // (6) V2.3 (EP-A, C47): every full entry's prop node (and everything under it: Sage's shards) against the rest of its
+        // own show figure (every visible mesh but the holding hand's, for a hand hold), on the stance, the idle from 0 to
+        // max(12, tic.every[1] + 1) s every 0.1 s and the tic clip every 0.05 s: the closest vertex-to-triangle distance both
+        // ways and the triangle edges that cross a triangle both ways (Moller-Trumbore), within the prop's box grown by 3 cm.
+        // A contact is a body part (bone or node) closer than 6 mm or crossed, named with the clip it happens in.
+        function d2PT(px, py, pz, A, ia, ib, ic) {
+            const ax = A[ia], ay = A[ia + 1], az = A[ia + 2], bx = A[ib], by = A[ib + 1], bz = A[ib + 2], cx = A[ic], cy = A[ic + 1], cz = A[ic + 2];
+            const abx = bx - ax, aby = by - ay, abz = bz - az, acx = cx - ax, acy = cy - ay, acz = cz - az, apx = px - ax, apy = py - ay, apz = pz - az;
+            const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
+            let qx, qy, qz;
+            if (d1 <= 0 && d2 <= 0) { qx = ax; qy = ay; qz = az; } else {
+                const bpx = px - bx, bpy = py - by, bpz = pz - bz, d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
+                if (d3 >= 0 && d4 <= d3) { qx = bx; qy = by; qz = bz; } else {
+                    const vc = d1 * d4 - d3 * d2;
+                    if (vc <= 0 && d1 >= 0 && d3 <= 0) { const t = d1 / (d1 - d3); qx = ax + t * abx; qy = ay + t * aby; qz = az + t * abz; } else {
+                        const cpx = px - cx, cpy = py - cy, cpz = pz - cz, d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
+                        if (d6 >= 0 && d5 <= d6) { qx = cx; qy = cy; qz = cz; } else {
+                            const vb = d5 * d2 - d1 * d6;
+                            if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); qx = ax + w * acx; qy = ay + w * acy; qz = az + w * acz; } else {
+                                const va = d3 * d6 - d5 * d4;
+                                if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); qx = bx + w * (cx - bx); qy = by + w * (cy - by); qz = bz + w * (cz - bz); }
+                                else { const den = 1 / (va + vb + vc), v = vb * den, w = vc * den; qx = ax + abx * v + acx * w; qy = ay + aby * v + acy * w; qz = az + abz * v + acz * w; }
+                            }
+                        }
+                    }
+                }
+            }
+            const dx = px - qx, dy = py - qy, dz = pz - qz;
+            return dx * dx + dy * dy + dz * dz;
+        }
+        function segTri(P, ip, iq, A, ia, ib, ic) {
+            const ox = P[ip], oy = P[ip + 1], oz = P[ip + 2], dx = P[iq] - ox, dy = P[iq + 1] - oy, dz = P[iq + 2] - oz;
+            const e1x = A[ib] - A[ia], e1y = A[ib + 1] - A[ia + 1], e1z = A[ib + 2] - A[ia + 2], e2x = A[ic] - A[ia], e2y = A[ic + 1] - A[ia + 1], e2z = A[ic + 2] - A[ia + 2];
+            const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x, a = e1x * hx + e1y * hy + e1z * hz;
+            if (Math.abs(a) < 1e-12) return false;
+            const f = 1 / a, sx = ox - A[ia], sy = oy - A[ia + 1], sz = oz - A[ia + 2], u = f * (sx * hx + sy * hy + sz * hz);
+            if (u < 0 || u > 1) return false;
+            const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = f * (dx * qx + dy * qy + dz * qz);
+            if (v < 0 || u + v > 1) return false;
+            const t = f * (e2x * qx + e2y * qy + e2z * qz);
+            return t > 1e-6 && t < 1 - 1e-6;
+        }
+        const visible = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+        const wv = new THREE.Vector3();
+        function soup(meshes) {
+            let nv = 0, nt = 0;
+            for (const mm of meshes) { const g = mm.geometry, a = g.attributes.position; if (!a) continue; nv += a.count; nt += g.index ? g.index.count / 3 : a.count / 3; }
+            const P = new Float32Array(nv * 3), T = new Int32Array(nt * 3), who = new Int32Array(nt);
+            let ov = 0, ot = 0;
+            meshes.forEach((mm, mi) => {
+                const g = mm.geometry, a = g.attributes.position;
+                if (!a) return;
+                for (let i = 0; i < a.count; i++) { wv.fromBufferAttribute(a, i).applyMatrix4(mm.matrixWorld); P[(ov + i) * 3] = wv.x; P[(ov + i) * 3 + 1] = wv.y; P[(ov + i) * 3 + 2] = wv.z; }
+                const n = g.index ? g.index.count : a.count;
+                for (let k = 0; k < n; k++) T[ot * 3 + k] = (ov + (g.index ? g.index.getX(k) : k)) * 3;
+                for (let k = 0; k < n / 3; k++) who[ot + k] = mi;
+                ov += a.count; ot += n / 3;
+            });
+            return { P, T, who, nt };
+        }
+        function clearance(root, info, look) {
+            const hold = look.prop && look.prop.hold, propSet = new Set(), skip = new Set();
+            info.nodes.prop.traverse((o) => propSet.add(o));
+            const holder = hold === 'handR' ? info.nodes.handR : hold === 'handL' ? info.nodes.handL : null;
+            if (holder) holder.traverse((o) => skip.add(o));
+            const pm = [], bm = [];
+            root.traverse((o) => { if (!o.isMesh || !visible(o)) return; if (propSet.has(o)) pm.push(o); else if (!skip.has(o)) bm.push(o); });
+            const S = soup(pm), B = soup(bm), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+            for (let i = 0; i < S.P.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], S.P[i + k] - 0.03); hi[k] = Math.max(hi[k], S.P[i + k] + 0.03); }
+            const nearT = [];
+            for (let t = 0; t < B.nt; t++) {
+                const a = B.T[t * 3], b = B.T[t * 3 + 1], c = B.T[t * 3 + 2];
+                let ok = true;
+                for (let k = 0; k < 3 && ok; k++) if (Math.max(B.P[a + k], B.P[b + k], B.P[c + k]) < lo[k] || Math.min(B.P[a + k], B.P[b + k], B.P[c + k]) > hi[k]) ok = false;
+                if (ok) nearT.push(t);
+            }
+            const label = (mi) => { const wm = bm[mi], bi = info.bones.indexOf(wm); if (bi >= 0) return 'bone' + bi; const k = Object.keys(info.nodes).find((kk) => info.nodes[kk] === wm); if (k) return k;
+                const pk = wm.parent && Object.keys(info.nodes).find((kk) => info.nodes[kk] === wm.parent); return pk ? 'child:' + pk : (wm.parent && info.bones.indexOf(wm.parent) >= 0 ? 'child:bone' + info.bones.indexOf(wm.parent) : 'mesh' + mi); };
+            const per = {};
+            const note = (mi, d2, x) => { const l = label(mi), e = per[l] || (per[l] = { mm: 1e9, cross: 0 }); if (d2 !== null) e.mm = Math.min(e.mm, Math.sqrt(d2) * 1000); e.cross += x; };
+            let best = 1e9, cross = 0;
+            for (const t of nearT) {
+                const a = B.T[t * 3], b = B.T[t * 3 + 1], c = B.T[t * 3 + 2];
+                for (let i = 0; i < S.P.length; i += 3) { const d = d2PT(S.P[i], S.P[i + 1], S.P[i + 2], B.P, a, b, c); note(B.who[t], d, 0); if (d < best) best = d; }
+                for (let u = 0; u < S.nt; u++) {
+                    const q0 = S.T[u * 3], q1 = S.T[u * 3 + 1], q2 = S.T[u * 3 + 2];
+                    if (segTri(S.P, q0, q1, B.P, a, b, c) || segTri(S.P, q1, q2, B.P, a, b, c) || segTri(S.P, q2, q0, B.P, a, b, c)) { cross++; note(B.who[t], null, 1); }
+                    if (segTri(B.P, a, b, S.P, q0, q1, q2) || segTri(B.P, b, c, S.P, q0, q1, q2) || segTri(B.P, c, a, S.P, q0, q1, q2)) { cross++; note(B.who[t], null, 1); }
+                }
+            }
+            const seen = new Set();
+            for (const t of nearT) for (let j = 0; j < 3; j++) {
+                const i = B.T[t * 3 + j];
+                if (seen.has(i)) continue;
+                seen.add(i);
+                for (let u = 0; u < S.nt; u++) { const d = d2PT(B.P[i], B.P[i + 1], B.P[i + 2], S.P, S.T[u * 3], S.T[u * 3 + 1], S.T[u * 3 + 2]); note(B.who[t], d, 0); if (d < best) best = d; }
+            }
+            return { gap: cross ? 0 : Math.sqrt(best), cross, per };
+        }
+        const steps = (end, dt) => Array.from({ length: Math.round(end / dt) + 1 }, (_, i) => i * dt);
+        for (const id of AGENT_ORDER) {
+            const look = V23.core.resolve(id);
+            if (look.stub) continue;
+            const root = V23.core.build(id, 'show'), v = root.userData.v23;
+            if (!v.nodes.prop) { bad(id, 'a full entry\'s prop is a \'prop\' node'); continue; }
+            const tic = look.idle.tic, runs = [['stance', [0]], ['idle', steps(Math.max(12, (tic && tic.every ? tic.every[1] : 0) + 1), 0.1)]];
+            if (tic && tic.clip) runs.push(['tic:' + tic.clip, steps(1, 0.05)]);
+            const contacts = {};
+            let worst = null, samples = 0;
+            for (const [clip, ts] of runs) for (const t of ts) {
+                V23.motion.sample(id, clip, t, root);
+                root.updateMatrixWorld(true);
+                const c = clearance(root, v, look);
+                samples++;
+                for (const [l, e] of Object.entries(c.per)) if (e.cross > 0 || e.mm < 6) {
+                    const k = contacts[l + '@' + clip] || (contacts[l + '@' + clip] = { mm: 1e9, cross: 0, t: [t, t] });
+                    k.mm = Math.min(k.mm, e.mm); k.cross += e.cross; k.t[1] = t;
+                }
+                if (!worst || c.gap < worst.gap || (c.gap === worst.gap && c.cross > worst.cross)) worst = { clip: clip, t: +t.toFixed(2), gap: c.gap, mm: c.gap > 1 ? '>30' : +(c.gap * 1000).toFixed(1), cross: c.cross };
+            }
+            // information only: the casts and the showroom clips (one-hand casts and intros move parts through the arms by
+            // design; these stay on the contact sheet's eye check)
+            const info = {};
+            for (const clip of ['c', 'q', 'e', 'x', 'intro', 'lockIn', 'mvp']) {
+                let mn = 1e9, x = 0;
+                for (const t of steps(2.5, 0.1)) { V23.motion.sample(id, clip, t, root); root.updateMatrixWorld(true); const c = clearance(root, v, look); mn = Math.min(mn, c.gap); x += c.cross; }
+                info[clip] = (mn > 1 ? '>30' : (mn * 1000).toFixed(1)) + ' mm' + (x ? ', ' + x + ' crossings' : '');
+            }
+            V23.motion.sample(id, 'idle', 0, root);
+            out.clear[id] = { contacts: Object.keys(contacts).sort(), detail: Object.keys(contacts).sort().map((k) => k + ' ' + contacts[k].mm.toFixed(1) + ' mm, ' + contacts[k].cross + ' crossings, t ' + contacts[k].t.map((x) => x.toFixed(2)).join('-')), worst, samples, info };
+        }
         return out;
     });
-    console.log('# seams: ' + seams.pairs + ' coaxial cylinder pairs checked; shoulder caps clear by (mm)', (seams.checked.cap || []).join(', '), '| pelvis floor margins (mm)',
-        [...new Set((seams.checked.floor || []).map((s) => s.split(' ')[1]))].join(', '), '| rift key gap', (seams.key.gap * 1000).toFixed(1), 'mm over', seams.key.samples, 'samples');
+    console.log('# seams: ' + seams.pairs + ' coaxial cylinder pairs checked; open domes on the upper arms clear by (mm)', (seams.checked.cap || []).join(', '), '| pelvis floor margins (mm)',
+        [...new Set((seams.checked.floor || []).map((s) => s.split(' ')[1]))].join(', '), '| orbiting props', Object.entries(seams.keys).map(([id, k]) => id + ' ' + (k.gap * 1000).toFixed(1) + ' mm over ' + k.samples + ' samples').join(', '));
     assert.deepEqual(seams.problems, [], 'no coincident or grazing shells, capsule shoulders, elbow balls, cap and floor clearances');
     for (const id of reg.order) assert.deepEqual(seams.checked[id], ['cylinders', 'arms', 'pelvis'], id + ': seam checks ran');
-    assert.ok(seams.key.parent, 'Omen\'s rift key rides his right forearm');
+    // V2.3 (EP-A, C46): the traps are not taken for the body's own parts; the stud dome grazes for real, named as a dome
+    assert.deepEqual(seams.trapDefined, [true, true, true, true, true, true], 'the trap modules registered in this page');
+    assert.equal(Object.keys(seams.traps).length, 9, 'nine trap cases ran');
+    for (const [k, p] of Object.entries(seams.traps)) assert.deepEqual(p, [], 'C46: ' + k + ': a custom part on a limb or pelvis bone is not taken for the body\'s own');
+    assert.equal(seams.trapDome.length, 1, 'C46: the stud dome is the one problem: ' + JSON.stringify(seams.trapDome));
+    assert.match(seams.trapDome[0], /^R: an open dome on the upper arm \(hemi 0\.7 at 0\.500,1\.380,0\.000\) comes within -?\d+\.\d mm of the sleeve$/, 'C46: the dome is named as a dome');
+    // (5) orbiting props
+    assert.ok(seams.key && seams.key.parent, 'Omen\'s rift key rides his right forearm');
     assert.ok(seams.key.gap >= 0.015, 'the rift key stays 1.5 cm or more off the right hand and forearm in every clip: ' + (seams.key.gap * 1000).toFixed(1) + ' mm');
+    for (const [id, k] of Object.entries(seams.keys)) {
+        assert.ok(k.parent, id + ': the orbiting prop rides the right forearm');
+        assert.ok(k.gap >= 0.015, id + ': the orbiting prop stays 1.5 cm or more off the right hand and forearm in every clip: ' + (k.gap * 1000).toFixed(1) + ' mm');
+    }
+    // (6) V2.3 (EP-A, C47): every full entry's prop clears its body by 6 mm with no crossing on the stance, idle and tic. A
+    // known contact is listed exactly (a new contact fails, and the entry goes when its fix lands): Sage's crystal lattice
+    // against her torso (bone 1: the stance on, through the idle and the tic) and her hands in the idle and tic, a pilot fix
+    // the coordinator owns (C47 option b)
+    const KNOWN_CONTACT = { sage: ['bone1@idle', 'bone1@stance', 'bone1@tic:checkAmpoule', 'handL@idle', 'handR@idle', 'handR@tic:checkAmpoule'] };
+    assert.deepEqual(Object.keys(seams.clear).sort(), full.slice().sort(), 'C47: every full entry\'s prop was measured');
+    for (const [id, c] of Object.entries(seams.clear)) {
+        console.log('# prop clearance', id, c.samples, 'samples: worst', JSON.stringify(c.worst), '| contacts', c.detail.join('; ') || 'none', '| casts and showroom clips (information)', JSON.stringify(c.info));
+        assert.deepEqual(c.contacts, KNOWN_CONTACT[id] || [], id + ': the prop clears the body by 6 mm with no crossing on its stance, idle and tic (C47)');
+    }
 
     // ---- V23.motion.sample allocates nothing once warm (design 15: no per-frame allocation in V23 update paths) ----------
     // The sampling heap profiler (64-byte interval, collected objects kept) attributes every JS heap allocation to its call
@@ -850,5 +1144,124 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         if (roleOf[a].r === roleOf[b].r) assert.ok(Math.max(...v) <= 0.9, `${a}/${b} silhouettes IoU <= 0.9`);
         assert.ok(dist(sil.feats[a], sil.feats[b]) >= IDLE_MIN, `${a}/${b} idles differ`);
     }
+
+    // ---- V2.3 (EP-A): PARTS for the role batches: the tabard (C21), tanksPair p.lie (G15 / C27), agentParts.define (C2), the cx
+    // helpers (C48) and a composite custom module's calls (C12). The modules defined here live in this page only, and no look
+    // uses them (every check that reads the roster ran above)
+    const parts = await evaluate(() => {
+        const out = {};
+        // C21: the tabard's skirt panels (on the pelvis, 2.6 cm thick): the preset, panels 8 and panels 6 each keep two in front
+        // (at z < 0) and two behind, left-right symmetric; the world tier keeps them too
+        const skirt = (p, tier) => V23.parts.module('tabard', p, tier || 'show').filter((s) => s.bone === 0 && s.size && Math.abs(s.size[2] - 0.026) < 1e-9);
+        out.tabard = [null, { panels: 8 }, { panels: 6 }].map((p) => { const S = skirt(p); return { n: S.length, front: S.filter((s) => s.at[2] < 0).length, back: S.filter((s) => s.at[2] > 0).length, symmetric: Math.abs(S.reduce((a, s) => a + s.at[0], 0)) < 1e-6 }; });
+        out.tabardWorld = skirt(null, 'world').length;
+        // G15 / C27: tanksPair's default is the upright pair exactly; p.lie lays the pair across the lower back
+        const strip = (l) => l.map((s) => ({ prim: s.prim, size: s.size, at: s.at.map((v) => +v.toFixed(6)), rot: s.rot, bone: s.bone }));
+        out.tanksUp = strip(V23.parts.module('tanksPair', null, 'show'));
+        const lie = V23.parts.module('tanksPair', { lie: true }, 'show');
+        out.tanksLie = { cyl: lie.filter((s) => s.prim === 'cyl').map((s) => s.rot), sph: lie.filter((s) => s.prim === 'sph').length, bones: [...new Set(lie.map((s) => s.bone))],
+            x: Math.max(...lie.map((s) => Math.abs(s.at[0]) + (s.prim === 'sph' ? s.size[0] : s.size[2] / 2))),
+            y: [Math.min(...lie.map((s) => s.at[1] - s.size[0])), Math.max(...lie.map((s) => s.at[1] + s.size[0]))], n: lie.length };
+        // C2: agentParts.define, the load-time entry point: letters-only free names, false otherwise; the run-time
+        // V23.parts.define is the same closure
+        const box = function (cx, p, slot) { cx.add({ prim: 'box', size: [0.04, 0.04, 0.04], at: [0, 1.0, -0.2], bone: 0, slot: slot }); };
+        out.agentParts = { frozen: Object.isFrozen(agentParts), keys: Object.keys(agentParts), first: agentParts.define('cxProbeBox', box), again: agentParts.define('cxProbeBox', box),
+            runtimeAgain: V23.parts.define('cxProbeBox', box), builtIn: agentParts.define('band', box), dotted: agentParts.define('cxProbe.v', box), digits: agentParts.define('cxProbe2', box),
+            notFn: agentParts.define('cxProbeNot', 5), stored: V23.parts.library.custom.cxProbeBox === box, runtimeNew: V23.parts.define('cxProbeRun', box), agentAfter: agentParts.define('cxProbeRun', box) };
+        // C48 (a): cx.add applies the world rules on the world and body tiers (and keeps a tiny part on show only), (e) the
+        // context's own keys are the 11 they were
+        let keys = null;
+        V23.parts.define('cxProbeAdd', function (cx) {
+            keys = Object.keys(cx).sort().join(',');
+            cx.add({ prim: 'box', size: [0.008, 0.008, 0.008], at: [0, 1.4, -0.15], bone: 1, slot: 'trim', tiny: true });
+            cx.add({ prim: 'rbox', size: [0.1, 0.1, 0.1], r: 0.02, seg: 2, at: [0, 1.3, -0.15], bone: 1, slot: 'trim' });
+            cx.add({ prim: 'rbox', size: [0.2, 0.2, 0.2], r: 0.05, seg: 2, at: [0, 1.3, -0.15], bone: 1, slot: 'trim' });
+            cx.add({ prim: 'cyl', size: [0.05, 0.05, 0.1], seg: 12, at: [0, 1.2, -0.15], bone: 1, slot: 'trim' });
+            cx.add({ prim: 'sph', size: [0.05, 0.05, 0.05], seg: [10, 7], at: [0, 1.1, -0.15], bone: 1, slot: 'trim' });
+            cx.add({ prim: 'torus', size: [0.05, 0.01], seg: [5, 14], at: [0, 1.0, -0.15], bone: 1, slot: 'trim' });
+        });
+        const sum = (list) => list.map((s) => s.prim + (s.seg !== undefined ? ':' + JSON.stringify(s.seg) : '') + (s.tiny ? ':tiny' : '') + (s.node ? '@' + s.node : '') + (s.bone !== undefined ? '#' + s.bone : ''));
+        out.addShow = sum(V23.parts.module('cxProbeAdd', null, 'show'));
+        out.addWorld = sum(V23.parts.module('cxProbeAdd', null, 'world'));
+        out.addBody = sum(V23.parts.module('cxProbeAdd', null, 'body'));
+        out.cxKeys = keys;
+        // (b) a custom prop made of cx.propNode() and cx.module('crystalLattice') is Sage's own figure on every tier, its prop
+        // node at the cradle point
+        const pn = {};
+        V23.parts.define('cxProbeProp', function (cx, p, slot) { pn[cx.tier] = cx.propNode(); cx.module('crystalLattice', p, slot); });
+        const sage = V23.core.resolve('sage'), sageP = Object.assign({}, sage, { prop: Object.assign({}, sage.prop, { m: 'cxProbeProp' }) });
+        const fig = (look, tier) => { const f = V23.parts.figure(look, tier), i = f.userData.v23, r = [i.hash, i.stats.vertices, i.stats.draws, i.nodeList.join('/')].join(','); V23.parts._release(f); return r; };
+        out.sageOwn = ['show', 'world', 'body'].map((t) => fig(sage, t));
+        out.sageCustomProp = ['show', 'world', 'body'].map((t) => fig(sageP, t));
+        out.propNodeShow = pn.show; out.propNodeWorld = pn.world;
+        out.sageOwnPropNode = V23.parts._prims(sage, 'show').nodes.find((n) => n.name === 'prop');
+        // (c) a built-in through cx.module keeps the look's sizes and nodes (Omen's first outfit module, wrapped: his own
+        // figure); the look-free V23.parts.module copy drops them (a different figure)
+        const omen = V23.core.resolve('omen'), o0 = omen.outfit[0];
+        V23.parts.define('cxProbeWrapIn', function (cx, p, slot, at, side) { cx.module(o0.m, p, slot, at, side); });
+        V23.parts.define('cxProbeWrapOut', function (cx, p, slot) { for (const s of V23.parts.module(o0.m, Object.assign({ slot: slot }, p || {}), cx.tier)) cx.out.push(s); });
+        const swap = (m) => Object.assign({}, omen, { outfit: [Object.assign({}, o0, { m: m })].concat(omen.outfit.slice(1)) });
+        out.omen = { own: fig(omen, 'show'), wrapIn: fig(swap('cxProbeWrapIn'), 'show'), wrapOut: fig(swap('cxProbeWrapOut'), 'show') };
+        // (d) cx.module refuses a custom name and the base body (no recursion; the two-custom-module limit holds)
+        V23.parts.define('cxProbeSelf', function (cx) { cx.module('cxProbeAdd'); });
+        V23.parts.define('cxProbeBody', function (cx) { cx.module('body'); });
+        for (const n of ['cxProbeSelf', 'cxProbeBody']) { try { V23.parts.module(n, null, 'show'); out[n] = false; } catch (e) { out[n] = e.message; } }
+        // C12: a composite custom module is called once per field that names it, with that field's at, side, slot and p
+        const calls = [];
+        V23.parts.define('cxProbeKit', function (cx, p, slot, at, side) {
+            calls.push([cx.tier, at, side, slot, p ? JSON.stringify(p) : null]);
+            const A = at && cx.A[at];
+            if (A) cx.add({ prim: 'box', size: [0.03, 0.03, 0.03], at: [A[1], A[2], A[3]], bone: A[0], slot: slot });
+        });
+        const kit = JSON.parse(JSON.stringify(omen));
+        kit.back = { m: 'cxProbeKit', slot: 'dark', p: { piece: 'pack' } };
+        kit.equipment = kit.equipment.concat([{ m: 'cxProbeKit', at: 'chestL', slot: 'trim' }, { m: 'cxProbeKit', at: 'kneeR', slot: 'glow' }, { m: 'cxProbeKit', at: 'belt', slot: 'trim', p: { piece: 'buckle' } }]);
+        const X = V23.parts._prims(kit, 'show');
+        out.kitCalls = calls.slice();
+        out.kitNodeCount = X.nodeCount;
+        return out;
+    });
+    assert.deepEqual(parts.tabard, [{ n: 4, front: 2, back: 2, symmetric: true }, { n: 4, front: 2, back: 2, symmetric: true }, { n: 4, front: 2, back: 2, symmetric: true }],
+        'C21: the tabard preset, panels 8 and panels 6 each draw two front and two back skirt panels, symmetric (the preset drew none)');
+    assert.equal(parts.tabardWorld, 4, 'C21: and the world tier keeps the four panels');
+    assert.deepEqual(parts.tanksUp, [
+        { prim: 'cyl', size: [0.055, 0.055, 0.36], at: [-0.09, 1.3, 0.235], rot: null, bone: 1 }, { prim: 'sph', size: [0.055, 0.055, 0.055], at: [-0.09, 1.48, 0.235], rot: null, bone: 1 },
+        { prim: 'cyl', size: [0.055, 0.055, 0.36], at: [0.09, 1.3, 0.235], rot: null, bone: 1 }, { prim: 'sph', size: [0.055, 0.055, 0.055], at: [0.09, 1.48, 0.235], rot: null, bone: 1 }
+    ], 'G15: tanksPair without p.lie is the upright pair, exactly as before');
+    assert.deepEqual([parts.tanksLie.n, parts.tanksLie.cyl, parts.tanksLie.sph, parts.tanksLie.bones], [6, [[0, 0, Math.PI / 2], [0, 0, Math.PI / 2]], 4, [1]], 'G15: p.lie: two lying cylinders capped by four spheres, on the spine');
+    assert.ok(parts.tanksLie.x <= 0.21 && parts.tanksLie.y[0] >= 1.02 && parts.tanksLie.y[1] <= 1.26, 'G15: the lying pair sits low and inside the lean waist: ' + JSON.stringify(parts.tanksLie));
+    const AP = parts.agentParts;
+    assert.deepEqual([AP.frozen, AP.keys, AP.first, AP.again, AP.runtimeAgain, AP.builtIn, AP.dotted, AP.digits, AP.notFn, AP.stored, AP.runtimeNew, AP.agentAfter],
+        [true, ['define'], true, false, false, false, false, false, false, true, true, false], 'C2: agentParts.define takes letters-only free names (false otherwise), through the same closure as V23.parts.define');
+    assert.deepEqual(parts.addShow, ['box:tiny#1', 'rbox:2#1', 'rbox:2#1', 'cyl:12#1', 'sph:[10,7]#1', 'torus:[5,14]#1'], 'C48: cx.add on show keeps every part as given');
+    assert.deepEqual(parts.addWorld, ['box:1#1', 'rbox:1#1', 'cyl:7#1', 'sph:[6,4]#1', 'torus:[4,8]#1'], 'C48: cx.add on world applies the world rules (tiny dropped, sharp rbox to box, fewer segments)');
+    assert.deepEqual(parts.addBody, parts.addWorld, 'C48: and on body the same');
+    assert.equal(parts.cxKeys, 'A,D,flags,fp,kit,look,nodes,out,show,tier,world', 'C48: the context keeps its 11 own keys (the helpers sit on its prototype)');
+    assert.deepEqual(parts.sageCustomProp, parts.sageOwn, 'C48: a custom prop from cx.propNode + cx.module(\'crystalLattice\') is Sage\'s own figure on show, world and body');
+    assert.deepEqual([parts.propNodeShow.node, parts.propNodeShow.hold, parts.propNodeShow.parent, parts.propNodeShow.at, parts.propNodeShow.o], ['prop', 'float', parts.sageOwnPropNode.parent, parts.sageOwnPropNode.pivot, { node: 'prop' }],
+        'C48: cx.propNode gives the prop node at the cradle point');
+    assert.deepEqual([parts.propNodeWorld.node, parts.propNodeWorld.bone, parts.propNodeWorld.o, parts.propNodeWorld.at], [null, parts.sageOwnPropNode.parent, null, parts.sageOwnPropNode.pivot], 'C48: off the show tier: no node, the parent bone');
+    assert.equal(parts.omen.wrapIn, parts.omen.own, 'C48: cx.module runs a built-in at the look\'s own sizes, with its nodes');
+    assert.notEqual(parts.omen.wrapOut, parts.omen.own, 'C48: (the look-free V23.parts.module copy does not)');
+    assert.match(String(parts.cxProbeSelf), /cx\.module runs a built-in module, not cxProbeAdd/, 'C48: cx.module refuses a custom module');
+    assert.match(String(parts.cxProbeBody), /cx\.module runs a built-in module, not body/, 'C48: and the base body');
+    assert.deepEqual(parts.kitCalls, [['show', 'back', null, 'dark', '{"piece":"pack"}'], ['show', 'chestL', 'L', 'trim', null], ['show', 'kneeR', 'R', 'glow', null], ['show', 'belt', null, 'trim', '{"piece":"buckle"}']],
+        'C12: a composite module is called once per field, with its at, side, slot and p');
+    assert.equal(parts.kitNodeCount, null, 'C1: a look that names a custom module has no node count from its entry');
+
+    // ---- V2.3 (EP-A, C1): the last check in the file (it registers one more module that nothing later sees): a look whose
+    // prop is a custom module expands to the prop node and the two hands, has a null node count, and passes the seams'
+    // node-count predicate, while a non-custom mismatch is still reported
+    const c1 = await evaluate(() => {
+        const ok = V23.parts.define('zzRosterProbe', function (cx, p, slot) { const P = cx.propNode(); cx.add(Object.assign({ prim: 'box', size: [0.05, 0.05, 0.05], at: P.at, bone: P.bone, slot: slot || 'glow' }, P.o)); });
+        const L = JSON.parse(JSON.stringify(V23.core.resolve('sage')));
+        L.prop.m = 'zzRosterProbe';
+        const X = V23.parts._prims(L, 'show'), Y = V23.parts._prims(V23.core.resolve('sage'), 'show');
+        const flag = (Z) => Z.nodeCount !== null && Z.nodeCount !== Z.nodes.length;
+        return { ok, nodeCount: X.nodeCount, nodes: X.nodes.map((n) => n.name), flagged: flag(X), sage: [Y.nodeCount, Y.nodes.length, flag(Y)], forced: flag(Object.assign({}, Y, { nodeCount: Y.nodeCount + 1 })) };
+    });
+    assert.ok(c1.ok, 'C1: the probe module registered');
+    assert.deepEqual([c1.nodeCount, c1.nodes, c1.flagged], [null, ['prop', 'handR', 'handL'], false], 'C1: a custom prop: null node count, the prop node and the hands, not flagged');
+    assert.deepEqual([c1.sage, c1.forced], [[9, 9, false], true], 'C1: Sage\'s own count matches, and a forced mismatch is still flagged');
     assert.deepEqual(errors, []);
 });
