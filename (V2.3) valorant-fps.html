@@ -28282,6 +28282,9 @@
                 'runtime colours use setHex(h).convertSRGBToLinear(); the stage has exactly one HemisphereLight and one DirectionalLight, ' +
                 'no fog, environment = scene.environment; a new program key gets a boot warm-up compile (exit rule); never bump programWatermark',
             settings: Object.freeze({ agentIdentity: ['on', 'off'], weaponAnims: ['v23', 'classic'], botUtility: ['classic', 'agent'] }),
+            // V2.3 (EP-A, C41): the bot verb vocabulary: verb -> the one pool that may carry it (design 10's rule derives each
+            // agent's verbs from its pool and look tags; no rusher verb: the rusher push is every rusher's, by pool)
+            botVerbs: Object.freeze({ flashPeek: 'sniper', slowEntry: 'armored', smokeChoke: 'standard' }),
             // shared helpers on V23 itself (not stubs)
             helpers: Object.freeze({ rand: 'rand(seed) -> fn', seeded: 'seeded(fn, rng) -> any' }),
             // the exact marker forms the static test enforces
@@ -28352,7 +28355,12 @@
         //    coverage, signature Hamming distance (>= 4 within a role, >= 3 overall), same-role sound palettes, shared
         //    themeColor Lab dE76 >= 20 on base and glow, bot pools (one pool per agent, kits >= 2 modules apart), avoid
         //    lists. Pairs with a stub entry are not compared (a stub is its role's default by construction). Silhouette IoU
-        //    and idle distance are measured in tests/agent-roster.test.js.
+        //    and idle distance are measured in tests/agent-roster.test.js. V2.3 (EP-A) adds: the roster-wide colour rules
+        //    between full entries (E5, G8: base Lab dE76 >= 10, >= 15 on a shared rig or bot pool; glow dE76 >= 10 where the
+        //    bases are within 25; V23.core._paletteRules runs them on any list), bot.verbs equal to design 10's rule for the
+        //    agent (C41: V23.CONTRACT.botVerbs; resolve fills them in), and in the schema check (define and validate): at
+        //    most 2 custom module keys counting gloves.wrist.m and fp.wrist (C39), no '.variant' or ':count' on a custom
+        //    name, and one null-at role at most per custom module (C12 a, b).
         //  - Builds: build(id, tier) returns the agent's figure for 'show' (stage, MVP), 'world' (killcam ghost) or 'body'
         //    (prototypes), building it synchronously the first time (and upload-drawing it). The staged builder
         //    (stagedStep, called each frame by V23.stage.update) builds the queue in the background with a per-frame budget
@@ -28672,6 +28680,9 @@
                     need(!!BOT_POOLS[b.pool], 'bot.pool ' + b.pool + ' is not a pool');
                     need(Array.isArray(b.kit) && b.kit.every((k) => Number.isInteger(k) && k >= 0 && k <= 22), 'bot.kit holds kit module ids 0-22');
                     if (b.accent !== undefined) need(slot(b.accent), 'bot.accent is a palette slot');
+                    // V2.3 (EP-A, C41): verbs, when given, are distinct names from V23.CONTRACT.botVerbs, each its pool's own
+                    if (b.verbs !== undefined) need(Array.isArray(b.verbs) && new Set(b.verbs).size === b.verbs.length && b.verbs.every((v) => Object.prototype.hasOwnProperty.call(V23.CONTRACT.botVerbs, v) && V23.CONTRACT.botVerbs[v] === b.pool),
+                        'bot.verbs holds its pool\'s verbs (flashPeek sniper, slowEntry armored, smokeChoke standard)');
                 };
                 if (d.stub) {
                     for (const k of Object.keys(d)) need(STUB_FIELDS.indexOf(k) >= 0, 'stub entries carry only ' + STUB_FIELDS.join(', ') + ' (got ' + k + ')');
@@ -28717,11 +28728,25 @@
                     && ENUM.footwear.indexOf(so.footwear) >= 0, 'sound {family, wave, base, intervals, noise, attack, tail, shimmer, sub, footwear}');
                 botCheck(d.bot);
                 need(!!V23.motion.MVP[d.mvp], 'mvp clip');
-                // at most 2 custom modules per agent (design 3.4)
-                const names = [].concat((d.outfit || []).map((o) => o.m), (h && h.gear) || [], h && h.hair ? [h.hair] : [], h && h.face ? [h.face.m] : [], d.back ? [d.back.m] : [],
-                    (d.equipment || []).map((e) => e.m), d.prop ? [d.prop.m] : [], ['L', 'R'].map((s) => d.shoulders && d.shoulders[s] && d.shoulders[s].m).filter(Boolean));
-                const custom = new Set(names.filter((n) => V23.parts.library && (V23.parts.library.custom[n] || V23.parts.library.custom[famOf(n)])));
+                // at most 2 custom modules per agent (design 3.4). V2.3 (EP-A, C39): the wrist module included (gloves.wrist.m,
+                // and fp.wrist, which the first-person test runs); each counted once by the key it is registered under (the
+                // lookup _runModule makes), so a composite used in several fields counts once (G12 / C12)
+                const C = V23.parts.library ? V23.parts.library.custom : {};
+                const keyOf = (n) => (Object.prototype.hasOwnProperty.call(C, n) ? n : (Object.prototype.hasOwnProperty.call(C, famOf(n)) ? famOf(n) : null));
+                const nullAt = { outfit: (d.outfit || []).map((o) => o.m), gear: (h && h.gear) || [], hair: h && h.hair ? [h.hair] : [], face: h && h.face ? [h.face.m] : [],
+                    prop: d.prop ? [d.prop.m] : [], wrist: g && g.wrist && g.wrist.m ? [g.wrist.m] : [] };
+                const names = [].concat(nullAt.outfit, nullAt.gear, nullAt.hair, nullAt.face, d.back ? [d.back.m] : [], (d.equipment || []).map((e) => e.m), nullAt.prop,
+                    ['L', 'R'].map((s) => d.shoulders && d.shoulders[s] && d.shoulders[s].m).filter(Boolean), nullAt.wrist, fp && fp.wrist ? [fp.wrist] : []);
+                const custom = new Set(names.map(keyOf).filter(Boolean));
                 need(custom.size <= 2, 'at most 2 custom modules per agent');
+                // V2.3 (EP-A, C12 a): a custom module is named as registered, with no '.variant' or ':count' (pick a piece by
+                // `at`, or by `p`); (C12 b) a null `at` reaches the outfit, head gear, hair, face, prop and wrist calls alike, so
+                // one custom module takes at most one of those roles (the module cannot tell them apart)
+                for (const n of names) if (keyOf(n) && n !== keyOf(n)) E.push('custom module ' + n + ' takes no .variant or :count (name it ' + keyOf(n) + ')');
+                for (const k of custom) {
+                    const roles = Object.keys(nullAt).filter((r) => nullAt[r].some((n) => keyOf(n) === k));
+                    need(roles.length <= 1, 'custom module ' + k + ' takes at most one null-at role (' + roles.join(', ') + ')');
+                }
                 return E;
             }
             const clone = (v) => (Array.isArray(v) ? v.map(clone) : isObj(v) ? Object.keys(v).reduce((o, k) => { o[k] = clone(v[k]); return o; }, {}) : v);
@@ -28731,6 +28756,16 @@
             const cache = {};
             const poolOf = (id) => Object.keys(BOT_POOLS).find((p) => BOT_POOLS[p].indexOf(id) >= 0) || null;
             const tagsOf = (id, slot) => { const T = AGENT_TUNING[id] && AGENT_TUNING[id][slot]; return (T && Array.isArray(T.look)) ? T.look : []; };
+            // V2.3 (EP-A, C41): design 10's verb rule over the c, q and e casts (bots have no ultimate): a standard agent with a
+            // smoke smokeChokes, a sniper with a flash flashPeeks, an armored agent with a slowing ground zone slowEntries;
+            // [] otherwise (every rusher). A pure read of AGENT_TUNING: no draw, no object
+            const verbsOf = (id) => {
+                const p = poolOf(id), any = (f) => ['c', 'q', 'e'].some((s) => { const T = AGENT_TUNING[id] && AGENT_TUNING[id][s]; return !!T && Array.isArray(T.look) && f(T); });
+                if (p === 'standard' && any((T) => T.look.indexOf('smoke') >= 0)) return ['smokeChoke'];
+                if (p === 'sniper' && any((T) => T.look.indexOf('flash') >= 0)) return ['flashPeek'];
+                if (p === 'armored' && any((T) => T.look.indexOf('groundZone') >= 0 && T.slowMs > 0)) return ['slowEntry'];
+                return [];
+            };
             // V2.3: a preview's reach from the slot's tuning numbers x 0.35, clamped to the 2.2 m stage
             const reachOf = (id, slot) => {
                 const T = (AGENT_TUNING[id] && AGENT_TUNING[id][slot]) || {};
@@ -28757,6 +28792,8 @@
                         sound: PREVIEW_SOUNDS[id + '.' + s] || { calls: [], from: null, note: 'no row' } };
                 }
                 L.bot.pool = poolOf(id) || L.bot.pool;
+                // V2.3 (EP-A, C41): the verbs default to design 10's rule (stubs resolve them too; an entry's own merge over it)
+                L.bot.verbs = verbsOf(id);
                 const entry = AGENT_LOOKS[id];
                 if (entry) {
                     const e = clone(entry);
@@ -28787,6 +28824,25 @@
                 return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
             };
             const dE76 = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+            // V2.3 (EP-A, E5: G8 over C49): the roster-wide colour rules, for every pair in list ({ id, rig, pool, base, glow }:
+            // sRGB hex colours; validate passes the full entries, stubs are exempt). palette.base Lab dE76 >= 10, or >= 15
+            // where the two share a rig or a bot pool; palette.glow dE76 >= 10 for a pair whose bases are within 25. Pure data:
+            // no THREE object, no Math.random. Returns problems { id: 'a/b', rule: 'palette', msg }
+            const LOOK_BASE_DE = 10, LOOK_BASE_DE_SHARED = 15, LOOK_GLOW_DE = 10, LOOK_GLOW_NEAR = 25;
+            function paletteRules(list) {
+                const P = [];
+                for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+                    const a = list[i], b = list[j], pair = a.id + '/' + b.id;
+                    const shared = [a.rig === b.rig ? 'rig ' + a.rig : null, a.pool === b.pool ? 'pool ' + a.pool : null].filter(Boolean);
+                    const min = shared.length ? LOOK_BASE_DE_SHARED : LOOK_BASE_DE, d = dE76(a.base, b.base);
+                    if (d < min) P.push({ id: pair, rule: 'palette', msg: 'base Lab dE76 ' + d.toFixed(1) + ' < ' + min + (shared.length ? ' (shared ' + shared.join(' and ') + ')' : '') });
+                    if (d < LOOK_GLOW_NEAR) {
+                        const e = dE76(a.glow, b.glow);
+                        if (e < LOOK_GLOW_DE) P.push({ id: pair, rule: 'palette', msg: 'glow Lab dE76 ' + e.toFixed(1) + ' < ' + LOOK_GLOW_DE + ' (bases ' + d.toFixed(1) + ' apart, within ' + LOOK_GLOW_NEAR + ')' });
+                    }
+                }
+                return P;
+            }
 
             // V2.3: resolve with the cache: one frozen object per agent until define() drops it (callers compare by identity)
             function resolveImpl(agentId) {
@@ -29059,6 +29115,9 @@
                 },
                 enabled: function () { return enabledNow(); },
                 _quiet: quiet,   // V2.3 (coordinator): run fn with Math.random swapped for a V23.rand stream (private; PARTS' pool)
+                // V2.3 (EP-A, E5): the roster-wide colour rules validate() applies to the full entries, on any list of { id, rig,
+                // pool, base, glow } (private: the tests plant a failing pair here without touching the roster)
+                _paletteRules: function (list) { return paletteRules(list); },
                 // V2.3: the agent's frozen LookSpec (role defaults <- look tags <- PREVIEW_SOUNDS <- entry), cached
                 resolve: function (agentId) { return resolveImpl(agentId); },
                 // V2.3: validate and store an entry (throws, leaving the registry unchanged, on any problem)
@@ -29100,6 +29159,8 @@
                         const n = Object.keys(BOT_POOLS).filter((p) => BOT_POOLS[p].indexOf(id) >= 0).length;
                         if (n !== 1) bad(id, 'pools', 'in ' + n + ' pools');
                         if (looks[id] && looks[id].bot.pool !== poolOf(id)) bad(id, 'pools', 'entry pool ' + looks[id].bot.pool + ' is not its BOT_POOLS pool ' + poolOf(id));
+                        // V2.3 (EP-A, C41): an entry's verbs are design 10's for it (no helper hands a sniper slowEntry)
+                        if (looks[id] && looks[id].bot.verbs.join() !== verbsOf(id).join()) bad(id, 'verbs', 'bot.verbs ' + JSON.stringify(looks[id].bot.verbs) + ' is not design 10\'s ' + JSON.stringify(verbsOf(id)));
                     }
                     for (const p of Object.keys(BOT_POOLS)) {
                         const m = BOT_POOLS[p];
@@ -29121,6 +29182,8 @@
                         if (h < (sameRole ? 4 : 3)) bad(a.id + '/' + b.id, 'signature', 'Hamming ' + h + (sameRole ? ' < 4 within ' + a.role : ' < 3'));
                         if (sameRole && a.sound.wave === b.sound.wave && a.sound.intervals.join() === b.sound.intervals.join()) bad(a.id + '/' + b.id, 'sound', 'same wave and intervals');
                     }
+                    // V2.3 (EP-A, E5): the roster-wide colour rules between full entries (G8)
+                    for (const q of paletteRules(full.map((id) => ({ id: id, rig: looks[id].rig, pool: looks[id].bot.pool, base: looks[id].palette.base.c, glow: looks[id].palette.glow.c })))) bad(q.id, q.rule, q.msg);
                     // shared themeColor pairs: base and glow at least dE76 20 apart (when both define their palettes)
                     for (const [x, y] of LOOK_SHARED_THEME) {
                         const a = looks[x], b = looks[y], ea = AGENT_LOOKS[x], eb = AGENT_LOOKS[y];
