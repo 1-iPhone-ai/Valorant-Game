@@ -22257,7 +22257,9 @@
         //    only (smoothstep, as the hand) and put back exactly at their rest by reset() (finishClip, cancelReload) and
         //    whenever a clip ends; a part counts as moved (state.parts) only while its offset is not zero. An inspect's part
         //    moves where the camera sees them: the Marshal brings the gun up and turns it back toward the view for its bolt
-        //    check, the Outlaw breaks its barrels in the class's lift with the gun turned side-on.
+        //    check, the Outlaw breaks its barrels in the class's lift with the gun turned side-on, the Bandit brings the gun
+        //    in toward the middle of the view, its rear tipped up, in the class's left-side pose (before the roll-over) and
+        //    thumbs its hammer back there.
         //  - Inspects (H20.2): 2400 ms per class with per-gun accents, ending in the agent's flourish (the active look's motion:
         //    tempo, snap, sway, asym, shaped by its idle tic); the knife's 560 ms flourish takes its snap from the look. Ended
         //    by ADS and by a cast (V2.2) and by a shot (H19.5).
@@ -22389,8 +22391,9 @@
                 pumpReload: [[0, 0], [0.76, 0], [0.81, PUMP], [0.85, 0], [1, 0]],
                 pumpDraw: [[0, 0], [0.66, 0], [0.74, PUMP], [0.84, 0], [1, 0]],
                 pumpCheck: [[0, 0], [0.37, 0], [0.41, PUMP], [0.46, 0], [1, 0]],
-                // the Bandit's inspect: the hammer thumbed back, the gun lifted (its accent at 0.68), the hammer eased down
-                hammerCheck: [[0, 0], [0.6, 0], [0.64, COCK], [0.7, COCK], [0.75, 0], [1, 0]],
+                // the Bandit's inspect: the hammer thumbed back (0.175-0.215), held, eased down (0.235-0.265), while its accent
+                // holds the gun in toward the middle of the view (0.17-0.27, the class's left-side pose)
+                hammerCheck: [[0, 0], [0.175, 0], [0.215, COCK], [0.235, COCK], [0.265, 0], [1, 0]],
                 // the Outlaw: its barrels drop open with the gun's break (0.12-0.2) and snap shut with it (0.68-0.74), wider after
                 // both barrels; its inspect's break check (its accent at 0.28, in the class's lift, the gun turned side-on)
                 breakTac: [[0, 0], [0.13, 0], [0.21, -0.26], [0.68, -0.26], [0.735, 0], [1, 0]],
@@ -22759,7 +22762,13 @@
                 twist: { bumps: [[0.62, 0.05, 0, 0, 0, 0, 0, 0.3], [0.68, 0.03, 0, 0, 0, 0, 0, -0.15]] },
                 pump: { bumps: [[0.4, 0.03, 0, 0, 0.05, -0.04, 0, 0], [0.45, 0.03, 0, 0, -0.03, 0.03, 0, 0]], parts: { pump: TRACK.pumpCheck } },
                 spin: { bumps: [[0.5, 0.1, 0, 0.02, 0, 0, 1.2, 0]] },
-                hammer: { bumps: [[0.68, 0.025, 0, 0, 0, 0.12, 0, 0]], parts: { hammer: TRACK.hammerCheck } },
+                // V2.3 (M2): the hammer thumbed back and eased down in the class's left-side pose (0.14-0.28, before the
+                // roll-over), with the gun brought in 12 cm toward the middle of the view, 5 cm up and its rear tipped up
+                // 0.15 rad, so the hammer at the back of the slide stands in the view, seen from the gun's left side, above
+                // the hand. Two bumps a half-width apart sum to a flat hold (0.17-0.27; in from 0.07, out by 0.37). (M1
+                // cocked it at 0.6-0.75, rolled over with the gun's rear below the frame and behind the hand: only some edge
+                // shading changed on screen)
+                hammer: { bumps: [[0.17, 0.1, -0.12, 0.05, 0, -0.15, 0, 0], [0.27, 0.1, -0.12, 0.05, 0, -0.15, 0, 0]], parts: { hammer: TRACK.hammerCheck } },
                 cylinder: { bumps: [[0.38, 0.05, 0, 0, 0, 0, 0, 0.5]], mag: [Z6(0), Z6(0.3), K(0.34, [-0.04, 0.01, 0, 0, 0, 0.6]), K(0.44, [-0.04, 0.01, 0, 0, 0, 0.6]), Z6(0.48), Z6(1)] },
                 // V2.3 (M2): the bolt worked (a pull back and a roll), while the gun is brought up toward the middle of the view,
                 // its muzzle tipped up and turned back toward the view (the class's side pose at 0.52-0.7 has the bolt side below

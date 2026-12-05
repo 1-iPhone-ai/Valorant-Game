@@ -31,6 +31,10 @@
 // started on the test's clock, so nothing else could end it); each draw's and inspect's moving parts measured by how far
 // they come off their rest (the Bucky's pump, the Bandit's hammer, the Marshal's bolt, the Outlaw's barrels), every
 // other part still; the Outlaw's spent shell leaves from its breech, the Sheriff's brass from the action's side.
+// V2.3 (M2, review 2): a part counts as moved (state.parts) only while its offset is not zero: at set points of a gun's
+// draw or inspect where its part track is at zero, nothing counts as moved, and at the track's peak all of the part's
+// meshes do (the Bucky's pump 4, the Bandit's hammer 1, the Marshal's bolt 2, the Outlaw's barrels 4). The Bandit's
+// hammer is cocked in the class's left-side pose (0.175-0.265), where it is on screen.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
@@ -881,6 +885,14 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         const settle = () => { __vm(T, T + 1600); T += 1616; };
         const drawn = () => Object.values(VS.meshes).reduce((n, m) => n + (m.visible ? m.count : 0), 0);
         const moved = () => Object.values(VS.parts).reduce((n, x) => n + x[1], 0);
+        // V2.3 (M2, review 2): moved() at the step nearest each set point of a clip (acc: point -> [moved, distance]),
+        // so a part posed at a zero offset of its track can be told from one off its rest
+        const POINTS = [0.1, 0.2, 0.22, 0.28, 0.3, 0.41, 0.5, 0.58, 0.6, 0.74, 0.75, 0.95];
+        const nearest = (acc, p) => {
+            for (const q of POINTS) { const d = Math.abs(p - q); if (!acc[q] || d < acc[q][1]) acc[q] = [moved(), d]; }
+            return acc;
+        };
+        const atPoints = (acc) => { const o = {}; for (const q in acc) o[q] = acc[q][0]; return o; };
         // V2.3 (M2): how far each moving part comes off its rest, by part id, into acc: [its meshes' largest move (m),
         // their largest turn (rad)], measured from the rest each mesh had when it was found (not from the 'moved' flag)
         const recsOf = {};
@@ -974,10 +986,10 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             switchWeapon(from); if (vmAnim.clip) vmAnim.clip.start = T; __vm(T, T + 500); T += 516;
             switchWeapon(slot);
             let dc = vmAnim.clip, dmax = 0;
-            const dp = [], doff = {};
+            const dp = [], doff = {}, dat = {};
             dc.start = T; V23.vm._ghost.start = T;
-            __vm(T, T + dc.dur + 100, (t) => { dmax = Math.max(dmax, moved()); offRest(doff); if (t - T < dc.dur) dp.push(last()); }); T += dc.dur + 116;
-            o.draw = { dur: dc.dur, parts: dmax, off: rounded(doff), after: moved(), path: JSON.stringify(dp), clip: vmAnim.clip ? vmAnim.clip.kind : null };
+            __vm(T, T + dc.dur + 100, (t) => { dmax = Math.max(dmax, moved()); offRest(doff); if (t - T < dc.dur) { dp.push(last()); nearest(dat, (t - T) / dc.dur); } }); T += dc.dur + 116;
+            o.draw = { dur: dc.dur, parts: dmax, off: rounded(doff), at: atPoints(dat), after: moved(), path: JSON.stringify(dp), clip: vmAnim.clip ? vmAnim.clip.kind : null };
             // a draw cut by a shot 40 ms in: the holster ghost goes (the knife's slash replaces its draw: gone by the next step)
             switchWeapon(from); if (vmAnim.clip) vmAnim.clip.start = T; __vm(T, T + 500); T += 516;
             switchWeapon(slot);
@@ -1026,11 +1038,12 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             o.draw.byInspect = midDraw('inspect');
             // the whole inspect, then inspects ended by ADS, a cast and a shot (the knife: its slash)
             game.reloading = false; inspectWeapon();
-            vmAnim.clip.start = T;
+            const ic = vmAnim.clip;
+            ic.start = T;
             let imax = 0;
-            const ioff = {};
-            __vm(T, T + 2500, () => { imax = Math.max(imax, moved()); offRest(ioff); }); T += 2516;
-            o.inspect = { parts: imax, off: rounded(ioff), after: moved(), clip: vmAnim.clip ? vmAnim.clip.kind : null };
+            const ioff = {}, iat = {};
+            __vm(T, T + 2500, (t) => { imax = Math.max(imax, moved()); offRest(ioff); if (t - T < ic.dur) nearest(iat, (t - T) / ic.dur); }); T += 2516;
+            o.inspect = { dur: ic.dur, parts: imax, off: rounded(ioff), at: atPoints(iat), after: moved(), clip: vmAnim.clip ? vmAnim.clip.kind : null };
             settle();
             const insp = () => { game.reloading = false; game.lastShot = 0; inspectWeapon(); vmAnim.clip.start = T; __vm(T, T + 300); T += 316; };
             const ends = {};
@@ -1086,7 +1099,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             return [before, after];
         };
         cut.buckyInspect = cutInspect('bucky', 0.41, 'shot');
-        cut.banditInspect = cutInspect('bandit', 0.66, 'ads');
+        cut.banditInspect = cutInspect('bandit', 0.225, 'ads');   // V2.3 (M2, review 2): its hammer held cocked (0.215-0.235)
         cut.marshalInspect = cutInspect('marshal', 0.58, 'cast');
         cut.outlawInspect = cutInspect('outlaw', 0.28, 'shot');   // V2.3 (M2): its break check, in the class's lift
         cut.buckyReload = cutReload('bucky', 0.8);
@@ -1154,6 +1167,14 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     // (rad), the floor it must pass]
     const PART_MOVES = { 'bucky.draw': { pump: [0, 0.07] }, 'bucky.inspect': { pump: [0, 0.07] }, 'bandit.inspect': { hammer: [1, 0.8] },
         'marshal.inspect': { bolt: [1, 1] }, 'outlaw.inspect': { barrel: [1, 0.25], barrelHD: [1, 0.25] } };
+    // V2.3 (M2, review 2): how many meshes count as moved (state.parts) at the step nearest set points of a gun's draw or
+    // inspect: 0 where its part track is at zero (before the track starts and after it ends), every mesh of the part at the
+    // track's peak (the Bucky's pump: its draw's 0.66-0.84, its inspect's 0.37-0.46; the Bandit's hammer 0.175-0.265; the
+    // Marshal's bolt 0.52-0.64; the Outlaw's barrels 0.2-0.36). A part posed at a zero offset is at its rest and is not
+    // counted (VMANIM's _partsPose puts it back there)
+    const PART_AT = { 'bucky.draw': { 0.2: 0, 0.74: 4, 0.95: 0 }, 'bucky.inspect': { 0.2: 0, 0.41: 4, 0.6: 0 },
+        'bandit.inspect': { 0.1: 0, 0.22: 1, 0.5: 0 }, 'marshal.inspect': { 0.3: 0, 0.58: 2, 0.75: 0 }, 'outlaw.inspect': { 0.1: 0, 0.28: 4, 0.5: 0 } };
+    console.log('V23WP5PARTAT ' + JSON.stringify(Object.fromEntries(Object.keys(PART_AT).map((k) => { const [g, kind] = k.split('.'); return [k, every.guns[g][kind].at]; }))));
     // V2.3 (M2): where the spent shells leave the gun, in its own space: the Outlaw's breech (BREECH, at the hinge where its
     // barrels drop open), the Sheriff's from the action's side (BRASS; its second shell 1.2 cm beside the first)
     const BREECH = [0, -0.01, -0.39], BRASS = [-0.02, 0.03, 0.05];
@@ -1211,6 +1232,12 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             }
         }
         assert.equal(o.inspect.parts, pc.inspect || 0, `${gun}: the inspect's moving parts (${o.inspect.parts})`);
+        // V2.3 (M2, review 2): moved only while off its rest: 0 at a zero offset of the part's track, every mesh at its peak
+        for (const k of ['draw', 'inspect']) {
+            const want = PART_AT[gun + '.' + k];
+            if (!want) continue;
+            for (const [q, n] of Object.entries(want)) assert.equal(o[k].at[q], n, `${gun} ${k}: ${n} of its part's meshes count as moved at p ${q} (${JSON.stringify(o[k].at)})`);
+        }
         assert.deepEqual([o.inspect.after, o.inspect.clip], [0, null], `${gun}: the inspect ends with every part at rest`);
         assert.deepEqual([o.ends.ads, o.ends.cast], [null, null], `${gun}: an inspect ends on ADS and on a cast`);
         assert.equal(o.ends.shot, gun === 'knife' ? 'slash' : null, `${gun}: and on a shot (the knife's slash)`);
