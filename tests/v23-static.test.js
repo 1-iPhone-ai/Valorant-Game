@@ -777,6 +777,13 @@ test('V23.CONTRACT v1: version 1; the frozen v1 data matches the code (stub fiel
     assert.deepEqual(Object.keys(gest), ['flash', 'smoke', 'mortar', 'sonar', 'teleport'], 'BOTUTIL _GEST cast kinds');
     assert.deepEqual(c.v1.botCodeGestures, Object.values(gest).map((g) => g[0]), 'v1.botCodeGestures equals the names BOTUTIL passes to V23.motion.botCode');
     for (const g of Object.values(gest)) assert.ok(g[1] >= 7 && g[1] <= 10 && Number.isInteger(g[1]) && c.gestures[g[1]], `${g[0]}'s fallback code ${g[1]} is a contract gesture code (7-10)`);
+    // V2.3 (lane): agent mode's kinds (WP8 M2) sit in BOTUTIL's _GEST_AGENT and reuse v1's gesture names (no new name)
+    const gestAgent = blockLiteral('BOTUTIL', '_GEST_AGENT: {');
+    assert.deepEqual(Object.keys(gestAgent), ['slow', 'peekFlash'], 'BOTUTIL _GEST_AGENT holds agent mode\'s two kinds');
+    for (const [kind, g] of Object.entries(gestAgent)) {
+        assert.ok(c.v1.botCodeGestures.includes(g[0]), `agent kind ${kind}'s gesture ${g[0]} is one of v1.botCodeGestures`);
+        assert.ok(Number.isInteger(g[1]) && g[1] >= 7 && g[1] <= 10 && c.gestures[g[1]], `agent kind ${kind}'s fallback code ${g[1]} is a contract gesture code (7-10)`);
+    }
     // the bot verbs (C41): exactly three, each its one non-rusher pool's; v1 lists the same names
     assert.deepEqual(Object.keys(c.botVerbs).sort(), ['flashPeek', 'slowEntry', 'smokeChoke'], 'V23.CONTRACT.botVerbs holds exactly the three verbs');
     const pools = blockLiteral('CORE', 'const BOT_POOLS = Object.freeze({');

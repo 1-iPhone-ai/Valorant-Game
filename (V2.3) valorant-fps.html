@@ -50555,8 +50555,9 @@
                             detonated: false,
                             lastTickAt: 0,     // V2.3: a comma now, for the three fields below (V2.2: the last field)
                             owner: null,       // V2.3: the bot that cast it (V23.util.onCast; gameplay never reads these three)
-                            abilityId: null,   // V2.3: 'bot.flash' | 'bot.sonar' | 'bot.mortar' | 'bot.smoke'
-                            caster: null       // V2.3: {enemy, slot, generation, agentId, archetype} at the cast (the recap's caster)
+                            abilityId: null,   // V2.3: 'bot.flash' | 'bot.sonar' | 'bot.mortar' | 'bot.smoke' (agent mode: 'bot.slow')
+                            caster: null,      // V2.3: {enemy, slot, generation, agentId, archetype} at the cast (the recap's caster)
+                            agent: false       // V2.3: an agent-mode cast (V23.util sets it; classic's onCast clears it, so classic never reads true)
                         });
                     }
                 } finally { Math.random = v23mr; }
@@ -50583,7 +50584,8 @@
             },
 
             // V2.3 REGION R8.tryCastBotAbility [WP8]: single owner. H29.2 V23.util.onCast(e, kind, hz, perfNow) at each branch end,
-            // through tacticalDirector.botUtilOnCast; every decision, timer write and Math.random draw here is V2.2's
+            // through tacticalDirector.botUtilOnCast; every decision, timer write and Math.random draw here is V2.2's, in both modes
+            // (agent mode's botUtilDefer comes after them and turns the flash, smoke and mortar into enemy.botCast: design 10)
             tryCastBotAbility: function(enemy, perfNow, distToPlayer, nx, nz, perpX, perpZ) {
                 if (!game.botAbilityAI || game.gameMode === 'range') return;
                 if (!enemy.nextAbilityAt) {
@@ -50599,6 +50601,7 @@
                 if (arch === 'rusher' && distToPlayer > 6.5 && distToPlayer < 21.0) {
                     enemy.nextAbilityAt = perfNow + 7800 + Math.random() * 2200;
                     this.lastBotAbilityCastAt = perfNow;
+                    if (this.botUtilDefer(enemy, 'flash', perfNow, null)) return;   // V2.3: agent mode: the decision is V2.2's, the cast becomes enemy.botCast (windup, throw at the corner, push on the pop); classic: false
                     enemy.dashUntil = perfNow + 680;
                     const dsx = pos.x, dsz = pos.z;   // V2.0: where the dash starts (High Fidelity wind)
                     pos.x += (perpX * 1.4 + nx * 0.9);
@@ -50684,7 +50687,7 @@
                 if (arch === 'armored' && distToPlayer <= 21.0) {
                     enemy.nextAbilityAt = perfNow + 9200 + Math.random() * 2400;
                     this.lastBotAbilityCastAt = perfNow;
-                    const hz = this.acquireBotHazard();
+                    const hz = this.botUtilZone() || this.acquireBotHazard();   // V2.3: agent mode: a stand-in record (no pool entry) takes V2.2's writes below and its two draws, in V2.2's order; the zone is acquired and placed at the release, so nothing (the minimap) shows it before. Classic: null, V2.2's acquire
                     if (hz) {
                         hz.inUse = true;
                         hz.type = 'mortar';
@@ -50708,6 +50711,7 @@
                         hz.discMat.opacity = 0.22;
                         hz.orbMesh.visible = false;
                         hz.group.visible = true;
+                        if (this.botUtilDefer(enemy, 'mortar', perfNow, hz)) return;   // V2.3: agent mode: the stand-in's point (V2.2's two draws, made above) goes into enemy.botCast, the zone is placed at the release (slowEntry: every other one a slow); classic: false
                         soundFX.at(hz.x, hz.y + 0.5, hz.z, () => soundFX.mollyCast());
                     }
                     this.botUtilOnCast(enemy, 'mortar', hz, perfNow);   // V2.3: the caster on the hazard (the tick names it), the channel
@@ -50718,6 +50722,7 @@
                 if (arch === 'standard' && (!enemy.hasSight || enemy.health < enemy.maxHealth) && distToPlayer <= 20.0) {
                     enemy.nextAbilityAt = perfNow + 9600 + Math.random() * 2500;
                     this.lastBotAbilityCastAt = perfNow;
+                    if (this.botUtilDefer(enemy, 'smoke', perfNow, null)) return;   // V2.3: agent mode: the decision is V2.2's, the lob at the release (smokeChoke: the first corner); classic: false
                     const hz = this.acquireBotHazard();
                     if (hz) {
                         hz.inUse = true;
@@ -50744,7 +50749,7 @@
             },
 
             // V2.3 REGION R8.updateBotAbilities [WP8]: single owner. H29.3 V23.util.onDetonate(hz, gNow) where hz.detonated flips,
-            // through tacticalDirector.botUtilOnDetonate; the frame's windups and orb flights after the loop (botUtilFrame)
+            // through tacticalDirector.botUtilOnDetonate; the frame's windups and orb flights after the loop (botUtilFrame); agent mode's flash sight check, smoke alpha and slow zone
             updateBotAbilities: function(delta, now) {
                 for (let i = 0; i < this.botHazardsPool.length; i++) {
                     const hz = this.botHazardsPool[i];
@@ -50769,7 +50774,7 @@
                             const dy = hz.y - camera.position.y;
                             const dz = hz.z - camera.position.z;
                             const dist = Math.hypot(dx, dy, dz) || 1;
-                            if (dist <= 17.5) {
+                            if (dist <= 17.5 && this.botUtilFlashSees(hz)) {   // V2.3: an agent-mode flash blinds only with a clear line to your eye (no wall, no smoke); classic: always true
                                 const fwdX = -Math.sin(camera.rotation.y);
                                 const fwdZ = -Math.cos(camera.rotation.y);
                                 const dot = (dx / dist) * fwdX + (dz / dist) * fwdZ;
@@ -50777,9 +50782,9 @@
                                     if (agentSystem && agentSystem.triggerScreenWash) {
                                         agentSystem.triggerScreenWash('rgba(255, 251, 235, 0.78)', 620);
                                     }
-                                    showNotification("FLASHED BY DUELIST RUSHER CURVEBALL! (Turn away to dodge!)", 1500);
+                                    showNotification(hz.agent ? this.botUtilFlashText(hz, true) : "FLASHED BY DUELIST RUSHER CURVEBALL! (Turn away to dodge!)", 1500);   // V2.3: an agent-mode flash names its caster's archetype (a sniper's flash before its peek is no rusher's); classic: V2.2's text
                                 } else {
-                                    showNotification("DODGED HOSTILE CURVEBALL FLASH! (Turned away)", 1300);
+                                    showNotification(hz.agent ? this.botUtilFlashText(hz, false) : "DODGED HOSTILE CURVEBALL FLASH! (Turned away)", 1300);   // V2.3: the same for the dodge
                                 }
                             }
                             this.botUtilOnDetonate(hz, now);   // V2.3: the pop, after V2.2's (agent mode's push syncs here)
@@ -50809,10 +50814,12 @@
                                 }
                             }
                         }
+                    } else if (hz.type === 'slow') {
+                        this.botUtilSlowTick(hz, now, delta);   // V2.3: agent mode's slowEntry zone (arms like the mortar, then slows you inside it); classic never makes one
                     } else if (hz.type === 'smoke') {
                         const rem = hz.endTime - now;
                         if (rem < 900) {
-                            hz.orbMat.opacity = Math.max(0, (rem / 900) * 0.52);
+                            hz.orbMat.opacity = Math.max(0, (rem / 900) * this.botUtilSmokeAlpha(hz));   // V2.3: agent smokes fade from their denser 0.9; classic: V2.2's 0.52
                         }
                     }
                 }
@@ -50847,19 +50854,18 @@
         //   tacticalDirector region initBotAbilities3D .. updateBotAbilities). Helpers it calls from that region may be
         //   added to tacticalDirector here with Object.assign(tacticalDirector, {...}).
         // Purpose: classic read-only windups and throws, agent-mode casts (rusher flash and push, choke smokes, flash before a
-        //   peek, slowed entries), the Ranked pin. M1b: both-mode data and classic are complete (below); agent mode is M2
-        //   (until then 'agent' plays as classic with the 10-entry pool, and its hooks keep their neutral values).
+        //   peek, slowed entries), the Ranked pin. M1b: both-mode data and classic; M2: agent mode (below).
         // Clocks: gNow (game time) for windups, releases and hazards; sequences sync on hz.detonated.
         //
         // V2.3: what each mode does (design 10):
         //  - Both modes: tacticalDirector builds the hazard pool with poolSize() = 10 entries (V2.2's MeshBasic signatures,
         //    all in the scene from boot, so the warm-up compiles them); classic acquires from the first 6 only (poolLimit()),
         //    so steal-[0] and every pool index are V2.2's. Each cast records hz.owner (the bot), hz.abilityId ('bot.flash',
-        //    'bot.sonar', 'bot.mortar' or 'bot.smoke') and hz.caster {enemy, slot, generation, agentId, archetype} (a fresh
-        //    record per cast, so a respawned slot never renames an old hazard); the mortar's tick passes {label, caster} to
-        //    takeDamage (no source.enemy: no kill cam, as in V2.2). abilityLook.botDash is given gameNow(). None of these
-        //    fields is read by gameplay. (The 4 entries past V2.2's 6 are 28 more THREE objects at boot; they are made while
-        //    Math.random is a V23.rand stream, so their uuids take no draw from the game's stream.)
+        //    'bot.sonar', 'bot.mortar', 'bot.smoke'; agent mode adds 'bot.slow') and hz.caster {enemy, slot, generation,
+        //    agentId, archetype} (a fresh record per cast, so a respawned slot never renames an old hazard); the mortar's tick
+        //    passes {label, caster} to takeDamage (no source.enemy: no kill cam, as in V2.2). abilityLook.botDash is given
+        //    gameNow(). None of these fields is read by gameplay. (The 4 entries past V2.2's 6 are 28 more THREE objects at
+        //    boot; they are made while Math.random is a V23.rand stream, so their uuids take no draw from the game's stream.)
         //  - Classic with Agent Identity on (identity 'off' is V2.2's picture exactly: none of this runs, and switching it
         //    off ends a windup and lands an orb in flight at once):
         //    step() reads V2.2's decision state only (nextAbilityAt, the 2600 ms global gap, the archetype's range with a
@@ -50875,61 +50881,152 @@
         //    smoke flies at V2.2's scale; the hazard's x/y/z, times, scale and group are V2.2's). A caster whose look is
         //    built (not a stub) tints the orb with its palette glow; identity 'off' puts V2.2's colour back on a live
         //    tinted orb at once, and an entry that ends or is cast again as a sonar or mortar gets V2.2's colour back.
+        //  - Agent mode (botUtility 'agent': opt-in, it changes play; design 10). It needs the mode 'agent' (the setting and
+        //    no Ranked pin), Bot Ability AI on and a mode other than the range. Agent Identity changes only its visuals (the
+        //    pose calls, cues, tints and the orb's flight), never a time, a place, a target or a timer, so an agent-mode run
+        //    plays the same with identity on and off; with Bot Ability AI off nothing below happens (V2.2's play exactly).
+        //    The decision tick is V2.2's: tryCastBotAbility decides, writes nextAbilityAt and lastBotAbilityCastAt and draws
+        //    its Math.random numbers (count and order) exactly as classic does; then botUtilDefer turns the flash, the smoke
+        //    and the mortar into enemy.botCast (the slot's record {kind, t0, releaseAt, target, verb, ...}; null when none is
+        //    pending): a windup from t0 (pose code and 'windup.<k>', or 'sig.<verb>' for a verb's cast), released by step()
+        //    on the first sim tick at or after releaseAt on gNow: flash 300 ms, smoke 300, mortar and slow 350, peek flash
+        //    300. The fuse is shortened so the hazard keeps V2.2's times from t0: a flash pops at t0 + 780 (ends t0 + 1050),
+        //    a mortar or slow zone arms at t0 + 850 (ends t0 + 4600; its point is V2.2's: V2.2's own lines draw its two
+        //    offsets on the decision tick into a stand-in record (botUtilZone: plain objects, no pool entry), and the zone
+        //    takes a pool entry only at the release, so the minimap and the 3D view show it from the same tick), a smoke
+        //    ends at t0 + 5200. A windup ends without its cast when the
+        //    bot dies, respawns, is blinded, leaves the near tier or is not stepped, after 650 ms, when Bot Ability AI goes
+        //    off, or when the mode changes (the cooldown it took stays taken, like an interrupted cast). The sniper's sonar
+        //    and teleport stay V2.2's casts (with classic's windup when identity is on). All 10 pool entries are used.
+        //    Rusher (every rusher, by pool): during its windup what it moves each tick is scaled to 0.35 (it plants to
+        //    throw); the flash goes to the corner it is heading for (navPts[navIdx]) when it cannot see you and a corner is
+        //    left on its route, else to V2.2's point; an agent flash blinds you only with a clear line from the flash to
+        //    your eye (hasWallLineOfSight and isBlockedBySmoke, checked at the pop); when it pops (hz.detonated flips) the
+        //    rusher pushes: dashUntil = gNow + 680 and enemyTactics' 'peek' state for 680 ms toward a point 3 m past the
+        //    corner along its route (at most to its next waypoint; the flash point when it threw in the open), with V2.2's
+        //    dash sound and abilityLook.botDash's wind (High Fidelity) from where it starts to that point (classic draws
+        //    it on V2.2's same-tick dash). An agent flash's notification names its caster's archetype (botUtilFlashText:
+        //    'ENEMY RUSHER', 'ENEMY SNIPER'); a classic flash keeps V2.2's text.
+        //    Verbs (V23.core.resolve(agentId).bot.verbs, read only here and only in agent mode; never gated on identity):
+        //    smokeChoke (standard): the smoke goes to the first corner of navGrid._plan(bot -> you) (into a scratch buffer,
+        //    never findPath) that is 2.5-20 m away, else V2.2's point. Agent smokes are denser (opacity 0.9) and, once the
+        //    lob lands, block sight both ways through isBlockedBySmoke (H29.7: bots' sight and shots, aim assist).
+        //    flashPeek (sniper): in enemyTactics' cover state, when a peek is chosen (H29.6) and its utility is ready (its
+        //    own timer and the 2600 ms gap, within 27 m, no sight of you yet), it throws a flash at (peekX, peekZ), holds in
+        //    cover until that flash pops (1400 ms after the throw at most), then peeks; its timers take the sonar's
+        //    cooldown at the mean of V2.2's range (9800 ms: V2.3 code draws no Math.random).
+        //    slowEntry (armored): its casts alternate slow, mortar, slow, ... per bot slot, across its lives (a short life
+        //    still leaves the next one the other cast; cancelWindups restarts it): a 'slow' zone (cold ring) at the
+        //    mortar's point; while you stand in it game.botSlowUntil = now + 250 and H29.8 folds 0.65 into your
+        //    speedMultiplier. activateEnemy (H21): a new life starts with nextAbilityAt, dashUntil and nextTpAt at 0.
+        //    The cast sounds of the deferred casts (V2.2's smokeDeploy, mollyCast, jettDash; for a slow V2.2's slowZone, the
+        //    slow-field sound, so the sniper's sonar ping keeps one meaning) play at the release or the push through
+        //    V23.audio.atShared inside V23.seeded, so they never build a shared buffer with Math.random from V2.3 code. The
+        //    push's wind runs inside V23.core._quiet (R.self.dash draws its dust from Math.random) on a fresh stream.
         //  - Outbound protocols (other blocks implement them; every call is guarded and made inside V23.seeded, so
         //    whatever they draw through a V23.CONTRACT.seededSafe helper never touches Math.random: a windup's calls on
         //    the stream made at its start, every other event on its own V23.rand stream):
         //    V23.bots.windup(enemy, code, t): code 7-10 is the gesture (contract v0: 7 throw, 8 channel, 9 snap/tap,
         //      10 place/slam; V23.motion.botCode(name) answers first when it knows the gesture), t the windup's progress:
-        //      0 at the start, then every sim tick in [0, 0.95] toward the predicted cast, 1 on the cast tick (the release);
-        //      code 0 ends it (the pose goes back to rest).
+        //      0 at the start, then every sim tick in [0, 0.95] toward the predicted cast (agent mode: the release), 1 on
+        //      the cast tick (the release); code 0 ends it (the pose goes back to rest).
         //    V23.audio.botCue(enemy, kind, hz): 'windup.<k>' at the windup start (a positional windup layer; for k = flash,
         //      the rusher's flash, AUDIO also plays the 300 ms warning sting of design 12.3) and 'cast.<k>' on the cast
-        //      tick, k one of flash, sonar, mortar, smoke, teleport (no third argument); the agent-mode signature casts
-        //      (M2) send 'sig.<k>', which AUDIO answers with the warning sting;
-        //      'arm.mortar' when a mortar arms (detonateAt, 850 ms after the cast; design 12.3 and open decision 7), with
-        //      the hazard as the third argument: the sting belongs at hz.x/y/z (the danger zone, up to 21 m from the
-        //      bot), the enemy names the caster's palette. Sent only while the caster is alive and the life that cast it.
+        //      tick, k one of flash, sonar, mortar, smoke, teleport (no third argument; agent mode's slow zone sends
+        //      'cast.mortar', its peek flash 'cast.flash'); an agent-mode verb's cast sends 'sig.<verb>' (sig.smokeChoke,
+        //      sig.flashPeek, sig.slowEntry) at its windup instead of 'windup.<k>' (AUDIO answers with the warning sting;
+        //      never both for one cast); 'arm.mortar' when a mortar arms (detonateAt, 850 ms after the cast; design 12.3
+        //      and open decision 7), with the hazard as the third argument: the sting belongs at hz.x/y/z (the danger zone,
+        //      up to 21 m from the bot), the enemy names the caster's palette. Sent only while the caster is alive and the
+        //      life that cast it.
         //  - Ranked: rankedPin(true) makes the mode 'classic' for the match without writing game.userSettings (so the
         //    pinned value is never saved); rankedPin(false) gives the player's setting back.
         V23.util = {
             // V2.3: design 10's numbers
             _POOL: 10, _CLASSIC: 6, _LEAD: 350, _CANCEL: 650, _ORB: 220, _GAP: 2600, _MARGIN: 0.5,
-            // V2.3: the gesture each cast kind plays: [GESTURES id, contract v0 code]
+            // V2.3: agent mode's numbers (design 10): the windup per kind (ms from the decision tick to the release); the
+            // hazard times from the decision tick (V2.2's); the push; the rusher's windup movement scale; the slow; the
+            // smoke; the choke's distance band; the peek's hold, cooldown and range; the agent throw's flight (30 ms a
+            // metre from the hand, 220-400 ms, so a flash always lands before its pop)
+            _WIND: { flash: 300, smoke: 300, mortar: 350, slow: 350, peekFlash: 300 },
+            _FLASH_POP: 780, _FLASH_END: 1050, _SMOKE_END: 5200,
+            _PUSH: 680, _PUSH_PAST: 3, _WIND_MOVE: 0.35, _SLOW_MULT: 0.65, _SLOW_LINGER: 250,
+            _SMOKE_ALPHA: 0.9, _CHOKE_MIN: 2.5, _CHOKE_MAX: 20, _PEEK_HOLD: 1400, _PEEK_CD: 9800, _PEEK_RANGE: 27,
+            _FLY_PER_M: 30, _FLY_MAX: 400,
+            // V2.3: the gesture each cast kind plays: [GESTURES id, contract v0 code] (the five cast kinds v1 records)
             _GEST: {
                 flash: ['overhandThrow', 7], smoke: ['underhandLob', 7], mortar: ['twoHandChannel', 8],
                 sonar: ['wristTap', 9], teleport: ['fingerSnap', 9]
             },
-            // per bot slot: the classic windup {on, enemy, kind, code, t0, open, gen, block, seenAt, rng, pc, pt, fn}
-            // (made once per slot by _rec; rng is the windup's stream, fn its pose call, so a tick allocates nothing)
+            // V2.3 (lane): agent mode's two kinds (slow and peekFlash) in a table of their own, so _GEST stays the five cast
+            // kinds contract v1 freezes (v1.botCodeGestures); they reuse v1's gesture names (no new name: v23-static checks)
+            _GEST_AGENT: {
+                slow: ['underhandLob', 7], peekFlash: ['overhandThrow', 7]
+            },
+            // per bot slot: the classic windup or the agent cast (enemy.botCast) {on, agent, enemy, kind, code, t0, open,
+            // releaseAt, gen, block, seenAt, rng, pc, pt, fn, ...} (made once per slot by _rec; rng is the windup's stream,
+            // fn its pose call, so a tick allocates nothing)
             _w: [],
-            _fl: [],           // per hazard pool index: the orb flight {on, t0, stamp, ox, oy, oz, lob}
+            _fl: [],           // per hazard pool index: the orb flight {on, t0, stamp, ox, oy, oz, lob, ms}
             _tn: [],           // per hazard pool index: the tint on its orb {on, stamp, kind} (V2.2's colour comes back from it)
+            _ag: [],           // per hazard pool index: the agent cast on it {on, stamp, kind, enemy, gen, push, px, pz, blockAt}
+            _agLive: 0,        // agent hazards on
             _tinted: 0,        // tints on
-            _live: 0,          // windups on
+            _live: 0,          // windups on (classic and agent)
             _stepAt: -1,       // the game time of the latest H29.1 call for any bot (the latest sim tick that stepped one)
             _lastMode: null,   // the mode step and _frame saw last (a change ends the windups)
             _pinned: false,    // Ranked: 'classic' for the match
             _seq: 0,           // events so far (the per-event stream's seed)
             _hand: { x: 0, y: 0, z: 0 },
+            _scratch: [],      // V2.3: navGrid._plan's waypoints for the choke (its point objects are made once and reused)
+            _eye: new THREE.Vector3(),   // V2.3: the agent flash's point for the sight check (made once at load; no uuid)
+            // V2.3: the deferred casts' V2.2 sounds, made once (played through V23.audio.atShared inside V23.seeded)
+            _sfx: {
+                dash: function () { soundFX.jettDash(); }, smoke: function () { soundFX.smokeDeploy(); },
+                mortar: function () { soundFX.mollyCast(); }, slow: function () { soundFX.slowZone(); }   // V2.3: the slow: V2.2's slow-field sound (not the sonar ping, the sniper's recon cue)
+            },
+            // V2.3: an agent flash's notification by its caster's archetype ([flashed, dodged]); made once
+            _FLASH_TEXT: {
+                rusher: ['FLASHED BY ENEMY RUSHER! (Turn away to dodge!)', 'DODGED ENEMY RUSHER FLASH! (Turned away)'],
+                sniper: ['FLASHED BY ENEMY SNIPER! (Turn away to dodge!)', 'DODGED ENEMY SNIPER FLASH! (Turned away)'],
+                other: ['FLASHED BY ENEMY FLASH! (Turn away to dodge!)', 'DODGED ENEMY FLASH! (Turned away)']
+            },
+            _zoneSI: null,     // V2.3: the zone stand-in V2.2's mortar lines write into in agent mode (made once by _zoneStandIn)
+            // V2.3: the push's end for abilityLook.botDash, which reads only enemy.mesh.position (plain objects, no uuid)
+            _dashEnd: { mesh: { position: { x: 0, y: 0, z: 0 } } },
             // V2.3: counters and the last 64 events, for the tests (never read by the game)
-            _stats: { windups: 0, released: 0, cancelled: 0, casts: 0, castsLed: 0, minLead: Infinity, flights: 0, landed: 0, detonations: 0, arms: 0, log: [] },
+            _stats: { windups: 0, released: 0, cancelled: 0, casts: 0, castsLed: 0, minLead: Infinity, flights: 0, landed: 0, detonations: 0, arms: 0,
+                agent: 0, agentReleased: 0, agentCancelled: 0, agentLost: 0, corners: 0, chokes: 0, pushes: 0, pushDash: 0, peekFlashes: 0, peekHolds: 0,
+                slows: 0, slowed: 0, flashBlocked: 0, log: [] },
 
             onActivate: function (actor) {                                                     // H21.2
-                // V2.3: a new life: a windup left from the old one ends (its pose goes back to rest)
+                // V2.3: a new life: a windup or a pending agent cast left from the old one ends (its pose goes back to rest)
                 const w = this._w[actor.slot];
                 if (w && w.on) this._cancel(w, 'respawn');
+                if (w) { w.hold = false; w.holdHz = null; }
+                if (actor.botCast) actor.botCast = null;
+                // V2.3: agent mode (design 10): the new life's utility timers start afresh (V2.2 keeps nextAbilityAt, dashUntil
+                // and nextTpAt from the old life); never in classic, nor with Bot Ability AI off
+                if (game.botAbilityAI && this._mode() === 'agent') { actor.nextAbilityAt = 0; actor.dashUntil = 0; actor.nextTpAt = 0; }
                 return null;
             },
             step: function (enemy, gNow, dist, nx, nz, perpX, perpZ) {                         // H29.1
-                // V2.3: classic, read-only: V2.2's decision state in, the windup pose out; nothing a decision reads is written
                 const w = this._w[enemy.slot];
                 // V2.3: stepped on this sim tick; _stepAt is the latest tick that stepped any bot (_frame ends a windup
                 // whose bot a later tick did not step)
                 this._stepAt = gNow;
                 if (w) w.seenAt = gNow;
                 this._modeCheck();
-                if (!game.botAbilityAI || game.gameMode === 'range' || !this._identity()) {
+                if (!game.botAbilityAI || game.gameMode === 'range') {
                     if (w && w.on) this._cancel(w, game.botAbilityAI ? 'off' : 'botAI');
+                    return null;
+                }
+                // V2.3: agent mode: a pending cast winds up and is released here, on gNow (identity changes only its visuals)
+                if (w && w.on && w.agent) { this._agentStep(w, enemy, gNow, dist, nx, nz, perpX, perpZ); return null; }
+                // V2.3: classic (and agent mode's sonar and teleport), read-only: V2.2's decision state in, the windup pose
+                // out; nothing a decision reads is written
+                if (!this._identity()) {
+                    if (w && w.on) this._cancel(w, 'off');
                     return null;
                 }
                 const open = this._open(enemy);
@@ -50950,14 +51047,16 @@
             },
             onCast: function (enemy, kind, hz, perfNow) {                                      // H29.2 (WP8 region)
                 const now = gameNow();
-                // V2.3: both modes: who cast it, for the recap and the replays (inert for gameplay)
+                // V2.3: both modes: who cast it, for the recap and the replays (inert for gameplay); a V2.2 cast is never an
+                // agent cast (agent mode's flash, smoke and mortar never reach here: botUtilDefer took them)
                 if (hz) {
                     hz.owner = enemy;
                     hz.abilityId = 'bot.' + kind;
                     hz.caster = { enemy: enemy, slot: enemy.slot, generation: enemy.generation, agentId: enemy.agentId || null, archetype: enemy.archetype || null };
+                    hz.agent = false;
                 }
                 const S = this._stats, w = this._w[enemy.slot], idOn = this._identity();
-                const led = !!(idOn && w && w.on && w.gen === enemy.generation);
+                const led = !!(idOn && w && w.on && !w.agent && w.gen === enemy.generation);
                 const lead = led ? now - w.t0 : 0;
                 if (w && w.on) {
                     // V2.3: the release below ends a windup of this life; otherwise (identity switched off on the cast
@@ -50980,14 +51079,15 @@
                 this._emit(enemy, this._code(kind), 1, 'cast.' + kind, this._stream(enemy));
                 if (hz) {
                     this._tint(hz, kind, enemy);
-                    this._fly(hz, kind, enemy, now);
+                    this._fly(hz, kind, enemy, now, this._ORB);
                 }
                 return null;
             },
             onDetonate: function (hz, gNow) {                                                  // H29.3 (WP8 region)
-                // V2.3: classic counts it; agent mode's push syncs here in M2
+                // V2.3: classic counts it; agent mode's push syncs here
+                const i = tacticalDirector.botHazardsPool.indexOf(hz);
                 this._stats.detonations++;
-                this._log(['pop', hz.owner ? hz.owner.slot : -1, hz.type, gNow, 0, tacticalDirector.botHazardsPool.indexOf(hz)]);
+                this._log(['pop', hz.owner ? hz.owner.slot : -1, hz.type, gNow, 0, i]);
                 // V2.3: the mortar arming is the armored bot's heaviest utility: its positional warning sting (design 12.3,
                 // open decision 7), placed at the hazard (the third argument), in the caster's palette. Only while the
                 // caster is alive and still the life that cast it: a dead bot or a respawned slot sends no sting
@@ -50996,22 +51096,77 @@
                     this._stats.arms++;
                     this._emit(o, -1, 0, 'arm.mortar', this._stream(o), hz);
                 }
+                // V2.3: agent mode: the rusher pushes the moment its flash pops (the flash before a peek is waited on in
+                // peekHook, which reads hz.detonated)
+                const a = this._ag[i];
+                if (a && a.on && a.push && a.stamp === hz.startTime) this._push(a, gNow);
                 return null;
             },
             poolLimit: function () { return this._mode() === 'agent' ? this._POOL : this._CLASSIC; },   // H29.4 (WP8 region)
             poolSize: function () { return this._POOL; },                                     // H29.5 (WP8 region)
-            peekHook: function (enemy, peek, perfNow) { return false; },                     // H29.6: agent mode's flashPeek (M2)
-            blocksSight: function (a, b) { return false; },                                  // H29.7: agent mode's choke smokes (M2)
-            playerSpeedMult: function (gNow) { return 1; },                                  // H29.8: agent mode's slowEntry (M2)
+            peekHook: function (enemy, peek, perfNow) {                                      // H29.6
+                // V2.3: agent mode's flashPeek (design 10): a sniper whose agent has the verb throws a flash at the peek spot,
+                // holds in cover until it pops, then peeks. true: hold (the tactics step ends here this tick)
+                if (!this._agentOn() || enemy.archetype !== 'sniper' || !this._verb(enemy, 'flashPeek')) return false;
+                this._modeCheck();
+                const gNow = gameNow(), w = this._rec(enemy.slot);
+                if (w.on && w.agent && w.kind === 'peekFlash') return true;   // winding up the flash
+                if (w.hold) {
+                    const hz = w.holdHz;
+                    const done = !hz || !hz.inUse || hz.startTime !== w.holdStamp || hz.detonated;
+                    if (done || enemy.hasSight || w.holdGen !== enemy.generation || gNow - w.holdT0 > this._PEEK_HOLD) {
+                        w.hold = false; w.holdHz = null;
+                        this._log(['peek', enemy.slot, done ? 'pop' : 'late', gNow, 0, -1]);
+                        return false;
+                    }
+                    return true;
+                }
+                // no flash when it sees you already, out of range, or its utility is not ready (V2.2's own conditions)
+                if (enemy.hasSight) return false;
+                const p = characterController.position, pos = enemy.mesh.position;
+                if (Math.hypot(p.x - pos.x, p.z - pos.z) > this._PEEK_RANGE) return false;
+                if (!enemy.nextAbilityAt || gNow < enemy.nextAbilityAt || gNow - tacticalDirector.lastBotAbilityCastAt < this._GAP) return false;
+                // V2.3: the cast takes the sniper's timers as its sonar would, at the mean of V2.2's random range (no draw)
+                enemy.nextAbilityAt = gNow + this._PEEK_CD;
+                tacticalDirector.lastBotAbilityCastAt = gNow;
+                this._agentStart(enemy, 'peekFlash', gNow, 'flashPeek', peek.x, peek.z);
+                this._stats.peekFlashes++;
+                return true;
+            },
+            blocksSight: function (a, b) {                                                   // H29.7
+                // V2.3: agent mode's smokes, once landed, block sight both ways (bots' sight and shots, aim assist); classic
+                // never has one, so this is false at once
+                if (this._agLive <= 0 || this._mode() !== 'agent') return false;
+                const pool = tacticalDirector.botHazardsPool, now = gameNow();
+                for (let i = 0; i < pool.length; i++) {
+                    const hz = pool[i];
+                    if (!hz.inUse || !hz.agent || hz.type !== 'smoke') continue;
+                    const ag = this._ag[i];
+                    if (!ag || !ag.on || ag.stamp !== hz.startTime || now < ag.blockAt) continue;
+                    if (this._segSphere(a, b, hz.x, hz.y, hz.z, hz.radius)) return true;
+                }
+                return false;
+            },
+            playerSpeedMult: function (gNow) {                                               // H29.8
+                // V2.3: agent mode's slow zone (game.botSlowUntil, written only by an agent slow zone you stand in); exactly 1
+                // otherwise, so classic's product is V2.2's
+                return (game.botSlowUntil > gNow && this._mode() === 'agent') ? this._SLOW_MULT : 1;
+            },
             rankedPin: function (on) {                                                       // H33.4 / H33.5
                 // V2.3: a flag, not a settings write, so the pinned 'classic' is never saved
                 this._pinned = !!on;
                 return null;
             },
             cancelWindups: function () {
-                // V2.3: every windup back to rest, for a caller that resets play (the tests' setup). Bot Ability AI off,
-                // identity off and a mode change need no caller: step and _frame notice them
-                for (let i = 0; i < this._w.length; i++) { const w = this._w[i]; if (w && w.on) this._cancel(w, 'cancel'); }
+                // V2.3: every windup (and pending agent cast) back to rest, the flash-peek holds dropped and the slowEntry
+                // alternation restarted, for a caller that resets play (the tests' setup). Bot Ability AI off, identity off
+                // and a mode change need no caller: step and _frame notice them
+                for (let i = 0; i < this._w.length; i++) {
+                    const w = this._w[i];
+                    if (!w) continue;
+                    if (w.on) this._cancel(w, 'cancel');
+                    w.hold = false; w.holdHz = null; w.turns = 0;
+                }
                 return null;
             },
 
@@ -51019,15 +51174,31 @@
             _mode: function () {
                 return (!this._pinned && game.userSettings && game.userSettings.botUtility === 'agent') ? 'agent' : 'classic';
             },
-            // V2.3: a change of the mode (the setting, or the Ranked pin) ends every windup: agent mode's windups are not
-            // classic's (M2). The first look only records it
+            // V2.3: agent mode is live: the mode, Bot Ability AI (the master switch for both modes) and not the range
+            _agentOn: function () {
+                return !!game.botAbilityAI && game.gameMode !== 'range' && this._mode() === 'agent';
+            },
+            // V2.3: the bot's agent has verb v (V23.core.resolve(agentId).bot.verbs: cached, so no allocation; never gated
+            // on identity, so play does not change with a visual setting)
+            _verb: function (enemy, v) {
+                if (!enemy.agentId || !V23.core || !V23.core.resolve) return false;
+                const L = V23.core.resolve(enemy.agentId), vs = L && L.bot ? L.bot.verbs : null;
+                return !!vs && vs.indexOf(v) >= 0;
+            },
+            // V2.3: a change of the mode (the setting, or the Ranked pin) ends every windup and pending agent cast: agent
+            // mode's are not classic's. The first look only records it
             _modeCheck: function () {
                 const m = this._mode();
                 if (m === this._lastMode) return;
                 const first = this._lastMode === null;
                 this._lastMode = m;
-                if (first || this._live <= 0) return;
-                for (let i = 0; i < this._w.length; i++) { const w = this._w[i]; if (w && w.on) this._cancel(w, 'mode'); }
+                if (first) return;
+                for (let i = 0; i < this._w.length; i++) {
+                    const w = this._w[i];
+                    if (!w) continue;
+                    if (w.on) this._cancel(w, 'mode');
+                    w.hold = false; w.holdHz = null;
+                }
             },
             // V2.3: Agent Identity (design 16): 'off' restores V2.2's in-match picture, so no windup, flight, tint or cue.
             // V2.3 (gate, coordinator decision 4): read through V23.core.enabled() (the setting CORE's applySettings
@@ -51038,17 +51209,18 @@
             _open: function (enemy) {
                 return Math.max(enemy.nextAbilityAt || 0, tacticalDirector.lastBotAbilityCastAt + this._GAP);
             },
-            // V2.3: the cast tryCastBotAbility will make within 350 ms, from its own conditions with a 0.5 m margin (null: none)
+            // V2.3: the cast tryCastBotAbility will make within 350 ms, from its own conditions with a 0.5 m margin (null:
+            // none). In agent mode the flash, mortar and smoke wind up from their own decision tick instead (no prediction)
             _predict: function (enemy, dist, gNow, open) {
                 if (!enemy.nextAbilityAt || open - gNow > this._LEAD) return null;
-                const m = this._MARGIN, arch = enemy.archetype || 'standard';
-                if (arch === 'rusher') return (dist > 6.5 + m && dist < 21.0 - m) ? 'flash' : null;
+                const m = this._MARGIN, arch = enemy.archetype || 'standard', classic = this._mode() !== 'agent';
+                if (arch === 'rusher') return (classic && dist > 6.5 + m && dist < 21.0 - m) ? 'flash' : null;
                 if (arch === 'sniper') {
                     if (enemy.health < enemy.maxHealth && Math.max(open, enemy.nextTpAt || 0) - gNow <= this._LEAD) return 'teleport';
                     return (enemy.hasSight && dist <= 27.0 - m) ? 'sonar' : null;
                 }
-                if (arch === 'armored') return dist <= 21.0 - m ? 'mortar' : null;
-                if (arch === 'standard') return ((!enemy.hasSight || enemy.health < enemy.maxHealth) && dist <= 20.0 - m) ? 'smoke' : null;
+                if (arch === 'armored') return (classic && dist <= 21.0 - m) ? 'mortar' : null;
+                if (arch === 'standard') return (classic && (!enemy.hasSight || enemy.health < enemy.maxHealth) && dist <= 20.0 - m) ? 'smoke' : null;
                 return null;
             },
             // V2.3: the windup record of a bot slot, made once (its pose call fn is bound to it, so a tick allocates nothing)
@@ -51056,13 +51228,15 @@
                 let w = this._w[slot];
                 if (w) return w;
                 const self = this;
-                w = this._w[slot] = { on: false, enemy: null, kind: null, code: 0, t0: 0, open: 0, gen: 0, block: -1, seenAt: -1, rng: null, pc: 0, pt: 0, fn: null };
+                w = this._w[slot] = { on: false, agent: false, enemy: null, kind: null, code: 0, t0: 0, open: 0, releaseAt: 0, gen: 0, block: -1, seenAt: -1,
+                    rng: null, pc: 0, pt: 0, fn: null, posed: false, verb: null, target: { x: 0, z: 0 }, mv: false, px: 0, pz: 0,
+                    hold: false, holdHz: null, holdStamp: 0, holdT0: 0, holdGen: -1, turns: 0 };
                 w.fn = function () { self._pose(w.enemy, w.pc, w.pt); };
                 return w;
             },
             _start: function (enemy, kind, gNow, open) {
                 const w = this._rec(enemy.slot);
-                w.on = true; w.enemy = enemy; w.kind = kind; w.code = this._code(kind); w.t0 = gNow; w.open = open; w.gen = enemy.generation;
+                w.on = true; w.agent = false; w.posed = true; w.enemy = enemy; w.kind = kind; w.code = this._code(kind); w.t0 = gNow; w.open = open; w.gen = enemy.generation;
                 w.block = -1;
                 w.seenAt = gNow;
                 // V2.3: the windup's stream: its start, its progress ticks and its end all draw from it
@@ -51075,14 +51249,23 @@
             _cancel: function (w, why) {
                 w.on = false;
                 this._live--;
-                // V2.3: a windup that ran out, was cancelled outright, or lost its bot's sim step stays down until the bot's
-                // next cast time (no restart on the same prediction, so a bot moved by botMechanics or blinded for a tick
-                // never flickers its pose or repeats its cue); the cast itself still comes when V2.2's does, with its
-                // release only
-                if (why === 'timeout' || why === 'cancel' || why === 'unseen' || why === 'blind' || why === 'mode') w.block = w.open;
-                this._stats.cancelled++;
-                this._log(['cancel', w.enemy.slot, why, gameNow(), 0, -1]);
-                this._poseW(w, 0, 0);
+                if (w.agent) {
+                    // V2.3: an agent cast that never came: no hazard (none is taken before the release, a zone included),
+                    // and the cooldown it took stays taken, like an interrupted cast
+                    if (w.enemy && w.enemy.botCast === w) w.enemy.botCast = null;
+                    this._stats.agentCancelled++;
+                } else {
+                    // V2.3: a windup that ran out, was cancelled outright, or lost its bot's sim step stays down until the
+                    // bot's next cast time (no restart on the same prediction, so a bot moved by botMechanics or blinded for
+                    // a tick never flickers its pose or repeats its cue); the cast itself still comes when V2.2's does, with
+                    // its release only
+                    if (why === 'timeout' || why === 'cancel' || why === 'unseen' || why === 'blind' || why === 'mode') w.block = w.open;
+                    this._stats.cancelled++;
+                }
+                this._log(['cancel', w.enemy.slot, why, gameNow(), w.agent ? 1 : 0, -1]);
+                // (an agent windup that showed no pose, identity being off, has nothing to put back)
+                if (w.posed) this._poseW(w, 0, 0);
+                w.posed = false;
             },
             _log: function (ev) {
                 const L = this._stats.log;
@@ -51091,7 +51274,9 @@
             },
             // V2.3: the gesture code for a cast kind
             _code: function (kind) {
-                const g = this._GEST[kind];
+                // V2.3 (lane): the cast kinds, then agent mode's (_GEST_AGENT); own keys only
+                const own = Object.prototype.hasOwnProperty;
+                const g = own.call(this._GEST, kind) ? this._GEST[kind] : (own.call(this._GEST_AGENT, kind) ? this._GEST_AGENT[kind] : null);
                 if (!g) return 7;
                 const c = (V23.motion && V23.motion.botCode) ? V23.motion.botCode(g[0]) : null;
                 const n = typeof c === 'number' ? c : (c && typeof c.code === 'number' ? c.code : g[1]);
@@ -51169,15 +51354,16 @@
                 o.z = m.position.z - lx * sn + lz * c;
                 return o;
             },
-            // V2.3: start the orb's flight: its local offset starts at the hand and reaches 0 (V2.2's point) in 220 ms
-            _fly: function (hz, kind, enemy, now) {
+            // V2.3: start the orb's flight: its local offset starts at the hand and reaches 0 (the hazard's point) in ms
+            // (classic: 220)
+            _fly: function (hz, kind, enemy, now, ms) {
                 if (!(kind === 'flash' || kind === 'smoke') || !hz.orbMesh || !hz.orbMesh.visible) return;
                 const i = tacticalDirector.botHazardsPool.indexOf(hz);
                 if (i < 0) return;
                 const h = this._handAt(enemy), gp = hz.group.position;
                 let f = this._fl[i];
-                if (!f) f = this._fl[i] = { on: false, t0: 0, stamp: 0, ox: 0, oy: 0, oz: 0, lob: false };
-                f.on = true; f.t0 = now; f.stamp = hz.startTime;
+                if (!f) f = this._fl[i] = { on: false, t0: 0, stamp: 0, ox: 0, oy: 0, oz: 0, lob: false, ms: 220 };
+                f.on = true; f.t0 = now; f.stamp = hz.startTime; f.ms = ms;
                 f.ox = h.x - gp.x; f.oy = h.y - gp.y; f.oz = h.z - gp.z;
                 f.lob = kind === 'smoke';   // V2.3: the lob's higher arc (its scale stays V2.2's 3.4: only the offset moves)
                 hz.orbMesh.position.set(f.ox, f.oy, f.oz);
@@ -51188,12 +51374,13 @@
                 const idOn = this._identity();
                 this._modeCheck();
                 if (this._live > 0) {
-                    const stop = !game.botAbilityAI || game.gameMode === 'range' || !idOn;
+                    const aiStop = !game.botAbilityAI || game.gameMode === 'range';
                     for (let i = 0; i < this._w.length; i++) {
                         const w = this._w[i];
                         if (!w || !w.on) continue;
                         const e = w.enemy;
-                        if (stop) this._cancel(w, game.botAbilityAI ? 'off' : 'botAI');
+                        // (identity ends a classic windup; an agent cast is play, so only its visuals follow identity)
+                        if (aiStop || (!w.agent && !idOn)) this._cancel(w, game.botAbilityAI ? 'off' : 'botAI');
                         else if (e.hit || !e.isActive || e.generation !== w.gen) this._cancel(w, 'dead');
                         // V2.3: read-only checks that it cannot cast on the next tick, so its pose must not hold: a later
                         // sim tick stepped another bot but not this one (blinded, out of the near tier or moved by
@@ -51204,6 +51391,8 @@
                         else if (w.seenAt < this._stepAt || e.tier !== 'near') this._cancel(w, 'unseen');
                         else if (e.blindedUntil > now) this._cancel(w, 'blind');
                         else if (now - w.t0 >= this._CANCEL) this._cancel(w, 'timeout');
+                        // V2.3: identity switched off while an agent cast winds up: its pose back to rest (the cast goes on)
+                        else if (w.agent && w.posed && !idOn) { w.posed = false; this._poseW(w, 0, 0); }
                     }
                 }
                 const pool = tacticalDirector.botHazardsPool;
@@ -51218,7 +51407,7 @@
                         continue;
                     }
                     // V2.3: identity switched off mid-flight lands the orb on V2.2's point at once
-                    const s = idOn ? (now - f.t0) / this._ORB : 1;
+                    const s = idOn ? (now - f.t0) / f.ms : 1;
                     if (s >= 1) {
                         f.on = false;
                         hz.orbMesh.position.set(0, 0, 0);
@@ -51243,6 +51432,318 @@
                         else if (!idOn || !hz.inUse) this._untint(i, hz, true);
                     }
                 }
+                // V2.3: agent mode's hazard records end with their entry (its end, or another cast taking it)
+                if (this._agLive > 0) {
+                    for (let i = 0; i < this._ag.length; i++) {
+                        const a = this._ag[i];
+                        if (!a || !a.on) continue;
+                        const hz = pool[i];
+                        if (!hz || !hz.inUse || hz.startTime !== a.stamp) { a.on = false; a.enemy = null; this._agLive--; }
+                    }
+                }
+            },
+
+            // ---- agent mode (design 10) --------------------------------------------------------------------------------
+            // V2.3: from tryCastBotAbility (botUtilDefer), after V2.2's decision, timer writes and draws: in agent mode the
+            // cast becomes enemy.botCast and true is returned (the region returns at once); classic: false, nothing touched.
+            // hz: the mortar's stand-in (_zoneStandIn), into which V2.2's lines wrote the zone with its two draws; only its
+            // point is kept (the zone takes a pool entry at the release)
+            _defer: function (enemy, kind, gNow, hz) {
+                if (!this._agentOn()) return false;
+                this._modeCheck();   // (a mode change not seen yet ends the old windups first, not this cast)
+                let k = kind, verb = null;
+                if (kind === 'smoke' && this._verb(enemy, 'smokeChoke')) verb = 'smokeChoke';
+                if (kind === 'mortar' && this._verb(enemy, 'slowEntry')) {
+                    // V2.3: slowEntry alternates with the mortar per bot slot, across its lives: slow, mortar, slow, ...
+                    const r = this._rec(enemy.slot);
+                    if ((r.turns++ & 1) === 0) { k = 'slow'; verb = 'slowEntry'; }
+                }
+                // V2.3: the zone's point, from V2.2's two draws (the stand-in holds them; never a pool entry)
+                this._agentStart(enemy, k, gNow, verb, hz ? hz.x : 0, hz ? hz.z : 0);
+                return true;
+            },
+            // V2.3: the record V2.2's mortar lines write into in agent mode (botUtilZone; null otherwise, so classic acquires
+            // as V2.2 does): plain objects with the fields and no-op methods those lines touch, made once (no THREE object,
+            // no uuid), never in the pool, so nothing (the minimap's hazard loop, the pool's steal) sees it
+            _zoneStandIn: function () {
+                if (!this._agentOn()) return null;
+                let z = this._zoneSI;
+                if (!z) {
+                    const v = { set: function () { return v; }, setScalar: function () { return v; } };
+                    const c = { setHex: function () { return c; }, convertSRGBToLinear: function () { return c; } };
+                    const mesh = function () { return { visible: false, scale: v }; };
+                    z = this._zoneSI = { inUse: false, type: 'mortar', group: { position: v, visible: false },
+                        ringMesh: mesh(), ringMat: { color: c, opacity: 0 }, discMesh: mesh(), discMat: { color: c, opacity: 0 },
+                        orbMesh: mesh(), orbMat: { color: c, opacity: 0 },
+                        x: 0, y: 0, z: 0, radius: 0, startTime: 0, detonateAt: 0, endTime: 0, detonated: false, lastTickAt: 0 };
+                }
+                return z;
+            },
+            // V2.3: an agent cast's windup: enemy.botCast = the slot's record until the release or a cancel; (tx, tz) the
+            // point a zone or a peek flash goes to (a rusher's flash or a smoke picks its point at the release)
+            _agentStart: function (enemy, kind, gNow, verb, tx, tz) {
+                const w = this._rec(enemy.slot);
+                if (w.on) this._cancel(w, 'replace');   // (a classic sonar or teleport windup: its cast cannot come now)
+                w.on = true; w.agent = true; w.enemy = enemy; w.kind = kind; w.code = this._code(kind); w.verb = verb;
+                w.t0 = gNow; w.releaseAt = gNow + this._WIND[kind]; w.open = w.releaseAt; w.gen = enemy.generation; w.block = -1; w.seenAt = gNow;
+                w.target.x = tx; w.target.z = tz; w.mv = false;
+                w.rng = this._stream(enemy);
+                enemy.botCast = w;
+                this._live++;
+                this._stats.agent++;
+                this._log(['agent', enemy.slot, kind, gNow, this._WIND[kind], -1]);
+                // V2.3: the windup's pose and cue (a verb's cast: its 'sig.<verb>' warning sting instead of 'windup.<k>')
+                w.posed = this._identity();
+                if (w.posed) this._emit(enemy, w.code, 0, verb ? 'sig.' + verb : 'windup.' + kind, w.rng);
+            },
+            // V2.3: an agent cast's sim tick (H29.1, after tryCastBotAbility): the rusher's planted movement, the progress
+            // pose, and the release on the first tick at or after releaseAt
+            _agentStep: function (w, enemy, gNow, dist, nx, nz, perpX, perpZ) {
+                if (w.gen !== enemy.generation) { this._cancel(w, 'respawn'); return; }
+                if (gNow - w.t0 >= this._CANCEL) { this._cancel(w, 'timeout'); return; }
+                if (w.kind === 'flash') {
+                    // V2.3: the rusher plants to throw: what it moved since its last step (strafe, advance, tactics) is scaled
+                    // to 0.35 (updateEnemies resolves the map collision afterwards, as for any move)
+                    const p = enemy.mesh.position;
+                    if (w.mv) { p.x = w.px + (p.x - w.px) * this._WIND_MOVE; p.z = w.pz + (p.z - w.pz) * this._WIND_MOVE; }
+                    w.px = p.x; w.pz = p.z; w.mv = true;
+                }
+                const idOn = this._identity();
+                if (w.posed && !idOn) { w.posed = false; this._poseW(w, 0, 0); }
+                if (gNow >= w.releaseAt) { this._release(w, enemy, gNow, dist, nx, nz, perpX, perpZ, idOn); return; }
+                if (w.posed && gNow > w.t0) this._poseW(w, w.code, Math.min(0.95, (gNow - w.t0) / Math.max(1, w.releaseAt - w.t0)));
+            },
+            // V2.3: the corner a rusher is heading for: its route's current waypoint, when it cannot see you and that
+            // waypoint is not the route's last (you)
+            _corner: function (enemy) {
+                if (enemy.hasSight || !enemy.navPts || !(enemy.navLen > 1) || !(enemy.navIdx < enemy.navLen - 1)) return null;
+                return enemy.navPts[enemy.navIdx] || null;
+            },
+            // V2.3: smokeChoke's point: the first corner of the route from the bot to you (navGrid._plan into the scratch
+            // buffer; never findPath, which allocates) that is 2.5-20 m from the bot; null: none (V2.2's point then)
+            _choke: function (pos) {
+                const p = characterController.position, out = this._scratch;
+                const n = navGrid._plan(pos.x, pos.z, p.x, p.z, out);
+                for (let k = 0; k < n - 1; k++) {
+                    const c = out[k], d = Math.hypot(c.x - pos.x, c.z - pos.z);
+                    if (d > this._CHOKE_MAX) break;
+                    if (d >= this._CHOKE_MIN) return c;
+                }
+                return null;
+            },
+            // V2.3: an agent throw's flight time: 30 ms a metre from the hand, 220-400 ms (play uses it too: an agent smoke
+            // blocks sight once it has landed, so it is the same with identity on and off)
+            _flyMs: function (enemy, x, y, z) {
+                const h = this._handAt(enemy);
+                return Math.max(this._ORB, Math.min(this._FLY_MAX, Math.hypot(x - h.x, y - h.y, z - h.z) * this._FLY_PER_M));
+            },
+            // V2.3: a flash or smoke hazard placed as V2.2's tryCastBotAbility places one, at (x, z), with its times from the
+            // decision tick t0 (V2.2's fuse and life from t0: the release only shortens the fuse); the agent smoke is denser
+            _place: function (hz, kind, x, z, t0, gNow) {
+                const flash = kind !== 'smoke';
+                hz.inUse = true;
+                hz.type = flash ? 'flash' : 'smoke';
+                hz.x = x; hz.y = 1.65; hz.z = z;
+                hz.radius = flash ? 0.45 : 3.4;
+                hz.startTime = gNow;
+                if (flash) { hz.detonateAt = t0 + this._FLASH_POP; hz.endTime = t0 + this._FLASH_END; hz.detonated = false; }
+                else { hz.endTime = t0 + this._SMOKE_END; hz.detonated = true; }
+                hz.group.position.set(hz.x, hz.y, hz.z);
+                hz.ringMesh.visible = false;
+                hz.discMesh.visible = false;
+                hz.orbMesh.visible = true;
+                hz.orbMesh.scale.setScalar(flash ? 0.38 : 3.4);
+                hz.orbMat.color.setHex(flash ? 0xfbbf24 : 0x991b1b).convertSRGBToLinear();
+                hz.orbMat.opacity = flash ? 0.92 : this._SMOKE_ALPHA;
+                hz.group.visible = true;
+            },
+            // V2.3: a mortar or slow zone placed at the release as V2.2's tryCastBotAbility places a mortar, at V2.2's point
+            // (x, z) and with its times from the decision tick t0 (it arms at t0 + 850, ends at t0 + 4600; its disc grows
+            // from the release); a slow zone has a cold ring and disc
+            _placeZone: function (hz, kind, x, z, t0, gNow) {
+                const slow = kind === 'slow';
+                hz.inUse = true;
+                hz.type = slow ? 'slow' : 'mortar';
+                hz.x = x; hz.y = 0.07; hz.z = z;
+                hz.radius = 3.8;
+                hz.startTime = gNow;
+                hz.detonateAt = t0 + 850;
+                hz.endTime = t0 + 4600;
+                hz.detonated = false;
+                hz.lastTickAt = t0 + 850;
+                hz.group.position.set(hz.x, hz.y, hz.z);
+                hz.ringMesh.visible = true;
+                hz.ringMesh.scale.setScalar(1.0);
+                hz.ringMat.color.setHex(slow ? 0x7dd3fc : 0xff4655).convertSRGBToLinear();
+                hz.ringMat.opacity = 0.9;
+                hz.discMesh.visible = true;
+                hz.discMesh.scale.setScalar(0.3);
+                hz.discMat.color.setHex(slow ? 0x0ea5e9 : 0xf97316).convertSRGBToLinear();
+                hz.discMat.opacity = 0.22;
+                hz.orbMesh.visible = false;
+                hz.group.visible = true;
+            },
+            // V2.3: the release: the hazard (its pool entry taken and placed now, a zone included), who cast it, then the
+            // visuals when identity is on
+            _release: function (w, enemy, gNow, dist, nx, nz, perpX, perpZ, idOn) {
+                const pool = tacticalDirector.botHazardsPool, pos = enemy.mesh.position, kind = w.kind, S = this._stats;
+                w.on = false; this._live--;
+                if (enemy.botCast === w) enemy.botCast = null;
+                let hz = null, push = false, px = 0, pz = 0;
+                if (kind === 'mortar' || kind === 'slow') {
+                    // V2.3: the zone takes its pool entry now, at V2.2's point (drawn on the decision tick)
+                    hz = tacticalDirector.acquireBotHazard();
+                    if (hz) {
+                        const i0 = pool.indexOf(hz), tn = this._tn[i0];
+                        // (a tint left on the entry: V2.2's colour back, as onCast does for a mortar)
+                        if (tn && tn.on) this._untint(i0, hz, true);
+                        this._placeZone(hz, kind, w.target.x, w.target.z, w.t0, gNow);
+                    }
+                } else {
+                    let x, z;
+                    if (kind === 'peekFlash') { x = w.target.x; z = w.target.z; }
+                    else if (kind === 'flash') {
+                        // V2.3: the rusher: the corner it is heading for (and the push 3 m past it along the route), else
+                        // V2.2's point (and the push to it)
+                        const c = this._corner(enemy);
+                        push = true;
+                        if (c) {
+                            x = c.x; z = c.z;
+                            const nIdx = enemy.navIdx + 1, nxt = nIdx < enemy.navLen - 1 ? enemy.navPts[nIdx] : characterController.position;
+                            const ux = nxt.x - x, uz = nxt.z - z, ul = Math.hypot(ux, uz) || 1, past = Math.min(this._PUSH_PAST, ul);
+                            px = x + ux / ul * past; pz = z + uz / ul * past;
+                            S.corners++;
+                        } else {
+                            x = pos.x + nx * 3.8 + perpX * 1.5; z = pos.z + nz * 3.8 + perpZ * 1.5;
+                            px = x; pz = z;
+                        }
+                    } else {
+                        // V2.3: smokeChoke: the first corner of the route to you; else (or no verb) V2.2's point
+                        const c = w.verb === 'smokeChoke' ? this._choke(pos) : null;
+                        if (c) { x = c.x; z = c.z; S.chokes++; }
+                        else { const r = Math.min(6.0, dist * 0.45); x = pos.x + nx * r; z = pos.z + nz * r; }
+                    }
+                    w.target.x = x; w.target.z = z;
+                    hz = tacticalDirector.acquireBotHazard();
+                    if (hz) {
+                        const i0 = pool.indexOf(hz), tn = this._tn[i0];
+                        if (tn && tn.on) this._untint(i0, hz, false);   // (_place writes V2.2's orb colour)
+                        this._place(hz, kind, x, z, w.t0, gNow);
+                    }
+                }
+                if (!hz) {
+                    S.agentLost++;
+                    this._log(['lost', enemy.slot, kind, gNow, 0, -1]);
+                    if (w.posed) this._poseW(w, 0, 0);
+                    w.posed = false;
+                    return;
+                }
+                const i = pool.indexOf(hz);
+                hz.agent = true;
+                hz.owner = enemy;
+                hz.abilityId = 'bot.' + (kind === 'peekFlash' ? 'flash' : kind);
+                hz.caster = { enemy: enemy, slot: enemy.slot, generation: enemy.generation, agentId: enemy.agentId || null, archetype: enemy.archetype || null };
+                const lob = kind === 'flash' || kind === 'peekFlash' || kind === 'smoke';
+                const ms = lob ? this._flyMs(enemy, hz.x, hz.y, hz.z) : 0;
+                let a = this._ag[i];
+                if (!a) a = this._ag[i] = { on: false, stamp: 0, kind: null, enemy: null, gen: 0, push: false, px: 0, pz: 0, blockAt: 0 };
+                if (!a.on) this._agLive++;
+                a.on = true; a.stamp = hz.startTime; a.kind = kind; a.enemy = enemy; a.gen = enemy.generation;
+                a.push = push; a.px = px; a.pz = pz; a.blockAt = gNow + ms;
+                if (kind === 'peekFlash') {
+                    // V2.3: the sniper holds in cover until this flash pops (peekHook)
+                    w.hold = true; w.holdHz = hz; w.holdStamp = hz.startTime; w.holdT0 = gNow; w.holdGen = enemy.generation;
+                    S.peekHolds++;
+                }
+                if (kind === 'slow') S.slows++;
+                S.agentReleased++;
+                this._log(['release', enemy.slot, kind, gNow, gNow - w.t0, i]);
+                // V2.3: V2.2's cast sound at the zone or smoke (the flashes have none until the pop)
+                if (kind === 'smoke') this._sound(hz.x, hz.y + 0.5, hz.z, this._sfx.smoke, enemy);
+                else if (kind === 'mortar') this._sound(hz.x, hz.y + 0.5, hz.z, this._sfx.mortar, enemy);
+                else if (kind === 'slow') this._sound(hz.x, hz.y + 0.5, hz.z, this._sfx.slow, enemy);
+                // V2.3: the visuals (identity on): the release pose and cast cue, the tint, the orb's flight from the hand
+                if (!idOn) { if (w.posed) this._poseW(w, 0, 0); w.posed = false; return; }
+                const ck = kind === 'peekFlash' ? 'flash' : (kind === 'slow' ? 'mortar' : kind);
+                this._emit(enemy, w.code, 1, 'cast.' + ck, this._stream(enemy));
+                w.posed = false;
+                if (lob) {
+                    this._tint(hz, ck, enemy);
+                    this._fly(hz, ck, enemy, gNow, ms);
+                }
+            },
+            // V2.3: the rusher's push when its flash pops: the dash (dashUntil, V2.2's 680 ms) and enemyTactics' 'peek' state
+            // toward the point past the corner (enemyTactics runs on the real clock: aiUntil is on performance.now())
+            _push: function (a, gNow) {
+                const e = a.enemy;
+                if (!this._agentOn() || !e || e.hit || !e.isActive || e.generation !== a.gen) return;
+                e.dashUntil = gNow + this._PUSH;
+                if (e.aiState !== undefined) {
+                    enemyTactics.release(e);
+                    e.aiState = 'peek';
+                    e.peekX = a.px; e.peekZ = a.pz;
+                    e.aiUntil = performance.now() + this._PUSH;
+                }
+                const p = e.mesh.position;
+                this._sound(p.x, p.y + 1, p.z, this._sfx.dash, e);
+                // V2.3: the dash's wind (High Fidelity; design 10's botDash on gNow): from where the push starts to its
+                // point. R.self.dash draws its dust from Math.random, so it runs inside V23.core._quiet (a V23.rand stream),
+                // within V23.seeded on a fresh stream for the seededSafe helpers
+                if (typeof abilityLook !== 'undefined' && abilityLook.botDash && V23.core && V23.core._quiet) {
+                    const to = this._dashEnd.mesh.position, sx = p.x, sz = p.z;
+                    to.x = a.px; to.y = p.y; to.z = a.pz;
+                    const end = this._dashEnd;
+                    V23.seeded(function () { V23.core._quiet(function () { abilityLook.botDash(end, sx, sz, gNow); }); }, this._stream(e));
+                    this._stats.pushDash++;
+                }
+                this._stats.pushes++;
+                this._log(['push', e.slot, a.kind, gNow, 0, -1]);
+            },
+            // V2.3: a deferred cast's V2.2 sound at (x, y, z): one positional event through V23.audio.atShared, inside
+            // V23.seeded on a fresh stream (no live context: nothing; the shared buffers are AUDIO's quiet ones)
+            _sound: function (x, y, z, fn, enemy) {
+                if (!(V23.audio && V23.audio.atShared)) return;
+                V23.seeded(function () { V23.audio.atShared(x, y, z, fn); }, this._stream(enemy));
+            },
+            // V2.3: does the segment a-b pass within r of (cx, cy, cz)?
+            _segSphere: function (a, b, cx, cy, cz, r) {
+                const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+                const fx = a.x - cx, fy = a.y - cy, fz = a.z - cz;
+                const dd = dx * dx + dy * dy + dz * dz;
+                let t = dd > 1e-9 ? -(fx * dx + fy * dy + fz * dz) / dd : 0;
+                t = t < 0 ? 0 : (t > 1 ? 1 : t);
+                const ex = fx + dx * t, ey = fy + dy * t, ez = fz + dz * t;
+                return ex * ex + ey * ey + ez * ez <= r * r;
+            },
+            // V2.3: an agent flash's pop blinds you only with a clear line from it to your eye (no wall, no smoke); a classic
+            // flash: true (V2.2's check alone)
+            _flashSees: function (hz) {
+                if (!hz.agent) return true;
+                const t = this._eye.set(hz.x, hz.y, hz.z), o = camera.position, d = o.distanceTo(t);
+                const seen = agentSystem.hasWallLineOfSight(o, t, d) && !agentSystem.isBlockedBySmoke(o, t);
+                if (!seen) this._stats.flashBlocked++;
+                return seen;
+            },
+            // V2.3: the slow zone's frame (updateBotAbilities): it arms like the mortar (the disc grows to detonateAt), then
+            // turns its ring and slows you while you stand in it
+            _slowTick: function (hz, now, delta) {
+                if (!hz.detonated) {
+                    const prepT = Math.min(1, (now - hz.startTime) / Math.max(1, hz.detonateAt - hz.startTime));
+                    hz.discMesh.scale.setScalar(0.25 + prepT * 0.75);
+                    if (now >= hz.detonateAt) {
+                        hz.detonated = true;
+                        hz.discMesh.scale.setScalar(1.0);
+                        hz.discMat.opacity = 0.3;
+                        this.onDetonate(hz, now);
+                    }
+                    return;
+                }
+                hz.ringMesh.rotation.z -= delta * 0.9;
+                const p = characterController.position, dx = p.x - hz.x, dz = p.z - hz.z;
+                if (hz.agent && dx * dx + dz * dz <= hz.radius * hz.radius) {
+                    game.botSlowUntil = now + this._SLOW_LINGER;
+                    this._stats.slowed++;
+                }
             }
         };
         // V2.3: what the WP8 region (initBotAbilities3D .. updateBotAbilities) calls, so V23 appears only in this block
@@ -51254,7 +51755,19 @@
             botUtilPoolLimit: function () { return V23.util.poolLimit(); },
             botUtilOnCast: function (enemy, kind, hz, perfNow) { V23.util.onCast(enemy, kind, hz, perfNow); },
             botUtilOnDetonate: function (hz, now) { V23.util.onDetonate(hz, now); },
-            botUtilFrame: function (delta, now) { V23.util._frame(delta, now); }
+            botUtilFrame: function (delta, now) { V23.util._frame(delta, now); },
+            // V2.3: agent mode (M2): the deferred cast (true: the region returns), the flash's sight check, the smoke's alpha,
+            // the slow zone's frame
+            botUtilDefer: function (enemy, kind, perfNow, hz) { return V23.util._defer(enemy, kind, perfNow, hz); },
+            botUtilFlashSees: function (hz) { return V23.util._flashSees(hz); },
+            // V2.3: the mortar's stand-in in agent mode (null in classic: V2.2's acquire); an agent flash's notification text
+            botUtilZone: function () { return V23.util._zoneStandIn(); },
+            botUtilFlashText: function (hz, flashed) {
+                const T = V23.util._FLASH_TEXT, a = hz.caster ? hz.caster.archetype : null;
+                return (T[a] || T.other)[flashed ? 0 : 1];
+            },
+            botUtilSmokeAlpha: function (hz) { return hz.agent ? V23.util._SMOKE_ALPHA : 0.52; },
+            botUtilSlowTick: function (hz, now, delta) { V23.util._slowTick(hz, now, delta); }
         });
         // ===== END V2.3 BLOCK BOTUTIL =====
 

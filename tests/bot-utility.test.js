@@ -221,12 +221,15 @@ const HELPERS = () => {
         const out24 = [p.x + (far[0] - p.x) * 2, p.z + (far[1] - p.z) * 2];
         const V = typeof V23 !== 'undefined';
         const idSet = (v) => { if (V) __idSet(v); };
-        if (what === 'off') game.botAbilityAI = false;
+        if (what === 'off' || what === 'offAgent') game.botAbilityAI = false;
+        // V2.3 (M2): 'offAgent': the same with Bot Utility 'agent' (V2.2 has no reader of the setting): Bot Ability AI off
+        // must be V2.2's play in both modes
+        if (what === 'offAgent') game.userSettings.botUtility = 'agent';
         const r = __rec(T0), s = __spy();
         let at = -1, spot = far;
         const key = () => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'F5', key: 'F5', bubbles: true }));
         try {
-            for (let k = 0; k < (what === 'off' ? 15 : 8) * 60; k++) {
+            for (let k = 0; k < (what === 'off' || what === 'offAgent' ? 15 : 8) * 60; k++) {
                 s.k = k;
                 const due = what === 'idcast'
                     ? (e.nextAbilityAt && e.nextAbilityAt <= next())                       // the cast is on this tick
@@ -249,29 +252,31 @@ const HELPERS = () => {
                 tick();
                 r.sample(k); if (s.orb) s.orb(k);
             }
-        } finally { s.restore(); idSet('on'); }
+        } finally { s.restore(); idSet('on'); game.userSettings.botUtility = 'classic'; }
         game.botAbilityAI = true;
         return __out(r, s, draws, { at, ai: game.botAbilityAI });
     }, t0);
 
     // G: the pool full (V2.2's 6 in use): the next cast takes entry 0 back, as V2.2's does (classic never reaches 6-9);
-    // then with 'agent' (V2.3 only) it takes entry 6
+    // then with 'agent' (V2.3 only) it takes entry 6. V2.3 (M2): agent mode places the flash at its release, 300 ms
+    // after the decision (V23.util.step on game time), so the agent cast is stepped there
     window.__scenSteal = (t0) => __det((tick, T0, draws) => {
         __setup(4);
         const sp = __spot(12);
         const e = __bot(0, sp[0], sp[1], 'rusher');
         const pool = tacticalDirector.botHazardsPool, got = [];
         const fill = () => { for (let i = 0; i < pool.length; i++) { pool[i].inUse = i < 6; pool[i].endTime = T0 + 1e6; pool[i].startTime = T0 - 1 - i; } };
-        const one = () => {
+        const one = (agent) => {
             e.nextAbilityAt = 1; tacticalDirector.lastBotAbilityCastAt = -1e9;
             tacticalDirector.tryCastBotAbility(e, gameNow(), 12, 0, 1, 1, 0);
+            if (agent) { gameClock += 300; gameTime = gameClock; V23.util.step(e, gameNow(), 12, 0, 1, 1, 0); }
             got.push(pool.findIndex((h) => h.inUse && h.startTime === gameNow()));
         };
         fill(); one();
         const first = draws();
         if (typeof V23 !== 'undefined') {
             game.userSettings.botUtility = 'agent';
-            fill(); one();
+            fill(); one(true);
             game.userSettings.botUtility = 'classic';
             fill(); one();
         }
@@ -350,6 +355,348 @@ const HELPERS = () => {
     }, t0);
 };
 
+// V2.3 (M2): agent mode (botUtility 'agent', design 10). The scenarios marked "both builds" run in V2.2 too, where the
+// setting does not exist, so there they play V2.2's casts: an agent run must equal them up to and including the first
+// decision tick (the timer it writes, the gap stamp, the Math.random draws so far and the bots), and after it agent mode
+// changes play by design.
+const AGENT_HELPERS = () => {
+    const V = () => typeof V23 !== 'undefined';
+    // the mode: a plain settings write (BOTUTIL reads game.userSettings.botUtility; V2.2 has no reader)
+    window.__mode = (m) => { game.userSettings.botUtility = m; };
+    // V2.3 only: an agent's bot.verbs as the roster gives them (EP-A's verbsOf gives kayo flashPeek); until that lands the
+    // test supplies the verb through the same V23.core.resolve BOTUTIL reads (a look that already has it is untouched)
+    window.__withVerbs = (map, fn) => {
+        if (!V()) return fn();
+        const real = V23.core.resolve, made = {};
+        V23.core.resolve = function (id) {
+            const L = real.call(this, id);
+            if (!L || !map[id] || (L.bot && Array.isArray(L.bot.verbs) && map[id].every((v) => L.bot.verbs.indexOf(v) >= 0))) return L;
+            if (!made[id]) made[id] = Object.assign({}, L, { bot: Object.assign({}, L.bot, { verbs: map[id] }) });
+            return made[id];
+        };
+        try { return fn(); } finally { V23.core.resolve = real; }
+    };
+    // An occluded spot d1-d2 m from you (a bot fits, no wall line to your eye) whose route to you turns a corner c1-c2 m
+    // (default 3-10) from it, the corner in your sight (anyCorner: in your sight or not), the route at least minN points
+    // long (default 2): the first such one over 32 directions a metre (the same in both builds)
+    window.__cornerSpot = (d1, d2, c1, c2, anyCorner, minN) => {
+        const p = characterController.position, eye = new THREE.Vector3(p.x, p.y - 0.2, p.z), tmp = [];
+        for (let d = d1; d <= d2; d += 1) for (let k = 0; k < 32; k++) {
+            const a = k * Math.PI / 16;
+            const v = new THREE.Vector3(p.x + Math.sin(a) * d, 0, p.z - Math.cos(a) * d), w = v.clone();
+            resolveEnemyMapCollision(w, 0.75);
+            if (w.distanceTo(v) > 1e-6) continue;
+            const t = new THREE.Vector3(v.x, 1.38, v.z);
+            if (agentSystem.hasWallLineOfSight(eye, t, eye.distanceTo(t))) continue;
+            const n = navGrid._plan(v.x, v.z, p.x, p.z, tmp);
+            if (n < (minN || 2)) continue;
+            const c = tmp[0], dc = Math.hypot(c.x - v.x, c.z - v.z);
+            if (dc < (c1 || 3) || dc > (c2 || 10)) continue;
+            const ct = new THREE.Vector3(c.x, 1.65, c.z);
+            if (!anyCorner && !agentSystem.hasWallLineOfSight(eye, ct, eye.distanceTo(ct))) continue;
+            return [v.x, v.z, d, k, c.x, c.z, n];
+        }
+        return null;
+    };
+    // A cover piece 10-24 m from you, hidden from you, with a peek spot (enemyTactics' own tests)
+    window.__coverSpot = () => {
+        const T = enemyTactics, p = characterController.position;
+        for (let i = 0; i < T.covers.length; i++) {
+            const c = T.covers[i], d = Math.hypot(c.x - p.x, c.z - p.z);
+            if (d < 10 || d > 24 || T.owner.has(i)) continue;
+            if (!T._hidden(c.x, c.z, p, 1)) continue;
+            const pk = T._pickPeek({ coverIdx: i }, p, 1);
+            if (pk) return [i, c.x, c.z, pk.x, pk.z, d];
+        }
+        return null;
+    };
+    // V2.3 only: a cover piece and two spots for you on one line from it, dNear and dFar m away (both inside the sniper's
+    // 28 m engage range, so it is stepped), each hidden from the cover and each giving it a peek spot: the first such over
+    // the covers and 32 directions
+    window.__farCover = (dNear, dFar) => {
+        const T = enemyTactics, cc = characterController, y = cc.position.y;
+        const free = (x, z) => { const v = new THREE.Vector3(x, 0, z), w = v.clone(); resolveEnemyMapCollision(w, 0.75); return w.distanceTo(v) < 1e-6 && Math.abs(x) < 46 && Math.abs(z) < 46; };
+        for (let i = 0; i < T.covers.length; i++) {
+            const c = T.covers[i];
+            if (T.owner.has(i)) continue;
+            for (let k = 0; k < 32; k++) {
+                const a = k * Math.PI / 16, ok = [];
+                for (const d of [dNear, dFar]) {
+                    const x = c.x + Math.sin(a) * d, z = c.z - Math.cos(a) * d, p = new THREE.Vector3(x, y, z);
+                    if (!free(x, z) || !T._hidden(c.x, c.z, p, 1) || !T._pickPeek({ coverIdx: i }, p, 1)) break;
+                    ok.push([x, z]);
+                }
+                if (ok.length === 2) return { cover: i, near: ok[0], far: ok[1] };
+            }
+        }
+        return null;
+    };
+    // V2.3 only: the cover `i` as __coverSpot gives one, for you where you stand
+    window.__coverOf = (i) => {
+        const T = enemyTactics, p = characterController.position, c = T.covers[i], pk = T._pickPeek({ coverIdx: i }, p, 1);
+        return pk ? [i, c.x, c.z, pk.x, pk.z, Math.hypot(c.x - p.x, c.z - p.z)] : null;
+    };
+    // Per tick: [k, x, z, dashUntil - T0, aiState, botCast kind, navIdx, navLen, waypoint x, z, hasSight, peekX, peekZ]
+    const row = (k, e, T0) => {
+        const p = e.mesh.position, c = e.navPts && e.navLen ? e.navPts[Math.min(e.navIdx, e.navLen - 1)] : null;
+        return [k, p.x, p.z, (e.dashUntil || 0) - T0, e.aiState || '', e.botCast ? e.botCast.kind : '', e.navIdx || 0, e.navLen || 0,
+            c ? c.x : 0, c ? c.z : 0, e.hasSight ? 1 : 0, e.peekX || 0, e.peekZ || 0];
+    };
+    // The Math.random draws tryCastBotAbility makes on each decision tick ([slot, draws]); restore() puts it back
+    const decisions = (draws) => {
+        const real = tacticalDirector.tryCastBotAbility, d = [];
+        tacticalDirector.tryCastBotAbility = function (en) {
+            const d0 = draws(), a = en.nextAbilityAt;
+            const out = real.apply(this, arguments);
+            if (a && en.nextAbilityAt !== a) d.push([en.slot, draws() - d0]);
+            return out;
+        };
+        d.restore = () => { tacticalDirector.tryCastBotAbility = real; };
+        return d;
+    };
+    const live = (T0) => tacticalDirector.botHazardsPool.map((h, i) => (h.inUse ? [i, h.type, h.x, h.z, h.startTime - T0, h.detonateAt - T0, h.endTime - T0, h.detonated ? 1 : 0, h.group.visible ? 1 : 0, h.agent ? 1 : 0] : null)).filter(Boolean);
+    const agentLog = () => (V() ? V23.util._stats.log.slice() : []);
+
+    // AR (both builds): an occluded rusher walks its route to you and decides its cast 0.6 s in; 4 s. id 'off': V2.3's
+    // Agent Identity off for the run
+    window.__agentRusher = (t0, mode, id) => __det((tick, T0, draws) => {
+        __setup(4);
+        const sp = __cornerSpot(10, 18);
+        if (!sp) return { none: true };
+        __mode(mode);
+        if (V() && id === 'off') __idSet('off');
+        const e = __bot(0, sp[0], sp[1], 'rusher');
+        e.nextAbilityAt = gameNow() + 600; e.repositionAt = Infinity; e.nextFlankAt = Infinity;
+        const hy = e.mesh.position.y, t1 = e.nextAbilityAt;
+        const r = __rec(T0), s = __spy(), ticks = [], hz = [], dIn = decisions(draws);
+        // abilityLook.botDash's calls [k, start x, z, end x, y, z, now - T0, Math.random not the run's stream (quiet)]
+        const dash = [], realDash = abilityLook.botDash, runRandom = Math.random;
+        abilityLook.botDash = function (en, sx, sz, now) { const p = en.mesh.position; dash.push([s.k, sx, sz, p.x, p.y, p.z, now - T0, Math.random !== runRandom]); return realDash.apply(this, arguments); };
+        try {
+            for (let k = 0; k < 4 * 60; k++) {
+                s.k = k;
+                // held on its spot (out of your sight) until its decision, then free
+                if (e.nextAbilityAt === t1) { e.mesh.position.set(sp[0], hy, sp[1]); e.poseDirty = true; syncEnemyBroadphase(e); }
+                tick();
+                r.sample(k); if (s.orb) s.orb(k);
+                ticks.push(row(k, e, T0));
+                hz.push(live(T0));
+            }
+        } finally { abilityLook.botDash = realDash; dIn.restore(); s.restore(); __mode('classic'); if (V()) __idSet('on'); }
+        return __out(r, s, draws, { spot: sp, ticks, hz, dIn: dIn.slice(), dash, log: agentLog(), you: [characterController.position.x, characterController.position.z] });
+    }, t0);
+
+    // AS (both builds): a standard bot (omen: smokeChoke) decides its smoke 0.4 s in. 'corner': out of your sight, its
+    // route's corner 5-10 m away, held on its spot until its decision, then free (4 s); 'open': held 12 m away in your
+    // sight and hurt (7 s, the smoke's whole life), with the shots that reach you and its sight each tick. 'near' (V2.3
+    // only): out of your sight 6-18 m away, its route's first corner under 2.5 m away (0.3-2.4; in your sight or not) and
+    // another corner after it, held on its spot for the run (4 s)
+    window.__agentSmoke = (t0, mode, where, id) => __det((tick, T0, draws, next) => {
+        __setup(4);
+        const sp = where === 'corner' ? __cornerSpot(8, 16, 5, 10) : (where === 'near' ? __cornerSpot(6, 18, 0.3, 2.4, true, 3) : __spot(12));
+        if (!sp) return { none: true };
+        __mode(mode);
+        if (V() && id === 'off') __idSet('off');
+        const e = __bot(3, sp[0], sp[1], 'standard');
+        e.agentId = 'omen';
+        e.nextAbilityAt = gameNow() + 400; e.repositionAt = Infinity; e.nextFlankAt = Infinity;
+        if (where === 'open') e.health = e.maxHealth - 10;
+        const hy = e.mesh.position.y, t1 = e.nextAbilityAt;
+        const r = __rec(T0), s = __spy(), ticks = [], hz = [], dIn = decisions(draws), shots = [], sight = [];
+        let expect = null, both = null, alpha = null;
+        const realTake = window.takeDamage;
+        window.takeDamage = function (amount, pos, source) { if (source && source.enemy === e) shots.push(r.k); return realTake.apply(this, arguments); };
+        try {
+            for (let k = 0; k < (where === 'open' ? 7 : 4) * 60; k++) {
+                s.k = k; r.k = k;
+                if (where !== 'corner' || e.nextAbilityAt === t1) { e.mesh.position.set(sp[0], hy, sp[1]); e.poseDirty = true; syncEnemyBroadphase(e); }
+                // the choke the release on the next tick must pick: the first waypoint 2.5-20 m away of the route from where
+                // the bot stands now to you, planned here on its own (V2.3 only); with the waypoint's index on the route and
+                // the first waypoint's distance
+                if (V() && e.botCast && next() >= e.botCast.releaseAt) {
+                    const p = e.mesh.position, c = characterController.position, way = [];
+                    const n = navGrid._plan(p.x, p.z, c.x, c.z, way);
+                    let at = -1;
+                    expect = null;
+                    for (let j = 0; j < n - 1; j++) { const d = Math.hypot(way[j].x - p.x, way[j].z - p.z); if (d > 20) break; if (d >= 2.5) { expect = [way[j].x, way[j].z]; at = j; break; } }
+                    expect = [k, expect, n, at, n ? Math.hypot(way[0].x - p.x, way[0].z - p.z) : -1];   // (this iteration's tick releases it)
+                }
+                tick();
+                r.sample(k); if (s.orb) s.orb(k);
+                ticks.push(row(k, e, T0));
+                hz.push(live(T0));
+                sight.push(e.hasSight ? 1 : 0);
+                const sm = tacticalDirector.botHazardsPool.find((h) => h.inUse && h.type === 'smoke');
+                if (sm && alpha === null) alpha = sm.orbMat.opacity;
+                // both ways, half way through the smoke's life: your eye to the bot's and back
+                if (where === 'open' && k === 180) {
+                    const a = new THREE.Vector3(characterController.position.x, characterController.position.y - 0.18, characterController.position.z);
+                    const b = new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + 1.38, e.mesh.position.z);
+                    both = [agentSystem.isBlockedBySmoke(a, b), agentSystem.isBlockedBySmoke(b, a)];
+                }
+            }
+        } finally { window.takeDamage = realTake; dIn.restore(); s.restore(); __mode('classic'); if (V()) __idSet('on'); }
+        return __out(r, s, draws, { spot: sp, ticks, hz, dIn: dIn.slice(), shots, sight, expect, both, alpha, log: agentLog(), you: [characterController.position.x, characterController.position.z, characterController.position.y] });
+    }, t0);
+
+    // AZ (both builds): an armored bot (sage: slowEntry) held 10 m away decides 0.2 s in. Once its zone arms you stand
+    // just outside it (20 ticks), in its middle (20), outside again (30); then its next cast is forced (timers ready)
+    window.__agentSlow = (t0, mode, id) => __det((tick, T0, draws) => {
+        __setup(4);
+        const sp = __spot(10);
+        __mode(mode);
+        if (V() && id === 'off') __idSet('off');
+        const e = __bot(2, sp[0], sp[1], 'armored');
+        e.agentId = 'sage';
+        e.nextAbilityAt = gameNow() + 200; e.repositionAt = Infinity; e.nextFlankAt = Infinity;
+        const hy = e.mesh.position.y, cc = characterController, home = [cc.position.x, cc.position.z];
+        const r = __rec(T0), s = __spy(), ticks = [], hz = [], dIn = decisions(draws), mult = [];
+        let zone = null, armedAt = -1, forced = -1;
+        // the cast sounds a zone plays ([k, V2.2 sound]): the mortar's mollyCast, the slow field's slowZone, the sonar ping
+        const sounds = [], realSfx = {};
+        for (const n of ['mollyCast', 'slowZone', 'sovaSonarPing']) { realSfx[n] = soundFX[n]; soundFX[n] = function () { sounds.push([s.k, n]); return realSfx[n].apply(this, arguments); }; }
+        try {
+            for (let k = 0; k < 6 * 60; k++) {
+                s.k = k;
+                if (zone && armedAt >= 0) {
+                    const j = k - armedAt, out = zone.radius + 0.6;
+                    const at = (j < 20 || (j >= 40 && j < 70)) ? [zone.x + out, zone.z] : (j < 40 ? [zone.x, zone.z] : home);
+                    cc.position.x = at[0]; cc.position.z = at[1];
+                    if (j === 70) { forced = k; e.nextAbilityAt = gameNow() + 50; tacticalDirector.lastBotAbilityCastAt = -1e9; }
+                }
+                e.mesh.position.set(sp[0], hy, sp[1]); e.poseDirty = true; syncEnemyBroadphase(e);
+                tick();
+                r.sample(k); if (s.orb) s.orb(k);
+                ticks.push(row(k, e, T0));
+                hz.push(live(T0));
+                if (!zone) zone = tacticalDirector.botHazardsPool.find((h) => h.inUse && h.startTime >= T0) || null;
+                if (zone && armedAt < 0 && zone.detonated) armedAt = k + 1;
+                mult.push([k, V() ? V23.util.playerSpeedMult(gameNow()) : 1, (game.botSlowUntil || 0) - T0, cc.position.x, cc.position.z]);
+            }
+        } finally { for (const n in realSfx) soundFX[n] = realSfx[n]; dIn.restore(); s.restore(); __mode('classic'); if (V()) __idSet('on'); cc.position.x = home[0]; cc.position.z = home[1]; }
+        return __out(r, s, draws, { spot: sp, ticks, hz, dIn: dIn.slice(), mult, armedAt, forced, sounds, log: agentLog(), zone: zone ? [zone.x, zone.z, zone.radius] : null });
+    }, t0);
+
+    // AP (V2.3 only): a sniper of agent `id` in cover with its utility ready: the tactics step picks a peek on the first
+    // tick; 3 s. verbs: the bot.verbs the test gives (kayo: flashPeek). at: {cover, you: [x, z]} (__farCover's) puts you
+    // there and uses that cover (else __coverSpot's)
+    window.__agentPeek = (t0, id, verbs, at) => __det((tick, T0, draws) => {
+        __setup(4);
+        __mode('agent');
+        if (at) {
+            const cc = characterController;
+            cc.position.x = at.you[0]; cc.position.z = at.you[1]; cc.prevSimPosition.copy(cc.position); camera.position.copy(cc.position);
+        }
+        const cv = at ? __coverOf(at.cover) : __coverSpot();
+        if (!cv) return { none: true };
+        const e = __bot(1, cv[1], cv[2], 'sniper');
+        e.agentId = id;
+        e.coverIdx = cv[0]; enemyTactics.owner.set(cv[0], e);
+        e.aiState = 'cover'; e.aiUntil = 0; e.peeks = 0; e.repositionAt = Infinity; e.nextFlankAt = Infinity;
+        e.nextAbilityAt = 1;
+        const r = __rec(T0), s = __spy(), ticks = [], hz = [];
+        const st0 = Object.assign({}, V23.util._stats);
+        try {
+            __withVerbs(verbs || {}, () => {
+                for (let k = 0; k < 3 * 60; k++) {
+                    s.k = k;
+                    tick();
+                    r.sample(k); if (s.orb) s.orb(k);
+                    ticks.push(row(k, e, T0));
+                    hz.push(live(T0));
+                }
+            });
+        } finally { s.restore(); __mode('classic'); }
+        const st = V23.util._stats;
+        return __out(r, s, draws, { cover: cv, ticks, hz, log: agentLog(), timer: (e.nextAbilityAt || 0) - T0, peekFlashes: st.peekFlashes - st0.peekFlashes, holds: st.peekHolds - st0.peekHolds });
+    }, t0);
+
+    // AC (V2.3 only): an agent cast cut mid-windup, the tick after its decision: 'f5' Bot Ability AI off (F5), 'death' the
+    // bot is hit, 'mode' the setting back to classic, 'blind' a blind, 'respawn' activateEnemy on its slot, 'zone' F5 on
+    // an armored bot's held slow zone. The bot is held in your sight; 1.5 s
+    window.__agentCut = (t0, what) => __det((tick, T0) => {
+        __setup(4);
+        __mode('agent');
+        const armored = what === 'zone', slot = armored ? 2 : 0;
+        const sp = __spot(armored ? 10 : 12);
+        const e = __bot(slot, sp[0], sp[1], armored ? 'armored' : 'rusher');
+        if (armored) e.agentId = 'sage';
+        e.nextAbilityAt = gameNow() + 200;
+        const hy = e.mesh.position.y, out = { at: -1, cast: null, zone: -1, after: [] };
+        const key = () => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'F5', key: 'F5', bubbles: true }));
+        const s = __spy();
+        try {
+            for (let k = 0; k < 90; k++) {
+                s.k = k;
+                if (out.at >= 0 && k === out.at + 1) {
+                    if (what === 'f5' || what === 'zone') key();
+                    else if (what === 'death') e.hit = true;
+                    else if (what === 'mode') __mode('classic');
+                    else if (what === 'blind') e.blindedUntil = gameNow() + 1500;
+                    else if (what === 'respawn') __bot(slot, sp[0], sp[1], 'rusher');
+                }
+                if (!e.hit) { e.mesh.position.set(sp[0], hy, sp[1]); e.poseDirty = true; syncEnemyBroadphase(e); }
+                tick();
+                if (out.at < 0 && e.botCast) {
+                    out.at = k;
+                    out.cast = [e.botCast.kind, e.botCast.t0 - T0, e.botCast.releaseAt - T0];
+                    out.zone = live(T0).filter((h) => h[4] >= 0).length;   // (entries this run took by the decision tick: none, a zone included)
+                }
+                if (out.at >= 0) out.after.push([k, e.botCast ? 1 : 0, live(T0).filter((h) => h[4] >= 0).length]);
+            }
+        } finally { s.restore(); if (!game.botAbilityAI) key(); __mode('classic'); e.blindedUntil = 0; }
+        out.log = V23.util._stats.log.filter((q) => q[1] === slot && q[3] >= T0);
+        out.W = s.W; out.C = s.C; out.ai = game.botAbilityAI;
+        return out;
+    }, t0);
+
+    // The Math.random calls made while a V23.util function (or a BOTUTIL helper on tacticalDirector) is on the stack
+    // (design 2.7: none), over fn
+    window.__v23draws = (fn) => {
+        const U = V23.util, names = Object.keys(U).filter((k) => typeof U[k] === 'function'), T = tacticalDirector;
+        const tnames = Object.keys(T).filter((k) => /^botUtil/.test(k) && typeof T[k] === 'function');
+        let depth = 0, bad = 0;
+        const wrap = (o, k) => { const f = o[k]; o[k] = function () { depth++; try { return f.apply(this, arguments); } finally { depth--; } }; return () => { o[k] = f; }; };
+        const undo = names.map((k) => wrap(U, k)).concat(tnames.map((k) => wrap(T, k)));
+        const real = Math.random;
+        Math.random = function () { if (depth > 0) bad++; return real.apply(this, arguments); };
+        try { fn(); } finally { Math.random = real; undo.forEach((u) => u()); }
+        return bad;
+    };
+
+    // AM (V2.3 only): four bots of the four archetypes (rusher, kayo with flashPeek, sage, omen) free for 60 s in agent mode,
+    // the sniper and the rifler hurt (as scenario B). id 'off': Agent Identity off (the play must not change)
+    window.__agentMixed = (t0, id) => __det((tick, T0, draws) => {
+        __setup(4);
+        __mode('agent');
+        if (id === 'off') __idSet('off');
+        const arch = ['rusher', 'sniper', 'armored', 'standard'], d = [11, 15, 13, 10], ids = [null, 'kayo', 'sage', 'omen'];
+        for (let i = 0; i < 4; i++) {
+            const sp = __spot(d[i]);
+            const e = __bot(i, sp[0] + (i - 1.5) * 1.2, sp[1], arch[i]);
+            if (ids[i]) e.agentId = ids[i];
+            if (arch[i] === 'sniper' || arch[i] === 'standard') e.health = e.maxHealth - 10;
+        }
+        const r = __rec(T0), s = __spy(), dIn = decisions(draws);
+        const st0 = Object.assign({}, V23.util._stats);
+        let v23 = -1;
+        try {
+            __withVerbs({ kayo: ['flashPeek'] }, () => {
+                v23 = __v23draws(() => {
+                    for (let k = 0; k < 60 * 60; k++) {
+                        s.k = k;
+                        tick();
+                        r.sample(k); if (s.orb) s.orb(k);
+                    }
+                });
+            });
+        } finally { dIn.restore(); s.restore(); __mode('classic'); __idSet('on'); }
+        const st = V23.util._stats, delta = {};
+        for (const k of ['agent', 'agentReleased', 'agentCancelled', 'agentLost', 'corners', 'chokes', 'pushes', 'peekFlashes', 'slows']) delta[k] = st[k] - st0[k];
+        return __out(r, s, draws, { dIn: dIn.slice(), delta, v23, log: agentLog() });
+    }, t0);
+};
+
 // The parts of a trace both builds must give exactly
 const GAMEPLAY = ['casts', 'pops', 'timers', 'gaps', 'bots', 'draws'];
 const SCENARIOS = [
@@ -364,7 +711,16 @@ const SCENARIOS = [
     ['death', (t0) => __scenSwitch(t0, 'death'), 16e6],
     ['respawn', (t0) => __scenSwitch(t0, 'respawn'), 17e6],
     ['blind', (t0) => __scenSwitch(t0, 'blind'), 18e6],
-    ['far', (t0) => __scenSwitch(t0, 'far'), 19e6]
+    ['far', (t0) => __scenSwitch(t0, 'far'), 19e6],
+    ['offAgent', (t0) => __scenSwitch(t0, 'offAgent'), 19.5e6]
+];
+// V2.3 (M2): agent-mode scenarios run in both builds (V2.2: its classic casts), after the scenarios above: equal up to
+// and including the first decision tick
+const AGENT_BOTH = [
+    ['agentRusher', (t0) => __agentRusher(t0, 'agent'), 23e6],
+    ['agentSmoke', (t0) => __agentSmoke(t0, 'agent', 'corner'), 24e6],
+    ['agentSmokeOpen', (t0) => __agentSmoke(t0, 'agent', 'open'), 25e6],
+    ['agentSlow', (t0) => __agentSlow(t0, 'agent'), 26e6]
 ];
 
 // The V2.3 page, booted once for the file (design 17.1); the second test goes on in it. boot() closes the page before,
@@ -373,6 +729,7 @@ let V23PAGE = null;
 async function bootBuild(file) {
     const b = await boot(file ? { quality: 'low', file } : { quality: 'low' });
     await b.evaluate(HELPERS);
+    await b.evaluate(AGENT_HELPERS);
     if (!file) V23PAGE = b;
     return b;
 }
@@ -384,6 +741,7 @@ async function runAll(file) {
     const out = { errors };
     for (const [name, fn, t0] of SCENARIOS) out[name] = await evaluate(`(${fn.toString()})(${t0})`);
     out.steal = await evaluate(() => __scenSteal(20e6));
+    for (const [name, fn, t0] of AGENT_BOTH) out[name] = await evaluate(`(${fn.toString()})(${t0})`);
     if (!file) out.frame = await evaluate(() => __scenFrame(21e6));
     // then real frames: the game draws on from where the runs left it
     await frames(20);
@@ -407,13 +765,14 @@ function windups(W, slot) {
     return list;
 }
 
-let V22OUT = null;
+let V22OUT = null, V23OUT = null;
 
 test('classic: the same casts, hazards, pool entries, timers, gaps and Math.random draws as V2.2, with windups, releases and orb flights on top', { timeout: 900000 }, async () => {
     const a = await runAll(V22);
     V22OUT = a.out;
     const b = await runAll(null);
     const v23 = b.out;
+    V23OUT = v23;
     assert.deepEqual(a.out.errors, []);
     assert.deepEqual(v23.errors, []);
     assert.equal(v23.programs[0], v23.programs[1], 'no shader program past the warm-up watermark');
@@ -808,6 +1167,335 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
 
     // the orb flies over real frames with no new program and no stall
     await frames(30);
+    const [programs, watermark, stalls] = await programState(page);
+    assert.equal(programs, watermark, 'no new shader program');
+    assert.equal(stalls, 0, 'no first-use stall');
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (M2): agent mode. A run's first decision tick against V2.2's (the same tick, timer value, gap stamp, draws and
+// bots so far); its ticks [k, x, z, dashUntil, aiState, botCast kind, navIdx, navLen, waypoint x, z, hasSight, peekX, peekZ]
+function samePrefix(name, x, y) {
+    const dx = x.timers.find((t) => t[2]), dy = y.timers.find((t) => t[2]);
+    assert.ok(dx && dy, `${name}: a decision in both builds`);
+    assert.deepEqual(dy, dx, `${name}: the first decision on V2.2's tick with V2.2's timer value`);
+    assert.equal(y.gaps[0], x.gaps[0], `${name}: V2.2's gap stamp`);
+    assert.deepEqual(y.dIn[0], x.dIn[0], `${name}: V2.2's Math.random draws on the decision tick`);
+    assert.deepEqual(y.bots.filter((b) => b[0] < dx[0]), x.bots.filter((b) => b[0] < dx[0]), `${name}: the bots as V2.2's until then`);
+    return dx[0];
+}
+
+test('agent: the rusher winds up, throws at its corner and pushes on the pop; choke smokes block sight; flash before a peek; slowed entries; Bot Ability AI off and the Ranked pin', { timeout: 900000 }, async () => {
+    assert.ok(V22OUT, 'the V2.2 reference ran (first test)');
+    const { evaluate, errors, page, frames } = await v23Page();
+    assert.equal(await evaluate(() => game.userSettings.botUtility), 'classic', 'classic by default');
+    // game times relative to the run's T0 (sums of 1000/60 steps): equal to well under a microsecond
+    const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg} (${a} vs ${b})`);
+
+    // ---- AR: the rusher (both builds) ----
+    const A = V23OUT.agentRusher, A2 = V22OUT.agentRusher;
+    assert.ok(!A.none && A.spot, 'an occluded spot with a corner on its route');
+    const kd = samePrefix('rusher', A2, A);
+    const T = A.ticks, gap = A.gaps[0];
+    assert.equal(T[kd][5], 'flash', 'the decision tick makes enemy.botCast (a flash)');
+    assert.deepEqual(A.hz[kd], [], 'no hazard on the decision tick (V2.2 threw there)');
+    assert.ok(A2.casts.length && A2.casts[0][0] === kd, 'V2.2 throws on that tick');
+    const wa = windups(A.W, 0);
+    assert.equal(wa[0].start, kd, 'the windup starts on the decision tick');
+    assert.equal(wa[0].how, 'cast', 'and ends in its release');
+    assert.equal(wa[0].code, 7, 'the throw');
+    const kr = wa[0].end, lead = (kr - kd) * TICK;
+    assert.ok(lead >= 300 && lead < 300 + TICK, `released ${lead.toFixed(1)} ms after the decision (300 ms windup)`);
+    for (let j = 1; j < wa[0].ts.length; j++) assert.ok(wa[0].ts[j] > wa[0].ts[j - 1] && wa[0].ts[j] <= 0.95, 'the progress rises to at most 0.95');
+    assert.deepEqual(A.C.filter((q) => q[1] === 0).map((q) => [q[0], q[2], q[3]]), [[kd, 'windup.flash', 1], [kr, 'cast.flash', 1]], 'the warning cue at the windup, the cast cue at the release, both seeded');
+    for (let k = kd; k < kr; k++) assert.equal(T[k][5], 'flash', 'enemy.botCast holds through the windup');
+    assert.equal(T[kr][5], '', 'and is null from the release');
+    // the throw: at the corner it was heading for (its route's waypoint, not the last; out of your sight)
+    const c = A.casts[0];
+    assert.equal(c[0], kr, 'the flash appears on the release tick');
+    assert.equal(c[2], 'flash');
+    const before = T[kr - 1];
+    assert.equal(before[10], 0, 'out of your sight when it throws');
+    assert.ok(before[6] < before[7] - 1, 'its waypoint is a corner (not the route\'s last point)');
+    assert.deepEqual([c[3], c[5]], [before[8], before[9]], 'thrown at navPts[navIdx]');
+    assert.notDeepEqual([c[3], c[5]], [A2.casts[0][3], A2.casts[0][5]], 'not at V2.2\'s point');
+    assert.equal(c[4], 1.65);
+    near(c[6], (kr + 1) * TICK, 'startTime is the release');
+    near(c[7], gap + 780, 'the pop stays at t0 + 780 (the fuse shortened by the windup)');
+    near(c[8], gap + 1050, 'the end at t0 + 1050');
+    // the windup plants it: what it moves each tick is scaled to 0.35 (against its walk after the release)
+    const stepLen = (a, b) => { let d = 0; for (let k = a + 1; k <= b; k++) d += Math.hypot(T[k][1] - T[k - 1][1], T[k][2] - T[k - 1][2]); return d / (b - a); };
+    const wind = stepLen(kd, kr), walk = stepLen(kr + 1, kr + 18);
+    console.log(`# agent rusher: windup ${wind.toFixed(4)} m a tick against ${walk.toFixed(4)} after it (${(wind / walk).toFixed(2)})`);
+    assert.ok(walk > 0.02 && wind / walk > 0.2 && wind / walk < 0.5, `the windup's moves scaled down (${(wind / walk).toFixed(2)})`);
+    // the pop, then the push: dashUntil = gNow + 680 and the peek 3 m past the corner along the route, which it reaches
+    const kp = A.pops[0][0];
+    assert.ok((kp + 1) * TICK >= gap + 780 && kp * TICK < gap + 780, 'it pops on the first tick at t0 + 780');
+    for (let k = kd; k < kp; k++) assert.ok(T[k][3] < 0, 'no dash before the pop');
+    near(T[kp][3], (kp + 1) * TICK + 680, 'dashUntil = gNow + 680 on the pop tick');
+    assert.equal(T[kp][4], 'peek', 'aiState peek on the pop tick');
+    const px = T[kp][11], pz = T[kp][12], past = Math.hypot(px - c[3], pz - c[5]);
+    assert.ok(past > 1 && past <= 3 + 1e-9, `the push point ${past.toFixed(2)} m past the corner`);
+    let closest = Infinity, saw = -1;
+    for (let k = kp; k < kp + 45; k++) { closest = Math.min(closest, Math.hypot(T[k][1] - px, T[k][2] - pz)); if (saw < 0 && T[k][10]) saw = k; }
+    assert.ok(closest < 0.75, `it pushes through the corner to the point past it (within ${closest.toFixed(2)} m)`);
+    assert.ok(saw >= kp, 'and sees you after the push');
+    // the push draws the dash's wind (abilityLook.botDash on gNow, design 10) once, from where it starts to the push
+    // point, with Math.random off the game's stream (R.self.dash's dust inside V23.core._quiet); V2.2's classic dash
+    // draws it on its decision tick
+    const dashes = A.dash.filter((q) => q[0] >= kd);
+    assert.equal(dashes.length, 1, `one botDash in agent mode, at the push (${JSON.stringify(dashes)})`);
+    const dq = dashes[0];
+    assert.equal(dq[0], kp, 'on the pop tick');
+    assert.deepEqual([dq[1], dq[2]], [T[kp][1], T[kp][2]], 'from where the push starts');
+    assert.deepEqual([dq[3], dq[5]], [px, pz], 'to the push point');
+    near(dq[6], (kp + 1) * TICK, 'on gNow');
+    assert.equal(dq[7], true, 'Math.random is not the game\'s stream while it draws');
+    assert.ok(A2.dash.some((q) => q[0] === kd && !q[7]), 'V2.2: its same-tick dash on the decision tick');
+    assert.deepEqual(A.log.filter((q) => q[3] >= 23e6).map((q) => q[0]), ['agent', 'release', 'pop', 'push'], 'decision, release, pop, push');
+
+    // ---- AS: smokeChoke at the first corner (both builds) ----
+    const S = V23OUT.agentSmoke, S2 = V22OUT.agentSmoke;
+    assert.ok(!S.none);
+    const sd = samePrefix('smoke', S2, S);
+    const sc = S.casts[0], sr = sc[0];
+    assert.ok((sr - sd) * TICK >= 300 && (sr - sd) * TICK < 300 + TICK, 'the lob 300 ms after the decision');
+    assert.ok(S.expect && S.expect[0] === sr && S.expect[1], `a corner 2.5-20 m on the route at the release (${JSON.stringify(S.expect)})`);
+    assert.deepEqual([sc[2], sc[3], sc[5]], ['smoke', S.expect[1][0], S.expect[1][1]], 'the smoke at the first corner of navGrid._plan');
+    assert.deepEqual([sc[4], sc[9]], [1.65, 3.4], 'V2.2\'s height and radius');
+    near(sc[8], S.gaps[0] + 5200, 'it ends at t0 + 5200');
+    assert.equal(S.alpha, 0.9, 'an agent smoke is denser');
+    assert.deepEqual(S.C.filter((q) => q[1] === 3).map((q) => [q[0], q[2]]), [[sd, 'sig.smokeChoke'], [sr, 'cast.smoke']], 'the verb\'s warning sting (no windup.smoke), then the cast cue');
+
+    // ---- AS near (V2.3 only): the route's first waypoint under 2.5 m from the bot: the choke goes on the next one ----
+    const SN = await evaluate(() => __agentSmoke(47e6, 'agent', 'near'));
+    assert.ok(!SN.none, 'an occluded spot whose route turns a corner under 2.5 m away');
+    const snc = SN.casts.find((q) => q[2] === 'smoke');
+    assert.ok(snc && SN.expect && SN.expect[0] === snc[0] && SN.expect[1], `a waypoint 2.5-20 m on the route at the release (${JSON.stringify(SN.expect)})`);
+    assert.ok(SN.expect[4] < 2.5 && SN.expect[3] >= 1, `the first waypoint, ${SN.expect[4].toFixed(2)} m away, is skipped (the choke: waypoint ${SN.expect[3]})`);
+    assert.deepEqual([snc[3], snc[5]], SN.expect[1], 'the smoke on the next waypoint, 2.5-20 m away (never under 2.5 m)');
+
+    // ---- AO: an agent smoke between you and the bot blocks sight both ways (V2.2's never does) ----
+    const O = V23OUT.agentSmokeOpen, O2 = V22OUT.agentSmokeOpen;
+    const od = samePrefix('open smoke', O2, O);
+    const oc = O.casts[0], landAt = oc[0] + Math.ceil(220 / TICK), endK = Math.floor((O.gaps[0] + 5200) / TICK) - 1;
+    assert.deepEqual([oc[3], oc[5]], [O2.casts[0][3], O2.casts[0][5]], 'no corner on an open route: V2.2\'s point');
+    assert.ok(O.sight.slice(0, od).every((v) => v === 1) && O2.sight.slice(0, endK).every((v) => v === 1), 'it sees you before; V2.2\'s smoke never blocks its sight');
+    const blind = O.sight.slice(landAt + 12, endK - 2);
+    assert.ok(blind.length > 200 && blind.every((v) => v === 0), 'from the landing to the smoke\'s end it cannot see you');
+    assert.ok(O.sight.slice(endK + 12).some((v) => v === 1), 'and sees you again after it');
+    assert.deepEqual(O.both, [true, true], 'blocked both ways (your eye to the bot\'s, and back)');
+    assert.deepEqual(O.shots.filter((k) => k > landAt && k < endK), [], 'no shot reaches you through it');
+
+    // ---- AZ: slowEntry (both builds): the slow zone at V2.2's mortar point, slowing you only inside it ----
+    const Z = V23OUT.agentSlow, Z2 = V22OUT.agentSlow;
+    const zd = samePrefix('slow', Z2, Z);
+    assert.deepEqual(Z.dIn[0], [2, 3], 'the mortar decision\'s 3 draws (its timer and V2.2\'s two offsets)');
+    const z = Z.casts[0], zr = z[0];
+    assert.equal(z[2], 'slow', 'the first cast after the play reset (cancelWindups restarts the alternation) is the slow');
+    assert.ok((zr - zd) * TICK >= 350 - 1e-6 && (zr - zd) * TICK < 350 + TICK, `placed at the release, 350 ms on (${((zr - zd) * TICK).toFixed(1)})`);
+    assert.deepEqual([z[3], z[5]], [Z2.casts[0][3], Z2.casts[0][5]], 'at V2.2\'s mortar point (its two draws, made on the decision tick)');
+    near(z[6], (zr + 1) * TICK, 'its pool entry taken at the release');
+    near(z[7], Z.gaps[0] + 850, 'it arms at t0 + 850');
+    near(z[8], Z.gaps[0] + 4600, 'and ends at t0 + 4600');
+    // no pool entry in use from the decision to the release (the minimap draws every entry in use, so it shows the zone
+    // from the tick the 3D view does); V2.2 took its entry on the decision tick
+    for (let k = zd; k < zr; k++) assert.deepEqual(Z.hz[k], [], 'no entry taken through the windup');
+    assert.deepEqual([Z.hz[zr].length, Z.hz[zr][0][8]], [1, 1], 'one, shown, on the release tick');
+    assert.equal(Z2.casts[0][0], zd, 'V2.2: its mortar on the decision tick');
+    // the slow field's cast sound is V2.2's slowZone, at its release (never the sonar ping, the sniper's recon cue); the
+    // mortar's is mollyCast, at its own
+    assert.deepEqual(Z.sounds.filter((q) => q[0] <= zr), [[zr, 'slowZone']], `the slow field: slowZone at its release (${JSON.stringify(Z.sounds)})`);
+    assert.ok(!Z.sounds.some((q) => q[1] === 'sovaSonarPing'), 'never the sonar ping');
+    assert.ok(Z.casts[1] && Z.sounds.some((q) => q[0] === Z.casts[1][0] && q[1] === 'mollyCast'), 'the mortar: mollyCast at its release');
+    assert.deepEqual(Z.C.filter((q) => q[1] === 2).slice(0, 2).map((q) => [q[0], q[2]]), [[zd, 'sig.slowEntry'], [zr, 'cast.mortar']], 'its warning sting, then the zone cast cue');
+    const am = Z.armedAt, M = Z.mult;
+    assert.ok(am > zr, 'armed');
+    for (let j = 0; j < 20; j++) assert.equal(M[am + j][1], 1, 'just outside its radius: your speed is yours');
+    for (let j = 20; j < 40; j++) assert.equal(M[am + j][1], 0.65, 'inside it: 0.65 of your speed');
+    const outK = M.slice(am + 40, am + 70).findIndex((m) => m[1] === 1);
+    assert.ok(outK > 0 && outK * TICK <= 250 + TICK, `out again: back to 1 within its 250 ms linger (${(outK * TICK).toFixed(0)} ms)`);
+    assert.equal(Z.casts[1] && Z.casts[1][2], 'mortar', 'the next cast is the mortar (they alternate)');
+    assert.ok(Z.C.some((q) => q[2] === 'arm.mortar'), 'which arms with its sting');
+    assert.ok(Z2.casts.every((q) => q[2] === 'mortar'), 'V2.2: mortars only');
+
+    // ---- Bot Ability AI off in agent mode: V2.2's play exactly ----
+    for (const k of GAMEPLAY) assert.deepEqual(V23OUT.offAgent[k], V22OUT.offAgent[k], `agent mode, Bot Ability AI off: ${k} equal to V2.2`);
+
+    // ---- AP: a sniper whose agent has flashPeek throws at the peek spot, holds, peeks after the pop; sova does not ----
+    const P = await evaluate(() => __agentPeek(40e6, 'kayo', { kayo: ['flashPeek'] }));
+    assert.ok(!P.none, 'a cover with a peek spot');
+    assert.equal(P.ticks[0][5], 'peekFlash', 'the peek is held for the flash on the first tick');
+    assert.deepEqual(P.C.filter((q) => q[1] === 1).map((q) => [q[2], q[3]]), [['sig.flashPeek', 1], ['cast.flash', 1]], 'one sig.flashPeek sting (no windup.flash), then the cast cue');
+    const pc = P.casts.find((q) => q[2] === 'flash');
+    assert.ok(pc, 'its flash');
+    assert.deepEqual([pc[3], pc[5]], [P.cover[3], P.cover[4]], 'thrown at (peekX, peekZ)');
+    near(pc[7] - P.gaps[0], 780, 'pops at t0 + 780');
+    near(P.timer - P.gaps[0], 9800, 'its timer: the sonar\'s mean cooldown');
+    const pp = P.pops.find((q) => q[2] === 'flash')[0], firstPeek = P.ticks.findIndex((t) => t[4] === 'peek');
+    for (let k = 0; k <= pp; k++) assert.equal(P.ticks[k][4], 'cover', 'it holds in cover until the flash pops');
+    assert.equal(firstPeek, pp + 1, 'then peeks on the next tick');
+    assert.deepEqual([P.ticks[firstPeek][11], P.ticks[firstPeek][12]], [P.cover[3], P.cover[4]], 'where the flash was');
+    assert.deepEqual([P.peekFlashes, P.holds], [1, 1]);
+    const Q = await evaluate(() => __agentPeek(41e6, 'sova'));
+    assert.equal(Q.ticks[0][4], 'peek', 'sova (no flash tag) peeks at once');
+    assert.deepEqual([Q.peekFlashes, Q.C.filter((q) => q[2] === 'sig.flashPeek').length, Q.casts.filter((q) => q[2] === 'flash').length], [0, 0, 0], 'no flash before its peek');
+    // only within its 27 m: one cover, you 26.5 m away (the flash, held) and 27.5 m away (past its range, inside the
+    // sniper's 28 m engage range, so it is stepped: it peeks at once, no flash)
+    const FC = await evaluate(() => { __setup(4); return __farCover(26.5, 27.5); });
+    assert.ok(FC, 'a cover with a peek spot for you 26.5 m and 27.5 m away');
+    const Pn = await evaluate((at) => __agentPeek(48e6, 'kayo', { kayo: ['flashPeek'] }, { cover: at.cover, you: at.near }), FC);
+    const Pf = await evaluate((at) => __agentPeek(49e6, 'kayo', { kayo: ['flashPeek'] }, { cover: at.cover, you: at.far }), FC);
+    assert.ok(Pn.cover && Pf.cover && Math.abs(Pn.cover[5] - 26.5) < 1e-6 && Math.abs(Pf.cover[5] - 27.5) < 1e-6, 'you 26.5 m and 27.5 m from the cover');
+    assert.equal(Pn.ticks[0][5], 'peekFlash', '26.5 m: the flash before the peek');
+    assert.deepEqual([Pn.peekFlashes, Pn.holds], [1, 1]);
+    assert.equal(Pf.ticks[0][4], 'peek', '27.5 m: it peeks at once');
+    assert.deepEqual([Pf.peekFlashes, Pf.C.filter((q) => q[2] === 'sig.flashPeek').length, Pf.casts.filter((q) => q[2] === 'flash').length], [0, 0, 0], 'past 27 m: no flash before its peek');
+
+    // ---- AM: free play, all four verbs: the gap and the cooldowns hold, the fuses keep V2.2's times from t0, no
+    // Math.random inside V2.3 code, and Agent Identity changes nothing of the play ----
+    // (activateEnemy sets strafeDir from (slot + generation) % 2, and each run activates every slot once: one more
+    // activation per slot between the runs gives the identity-off run the same parity, so it starts as the first did)
+    const on = await evaluate(() => __agentMixed(42e6, 'on'));
+    await evaluate(() => { for (let i = 0; i < 4; i++) activateEnemy(enemyObjects[i], 0, 0, 0, 'standard'); });
+    const off = await evaluate(() => __agentMixed(44e6, 'off'));
+    // (a bot's dashUntil of 0 is recorded as 0 - T0, which differs between runs: any value below 0 is 'none'; a smoke
+    // or a sonar never sets detonateAt, in V2.2 either, so its column holds the entry's last value, left by whatever
+    // used that entry before the run: not compared)
+    const norm = (b) => b.map((v, i) => (i === 9 && v < 0 ? -1 : v));
+    const normCast = (c) => c.map((v, i) => (i === 7 && (c[2] === 'smoke' || c[2] === 'sonar') ? null : v));
+    for (const k of GAMEPLAY) {
+        if (k === 'bots') assert.deepEqual(off.bots.map(norm), on.bots.map(norm), 'agent mode, identity off: bots as with it on');
+        else if (k === 'casts') assert.deepEqual(off.casts.map(normCast), on.casts.map(normCast), 'agent mode, identity off: casts as with it on');
+        else assert.deepEqual(off[k], on[k], `agent mode, identity off: ${k} as with it on`);
+    }
+    assert.deepEqual([off.W.length, off.C.length], [0, 0], 'identity off: no pose call and no cue');
+    assert.ok(on.W.length > 0 && on.C.length > 0, 'identity on: poses and cues');
+    assert.deepEqual([on.v23, off.v23], [0, 0], 'no Math.random while V2.3 code runs');
+    console.log(`# agent mixed: ${JSON.stringify(on.delta)}; ${on.casts.length} hazards, ${on.timers.filter((t) => t[2]).length} decisions, ${on.draws} draws`);
+    // (the flash before a peek needs the sniper in cover: scenario AP above; free play here rarely puts it there)
+    for (const k of ['agent', 'agentReleased', 'pushes', 'chokes', 'slows']) assert.ok(on.delta[k] > 0, `free play makes ${k}`);
+    const ended = on.delta.agentReleased + on.delta.agentCancelled + on.delta.agentLost;
+    assert.ok(ended <= on.delta.agent && on.delta.agent - ended <= 4, 'every agent cast is released or cancelled (at most one a bot still winding up at the end)');
+    for (let i = 1; i < on.gaps.length; i++) assert.ok(on.gaps[i] - on.gaps[i - 1] >= 2600 - 1e-6, `the global gap holds (${(on.gaps[i] - on.gaps[i - 1]).toFixed(0)} ms)`);
+    const minCd = { 0: 7800, 1: 7500, 2: 9200, 3: 9600 };
+    for (let sl = 0; sl < 4; sl++) {
+        let last = null;
+        for (const t of on.timers.filter((q) => q[1] === sl && q[2])) { const at = t[0] * TICK; if (last !== null) assert.ok(at - last >= minCd[sl] - TICK, `slot ${sl} cooldown (${(at - last).toFixed(0)} ms)`); last = at; }
+    }
+    const fuse = { flash: [780, 1050], mortar: [850, 4600], slow: [850, 4600] };
+    for (const q of on.casts) {
+        const g = on.gaps.filter((x) => x <= q[6] + 1e-6).pop();
+        if (q[2] === 'smoke') near(q[8] - g, 5200, 'a smoke ends at t0 + 5200');
+        else if (fuse[q[2]]) { near(q[7] - g, fuse[q[2]][0], `${q[2]}: V2.2's fuse from the decision`); near(q[8] - g, fuse[q[2]][1], `${q[2]}: V2.2's end from the decision`); }
+    }
+    const perArch = {};
+    for (const [sl, n] of on.dIn) (perArch[sl] = perArch[sl] || new Set()).add(n);
+    assert.deepEqual([...(perArch[0] || [])], [1], 'rusher decisions: 1 draw (V2.2\'s)');
+    assert.deepEqual([...(perArch[2] || [])], [3], 'armored decisions: 3 draws (V2.2\'s)');
+    assert.deepEqual([...(perArch[3] || [])], [1], 'rifler decisions: 1 draw (V2.2\'s)');
+
+    // ---- AC: a windup cut short never releases; a held zone goes back to the pool ----
+    const why = { f5: 'botAI', death: 'dead', mode: 'mode', blind: 'blind', respawn: 'respawn', zone: 'botAI' };
+    for (const [i, w] of Object.keys(why).entries()) {
+        const r = await evaluate(([t0, w]) => __agentCut(t0, w), [45e6 + i * 1e5, w]);
+        assert.ok(r.at >= 0, `${w}: the cast was pending`);
+        assert.deepEqual(r.cast[0], w === 'zone' ? 'slow' : 'flash');
+        assert.equal(r.zone, 0, `${w}: no pool entry taken on the decision tick (a zone included)`);
+        assert.equal(r.after[1][1], 0, `${w}: enemy.botCast null the tick after`);
+        assert.ok(r.after.slice(1).every((a) => a[2] === 0), `${w}: no hazard (none taken, a zone included)`);
+        const cut = r.log.filter((q) => q[0] === 'cancel');
+        assert.ok(cut.length >= 1 && cut[0][2] === why[w] && cut[0][4] === 1, `${w}: cancelled as '${why[w]}' (${JSON.stringify(cut[0])})`);
+        assert.ok(!r.log.some((q) => q[0] === 'release'), `${w}: never released`);
+        assert.ok(r.W.some((q) => q[0] === r.at + 1 && q[2] === 0), `${w}: the pose back to rest on that tick`);
+        assert.equal(r.ai, true);
+    }
+
+    // ---- the agent flash's sight check, the Ranked pin, the reset in activateEnemy ----
+    const g = await evaluate(() => {
+        const out = {};
+        __setup(4);
+        const pool = tacticalDirector.botHazardsPool, hz = pool[7], cc = characterController;
+        const sp = __cornerSpot(10, 18);
+        // behind a wall from your eye: an agent flash's pop leaves you; a classic one is V2.2's check alone
+        hz.agent = true; hz.x = sp[0]; hz.y = 1.65; hz.z = sp[1];
+        out.hidden = tacticalDirector.botUtilFlashSees(hz);
+        hz.x = sp[4]; hz.z = sp[5];
+        out.seen = tacticalDirector.botUtilFlashSees(hz);
+        hz.agent = false; hz.x = sp[0]; hz.z = sp[1];
+        out.classic = tacticalDirector.botUtilFlashSees(hz);
+        // a real pop in front of you: washed only when the line is clear
+        const washes = [], realWash = agentSystem.triggerScreenWash;
+        agentSystem.triggerScreenWash = function (c) { washes.push(c); };
+        // (away: you turned your back to it)
+        const pop = (x, z, agent, away) => {
+            for (const h of pool) { h.inUse = false; h.group.visible = false; }
+            camera.rotation.set(0, Math.atan2(-(x - cc.position.x), -(z - cc.position.z)) + (away ? Math.PI : 0), 0, 'YXZ');
+            Object.assign(hz, { inUse: true, type: 'flash', x, y: 1.65, z, startTime: gameNow() - 800, detonateAt: gameNow() - 1, endTime: gameNow() + 500, detonated: false, agent });
+            hz.group.position.set(x, 1.65, z);
+            const n = washes.length;
+            tacticalDirector.updateBotAbilities(0, gameNow());
+            hz.inUse = false; hz.group.visible = false; hz.agent = false;
+            return washes.length - n;
+        };
+        out.pops = [pop(sp[0], sp[1], true), pop(sp[4], sp[5], true), pop(sp[0], sp[1], false)];
+        // a clear wall line with a smoke between (one of agentSystem.smokes): an agent flash's pop leaves you, a classic
+        // flash in the same place is V2.2's check alone (a wash); with the smoke gone the agent flash washes you too
+        const op = __spot(12), eye0 = camera.position.clone(), fp = new THREE.Vector3(op[0], 1.65, op[1]);
+        out.clearWall = agentSystem.hasWallLineOfSight(eye0, fp, eye0.distanceTo(fp));
+        const sm = { inUse: true, position: new THREE.Vector3((cc.position.x + op[0]) / 2, 1.65, (cc.position.z + op[1]) / 2), radius: 2.0 };
+        agentSystem.smokes.push(sm);
+        try { out.smokePops = [pop(op[0], op[1], true), pop(op[0], op[1], false)]; } finally { agentSystem.smokes.splice(agentSystem.smokes.indexOf(sm), 1); }
+        out.clearPop = pop(op[0], op[1], true);
+        // the notification names the caster: an agent flash its archetype (a sniper's is no rusher's), a classic flash
+        // V2.2's text; facing it (flashed) or turned away (dodged)
+        const notes = [], realNote = window.showNotification;
+        window.showNotification = function (t) { notes.push(t); };
+        const say = (arch, agent, away) => {
+            notes.length = 0;
+            hz.caster = arch ? { archetype: arch } : null;
+            try { pop(sp[4], sp[5], agent, away); } finally { hz.caster = null; }
+            return notes.slice();
+        };
+        try { out.notes = [say('rusher', true), say('sniper', true), say('sniper', true, true), say(null, true), say('rusher', false), say('rusher', false, true)]; }
+        finally { window.showNotification = realNote; }
+        agentSystem.triggerScreenWash = realWash;
+        camera.rotation.set(0, 0, 0, 'YXZ');
+        // Ranked pins classic: an immediate V2.2 throw, no botCast, no agent hazard
+        __mode('agent');
+        rankedLadder.onMatchStart();
+        const e = __bot(0, 0, 0, 'rusher');
+        e.nextAbilityAt = 1; tacticalDirector.lastBotAbilityCastAt = -1e9;
+        tacticalDirector.tryCastBotAbility(e, gameNow(), 12, 0, 1, 1, 0);
+        const h0 = pool.find((h) => h.inUse && h.startTime === gameNow());
+        out.ranked = [V23.util._mode(), !!e.botCast, h0 ? h0.type : null, h0 ? h0.agent : null, e.dashUntil > gameNow()];
+        rankedLadder.restoreDifficulty();
+        // the reset: agent mode starts a new life's timers afresh (classic keeps V2.2's)
+        e.nextAbilityAt = gameNow() + 5000; e.dashUntil = gameNow() + 500; e.nextTpAt = gameNow() + 5000;
+        __bot(0, 0, 0, 'rusher');
+        out.reset = [e.nextAbilityAt, e.dashUntil, e.nextTpAt];
+        __mode('classic');
+        e.nextAbilityAt = gameNow() + 5000;
+        __bot(0, 0, 0, 'rusher');
+        out.keep = e.nextAbilityAt === gameNow() + 5000;
+        for (const h of pool) { h.inUse = false; h.group.visible = false; }
+        V23.util.cancelWindups();
+        return out;
+    });
+    assert.deepEqual([g.hidden, g.seen, g.classic], [false, true, true], 'an agent flash needs a clear line to your eye; a classic flash is V2.2\'s check');
+    assert.deepEqual(g.pops, [0, 1, 1], 'a real pop: no wash behind a wall (agent), a wash in the open, and V2.2\'s wash for a classic flash');
+    assert.equal(g.clearWall, true, 'no wall between your eye and the flash');
+    assert.deepEqual(g.smokePops, [0, 1], 'a smoke between: no wash from an agent flash, V2.2\'s wash from a classic one');
+    assert.equal(g.clearPop, 1, 'the smoke gone: the agent flash washes you');
+    assert.deepEqual(g.notes, [['FLASHED BY ENEMY RUSHER! (Turn away to dodge!)'], ['FLASHED BY ENEMY SNIPER! (Turn away to dodge!)'], ['DODGED ENEMY SNIPER FLASH! (Turned away)'],
+        ['FLASHED BY ENEMY FLASH! (Turn away to dodge!)'], ['FLASHED BY DUELIST RUSHER CURVEBALL! (Turn away to dodge!)'], ['DODGED HOSTILE CURVEBALL FLASH! (Turned away)']],
+        'an agent flash\'s notification names its caster\'s archetype; a classic flash keeps V2.2\'s text');
+    assert.deepEqual(g.ranked, ['classic', false, 'flash', false, true], 'Ranked: V2.2\'s throw and dash at once (classic pinned)');
+    assert.deepEqual(g.reset, [0, 0, 0], 'agent mode: a new life\'s nextAbilityAt, dashUntil and nextTpAt start at 0');
+    assert.equal(g.keep, true, 'classic: activateEnemy keeps nextAbilityAt (V2.2)');
+
+    // no new program and no stall after it all, over real frames
+    await frames(20);
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'no new shader program');
     assert.equal(stalls, 0, 'no first-use stall');
