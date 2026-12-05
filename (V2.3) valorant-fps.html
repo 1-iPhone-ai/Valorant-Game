@@ -33013,9 +33013,8 @@
         // it: 'antenna, whip or upright pole rising behind the head'); and four tiny brass toggles down the left coat front
         // edge, 6 mm proud of the front half. At 'hipR' (bone 0, entry slot trim): a flat, square dark supply case hung flat
         // against the right hip outside the coat skirt, below and behind the right fist (carry 'hip'), leaning with the skirt's
-        // flare, under a trim buckle strap with a tiny
-        // buckle: no cylinder, no cap, no glow ('capped canister or stim device at the hip'). Nothing at the head (no
-        // earpiece or throat mic: 'headset, earpiece or throat mic')
+        // flare, under a trim buckle strap with a tiny buckle: no cylinder, no cap, no glow ('capped canister or stim device
+        // at the hip'). Nothing at the head (no earpiece or throat mic: 'headset, earpiece or throat mic')
         if (!agentParts.define('brimstoneRig', function (cx, p, slot, at) {
             const D = cx.D, dz = D.chestD / 2;
             if (at === 'back') {
@@ -33034,10 +33033,10 @@
         })) throw new Error('V2.3 (WP15): brimstoneRig is taken');
         // V2.3 (WP15): brimstoneLamp (prop, hold hip, slot glow): a shuttered signal lamp hung on the front-left of the belt on its
         // own pivot (the node on the pelvis; world: bone 0), ahead of the coat skirt and inside the path of the left hand, which
-        // swings forward past it in the poised idle (C47: 6 mm or more, no crossing, stance, idle and tic): a
-        // squat dark body, a round crimson lens on its front, two trim louvre plates over the lens's upper half, a short trim
-        // hook tab rising toward the belt, and a short cone of light from the lens down and forward. Never in a hand, so no
-        // cast swings it ('lamp or beacon held in the throwing hand'); no screen or map, nothing on the forearm
+        // swings forward past it in the poised idle (C47: 6 mm or more, no crossing, stance, idle and tic): a squat dark
+        // body, a round crimson lens on its front, two trim louvre plates over the lens's upper half, a short trim hook tab
+        // rising toward the belt, and a short cone of light from the lens down and forward. Never in a hand, so no cast
+        // swings it ('lamp or beacon held in the throwing hand'); no screen or map, nothing on the forearm
         if (!agentParts.define('brimstoneLamp', function (cx, p, slot) {
             const D = cx.D, c = [-(D.hipW / 2 + 0.034), 0.9, -0.22], P = _wp15.hipProp(cx, c), g = slot || 'glow';
             const add = (s) => cx.add(Object.assign(s, { bone: P.bone }, P.o));
