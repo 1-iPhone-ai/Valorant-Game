@@ -15,11 +15,16 @@
 // and the active agent's first-person set (no upload draw); the boot tail builds the active agent's show and world LODs
 // in frame 1; the menu's frames build every other agent's first-person set (each drawn by the rest-set path) and every
 // show LOD, so play's start finds nothing to flush; each staged step sends at most 256 KB through gl.bufferData (spied),
-// and each unit takes at most its budget + 1 ms, but for the units named as unsplittable (PARTS' expansion of a look:
-// a figure's 'expand' unit and a first-person set's 'arm' unit, V23.parts.fpArms); never a step in unpaused combat. A
-// unit over its budget + 1 ms in the run is measured again on its own (the same agent's set or figure built again, up to
-// 3 times): a unit fails only when every measurement is over (wall-clock time also counts the machine's preemption and
-// the garbage collector, which are not the unit's work).
+// the boot tail as well, and each unit takes at most its budget + 1 ms, but for the units named as unsplittable (PARTS'
+// expansion of a look: a figure's 'expand' unit and a first-person set's 'arm' unit, V23.parts.fpArms), which take at
+// most 10 ms (reported apart); never a step in unpaused combat. A unit over its bound in the run is measured again on its
+// own (the same agent's set or figure built again, up to 3 times): a unit fails only when every measurement is over
+// (wall-clock time also counts the machine's preemption and the garbage collector, which are not the unit's work).
+// V2.3 (EP-B, review 1): a boot that skips the start screen builds and draws the other agents' sets in the warm-up (the
+// flush 'boot', before the first frame), so play's first frames send nothing; and the first switch-on after an
+// identity-off boot (the pill clicked in the start screen) sends at most 256 KB a frame, but for the cast set's shared
+// pose buffer (one gl.bufferData call over it: the unit 'fp:poseBuffer', alone in its frame), and so do the staged
+// steps that finish it (the show and world LODs, the other agents' sets).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
@@ -150,10 +155,11 @@ test('zero Math.random while any V23 function runs, over 600 driven frames', { t
 test('hitch probes: first cast per Sage/Omen slot, first bot in a new chunk, first variant, first killcam, MVP, showroom open, rapid switching', { todo: 'WP12' }, () => {});
 
 // V2.3 (EP-B): the staged builder's units, uploads and order on a boot with the start screen (see the header)
-const UNSPLIT = ['fig:expand', 'fp:arm'];
-function initStaged() {
+const UNSPLIT = ['fig:expand', 'fp:arm'], UNSPLIT_MS = 10;
+function initStaged(off) {
     try { localStorage.setItem('valorant_v16_ls_consent', 'true'); } catch (e) {}
-    const R = window.__staged = { inStep: false, steps: [], bytes: 0, h2: null, tailAt: -1 };
+    if (off) { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
+    const R = window.__staged = { inStep: false, steps: [], bytes: 0, h2: null, tailAt: -1, tailBytes: -1, sw: [], play: [] };
     // gl.bufferData bytes inside a staged step (WebGL1 and 2 alike)
     for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
         if (!C) continue;
@@ -172,12 +178,14 @@ function initStaged() {
                     return r;
                 };
                 val.stagedStep = function () {
-                    const special = val.stats.tailPending || val.stats.switching, st0 = val.stats.steps;
+                    const tail = val.stats.tailPending, sw = val.stats.switching, st0 = val.stats.steps, n0 = sw && val.stats.switchOn ? val.stats.switchOn.frames.length : 0;
                     R.bytes = 0; R.inStep = true;
                     let r;
                     try { r = step.apply(this, arguments); } finally { R.inStep = false; }
-                    if (special) { if (val.stats.tail && R.tailAt < 0) R.tailAt = frameIndex; }
+                    if (tail) { if (val.stats.tail && R.tailAt < 0) { R.tailAt = frameIndex; R.tailBytes = R.bytes; } }
+                    else if (sw) { const f = val.stats.switchOn.frames[n0]; if (f) R.sw.push({ unit: f.unit, ms: f.ms, bytes: R.bytes, est: f.bytes }); }
                     else if (r) { const ls = val.stats.lastStep; R.steps.push({ ms: ls.ms, units: ls.units, budget: ls.budget, maxUnitMs: ls.maxUnitMs, beforeLast: ls.beforeLast, longest: ls.longest, bytes: R.bytes, est: ls.bytes, waited: ls.waited, key: ls.key, state: val.stats.state, done: val.stats.steps - st0 }); }
+                    else if (!val.stats.state) R.play.push(R.bytes);   // (a step in play: nothing to do, nothing sent)
                     return r;
                 };
             }
@@ -188,10 +196,12 @@ function initStaged() {
 
 test('staged builder (EP-B): H2 and the boot tail; the menu builds every first-person set and show LOD; at most 256 KB a step; units within budget + 1 ms', { timeout: 600000 }, async () => {
     const { errors, evaluate, page } = await boot({ menu: true, initScript: initStaged });
-    const h2 = await evaluate(() => Object.assign({}, __staged.h2, { tailRec: V23.core.stats.tail, active: game.activeAgent, n: AGENT_ORDER.length }));
+    const h2 = await evaluate(() => Object.assign({}, __staged.h2, { tailRec: V23.core.stats.tail, tailBytes: __staged.tailBytes, active: game.activeAgent, n: AGENT_ORDER.length }));
     assert.deepEqual([h2.fp, h2.uploads, h2.sets.length, h2.tail, h2.queuedFp, Object.keys(h2.built)], [true, 0, 1, true, h2.n - 1, []],
         'H2: the active agent\'s first-person set built (its draw left to the warm-up), no upload draw, the other agents\' sets queued, no LOD built (the boot tail waits)');
     assert.ok(h2.tailRec && h2.tailRec.frame <= 1, `the boot tail ran in frame 1, before the menu's first render (${JSON.stringify(h2.tailRec)})`);
+    // V2.3 (EP-B, review 1): the tail's frame sends at most 256 KB too (design 15)
+    assert.ok(h2.tailBytes > 0 && h2.tailBytes <= 256 * 1024, `the boot tail's frame sent ${h2.tailBytes} B through gl.bufferData (at most 256 KB)`);
     // the menu: every queued first-person set and show LOD built by the staged builder (no flush: play has not started)
     await page.waitForFunction(() => V23.core.stats.queue.length === 0 && !V23.core.stats.job, null, { timeout: 480000, polling: 200 });
     const r = await evaluate(() => {
@@ -206,13 +216,15 @@ test('staged builder (EP-B): H2 and the boot tail; the menu builds every first-p
     const KB = 256 * 1024;
     const big = steps.filter((s) => s.bytes > KB);
     assert.deepEqual(big.map((s) => `${s.key} ${s.bytes} B`), [], 'every staged step sends at most 256 KB through gl.bufferData (design 15)');
-    const slow = steps.filter((s) => s.maxUnitMs > s.budget + 1 && UNSPLIT.indexOf(s.longest) < 0);
-    // the units over budget + 1 ms in the run, measured again on their own: the best of up to 3
+    // V2.3 (EP-B, review 1): a unit's bound: its budget + 1 ms, or UNSPLIT_MS for a unit that cannot split
+    const bound = (s) => (UNSPLIT.indexOf(s.longest) >= 0 ? UNSPLIT_MS : s.budget + 1);
+    const slow = steps.filter((s) => s.maxUnitMs > bound(s)).map((s) => Object.assign({}, s, { bound: bound(s) }));
+    // the units over their bound in the run, measured again on their own: the best of up to 3
     const again = slow.length ? await evaluate((list) => {
         const out = [];
         for (const s of list) {
             const bar = s.key.indexOf('|'), id = s.key.slice(0, bar), tier = s.key.slice(bar + 1), best = { ms: Infinity, kind: s.longest };
-            for (let k = 0; k < 3 && best.ms > s.budget + 1; k++) {
+            for (let k = 0; k < 3 && best.ms > s.bound; k++) {
                 let worst = 0;
                 const time = (kind, fn) => { const t = performance.now(), r = fn(); if (kind === s.longest) worst = Math.max(worst, performance.now() - t); return r; };
                 if (tier === 'fp') {
@@ -232,13 +244,17 @@ test('staged builder (EP-B): H2 and the boot tail; the menu builds every first-p
                 }
                 best.ms = Math.min(best.ms, worst);
             }
-            out.push({ key: s.key, kind: s.longest, run: +s.maxUnitMs.toFixed(2), again: +best.ms.toFixed(2), budget: s.budget });
+            out.push({ key: s.key, kind: s.longest, run: +s.maxUnitMs.toFixed(2), again: +best.ms.toFixed(2), budget: s.budget, bound: s.bound });
         }
         return out;
-    }, slow.map((s) => ({ key: s.key, longest: s.longest, maxUnitMs: s.maxUnitMs, budget: s.budget }))) : [];
-    if (again.length) console.log('# EPB staged: units over budget + 1 ms in the run, measured again on their own: ' + JSON.stringify(again));
-    const over = again.filter((a) => !(a.again <= a.budget + 1));
-    assert.deepEqual(over.map((a) => `${a.key} ${a.kind} ${a.run} ms in the run, ${a.again} ms on its own (budget ${a.budget.toFixed(2)})`), [], 'every splittable unit within its budget + 1 ms');
+    }, slow.map((s) => ({ key: s.key, longest: s.longest, maxUnitMs: s.maxUnitMs, budget: s.budget, bound: s.bound }))) : [];
+    if (again.length) console.log('# EPB staged: units over their bound in the run, measured again on their own: ' + JSON.stringify(again));
+    const over = again.filter((a) => !(a.again <= a.bound));
+    const split = over.filter((a) => UNSPLIT.indexOf(a.kind) < 0), unsplit = over.filter((a) => UNSPLIT.indexOf(a.kind) >= 0);
+    assert.deepEqual(split.map((a) => `${a.key} ${a.kind} ${a.run} ms in the run, ${a.again} ms on its own (budget ${a.budget.toFixed(2)})`), [], 'every splittable unit within its budget + 1 ms');
+    assert.deepEqual(unsplit.map((a) => `${a.key} ${a.kind} ${a.run} ms in the run, ${a.again} ms on its own`), [], `every unit that cannot split (${UNSPLIT.join(', ')}) within ${UNSPLIT_MS} ms`);
+    const un = steps.filter((s) => UNSPLIT.indexOf(s.longest) >= 0);
+    console.log('# EPB staged: the units that cannot split, longest in the run: ' + JSON.stringify(UNSPLIT.map((k) => [k, Math.max(0, ...un.filter((s) => s.longest === k).map((s) => +s.maxUnitMs.toFixed(2)))])));
     const late = steps.filter((s) => s.units > 1 && s.beforeLast >= s.budget);
     assert.equal(late.length, 0, 'no step starts a unit once its budget is spent');
     const byKind = {};
@@ -254,6 +270,70 @@ test('staged builder (EP-B): H2 and the boot tail; the menu builds every first-p
         return { flush: V23.core.stats.flush, any, steps: V23.core.stats.steps - s0, recorded: __staged.steps.length - n0, state: V23.core.stats.state };
     });
     assert.deepEqual([play.flush, play.any, play.steps, play.recorded, play.state], [null, false, 0, 0, 0], 'play\'s start finds nothing to flush; no step in unpaused combat');
+    const [programs, watermark, stalls] = await programState(page);
+    assert.deepEqual([programs, stalls], [watermark, 0], 'programs == watermark, no stalls');
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (EP-B, review 1): a boot that skips the start screen (the harness's default, as Skip Menu On Start): the other
+// agents' first-person sets are built and drawn in the warm-up (the flush 'boot', before the first frame, behind the
+// loading screen), the boot tail's frame sends at most 256 KB, and play's first frames send nothing and flush nothing
+test('staged builder (EP-B): a boot that skips the start screen draws every first-person set in the warm-up; play\'s first frames send nothing', { timeout: 600000 }, async () => {
+    const { errors, evaluate, frames, page } = await boot({ initScript: initStaged });
+    await frames(20);
+    const r = await evaluate(() => ({ flush: V23.core.stats.flush, tail: V23.core.stats.tail, tailBytes: __staged.tailBytes, sets: V23.fp.state.setsDrawn.length, n: AGENT_ORDER.length, left: V23.core.stats.fpLeft,
+        late: V23.fp.state.lateSets, play: __staged.play.slice(), steps: __staged.steps.length, state: V23.core.stats.state, started: mainMenu.started, open: mainMenu.open }));
+    assert.deepEqual([r.started, r.open, r.state], [true, false, 0], 'in play');
+    assert.deepEqual([r.flush && r.flush.why, r.flush && r.flush.frame, r.flush && r.flush.sets, r.sets, r.left, r.late], ['boot', 0, r.n - 1, r.n, 0, 0], `the warm-up built and drew the other agents' sets, before the first frame (${JSON.stringify(r.flush)})`);
+    assert.ok(r.tail && r.tail.frame === 1 && r.tailBytes > 0 && r.tailBytes <= 256 * 1024, `the boot tail in frame 1, at most 256 KB (${r.tailBytes} B, ${JSON.stringify(r.tail)})`);
+    assert.ok(r.play.length >= 10 && r.play.every((b) => b === 0), `play's first frames: no staged step sends anything (${r.play.length} steps, ${r.play.filter((b) => b).length} sending)`);
+    assert.equal(r.steps, 0, 'and none runs a unit');
+    const [programs, watermark, stalls] = await programState(page);
+    assert.deepEqual([programs, stalls], [watermark, 0], 'programs == watermark, no stalls');
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (EP-B, review 1): the first switch-on after an identity-off boot, the pill clicked in the start screen: each
+// switch-on frame sends at most 256 KB but the shared pose buffer's (alone in its frame), and so do the staged steps
+// that then build the active agent's show and world LODs and the other agents' sets; identityBuilt only at its end:
+// identity turned off part way stops the frames where they are (none runs while it is off), and turned on again they
+// go on from there (the first-person build made once, nothing built late)
+test('staged builder (EP-B): the switch-on after an identity-off boot sends at most 256 KB a frame (the shared pose buffer alone in its frame); off part way, it resumes', { timeout: 600000 }, async () => {
+    const { errors, evaluate, page, frames } = await boot({ menu: true, initScript: initStaged, initArg: true });
+    const call = await evaluate(() => {
+        const t0 = performance.now();
+        settingsManager.toggleSettings(true);
+        __staged.inStep = true; __staged.bytes = 0;
+        document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click();
+        __staged.inStep = false;
+        return { bytes: __staged.bytes, enabled: V23.core.enabled(), switching: V23.core.stats.switching, built: V23.core.stats.identityBuilt, state: V23.core.stats.state, ms: performance.now() - t0 };
+    });
+    assert.deepEqual([call.enabled, call.switching, call.built, call.state & 1], [true, true, false, 1], 'the pill in the start screen starts the switch-on frames (identityBuilt only at their end)');
+    // off part way (after a few frames), then on again
+    await page.waitForFunction(() => V23.core.stats.switchOn.frames.length >= 4, null, { timeout: 120000, polling: 20 });
+    const off = await evaluate(() => { document.querySelector('#setting-agent-identity-pills [data-agentidentity="off"]').click(); return { n: V23.core.stats.switchOn.frames.length, enabled: V23.core.enabled(), built: V23.core.stats.identityBuilt, applied: V23.fp.state.applied }; });
+    await frames(6);
+    const held = await evaluate(() => ({ n: V23.core.stats.switchOn.frames.length, switching: V23.core.stats.switching, built: V23.core.stats.identityBuilt, applied: V23.fp.state.applied }));
+    assert.deepEqual([off.enabled, off.built, held.n, held.switching, held.built, held.applied], [false, false, off.n, true, false, false], `identity off part way: the switch-on stops where it is (${off.n} frames) and nothing is applied`);
+    await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
+    await page.waitForFunction(() => !V23.core.stats.switching, null, { timeout: 180000, polling: 50 });
+    const resumed = await evaluate(() => ({ rec: V23.core.stats.switchOn, builds: V23.fp.state.builds, late: V23.fp.state.lateSets, built: V23.core.stats.identityBuilt, applied: V23.fp.state.applied }));
+    assert.deepEqual([resumed.rec.cancelled, resumed.rec.resumed, resumed.rec.done, resumed.builds, resumed.late, resumed.built, resumed.applied], [1, 1, true, 1, 0, true, true],
+        'on again: the switch-on went on from where it stopped and finished (the first-person build made once, nothing built late, identityBuilt at its end)');
+    assert.deepEqual(resumed.rec.frames.map((f) => f.phase).filter((p, i, a) => i === 0 || p !== a[i - 1]), ['fpArms', 'fpPlan', 'fpPose', 'fpShared', 'fpCast', 'fpBuild', 'fpApply', 'fpUp'], 'every phase once, in order');
+    await page.waitForFunction(() => V23.core.stats.queue.length === 0 && !V23.core.stats.job, null, { timeout: 480000, polling: 200 });
+    const r = await evaluate(() => ({ sw: __staged.sw.slice(), steps: __staged.steps.map((s) => ({ key: s.key, bytes: s.bytes })), rec: V23.core.stats.switchOn, built: V23.core.stats.identityBuilt,
+        sets: V23.fp.state.setsDrawn.length, n: AGENT_ORDER.length, flush: V23.core.stats.flush, pv: V23.fp.state.cast ? V23.fp.state.cast.nv : 0 }));
+    const KB = 256 * 1024;
+    console.log('# EPB switch-on: call ' + JSON.stringify(call) + ', frames ' + JSON.stringify(r.sw.map((f) => f.unit + ' ' + (f.ms).toFixed(1) + ' ms ' + Math.round(f.bytes / 1024) + ' KB')) + ', then ' + r.steps.length + ' staged steps, max ' + Math.max(...r.steps.map((s) => s.bytes)) + ' B');
+    assert.equal(call.bytes, 0, 'the call itself sends nothing');
+    assert.deepEqual([r.rec.done, r.built, r.sets, r.flush], [true, true, r.n, null], 'the switch-on done (identityBuilt), every agent\'s set drawn, no flush');
+    const pb = r.sw.filter((f) => f.unit === 'fp:poseBuffer');
+    assert.equal(pb.length, 1, 'the shared pose buffer is one unit, in a frame of its own');
+    // (its bytes: the shared buffer's positions and normals, nv x 3 x 4 B each, and that pose geometry's index)
+    assert.ok(pb[0].bytes >= r.pv * 24 && pb[0].bytes <= r.pv * 24 + 64 * 1024, `the shared pose buffer's frame sends the buffer and one index (${pb[0].bytes} B, buffer ${r.pv * 24} B)`);
+    assert.deepEqual(r.sw.filter((f) => f.unit !== 'fp:poseBuffer' && f.bytes > KB).map((f) => f.unit + ' ' + f.bytes), [], 'every other switch-on frame sends at most 256 KB');
+    assert.deepEqual(r.steps.filter((s) => s.bytes > KB).map((s) => s.key + ' ' + s.bytes), [], 'and every staged step after it');
     const [programs, watermark, stalls] = await programState(page);
     assert.deepEqual([programs, stalls], [watermark, 0], 'programs == watermark, no stalls');
     assert.deepEqual(errors, []);

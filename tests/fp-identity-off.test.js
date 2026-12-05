@@ -85,20 +85,28 @@ test('Agent Identity off from boot: nothing built, the off-hand drawRange follow
         return out;
     });
     await frames(2);
+    // V2.3 (EP-B, review 1): the Reset path is the first switch-on after an identity-off boot (CORE's switch-on frames):
+    // in live play its frames wait and FP is held, so the cast queues no build (round 1 built the whole set at the end of
+    // the cast's task: the unstaged path); the pause menu (a staged state) runs them, then play goes on
+    const still = await evaluate(() => {
+        const st = V23.fp.state, a = castFX.active;
+        return { built: st.built, applied: st.applied, builds: st.builds, switching: V23.core.stats.switching, frames: V23.core.stats.switchOn ? V23.core.stats.switchOn.frames.length : -1,
+            firstStill: { active: !!a, gesture: a && st.cur && st.cur.active === a ? st.cur.name : null } };
+    });
+    await evaluate(() => { if (castFX.active) { castFX.active = null; castFX.hide(); } mainMenu.show('pause'); });
+    await page.waitForFunction(() => !V23.core.stats.switching, null, { timeout: 120000 });
+    await evaluate(() => mainMenu.hide());
+    await frames(2);
     const next = await evaluate(() => {
         const st = V23.fp.state, hands = game.weapons.rifle.model.children.find((c) => c.userData.isHands);
         const out = { built: st.built, applied: st.applied, builds: st.builds, buildMs: st.buildMs, grouped: !!hands.geometry.userData.v23Src, arm: game.weapons.rifle.model.children.some((c) => c.userData.isAgentArm && c.visible) };
-        // the first cast keeps V2.2's gesture to its end
-        const a = castFX.active;
-        out.firstStill = { active: !!a, gesture: a && st.cur && st.cur.active === a ? st.cur.name : null };
-        if (castFX.active) { castFX.active = null; castFX.hide(); }
         const b0 = st.builds;
         agentSystem.castAbility('q');
         out.next = { builds: st.builds - b0, gesture: st.cur ? st.cur.name : null };
         if (castFX.active) { castFX.active = null; castFX.hide(); }
         return out;
     });
-    console.log('V23RESET ' + JSON.stringify({ reset, first, next }));
+    console.log('V23RESET ' + JSON.stringify({ reset, first, still, next }));
     if (first.before.applied) {
         // CORE built and applied it at the settings change (applySettings(cfg, null) after boot)
         assert.equal(first.inCast.builds, first.before.builds, 'the first cast builds nothing');
@@ -108,9 +116,10 @@ test('Agent Identity off from boot: nothing built, the off-hand drawRange follow
         // at the end of that frame's task
         assert.deepEqual([first.before.built, first.inCast.builds, first.inCast.built, first.inCast.active, first.inCast.skip, first.inCast.gesture, first.inCast.grouped],
             [false, 0, false, true, true, null, false], 'the first cast builds nothing inside castAbility and keeps V2.2\'s gesture');
-        assert.deepEqual(next.firstStill.gesture, null, 'that cast stays V2.2\'s to its end');
+        assert.deepEqual(still.firstStill.gesture, null, 'that cast stays V2.2\'s to its end');
     }
-    assert.deepEqual([next.built, next.applied, next.builds, next.grouped, next.arm], [true, true, 1, true, true], 'built and applied once, outside the cast: grouped hands and the arms');
+    assert.deepEqual([still.built, still.applied, still.builds, still.switching, still.frames], [false, false, 0, true, 0], 'in live play nothing is built or applied: the switch-on frames wait for a staged state');
+    assert.deepEqual([next.built, next.applied, next.builds, next.grouped, next.arm], [true, true, 1, true, true], 'built and applied once, outside the cast (the switch-on frames, in the pause menu): grouped hands and the arms');
     assert.deepEqual([next.next.builds, !!next.next.gesture], [0, true], 'the next cast builds nothing and plays its gesture');
     await frames(4);
     [programs, watermark, stalls] = await programState(page);
@@ -119,13 +128,17 @@ test('Agent Identity off from boot: nothing built, the off-hand drawRange follow
     assert.deepEqual(errors, []);
 });
 
-// V2.3 (gate, review 2): a second boot with Agent Identity saved 'off', switched on in live play through the settings pill
-// after the warm-up (V23.core.applySettings(cfg, 'agentIdentity'): the first switch-on builds the set, design 2.5).
+// V2.3 (gate, review 2): a second boot with Agent Identity saved 'off', switched on through the settings pill after the
+// warm-up (V23.core.applySettings(cfg, 'agentIdentity'): the first switch-on builds the set, design 2.5).
 // V2.3 (EP-B): the switch-on is split over the frames that follow, each under 30 ms (design 2.5): the call builds the kit
-// superset (with the part pool) and syncs the bots, then the frames build and apply the active agent's set (its warm set
-// drawn: the cast pose geometries and the guns' grouped hands), its show and world LODs, then every other agent's set
-// (its arm pair, forearm halves and cast forearms, each drawn through the rest-set path), so nothing uploads in play
-// afterwards: 0 gl.bufferData and 0 texImage calls across the first cast and ultimate, the
+// superset (with the part pool) and syncs the bots, then the frames build and apply the active agent's set and draw its
+// warm set (its own set, the cast pose geometries and the guns' grouped hands) in chunks of at most 256 KB a frame (the
+// cast set's shared pose buffer a chunk of its own, the one unit over it: 'fp:poseBuffer'), then the staged builder builds
+// its show and world LODs and every other agent's set (its arm pair, forearm halves and cast forearms, each drawn through
+// the rest-set path). Review 1: the pill clicked in live play (the settings panel opened in a round does not pause it)
+// starts no frame there: the phases wait for one of the staged builder's states (here the pause menu), and nothing is
+// applied or built before them. So nothing uploads in play afterwards: 0 gl.bufferData and 0 texImage calls across the
+// first cast and ultimate, the
 // tactical and empty reloads on the rifle and the pistol, the first sniper equip with its reload (the sniper's hands are
 // outside the view at rest) and the first knife equip (review 2 found 10 gl.bufferData calls there: the cup pose's index
 // at the first tactical reload and the pistol, sniper and knife grouped hands at each gun's first view, when the rest
@@ -226,30 +239,42 @@ test('gate: identity switched on after the warm-up upload-draws the whole first-
     await evaluate(() => { equipGun('vandal'); if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]); });
     await frames(3);
     const take = () => evaluate(() => { const r = __up.map((u) => ({ at: u.at, fn: u.fn, what: __name(u.data) })); __up.length = 0; return r; });
-    // the switch-on, in live play, through the settings pill (applySettings(cfg, 'agentIdentity')), then its frames
+    // the switch-on, in live play, through the settings pill (applySettings(cfg, 'agentIdentity')): its frames wait
     const sw0 = await evaluate(() => {
         window.__up.length = 0; window.__rec = true; window.__pt = 'switch';
+        settingsManager.toggleSettings(true);
         document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click();
         window.__pt = 'after-switch';
         const st = V23.fp.state;
-        return { enabled: V23.core.enabled(), built: st.built, applied: st.applied, switching: V23.core.stats.switching, play: !game.paused && !game.agentPickerOpen && !mainMenu.open };
+        return { enabled: V23.core.enabled(), built: st.built, applied: st.applied, switching: V23.core.stats.switching, play: !game.paused && !game.agentPickerOpen && !mainMenu.open, state: V23.core.stats.state };
     });
+    await frames(8);
+    const live = await evaluate(() => ({ frames: V23.core.stats.switchOn.frames.length, built: V23.fp.state.built, applied: V23.fp.state.applied, switching: V23.core.stats.switching, state: V23.core.stats.state }));
+    // then the pause menu (a staged state): the switch-on frames run, then the staged builder's units
+    await evaluate(() => { settingsManager.toggleSettings(false); mainMenu.show('pause'); });
     await page.waitForFunction(() => !V23.core.stats.switching, null, { timeout: 120000 });
+    await page.waitForFunction(() => V23.core.stats.queue.length === 0 && !V23.core.stats.job, null, { timeout: 300000, polling: 100 });
     const sw = await evaluate(() => {
         const st = V23.fp.state, rec = V23.core.stats.switchOn;
         return { enabled: V23.core.enabled(), built: st.built, applied: st.applied, builds: st.builds, restDrawn: st.restDrawn, sets: st.setsDrawn.length, uploads: st.agentUploads, n: AGENT_ORDER.length,
-            play: !game.paused && !game.agentPickerOpen && !mainMenu.open, call: rec.call, frames: rec.frames.map((f) => ({ phase: f.phase, ms: +f.ms.toFixed(2), kb: Math.round(f.bytes / 1024), sets: f.sets })), done: rec.done,
-            late: st.lateSets, built2: (V23.core.stats.built[game.activeAgent] || []).slice().sort() };
+            call: rec.call, frames: rec.frames.map((f) => ({ phase: f.phase, unit: f.unit, ms: +f.ms.toFixed(2), kb: Math.round(f.bytes / 1024) })), done: rec.done,
+            late: st.lateSets, built2: (V23.core.stats.built[game.activeAgent] || []).slice().sort(), identityBuilt: V23.core.stats.identityBuilt, flush: V23.core.stats.flush };
     });
+    await evaluate(() => mainMenu.hide());
     await frames(3);
     const atSwitch = await take();
     const rest = await evaluate(() => V23.fp.state.rest);
-    assert.deepEqual([sw0.enabled, sw0.built, sw0.applied, sw0.switching, sw0.play], [true, false, false, true, true], 'the pill turned identity on in live play; the call builds no first-person set (its frames do)');
-    assert.deepEqual([sw.enabled, sw.built, sw.applied, sw.builds, sw.done, sw.late], [true, true, true, 1, true, 0], 'the switch-on frames built and applied the set once');
-    assert.deepEqual(sw.built2, ['show', 'world'], 'and built the active agent\'s show and world LODs');
+    assert.deepEqual([sw0.enabled, sw0.built, sw0.applied, sw0.switching, sw0.play, sw0.state], [true, false, false, true, true, 0], 'the pill turned identity on in live play; the call builds no first-person set (its frames do)');
+    assert.deepEqual(live, { frames: 0, built: false, applied: false, switching: true, state: 0 }, 'in live play (the settings panel does not pause it) no switch-on frame runs: nothing built or applied');
+    assert.deepEqual([sw.enabled, sw.built, sw.applied, sw.builds, sw.done, sw.late, sw.identityBuilt, sw.flush], [true, true, true, 1, true, 0, true, null], 'the switch-on frames, in the pause menu, built and applied the set once (no flush)');
+    assert.deepEqual(sw.built2, ['show', 'world'], 'and the staged builder built the active agent\'s show and world LODs');
     // design 2.5: the switch-on's call and each of its frames under 30 ms (frame CPU: re-run alone if other browsers ran)
     const spans = [{ phase: 'call', ms: sw.call }].concat(sw.frames);
     assert.ok(spans.every((f) => f.ms < 30), `each switch-on step under 30 ms: ${JSON.stringify(spans)}`);
+    // design 15: each switch-on frame uploads at most 256 KB, but the cast set's shared pose buffer (one gl.bufferData call
+    // over it, the unit that cannot split: alone in its frame)
+    assert.deepEqual(sw.frames.filter((f) => f.kb > 256 && f.unit !== 'fp:poseBuffer'), [], `each switch-on frame at most 256 KB: ${JSON.stringify(sw.frames.map((f) => f.unit + ' ' + f.kb))}`);
+    assert.deepEqual(sw.frames.filter((f) => f.unit === 'fp:poseBuffer').length, 1, 'the shared pose buffer alone in one frame');
     // identity on, the same walks: the first cast and ultimate, the reloads, the sniper and the knife
     await walks('on');
     await frames(3);

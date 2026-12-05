@@ -897,6 +897,11 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
 //    ghost;
 //  - an agent changed in play (Tab's cycleAgent) the same: only queued (first: the staged builder never steps in combat),
 //    nothing built at the death, built in the pending window.
+// V2.3 (EP-B, review 1): the pending window is V2.2's 650 ms of real time, so on a slow machine it may hold fewer staged
+// frames than a world LOD has units (the death's own frame is yielded). A world LOD's units are counted first (the same
+// look built apart: its build units and its upload draw), and the staged steps that ran units inside each window: the
+// window built it (no late build, the clip's first frame builds nothing) whenever it held that many; with fewer, the
+// fallback is recorded (one late build at the clip's first frame, ghostLate) and the ghost is still your agent.
 test('gate: a picker lock-in in play queues your world LOD; the first death after it builds nothing; the pending window builds it (also after a change in play)', { timeout: 600000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: INIT });
     const setup = await evaluate(() => {
@@ -908,8 +913,32 @@ test('gate: a picker lock-in in play queues your world LOD; the first death afte
         window.__die = () => { game.shield = 0; for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __k.mesh.position, { enemy: __k, weapon: V23.replay.weaponLabel(__k) }); };
         const W = (id) => (V23.core.stats.built[id] || []).indexOf('world') >= 0;
         window.__W = W;
-        return { n: L.length, active: game.activeAgent, worlds: ['jett', 'omen', 'raze'].map(W), identity: V23.core.enabled() };
+        // V2.3 (EP-B, review 1): a world LOD's units (Omen's, built apart and given back), and the staged steps that ran units
+        // while a killcam was pending
+        const J = V23.parts._job(V23.core.resolve('omen'), 'world', 'omen');
+        let units = 1;
+        while (!V23.parts._jobStep(J)) units++;
+        V23.parts._release(J.root);
+        window.__K = units + 1;   // (its upload draw: one more unit at least)
+        window.__win = { steps: 0, units: 0 };
+        const step = V23.core.stagedStep;
+        V23.core.stagedStep = function () {
+            const pend = !!replayDirector.pending, u0 = V23.core.stats.units;
+            const r = step.apply(this, arguments);
+            if (pend && r) { __win.steps++; __win.units += V23.core.stats.units - u0; }
+            return r;
+        };
+        return { n: L.length, active: game.activeAgent, worlds: ['jett', 'omen', 'raze'].map(W), identity: V23.core.enabled(), K: __K };
     });
+    // the window's staged steps against a world LOD's units: built in the window (late 0, the first frame builds nothing)
+    // when the window ran at least K steps; otherwise the fallback, recorded, with your agent the ghost all the same
+    const windowCheck = (c, w, id, label) => {
+        if (w.steps >= setup.K || c.late === 0) assert.deepEqual(c, { startBuilds: 0, ghost: id, late: 0, world: true }, `${label}: the staged builder built it in the pending window (${w.steps} steps, ${w.units} units; a world LOD has ${setup.K}); the clip's first frame builds nothing; ${id} is the ghost`);
+        else {
+            assert.deepEqual([c.ghost, c.late, c.world], [id, 1, true], `${label}: the window held ${w.steps} staged steps (${w.units} units) of the ${setup.K} a world LOD needs: the fallback built the rest at the clip's first frame (recorded), and ${id} is the ghost`);
+            console.log(`# ${label}: the pending window held ${w.steps} staged steps of ${setup.K}: the fallback built at the clip's first frame (ghostLate)`);
+        }
+    };
     assert.deepEqual([setup.n >= 1, setup.active, setup.worlds, setup.identity], [true, 'jett', [true, false, false], true], 'the boot agent\'s world LOD is built at boot; Omen\'s and Raze\'s are not');
     await frames(3);
     // the Lock In
@@ -927,6 +956,7 @@ test('gate: a picker lock-in in play queues your world LOD; the first death afte
     // the first death, in the first frames of play
     await frames(2);
     const d1 = await evaluate(() => {
+        __win.steps = 0; __win.units = 0;
         const g0 = V23.replay._stats.ghostBuilds, q0 = V23.replay._stats.ghostQueued, p0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads;
         __die();
         const c = replayDirector.pending && replayDirector.pending.clip;
@@ -937,12 +967,14 @@ test('gate: a picker lock-in in play queues your world LOD; the first death afte
         'the first death after a lock-in in play builds and uploads nothing (ghostBuilds 0 at the death): the world LOD waits for the pending window');
     await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
     const c1 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId, late: V23.replay._stats.ghostLate, world: __W('omen') }));
-    assert.deepEqual(c1, { startBuilds: 0, ghost: 'omen', late: 0, world: true }, 'the staged builder built it in the pending window; the clip\'s first frame builds nothing; Omen is the ghost');
+    const w1 = await evaluate(() => Object.assign({}, __win));
+    windowCheck(c1, w1, 'omen', 'the first death after the lock-in');
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
     await page.waitForFunction(() => game.health === 100 && !replayDirector.busy(), null, { timeout: 60000 });
     // an agent changed in play (Tab: cycleAgent), then a death at once
     const d2 = await evaluate(() => {
+        __win.steps = 0; __win.units = 0; window.__late0 = V23.replay._stats.ghostLate;
         agentSystem.cycleAgent();
         const id = game.activeAgent, queued = V23.core.stats.queue[0], atChange = __W(id), allowed = V23.core.stats.allowed;
         const g0 = V23.replay._stats.ghostBuilds;
@@ -953,8 +985,9 @@ test('gate: a picker lock-in in play queues your world LOD; the first death afte
     assert.deepEqual(d2, { id: 'raze', queued: 'raze|world', atChange: false, allowed: false, player: 'raze', ghostBuilds: 0, after: false },
         'a change in play only queues the world LOD (first); the death right after builds nothing');
     await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
-    const c2 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId, late: V23.replay._stats.ghostLate, world: __W('raze') }));
-    assert.deepEqual(c2, { startBuilds: 0, ghost: 'raze', late: 0, world: true }, 'the pending window built it; that clip\'s first frame builds nothing either');
+    const c2 = await evaluate(() => ({ startBuilds: V23.replay._stats.startBuilds, ghost: V23.replay._state.ghost.agentId, late: V23.replay._stats.ghostLate - __late0, world: __W('raze') }));
+    const w2 = await evaluate(() => Object.assign({}, __win));
+    windowCheck(c2, w2, 'raze', 'the death after a change in play');
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
     const [programs, watermark, stalls] = await programState(page);
