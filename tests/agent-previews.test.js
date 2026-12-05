@@ -6,6 +6,9 @@
 //  - the preview starts, its recipe exists (the look's override or the look-tag base) and its duration is 1.2-2.4 s
 //    (an ultimate up to 2.8 s); it ends within that duration (pool released, the figure back on its mark: Omen's
 //    riftBlink stands him at its second rift and walks him back);
+//  - V2.3 (EP-C, coordinator item C20): every look, stubs included, plays the recipe and the impact it names (SHOWROOM's
+//    startPreview falls back silently to the look-tag base, or to selfAura, for a name RECIPES lacks, and drops an
+//    impact it lacks), so a misspelt name in any role's look fails here;
 //  - the slot's gesture moves the figure (bone angles away from the idle by at least 0.15 rad);
 //  - the stage's pixels change at the FX peak: the same frame rendered with the preview FX shown and hidden (the stage
 //    pass into the canvas over black, read back) differs in at least 0.3% of the stage rect;
@@ -14,6 +17,20 @@
 //    the agent state (charges, ultimate points) and game time unchanged;
 //  - no Math.random call while a V23.stage function is on the stack (a counter installed before the game script; every
 //    V23.stage function raises its depth), over all 116 previews.
+// V2.3 (EP-C): the preview recipe guard (coordinator items C18 and C20, rulings G11 and X29), over the whole roster
+// whatever ROLE is, from the resolved looks alone (one data read, no preview played): every recipe, base and impact a
+// look names is a SHOWROOM recipe (V23.stage._recipes); a look other than the pilots' never names a pilot-only recipe
+// (Sage's riseSegments, healRings, riseColumn and Omen's riftBlink, shadowWave, shardReform, ruling G1, and any other
+// recipe outside the ten tag recipes a pilot look names); each recipe outside the ten tag recipes is named by one agent
+// at most; and no full look plays the same recipe chain (startPreview's recipe, then its impact) on two slots (a stub
+// plays its slots' look-tag defaults until its role batch lands: its repeats are listed, not failed). V2.3 (EP-C, review
+// 1): RECIPES_STRICT=1 closes that exemption: every look, stubs included, is held to the one-chain-per-slot rule, so an
+// agent still a stub when the role batches are merged fails. The M3 and delivery checklists (and CI, once the role
+// batches are merged) must run `RECIPES_STRICT=1 node --test tests/agent-previews.test.js`; nothing in this test turns
+// it on (with ROLE=<any role> the guard still covers the whole roster). V2.3 (EP-C, review 2): RECIPES_STRICT is read
+// strictly: 1, true, yes or on (any case) is strict; unset, empty, 0, false, no or off is lax; any other value is an
+// error before the boot, so a misspelt value never runs lax in silence. The RECIPES line prints which. Each slot also
+// prints its coverage-matrix cell (V23MATRIX 'preview C (gesture + FX + sound)', 'preview Q', 'preview E', 'preview X').
 // Sage and Omen (the pilots, full looks) are asserted in full: each preview plays the look's own override recipe (not
 // a tag fallback), and their signature intros are checked at 0.2, 0.5 and 1.0 s (Sage's shards converge on the crystal,
 // which locks with a spark at 1.0 s; Omen's rift is open and reads on the stage while he steps through it, the turntable
@@ -25,6 +42,71 @@ const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
+
+// V2.3 (EP-C): a coverage-matrix cell (tests/tools/matrix.js reads them)
+const matrix = (agent, column, ok, detail) => console.log('V23MATRIX ' + JSON.stringify({ agent, column, ok: !!ok, detail: detail === undefined ? '' : detail }));
+const PREVIEW_COLUMN = { c: 'preview C (gesture + FX + sound)', q: 'preview Q', e: 'preview E', x: 'preview X' };
+// V2.3 (EP-C): the pilots' own recipes, reserved in every role (ruling G1; items C9 and C10)
+const PILOT_RECIPES = { sage: ['riseSegments', 'healRings', 'riseColumn'], omen: ['riftBlink', 'shadowWave', 'shardReform'] };
+
+// V2.3 (EP-C): in the page: every agent's resolved previews (whatever ROLE is), the recipe table and the ten tag recipes;
+// per slot the names the look gives (recipe, base, impact) and the chain startPreview plays from them (SHOWROOM: the
+// named recipe, else the base, else selfAura; then the impact when it names another recipe)
+function readPreviewNames() {
+    const R = V23.stage._recipes.slice(), tag = Object.values(LOOK_TAG_DEFAULTS.recipe);
+    const rows = AGENT_ORDER.map((id) => {
+        const L = V23.core.resolve(id), slots = {};
+        for (const s of ['c', 'q', 'e', 'x']) {
+            const pv = L.previews[s];
+            const name = R.indexOf(pv.recipe) >= 0 ? pv.recipe : R.indexOf(pv.base) >= 0 ? pv.base : 'selfAura';
+            const imp = pv.impact && pv.impact !== name && R.indexOf(pv.impact) >= 0 ? pv.impact : null;
+            slots[s] = { recipe: pv.recipe, base: pv.base, impact: pv.impact || null, chain: name + (imp ? '>' + imp : '') };
+        }
+        return { id, stub: !!L.stub, slots };
+    });
+    return { recipes: R, tag, rows };
+}
+
+// V2.3 (EP-C): the guard's problems from readPreviewNames' data (C18, C20, G11, X29); notes are listed, not failed
+// V2.3 (EP-C, review 1): strict (RECIPES_STRICT=1) makes a stub's repeated chain a problem, as a full look's is
+// V2.3 (EP-C, review 2): its value read strictly: on, off, or an error (thrown at load: the file fails before the boot)
+function readStrict(v) {
+    const k = String(v === undefined ? '' : v).trim().toLowerCase();
+    if (['1', 'true', 'yes', 'on'].indexOf(k) >= 0) return true;
+    if (['', '0', 'false', 'no', 'off'].indexOf(k) >= 0) return false;
+    throw new Error(`RECIPES_STRICT=${JSON.stringify(v)}: use 1 (or true, yes, on) for strict, 0 (or false, no, off, or leave it unset) for lax`);
+}
+const RECIPES_STRICT = readStrict(process.env.RECIPES_STRICT);
+function recipeGuard(d, strict) {
+    const problems = [], notes = [], S = ['c', 'q', 'e', 'x'];
+    const isRecipe = (n) => d.recipes.indexOf(n) >= 0, isTag = (n) => d.tag.indexOf(n) >= 0;
+    const named = (row, s) => { const v = row.slots[s]; return [v.recipe, v.base, v.impact].filter((n, i, a) => n && a.indexOf(n) === i); };
+    for (const [pilot, list] of Object.entries(PILOT_RECIPES)) for (const n of list) if (!isRecipe(n)) problems.push(`the pilot recipe ${n} (${pilot}) is not a SHOWROOM recipe`);
+    // pilot-only: the reserved lists, then any other recipe outside the tag recipes that a pilot look names (a reserved
+    // recipe keeps its owner: another pilot naming it is flagged like any other look)
+    const pilotOnly = {};
+    for (const [pilot, list] of Object.entries(PILOT_RECIPES)) for (const n of list) pilotOnly[n] = pilot;
+    for (const row of d.rows) if (PILOT_RECIPES[row.id]) for (const s of S) for (const n of named(row, s)) if (!isTag(n) && isRecipe(n) && !pilotOnly[n]) pilotOnly[n] = row.id;
+    const owners = {};
+    for (const row of d.rows) {
+        for (const s of S) {
+            for (const n of named(row, s)) {
+                // C20: a name RECIPES lacks falls back silently in startPreview
+                if (!isRecipe(n)) problems.push(`${row.id}.${s}: names ${n}, which is not a SHOWROOM recipe (it would fall back silently)`);
+                // C18 / G1: a pilot's recipe in another look
+                else if (pilotOnly[n] && pilotOnly[n] !== row.id) problems.push(`${row.id}.${s}: names ${n}, ${pilotOnly[n]}'s pilot recipe`);
+                if (isRecipe(n) && !isTag(n)) (owners[n] = owners[n] || new Set()).add(row.id);
+            }
+        }
+        // G11 / X29: one agent never plays the same chain on two slots (full looks; a stub's repeats are noted, unless strict)
+        const by = {};
+        for (const s of S) (by[row.slots[s].chain] = by[row.slots[s].chain] || []).push(s);
+        for (const [chain, slots] of Object.entries(by)) if (slots.length > 1) (row.stub && !strict ? notes : problems).push(`${row.id} plays ${chain} on ${slots.join(', ')}` + (row.stub ? ' (stub: its look-tag defaults)' : ''));
+    }
+    // C18: a recipe outside the ten tag recipes belongs to one agent
+    for (const [n, set] of Object.entries(owners)) if (set.size > 1) problems.push(`${n} is named by ${set.size} agents (${[...set].join(', ')}); a recipe outside the tag recipes is one agent's`);
+    return { problems, notes, owners: Object.fromEntries(Object.entries(owners).map(([n, set]) => [n, [...set]])) };
+}
 
 function initPage() {
     Element.prototype.requestPointerLock = function () {};
@@ -162,7 +244,10 @@ function runAgent(arg) {
                     }
                 } else { ended = t; break; }
             }
-            res = { slot, ok, draws, drawsOff, recipe: P && P.recipe, want: look.previews[slot] ? look.previews[slot].recipe : null, impact: P && P.impact, dur: P && P.dur, peakAt: P && P.peak, ended, maxD, peak, hits, note: row.note || null, calls: calls.map((c) => c[0]),
+            // V2.3 (EP-C, C20): the impact the look names, as startPreview chains it (never an impact equal to the recipe)
+            const pv = look.previews[slot];
+            const wantImpact = (pv && pv.impact && pv.impact !== pv.recipe) ? pv.impact : null;
+            res = { slot, ok, draws, drawsOff, recipe: P && P.recipe, want: pv ? pv.recipe : null, wantImpact, impact: P && P.impact, dur: P && P.dur, peakAt: P && P.peak, ended, maxD, peak, hits, note: row.note || null, calls: calls.map((c) => c[0]),
                 moved, movedEnd: Math.hypot(V23.stage._state().holderAt[0], V23.stage._state().holderAt[1]),
                 busy: Object.values(V23.stage._state().busy).reduce((a, b) => a + b, 0), same: JSON.stringify(agentSystem.stateByAgent[game.activeAgent]) === stBefore && gameTime === gt0 && game.ultPoints === ult0 };
         } finally { while (restore.length) restore.pop()(); }
@@ -184,6 +269,9 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
     await frames(2);
     const role = process.env.ROLE ? String(process.env.ROLE).toUpperCase() : null;
     const ids = await evaluate((role) => AGENT_ORDER.filter((id) => !role || AGENT_DEFS[id].role === role), role);
+    // V2.3 (EP-C): the recipe guard's data, the whole roster (asserted after the previews below)
+    const names = await evaluate(readPreviewNames);
+    const guard = recipeGuard(names, RECIPES_STRICT);
     const problems = [], lines = [];
     for (const id of ids) {
         const res = await evaluate(runAgent, { id });
@@ -191,10 +279,15 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
         for (const r of res) {
             const tag = `${id}.${r.slot}`, cap = r.slot === 'x' ? 2.8 : 2.4;
             const p = (msg) => problems.push(`${tag}${full ? ' (pilot)' : ''}: ${msg}`);
-            if (!r.ok) { p('did not start'); continue; }
+            const n0 = problems.length;
+            // V2.3 (EP-C): the slot's coverage-matrix cell, printed before any assertion (a red cell shows its problems)
+            if (!r.ok) { p('did not start'); matrix(id, PREVIEW_COLUMN[r.slot], false, 'did not start'); continue; }
             if (!r.recipe) p('no recipe');
-            // the pilots' looks name their own recipes (design 4.1, 4.2): a misspelt override would fall back to a tag recipe
-            if (full && r.recipe !== r.want) p(`plays ${r.recipe}, the look names ${r.want}`);
+            // V2.3 (EP-C, C20): every look (stubs and full entries) plays the recipe and the impact it names: a misspelt name
+            // would fall back silently to the look-tag base or selfAura, or drop the impact (the pilots' looks name their own
+            // recipes, design 4.1, 4.2)
+            if (r.recipe !== r.want) p(`plays ${r.recipe}, the look names ${r.want}`);
+            if ((r.impact || null) !== r.wantImpact) p(`chains ${r.impact || 'no impact'}, the look names ${r.wantImpact}`);
             if (!(r.dur >= 1.2 - 1e-9 && r.dur <= cap + 1e-9)) p(`duration ${r.dur} outside 1.2-${cap} s`);
             if (r.ended === null || r.ended > r.dur + 1 / 60 + 1e-6) p(`did not end within its duration (${r.ended} > ${r.dur})`);
             if (r.busy !== 0) p(`${r.busy} pool entries still busy after it ended`);
@@ -215,10 +308,15 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
             if (!(r.draws > 0 && r.draws <= 36 + 5 + 24)) p(`stage draws at the peak ${r.draws} (budget 65)`);
             if (!(r.drawsOff > 0 && r.drawsOff <= 36 + 5)) p(`figure and dressing draws at the peak ${r.drawsOff} (budget 41)`);
             if (!(r.draws - r.drawsOff >= 0 && r.draws - r.drawsOff <= 24)) p(`preview FX draws at the peak ${r.draws - r.drawsOff} (budget 24)`);
-            lines.push(`PREVIEW ${tag} ${r.recipe}${r.impact ? '+' + r.impact : ''}${r.moved > 0 ? ` moved ${r.moved.toFixed(2)} m` : ''} draws ${r.draws} (fx ${r.draws - r.drawsOff}) dur ${r.dur.toFixed(2)} s ended ${r.ended.toFixed(2)} s peak ${r.peakAt.toFixed(2)} s fx ${(r.peak * 100).toFixed(1)}% gesture ${r.maxD.toFixed(2)} rad sound ${r.calls.join('+') || r.note}`);
+            const text = `${r.recipe}${r.impact ? '+' + r.impact : ''}${r.moved > 0 ? ` moved ${r.moved.toFixed(2)} m` : ''} draws ${r.draws} (fx ${r.draws - r.drawsOff}) dur ${r.dur.toFixed(2)} s ended ${r.ended === null ? 'never' : r.ended.toFixed(2) + ' s'} peak ${r.peakAt.toFixed(2)} s fx ${((r.peak || 0) * 100).toFixed(1)}% gesture ${r.maxD.toFixed(2)} rad sound ${r.calls.join('+') || r.note}`;
+            lines.push(`PREVIEW ${tag} ${text}`);
+            matrix(id, PREVIEW_COLUMN[r.slot], problems.length === n0, problems.length === n0 ? text : problems.slice(n0).join('; '));
         }
     }
     for (const l of lines) console.log(l);
+    // V2.3 (EP-C): the recipe guard (C18, C20, G11, X29), the whole roster
+    console.log('RECIPES ' + JSON.stringify({ strict: RECIPES_STRICT, recipes: names.recipes.length, tag: names.tag.length, stubs: names.rows.filter((r) => r.stub).length, outsideTag: guard.owners, stubRepeats: guard.notes }));
+    assert.deepEqual(guard.problems, [], 'preview recipes: every name a SHOWROOM recipe, pilot recipes in pilot looks only, one agent per recipe outside the tag recipes, no ' + (RECIPES_STRICT ? 'look (RECIPES_STRICT=1: stubs included)' : 'full look') + ' playing one chain on two slots');
     assert.deepEqual(problems, []);
     assert.equal(lines.length, ids.length * 4);
     // the pilots' signature intros on the ticked clock (design 4.1, 4.2, 6.4)

@@ -24,6 +24,10 @@
 //    inside the viewport, its top on screen, every killer field inside the killer column and none over the took / dealt
 //    rows, nothing past the panel's edges;
 //  - a mortar death names its caster's agent, starts no kill cam and keeps the 3 s respawn;
+//  - V2.3 (EP-C, coordinator item C37): every agent (AGENT_ORDER; ROLE=<role> filters) as the kill cam draws a killer:
+//    bot A's live instanceKit as that agent equals kitRep(A, { agentId }) over A's own agent, kitRep(A, null) puts A's
+//    own back bit-exact, and the agent has a codename for the tag; each prints its coverage-matrix cell 'killcam identity
+//    (kit and agent tag)' (the tag's DOM path proven once above, with Omen);
 //  - Agent Identity off: V2.2's ghost figure, no agent tag, no kit or archetype override, no agent in the recap;
 //  - M2 (Match): rs.you and rs.byEnemy (first blood, kills on you, damage to you); the MVP from them (a won round: you,
 //    posed even without a kill or damage, tallied only with one; a lost one: the killer); V23.stage.renderPose(agentId,
@@ -45,6 +49,10 @@ const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
+
+// V2.3 (EP-C): a coverage-matrix cell (tests/tools/matrix.js reads them); ROLE=<role> narrows the every-agent kit loop
+const matrix = (agent, column, ok, detail) => console.log('V23MATRIX ' + JSON.stringify({ agent, column, ok: !!ok, detail: detail === undefined ? '' : detail }));
+const ROLE = process.env.ROLE ? String(process.env.ROLE).toUpperCase() : null;
 
 // No pointer lock in headless runs (it leaks renderer memory); a scriptable gamepad (window.__pad)
 const INIT = () => {
@@ -464,6 +472,41 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         assert.ok(mortar.text.includes(s), `the mortar recap shows ${s}: ${mortar.text}`);
     await page.waitForFunction(() => game.health === 100, null, { timeout: 60000 });
     assert.ok(await evaluate(() => performance.now() - __deadAt >= 2900), 'the respawn keeps its 3 s timer');
+
+    // ---- V2.3 (EP-C, C37): every agent's killcam kit and tag text -------------------------------------------------------
+    // bot A's live pack as each agent (agentId and lookIdx set, one frame), then A back as its own agent with kitRep naming
+    // that agent (one frame: the same instanceKit row), then kitRep(A, null) (one frame: A's own row, bit-exact); the cell
+    // is printed before any assertion
+    const kcIds = await evaluate((role) => AGENT_ORDER.filter((id) => !role || AGENT_DEFS[id].role === role), ROLE);
+    await evaluate(() => {
+        window.__kcRow = () => { const a = __a, pg = a.page, k = pg ? pg.members.indexOf(a) : -1, A = pg && pg.kit.userData.v23.attr; return k >= 0 ? Array.from(A.array.slice(k * A.itemSize, (k + 1) * A.itemSize)) : null; };
+        window.__kcOwn = [__a.agentId, __a.lookIdx];
+    });
+    await frames(1);
+    const kcBase = await evaluate(() => __kcRow());
+    const KC_COL = 'killcam identity (kit and agent tag)', kcBad = [];
+    for (const id of kcIds) {
+        await evaluate((id) => { const a = __a; a.agentId = id; a.lookIdx = AGENT_ORDER.indexOf(id); a.colorDirty = true; }, id);
+        await frames(1);
+        const k1 = await evaluate((id) => {
+            const live = __kcRow(), a = __a;
+            a.agentId = __kcOwn[0]; a.lookIdx = __kcOwn[1]; a.colorDirty = true;
+            return { live, took: V23.bots.kitRep(a, { agentId: id }), codename: V23.core.resolve(id).codename || '' };
+        }, id);
+        await frames(1);
+        const rep = await evaluate(() => { const r = __kcRow(); V23.bots.kitRep(__a, null); return r; });
+        await frames(1);
+        const back = await evaluate(() => __kcRow());
+        const same = (x, y) => !!x && !!y && JSON.stringify(x) === JSON.stringify(y);
+        const ok = k1.took === true && same(k1.live, rep) && same(back, kcBase) && k1.codename.length > 0;
+        const detail = `kitRep ${k1.took ? 'took' : 'refused'} ${id}: instanceKit ${same(k1.live, rep) ? 'equals' : 'differs from'} the live pack ([${(k1.live || []).map((v) => +v.toFixed(3)).join(', ')}]), ` +
+            `restored ${same(back, kcBase) ? 'bit-exact' : 'NOT bit-exact'}; codename '${k1.codename}'; the agent tag's DOM path proven once, with Omen`;
+        matrix(id, KC_COL, ok, detail);
+        if (!ok) kcBad.push(id + ': ' + detail);
+    }
+    assert.ok(kcBase && kcBase.length > 0, 'A is on a page with an instanceKit row');
+    assert.deepEqual(kcBad, [], `every agent's killcam kit through kitRep equals its live pack and restores (${kcIds.length} agents${ROLE ? ', ROLE ' + ROLE : ''})`);
+    assert.deepEqual(await evaluate(() => [__a.agentId, __a.lookIdx, V23.bots._state.slots[__a.slot | 0].rep]), [await evaluate(() => __kcOwn[0]), await evaluate(() => __kcOwn[1]), -1], 'A is its own agent again, no override');
 
     // ---- Agent Identity off: V2.2's ghost, no tag, no override, no agent in the recap -----------------------------------
     await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="off"]').click());
