@@ -29346,6 +29346,10 @@
         //     cradle point for a float prop carried in the cradle) and o to merge into each prop spec (P.bone, P.o); and
         //     cx.module(name, p, slot, at, side) runs a built-in at the look's own rig sizes, with its nodes and flags (a
         //     custom name throws). Call prop built-ins and cx.propNode only from the look's prop module.
+        //   - tanksPair takes p.lie: the pair lies horizontal and low across the back (G15); without it, the upright pair.
+        //   - compassDial draws its dial on the left wrist only, so used alone as the wrist module it fails fp-identity's
+        //     right-wrist check (C40): the briefs use 'band' or 'toolBracer' and draw a dial in their own custom module.
+        //   - The tabard preset draws a closed skirt of four panels, two in front and two behind, sides open (C21).
 
         // ---- AGENT_RIG: the EA_SHADER_POSE skeleton (same ids and pivots) ------------------------------------------------
         // V2.3: bot kits use these pivots exactly (EA_SHADER_POSE); the show and world LODs keep the same ids, parents and
@@ -29833,7 +29837,9 @@
                 robeCoat: { len: 1.05, open: true, panels: 8, flare: 0.16, sleeves: 'full', thick: 0.025 },
                 smock: { len: 0.5, open: false, panels: 6, flare: 0.12, sleeves: 'rolled', thick: 0.03 },
                 oilskin: { len: 1.0, open: true, panels: 6, flare: 0.13, sleeves: 'full', thick: 0.03, belt: true },
-                tabard: { len: 0.75, open: false, panels: 2, flare: 0.03, sleeves: 'none', thick: 0.02, tabard: true }
+                // V2.3 (EP-A, C21): panels 8 (was 2: both panels centred on the sides, at +-90 deg, where the tabard drops every
+                // panel, so the preset drew no skirt); see the epsilon in _coat
+                tabard: { len: 0.75, open: false, panels: 8, flare: 0.03, sleeves: 'none', thick: 0.02, tabard: true }
             };
             function _coat(cx, p, slot, preset) {
                 const D = cx.D, P = Object.assign({}, preset, p || {}), F = cx.flags;
@@ -29868,7 +29874,10 @@
                         if (P.open && a0 < gh && a1 > -gh) { if (a0 + a1 >= 0) a0 = Math.max(a0, gh); else a1 = Math.min(a1, -gh); }
                         if (a1 - a0 < 0.12) continue;
                         const th = (a0 + a1) / 2;
-                        if (P.tabard && Math.abs(Math.sin(th)) > 0.5) continue;
+                        // V2.3 (EP-A, C21): a tabard keeps the front and back panels and leaves the sides open: panels 8 keeps two
+                        // front panels (-45..45 deg) and two back (135..225 deg); the epsilon keeps panels 6 symmetric (the float
+                        // sines at +-30 / 150 deg straddle 0.5, so one side kept a panel the other dropped)
+                        if (P.tabard && Math.abs(Math.sin(th)) > 0.5 + 1e-6) continue;
                         const w = (a1 - a0) * rAvg * 1.06;
                         const x = rx * Math.sin(th), z = -rz * Math.cos(th);
                         const flare = P.flare, yc = top - H / 2, nx = Math.sin(th), nz = -Math.cos(th);
@@ -30040,7 +30049,20 @@
             };
             // V2.3: a pair of capped tanks; a pole with a glowing tip; a spool; an orrery ring with three glowing beads; a
             // small pack; two pistons; an instrument case; a wind-key pack; an alembic
-            _MODULES.tanksPair = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.065; for (const s of [-1, 1]) { _CY(cx, 0.055, 0.055, 0.36, [s * 0.09, 1.3, z], null, 1, slot, 12); _SP(cx, 0.055, [s * 0.09, 1.48, z], null, 1, slot, [10, 5]); } };
+            // V2.3 (EP-A, G15 / C27): p.lie: the pair lies horizontal and low across the back, stacked at 1.08 and 1.2 m around
+            // backLow, capped at both ends (full width +-0.205 m, inside the lean waist), at the upright pair's standoff;
+            // without p.lie the upright pair is drawn exactly as before
+            _MODULES.tanksPair = function (cx, p, slot) {
+                const z = cx.D.chestD / 2 + 0.065;
+                if (p && p.lie) {
+                    for (const y of [1.08, 1.2]) {
+                        _CY(cx, 0.055, 0.055, 0.3, [0, y, z], [0, 0, Math.PI / 2], 1, slot, 12);
+                        for (const s of [-1, 1]) _SP(cx, 0.055, [s * 0.15, y, z], null, 1, slot, [10, 5]);
+                    }
+                    return;
+                }
+                for (const s of [-1, 1]) { _CY(cx, 0.055, 0.055, 0.36, [s * 0.09, 1.3, z], null, 1, slot, 12); _SP(cx, 0.055, [s * 0.09, 1.48, z], null, 1, slot, [10, 5]); }
+            };
             _MODULES.backPole = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.05; _CY(cx, 0.016, 0.016, 1.05, [0.13, 1.6, z], [0, 0, -0.08], 1, slot, 8); _OC(cx, [0.03, 0.07, 0.03], [0.17, 2.14, z], null, 1, 'glow'); };
             _MODULES.spool = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.1; _CY(cx, 0.15, 0.15, 0.32, [0, 1.36, z], [0, 0, Math.PI / 2], 1, slot, 16); _CY(cx, 0.1, 0.1, 0.33, [0, 1.36, z], [0, 0, Math.PI / 2], 1, 'trim', 16); };
             _MODULES.orreryRing = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.07; _TO(cx, 0.24, 0.012, [0, 1.42, z], null, 1, slot, [4, 24]); for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4; _SP(cx, 0.035, [Math.cos(a) * 0.24, 1.42 + Math.sin(a) * 0.24, z], null, 1, 'glow', [8, 6]); } };
@@ -30211,6 +30233,9 @@
                     if (name === 'capacitor') _RB(cx, [0.03, 0.05, 0.03], 0.01, [c[0] + s * (r + 0.016), c[1], c[2]], ax.rot, fo, slotAcc);
                     if (name === 'beadString') for (let k = 0; k < 6; k++) { const an = k / 6 * Math.PI * 2; _SP(cx, 0.008, [c[0] + Math.sin(an) * (r + 0.002), c[1], c[2] + Math.cos(an) * (r + 0.002)], null, fo, slotAcc, [6, 4], { tiny: true }); }
                     if (name === 'cableCuff') _limb(cx, [c[0] + s * (r + 0.006), c[1], c[2]], [c[0] + s * (r + 0.014), c[1] + 0.14, c[2] + 0.02], 0.006, 0.006, fo, slotAcc, 6);
+                    // V2.3 (EP-A, C40): the dial is drawn on the left wrist only (nothing on the right), so as a look's wrist
+                    // module alone it fails fp-identity's right-wrist detail check; the briefs use 'band' or 'toolBracer' as
+                    // the wrist and draw any dial in their own custom module (decided: no change here)
                     if (name === 'compassDial' && side === 'L') _CY(cx, 0.024, 0.024, 0.014, [c[0], c[1], c[2] - (_baseR(ax, a) + 0.013)], [Math.PI / 2, 0, 0], fo, slotAcc, 12);
                     if (name === 'toolBracer') { const rb = _baseR(ax, a + 0.01) + 0.01; _RB(cx, [rb * 2, 0.1, rb * 2], 0.02, _axAt(ax, a + 0.01), ax.rot, fo, slotBand); }
                 }
