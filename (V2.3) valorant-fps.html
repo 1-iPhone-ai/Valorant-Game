@@ -12719,9 +12719,9 @@
                 if (on && !S.built) build();
                 if (on && (S.bakedSerial !== S.mapSerial || floorAOTexture.image !== S.bakedImage)) bake();
                 const T = mapMaterial.userData.v23Tone.value, Fl = floorMaterial.userData.v23Floor.value;
-                const k = S.comp ? 0.5 : 1;
+                const k = S.comp ? 0.5 : 1, baked = on && S.bakedSerial === S.mapSerial;   // (no floor term without this build's bake)
                 T.set(on ? k : 0, on && S.tier >= 2 ? BULB * (S.comp ? 0.6 : 1) : 0, 0, 0);
-                Fl.set(on ? AO : 0, on ? POOL * k : 0, 0, 0);
+                Fl.set(baked ? AO : 0, baked ? POOL * k : 0, 0, 0);
                 if (S.built) {
                     S.med.visible = on;
                     S.med.count = on && !S.ultraKit ? S.medN : 0;   // the Ultra kit's frames instead (the mesh stays: the watch)

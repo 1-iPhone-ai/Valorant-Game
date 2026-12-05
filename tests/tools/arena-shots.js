@@ -8,6 +8,7 @@
 //
 // Usage (from the repository root): NODE_PATH=tests/node_modules node tests/tools/arena-shots.js --out <dir>
 //   [--file '(V2.3) valorant-fps.html'] [--dpr 2] [--size 640x360] [--tiers medium,high,competitive] [--views aMain,mid]
+// Without --views a last pair shows a frost and a scorch mark placed through V23.arena.mark in A main (from above).
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
@@ -56,7 +57,7 @@ const VIEWS = [
         }, tier === 'competitive' ? 'medium' : tier);
         const f0 = await page.evaluate(() => frameIndex);
         await page.waitForFunction((f0) => frameIndex >= f0 + 12, f0, { timeout: 180000, polling: 50 });
-        const shots = await page.evaluate(([tier, VIEWS]) => {
+        const shots = await page.evaluate(([tier, VIEWS, SKIP_MARKS]) => {
             // a still world: no frame loop, no bots, no wingmen, no gun, no HUD over the canvas
             window.requestAnimationFrame = () => 0;
             if (game.mapPreset !== 'ascent') rebuildMapPreset('ascent');
@@ -65,7 +66,7 @@ const VIEWS = [
             try { tacticalEnhancements.toggleWingmanAI(false); } catch (e) {}
             weaponGroup.visible = false;
             if (tier === 'competitive') { game.userSettings.atmosphereMode = 'competitive'; settingsManager.applyAtmosphereTheme(); }
-            const out = [];
+            const out = [], state = {};
             const draw = (v) => {
                 camera.position.set(v[1], v[2], v[3]);
                 camera.rotation.set(v[5], v[4], 0, 'YXZ');
@@ -76,11 +77,21 @@ const VIEWS = [
                 renderer.render(scene, camera);
                 return renderer.domElement.toDataURL('image/png');
             };
-            const state = {};
             for (const v of VIEWS) {
                 V23.arena.enabled = false; V23.arena.applyTier();
                 const off = draw(v);
                 V23.arena.enabled = true; V23.arena.applyTier();
+                const on = draw(v);
+                out.push([v[0], off, on]);
+            }
+            // a frost and a scorch mark (V23.arena.mark) in A main, from above; the decal batch packed by hand (no frame loop)
+            if (!SKIP_MARKS) {
+                const v = ['marks', -30, 3.4, -31.2, 0, -0.62];
+                V23.arena.enabled = false; V23.arena.applyTier(); packDecalBatch();
+                const off = draw(v);
+                V23.arena.enabled = true; V23.arena.applyTier();
+                state.marks = [V23.arena.mark(-31.6, -36.6, 'frost'), V23.arena.mark(-28.2, -37.4, 'scorch')];
+                packDecalBatch();
                 const on = draw(v);
                 out.push([v[0], off, on]);
             }
@@ -89,7 +100,7 @@ const VIEWS = [
             state.canvas = [renderer.domElement.width, renderer.domElement.height];
             state.programs = [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls];
             return { out, state };
-        }, [tier, VIEWS]);
+        }, [tier, VIEWS, !!args.views]);
         const dir = path.join(OUT, tier);
         fs.mkdirSync(dir, { recursive: true });
         for (const [name, off, on] of shots.out) {
