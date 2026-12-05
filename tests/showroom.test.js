@@ -885,3 +885,75 @@ test('11. programs == watermark with no stalls in Medium and Cinematic', { timeo
     await frames(2);
     assert.deepEqual(errors, []);
 });
+
+// V2.3 (EP-B): the G picker's open in play reads no layout inside animate on its frame (the open's DOM is laid out by the
+// browser first): no getBoundingClientRect, getClientRects, getComputedStyle or elementFromPoint in the open's task nor in
+// the first animate call after it; the ResizeObserver measures once the browser has laid that frame out (reads outside
+// animate, before the next frame), so the first painted frame already has every HUD piece the settled picker hides hidden
+// (the state at the start of the next animate call is the one painted); the open's animate call draws no stage (no stage in
+// a wrong rect), and V2.3 (EP-B, review 2): the observer, after its measure, draws the stage pass in the cell's own rect, so
+// the open's first painted frame has the figure there and the slate placeholder (CSS SHOWROOM's v23-stage-wait) gone
+// (round 2 painted that frame with the placeholder and no figure); the next frame draws in the same rect
+test('12. the G picker\'s open: no layout read inside animate on its frame; its first painted frame has the stage in the cell\'s rect', { timeout: 180000 }, async () => {
+    const { evaluate, frames, page } = C;
+    if (await evaluate(() => game.agentPickerOpen)) { await evaluate(() => tacticalDirector.toggleAgentPicker(false)); await frames(2); }
+    await page.setViewportSize({ width: 960, height: 540 });
+    await frames(2);
+    await evaluate(() => {
+        const R = window.__openRec = { n: 0, inAnim: false, inTask: false, reads: [], outside: [], task: [], snaps: [], pre: [], saved: [] };
+        for (const [o, k] of [[Element.prototype, 'getBoundingClientRect'], [Element.prototype, 'getClientRects'], [window, 'getComputedStyle'], [Document.prototype, 'elementFromPoint']]) {
+            const f = o[k];
+            R.saved.push([o, k, f]);
+            o[k] = function () {
+                const at = [R.n, k, ((new Error().stack || '').split('\n')[2] || '').trim()];
+                if (R.inAnim) R.reads.push(at); else if (R.inTask) R.task.push(at); else R.outside.push(at);
+                return f.apply(this, arguments);
+            };
+        }
+        const A0 = window.animate;
+        R.saved.push([window, 'animate', A0]);
+        window.animate = function (t) {
+            // the state painted by the previous frame (nothing writes between that paint and this call)
+            const s0 = V23.stage._state();
+            R.pre.push({ n: R.n + 1, ok: s0.rect.ok, rect: [s0.rect.x, s0.rect.y, s0.rect.w, s0.rect.h], renders: s0.stats.renders, wait: document.body.classList.contains('v23-stage-wait'), hidden: document.querySelectorAll('.v23-under-stage').length });
+            R.n++; R.inAnim = true;
+            try { return A0.call(this, t); } finally {
+                R.inAnim = false;
+                const s = V23.stage._state();
+                R.snaps.push({ n: R.n, ok: s.rect.ok, rect: [s.rect.x, s.rect.y, s.rect.w, s.rect.h], renders: s.stats.renders, wait: document.body.classList.contains('v23-stage-wait'), hidden: document.querySelectorAll('.v23-under-stage').length });
+            }
+        };
+    });
+    await frames(3);   // the wrapped animate runs from the next frame on
+    const at = await evaluate(() => {
+        const R = __openRec; R.at = R.n; R.inTask = true;
+        try { tacticalDirector.toggleAgentPicker(true); } finally { R.inTask = false; }
+        return { at: R.n, wait: document.body.classList.contains('v23-stage-wait'), renders: V23.stage._state().stats.renders };
+    });
+    await frames(6);
+    const r = await evaluate(() => {
+        const R = __openRec;
+        for (const [o, k, f] of R.saved) o[k] = f;
+        const el = document.getElementById('agent-stage'), cr = renderer.domElement.getBoundingClientRect(), q = el.getBoundingClientRect();
+        return { reads: R.reads.filter((x) => x[0] === R.at + 1), task: R.task, observer: R.outside.filter((x) => x[0] === R.at + 1).length,
+            snaps: R.snaps.filter((s) => s.n > R.at && s.n <= R.at + 5), pre: R.pre.filter((s) => s.n > R.at && s.n <= R.at + 6),
+            settled: document.querySelectorAll('.v23-under-stage').length,
+            cell: [Math.floor(Math.max(0, q.left - cr.left)), Math.floor(Math.max(0, q.top - cr.top)), Math.floor(q.width), Math.floor(q.height)] };
+    });
+    const [f0, f1] = [r.snaps.find((s) => s.n === at.at + 1), r.snaps.find((s) => s.n === at.at + 2)];
+    const painted0 = r.pre.find((s) => s.n === at.at + 2);   // the state the open's frame was painted with
+    assert.ok(f0 && f1 && painted0, `the open's frame and the next recorded (${JSON.stringify(r.snaps)} ${JSON.stringify(r.pre)})`);
+    assert.deepEqual(r.task, [], 'no layout read in the open\'s task');
+    assert.deepEqual(r.reads, [], 'no layout read inside animate in the open\'s frame');
+    assert.ok(r.observer > 0, `the observer measures the open (the cell, the HUD walk, the header's first hit tests) after the browser has laid the open's frame out (${r.observer} reads)`);
+    assert.ok(r.settled > 0, `the settled picker hides the HUD over its cell and header at 960x540 (${r.settled})`);
+    assert.deepEqual([at.wait, f0.ok, f0.renders - at.renders, f0.wait], [true, false, 0, true], 'the open\'s animate call: no stage pass yet (no stage in a wrong rect), the placeholder on');
+    assert.deepEqual([painted0.ok, painted0.hidden, painted0.wait, painted0.renders - at.renders], [true, r.settled, false, 1],
+        'the open\'s frame is painted measured, with every HUD piece the settled picker hides already hidden and the observer\'s stage pass drawn (the placeholder gone)');
+    for (let i = 0; i < 4; i++) assert.ok(Math.abs(painted0.rect[i] - r.cell[i]) <= 1, `the open's frame's stage pass draws in the cell's rect (${painted0.rect} vs ${r.cell})`);
+    assert.ok(f1.ok && f1.renders > painted0.renders && !f1.wait, `the next frame: the stage pass draws again (${JSON.stringify(f1)})`);
+    for (let i = 0; i < 4; i++) assert.ok(Math.abs(f1.rect[i] - r.cell[i]) <= 1, `the next stage pass draws in the cell's rect too (${f1.rect} vs ${r.cell})`);
+    await evaluate(() => tacticalDirector.toggleAgentPicker(false));
+    await frames(2);
+    assert.equal(await evaluate(() => V23.stage.active()), false);
+});

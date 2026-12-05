@@ -12,7 +12,10 @@
 // while a V2.3 clip runs (not under 'classic'); the slide stays locked back after the last shot (Classic, Frenzy, Ghost,
 // Bandit; not the Sheriff, not 'classic') until a refill; the spare magazine is the live one (its geometry and material)
 // at its kit scale; ADS positions unchanged; 'classic' equals the V2.2 clips (the hooks with V23.vm absent) and shows
-// none of V2.3's objects; no Math.random inside V23.vm; no first-use upload in play (the boot agent; an agent picked
+// none of V2.3's objects; V2.3 (EP-B, E10, review 2): with Agent Identity off the pistol's reload keeps GRIP (VMANIM's
+// pistol hold is for WP4's grip pose only): the spare magazine where GRIP puts it, V2.2's flat hand's fingertips over its
+// top edge (at most 20 mm past it; round 2's pistol hold left them 37 mm past it, a straight finger through the slide);
+// no Math.random inside V23.vm; no first-use upload in play (the boot agent; an agent picked
 // after boot, from its first reload on, V2.3 (gate): WP4 upload-draws every agent's first-person set outside combat, in
 // the boot's warm-up; High Detail turned on after boot, once WP4's own first use of the new hands is out of the way);
 // programs == watermark, 0 stalls.
@@ -181,7 +184,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         const settle = () => { __vm(T, T + 1600); T += 1616; };
         const slotOf = (gun) => gun === 'knife' ? 'knife' : GUN_DEFS[gun].slot;
         // one reload, stepped through; its path (every 10%), the phases, the hand and the parts
-        const reloadOnce = (gun, ammo) => {
+        const reloadOnce = (gun, ammo, each) => {
             const slot = slotOf(gun), w = game.weapons[slot];
             w.ammo = ammo; game.reloading = false;
             const alive0 = V23.vm.state.alive, drops0 = V23.vm.state.stats.drops;
@@ -207,6 +210,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 } else { hp = null; hq = null; }
                 if (R && R.spare.visible) res.spare = true;
                 if (V23.vm.state.offModel === w.model) res.off = true;
+                if (each) each(t, R);   // V2.3 (EP-B, E10, review 2): a caller's own per-frame check
                 if (R && R.mag && !R.mag.visible) res.magHid = true;
             });
             T += c.dur + 216;
@@ -516,6 +520,29 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         game.userSettings.agentIdentity = 'off';
         V23.core.applySettings(game.userSettings, 'agentIdentity');
         out.identityOff = { tac: reloadOnce('vandal', 1), empty: reloadOnce('vandal', 0), mat: castFX.hand.material.color.getHexString() };
+        // V2.3 (EP-B, E10, review 2): the pistol's reloads with identity off: every frame the hand holds the spare magazine,
+        // VMANIM's hold weight (0: GRIP), the spare's place against GRIP's (castFX.group space, before its 1.3 scale), and
+        // V2.2's flat hand's top (its fingertips: the hand geometry's box) over the magazine's top face
+        take('classic');
+        const G = V23.vm._tables.GRIP, offPistol = { frames: 0, hold: 0, err: 0, above: [] };
+        const pistolEach = (t, R) => {
+            if (!(R && R.spare.visible && V23.vm.state.handOn && castFX.group.visible)) return;
+            offPistol.frames++;
+            offPistol.hold = Math.max(offPistol.hold, V23.vm.state.hold);
+            const sc = R.mag.scale, dx = R.w * sc.x, dy = R.h * sc.y, dz = R.d * sc.z, A = G.A, B = G.B;
+            const want = new THREE.Vector3(A[0][0] * dx + A[0][1] * dy + A[0][2] * dz + B[0], A[1][0] * dx + A[1][1] * dy + A[1][2] * dz + B[1], A[2][0] * dx + A[2][1] * dy + A[2][2] * dz + B[2]).multiplyScalar(1 / 1.3);
+            offPistol.err = Math.max(offPistol.err, want.distanceTo(R.spare.position));
+            const hg = castFX.hand.geometry, mg = R.spare.geometry;
+            if (!hg.boundingBox) hg.computeBoundingBox();
+            if (!mg.boundingBox) mg.computeBoundingBox();
+            const mb = mg.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(R.spare.position, R.spare.quaternion, R.spare.scale));
+            const hb = hg.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(castFX.hand.position, castFX.hand.quaternion, castFX.hand.scale));
+            offPistol.above.push(+(hb.max.y - mb.max.y).toFixed(4));
+        };
+        out.identityOff.pistolTac = reloadOnce('classic', 1, pistolEach);
+        out.identityOff.pistolEmpty = reloadOnce('classic', 0, pistolEach);
+        out.identityOff.pistol = { frames: offPistol.frames, hold: offPistol.hold, err: offPistol.err, aboveMin: Math.min(...offPistol.above), aboveMax: Math.max(...offPistol.above), v22Hand: castFX.hand.geometry === V23.fp.state.v22.hand };
+        take('vandal');
         game.userSettings.agentIdentity = 'on';
         V23.core.applySettings(game.userSettings, 'agentIdentity');
         take('vandal');
@@ -719,6 +746,16 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         assert.deepEqual([x.after.off, x.after.hand, x.after.spare], [null, false, false]);
     }
     assert.equal(r.identityOff.tac.path, r.guns.vandal.tac.path, 'identity off: the same gun path');
+    // V2.3 (EP-B, E10, review 2): the pistol with identity off: V2.2's flat hand on GRIP, its fingertips over the magazine's top edge
+    for (const k of ['pistolTac', 'pistolEmpty']) {
+        const x = r.identityOff[k];
+        assert.ok(x.hand && x.off && x.spare && x.rest < 1e-6, `identity off, ${k}: the V2.3 reload with V2.2's hands, back at rest`);
+        assert.ok(x.handMax < 0.08 && x.turnMax < 0.35, `identity off, ${k}: the reload hand within 0.08 and 0.35 rad per frame (${x.handMax}, ${x.turnMax})`);
+    }
+    const op = r.identityOff.pistol;
+    assert.ok(op.frames >= 20 && op.v22Hand, `identity off: the pistol's spare magazine held by V2.2's hand (${op.frames} frames)`);
+    assert.deepEqual([op.hold, op.err < 1e-6], [0, true], `identity off: the pistol held on GRIP every frame (hold ${op.hold}, the spare ${op.err} from GRIP's place)`);
+    assert.ok(op.aboveMin >= 0 && op.aboveMax <= 0.02, `identity off: V2.2's fingertips over the pistol magazine's top edge, at most 20 mm past it (${op.aboveMin}..${op.aboveMax})`);
     // classic = V2.2
     for (const row of r.classic.concat(r.classicEA)) assert.ok(row[1], `'classic' ${row[0]}: the V2.2 clip exactly (${row[2]})`);
     assert.deepEqual([r.classicShown, r.classicShownEA], [[0, 0], [0, 0]], "'classic' shows none of V2.3's objects on any frame (spares, shells, magFX, the reload hand, the ghost)");
