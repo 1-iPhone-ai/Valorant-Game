@@ -14402,9 +14402,8 @@
             // last shot (turned by the classic random spin, so the same random numbers are used)
             // V2.3 REGION R7.startDeath [WP7]: single owner (H24)
             startDeath: function (e, spin) {
-                // V2.3: Agent Identity on: BOTMOTION's death styles 1-4 (style 0, fallAway, is the fall below)
-                const am = this.agentMotion;
-                if (am && am.on() && am.startDeath(this, e, spin)) return;
+                // V2.3: unchanged; with Agent Identity on, BOTMOTION's deathStep (H26) takes this topple record over from its
+                // second tick with the death style (the first, run here, stays V2.2's: the kill's follow-ups read the body)
                 if (!e.eaV) this._initState(e, e.mesh, e.slot);
                 const th = e.mesh.rotation.y;
                 let hx = e.eaHitX, hz = e.eaHitZ;
@@ -17700,19 +17699,21 @@
         //    idle style: the look's idle.style (1 deliberate .. 8 rhythmic) in instanceAnim3.w = style x 20 + phase.
         //  - Enhanced Animations off, identity on: windup shows kit module 23 (enemy.v23Orb, BOTKIT draws it in the look's
         //    accent slot) from the windup's start to its release; the rim flash on hits is BOTKIT's flash flag.
-        //  - Deaths (deathStep, H26; enhancedAnim.agentMotion.startDeath): onKilled (H25.2) records the zone and the
-        //    shot's direction (from you, or a wingman by its label); the style is hash(slot, generation, zone, side)
-        //    mod 5: 0 fallAway (V2.2's topple, falling away from the shot as V2.2's Enhanced Animations does), 1
-        //    kneeCrumple (a 0.32 s fold forward, then a slow collapse), 2 backSnap (snapped backwards and across, a
-        //    small counter-twist, a high rebound), 3 spinDrop (twisted up to 1.5 rad as it falls back and aside), 4
-        //    sideSlump (a 0.38 s sway, then a slump to the side the shot pushes). Every style tips the group about a
-        //    horizontal axis toward one of 16 directions, after a yaw (twist), lifted by the body's own support height
-        //    at that angle (a table from the drawn torso, head and legs and the bot's scale, made once per direction;
-        //    the rifle may touch the floor, as in V2.2's topple), and keeps V2.2's integrator, LIE (1.42 rad), the
-        //    settle (|vel| < 0.35 sets lieT), the sink (1.4 m/s from lieT + 0.9 s), the end (baseY < -1.2 or t > 4:
-        //    renderActive false, the caster hidden) and the 10 s respawn (damageEnemyActor's). With EA on the skeleton
-        //    adds the style's limbs (V2.2's arms for fallAway, buckled knees, a head snap, arms out or hanging, a side
-        //    lean). V2.2's random spin (animateEnemyDeath's draw, unchanged) is not used by the styles.
+        //  - Deaths (deathStep, H26, for the classic and the EA topple; EA's startDeath stays V2.2's): onKilled (H25.2)
+        //    records the zone and the shot's direction (from you, or a wingman by its label); the style is hash(slot,
+        //    generation, zone, side) mod 5: 0 fallAway (V2.2's topple, falling away from the shot as V2.2's Enhanced
+        //    Animations does), 1 kneeCrumple (a 0.32 s fold forward, then a slow collapse), 2 backSnap (snapped
+        //    backwards and across, a small counter-twist, a high rebound), 3 spinDrop (twisted up to 1.5 rad as it
+        //    falls back and aside), 4 sideSlump (a 0.38 s sway, then a slump to the side the shot pushes). The first
+        //    tick, which animateEnemyDeath runs before the kill's follow-ups read the body (Reyna's soul orbs spawn at
+        //    its position), is V2.2's exactly; from the second tick every style tips the group about a horizontal axis
+        //    toward one of 16 directions, after a yaw (twist), lifted by the body's own support height at that angle (a
+        //    table from the drawn torso, head and legs and the bot's scale, made once per direction; the rifle may
+        //    touch the floor, as in V2.2's topple), and keeps V2.2's integrator, LIE (1.42 rad), the settle (|vel| <
+        //    0.35 sets lieT), the sink (1.4 m/s from lieT + 0.9 s), the end (baseY < -1.2 or t > 4: renderActive false,
+        //    the caster hidden) and the 10 s respawn (damageEnemyActor's). The group's x and z are never moved. With EA
+        //    on the skeleton adds the style's limbs (V2.2's arms for fallAway, buckled knees, a head snap, arms out or
+        //    hanging, a side lean). V2.2's random spin (animateEnemyDeath's draw, unchanged) is not used by the styles.
         //  - The dissolve is BOTKIT's (instanceKit.w from the topple record's t and lieT: from lieT + 0.6 s over 0.9 s, in
         //    the highlight accent), so every style keeps anim.t and anim.lieT. Embers (Medium and up: fxKit.enabled()) rise
         //    from the body in the accent while it dissolves, about 1.2 a tick, every draw from the death's own V23.rand
@@ -18149,7 +18150,7 @@
                 const s = {
                     style: style, name: S.name, side: sg, zone: m.kZone, di: di, dx: Math.sin(a), dz: Math.cos(a),
                     pre: S.pre || 0, preA: S.preA || 0, v0: S.v0 || 0, g: S.g || 1, bounce: S.bounce || 0.22, spin: (S.spin || 0) * sg,
-                    tbl: liftTable(actor, di), margin: ea ? 0.04 : 0.01, yaw0: 0, twist: 0,
+                    tbl: liftTable(actor, di), margin: ea ? 0.04 : 0.01, yaw0: actor.mesh.rotation.y, twist: 0, took: false,
                     rng: V23.rand(seed), emb: 0, ea: !!ea
                 };
                 m.sGen = actor.generation; m.s = s;
@@ -18159,7 +18160,10 @@
             // V2.3: one sim tick of styles 1-4 (V2.2's integrator, LIE, settle, sink and end; see the header)
             function styleStep(actor, anim, s) {
                 const mesh = actor.mesh, dt = 1 / 60;
-                if (anim.t === undefined) { anim.t = 0; anim.angle = 0; anim.vel = s.v0; anim.baseY = mesh.position.y; anim.lieT = -1; s.yaw0 = mesh.rotation.y; }
+                if (anim.t === undefined) { anim.t = 0; anim.angle = 0; anim.vel = s.v0; anim.baseY = mesh.position.y; anim.lieT = -1; }
+                // the takeover after V2.2's first tick (its t, angle and baseY go on): the style's own start speed (fallAway
+                // keeps V2.2's)
+                if (!s.took) { s.took = true; if (s.style) anim.vel = s.v0; }
                 anim.t += dt;
                 const oldY = mesh.position.y;
                 let tip = anim.angle;
@@ -18307,18 +18311,6 @@
                     V23.bots.hitFlash(e, zone);
                     return true;
                 },
-                // V2.3: EA's death start with identity on: every style (the topple record V2.2's startDeath would make, with
-                // the style's axis; BOTMOTION's deathStep steps it)
-                startDeath: function (EA, e, spin) {
-                    if (!e.eaV) EA._initState(e, e.mesh, e.slot);
-                    const s = deathRec(e, true);
-                    const anim = { actor: e, generation: e.generation, kind: 'topple', fallSpeed: 0, rotationSpeed: spin, done: false,
-                        eaAX: s.dz, eaAZ: -s.dx, eaYaw: e.mesh.rotation.y, eaLift: 0, v23: s };
-                    e.eaFall = { fwd: Math.max(0, s.dz), anim: anim };
-                    stepActorAnimation(anim);
-                    if (!anim.done) actorAnimations.push(anim);
-                    return true;
-                },
                 boneMatrix: boneMatrix
             };
             enhancedAnim.agentMotion = agentMotion;
@@ -18329,7 +18321,13 @@
                 // under way, or one started with identity off, returns false: V2.2's topple runs)
                 deathStep: function (actor, anim) {
                     let s = anim.v23;
-                    if (s === undefined) s = anim.v23 = (anim.t === undefined && idOn()) ? deathRec(actor, anim.eaAX !== undefined) : null;
+                    if (s === undefined) {
+                        // V2.3: the death's first tick runs inside animateEnemyDeath, before the kill's follow-ups read the
+                        // body (Reyna's soul orbs spawn at its position, onWaveEnemyKilled, enemyTactics.onKilled): it stays
+                        // V2.2's exactly (classic or EA topple); the style is chosen here and takes over from the second tick
+                        anim.v23 = (anim.t === undefined && idOn()) ? deathRec(actor, anim.eaAX !== undefined) : null;
+                        return false;
+                    }
                     if (!s) return false;
                     embers(actor, anim, s);
                     styleStep(actor, anim, s);

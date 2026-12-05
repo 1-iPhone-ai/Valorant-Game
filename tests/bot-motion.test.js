@@ -413,6 +413,10 @@ const DEATH = ({ style, ea, zone, slot, gen }) => {
     const a = actorAnimations.find((x) => x.actor === e && x.kind === 'topple');
     const ev = actorEvents.find((x) => x.actor === e && x.generation === e.generation);
     const respawnIn = ev ? Math.round(ev.at - performance.now()) : null;
+    // the first tick (run inside the kill, before its follow-ups read the body) is V2.2's topple: angle 0.62 / 60 rad,
+    // lifted by 0.3 sin (classic) or V2.2's eaLift sin (Enhanced Animations), and the style not yet applied
+    const first = a ? { angle: a.angle, want: (0.6 + 1.2 / 60) / 60, y: e.mesh.position.y, wantY: a.baseY + (a.eaAX !== undefined ? a.eaLift : 0.3) * Math.sin(a.angle),
+        rx: ea ? null : e.mesh.rotation.x, yaw: ea ? null : e.mesh.rotation.y, wantYaw: th } : null;
     const trace = [];
     const geo = enemyPartSpecs.slice(0, 3).map((s) => s.geometry.attributes.position);   // the body: torso, head, legs
     const m = new THREE.Matrix4(), v = new THREE.Vector3();
@@ -444,7 +448,7 @@ const DEATH = ({ style, ea, zone, slot, gen }) => {
     return {
         gen: g, name: a && a.v23 ? a.v23.name : null, styleIdx: a && a.v23 ? a.v23.style : -1, ticks, lieT: a ? a.lieT : null, t: a ? a.t : null, baseY: a ? a.baseY : null,
         done: !!(a && a.done), renderActive: e.renderActive, caster: e.mesh.castShadow, minLie, minAll, dissolveDone, dMax, trace,
-        respawnIn, uprightEnd: new THREE.Vector3(0, 1, 0).applyQuaternion(e.mesh.quaternion).y
+        respawnIn, first, uprightEnd: new THREE.Vector3(0, 1, 0).applyQuaternion(e.mesh.quaternion).y
     };
 };
 
@@ -468,6 +472,8 @@ test('death styles: five, deterministic, 90-300 ticks, lying on the floor, V2.2\
             assert.ok(r.minAll >= -0.03, `${tag}: never through the floor while falling (lowest ${r.minAll})`);
             assert.ok(r.uprightEnd < 0.35, `${tag}: lying down at the end (up.y ${r.uprightEnd})`);
             assert.ok(r.respawnIn > 9000 && r.respawnIn <= 10000, `${tag}: the 10 s respawn is scheduled (${r.respawnIn} ms left)`);
+            const f = r.first;
+            assert.ok(Math.abs(f.angle - f.want) < 1e-12 && Math.abs(f.y - f.wantY) < 1e-12 && (ea || (f.rx === f.angle && f.yaw === f.wantYaw)), `${tag}: the first tick is V2.2's topple (${JSON.stringify(f)})`);
             // the dissolve (BOTKIT, from the topple's own t and lieT) reaches its end before the body has sunk away
             assert.ok(r.dissolveDone > 0 && r.dissolveDone < r.ticks, `${tag}: the dissolve finishes (tick ${r.dissolveDone}) before the sink ends (tick ${r.ticks})`);
         }
