@@ -6,6 +6,8 @@
 // driver, on one clock that moves 1000/60 ms a frame (performance.now and Date.now too), with Math.random seeded the
 // same in both. So a scenario plays the same way twice in one build, and in the two builds where nothing differs.
 // After a difference both builds are booted afresh, so the next scenario starts from the same state.
+// V2.3 (EP-C): the bots' ability clocks the real-clock frames before the driver left behind (nextAbilityAt, nextTpAt,
+// dashUntil, tacticalDirector.lastBotAbilityCastAt) are reset the same way in both builds when the driver takes over.
 //
 // Usage (from the repository root, NODE_PATH=tests/node_modules):
 //   node tests/tools/same.js --a '(V2.2) valorant-fps.html' --b '(V2.3) valorant-fps.html' [--parts defaults,game]
@@ -120,6 +122,25 @@ const DRIVER = () => {
         }
     }
 
+    // V2.3 (EP-C): the bots' ability clocks left by the frames that ran on the real clock before the driver took over
+    // (the boot's frames, and the one real frame still queued when DRIVER() runs), reset the same way in both builds.
+    // tryCastBotAbility reads enemy.nextAbilityAt 0 as 'never set' (it then schedules the first cast 2.2-6.6 s ahead on
+    // the driven clock), but a value a real frame set is far behind the driven clock (T0 5e6 ms), so that bot could
+    // cast on the first driven tick in one build and not in the other, by how many real frames each boot happened to
+    // run (the wave-bind 'hazards' difference, coord notes item f). The same for nextTpAt (the armored teleport),
+    // dashUntil (the rusher's dash speed) and tacticalDirector.lastBotAbilityCastAt (the 2.6 s gap between any two
+    // bot casts). enemy.eaAbil, Enhanced Animations' copy of nextAbilityAt (its cast-gesture detector, looks only),
+    // follows, so the reset is not read as a cast. Run at the end of DRIVER() and again when the driven clock starts
+    // (the first __scenario), after that last real frame.
+    window.__resetBotClocks = () => {
+        for (const e of enemyObjects) {
+            e.nextAbilityAt = 0; e.nextTpAt = 0; e.dashUntil = 0;
+            if (typeof e.eaAbil === 'number') e.eaAbil = 0;
+        }
+        tacticalDirector.lastBotAbilityCastAt = 0;
+        window.__clocksPending = false;
+    };
+
     const f6 = (v) => (typeof v === 'number' ? +v.toFixed(5) : v);
     const p3 = (o) => (o && o.position ? [f6(o.position.x), f6(o.position.y), f6(o.position.z)] : null);
     // What the game is doing: you, every bot, the wingmen, every ability item out, the bots' hazards, the spike
@@ -196,6 +217,8 @@ const DRIVER = () => {
             timingResetPending = true;
             // the old timers are due at once (both builds the same)
             for (const t of __timers) t.at = Math.min(t.at, T0);
+            // V2.3 (EP-C): the first driven run starts every bot's ability clocks afresh (__resetBotClocks)
+            if (window.__clocksPending) __resetBotClocks();
             __setup(spec);
             const frame = () => {
                 // timers due by this frame's time, in time order
@@ -314,6 +337,10 @@ const DRIVER = () => {
             window.__killedBy = best ? enemyObjects.indexOf(best) : -1;
         }
     };
+
+    // V2.3 (EP-C): the pre-driver ability clocks reset now, and once more when the driven clock starts
+    __resetBotClocks();
+    window.__clocksPending = true;
 };
 
 // --profile off: the V2.3 settings off where this build has them, and the arena polish off (design 17.3)
