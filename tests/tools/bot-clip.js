@@ -5,16 +5,26 @@
 // One boot of the V2.3 build (GAME_FILE to override) at deviceScaleFactor 2, Medium quality, Wave on Ascent, one rusher,
 // wingmen off. The game's own frame loop is stopped and play is stepped here, as the tests' __det driver does: 60 Hz
 // ticks of game time (updateEnemies, updateEnemyAnimation, tacticalDirector.updateBotAbilities) with performance.now,
-// Date.now and Math.random fixed, so the run is the same every time. After the chosen ticks the world is drawn twice:
+// Date.now and Math.random fixed and a fixed clock base, so the run is the same every time. After the chosen ticks
+// the world is drawn twice (each a new renderer info frame, so the poses Enhanced Animations and a windup write reach
+// the GPU):
 // from a vantage beside the corner (it sees the bot, the corner and the push) and from your eye (where the bot is out
-// of sight until the push). Only the 3D canvas is captured (the HUD is hidden for the run).
+// of sight until the push). The HUD is hidden for the run; the page is captured with the 3D canvas and the flash's
+// screen wash (agentSystem's wash element) only. The wash fades over its 620 ms with a CSS transition on the real
+// clock, which a stepped run cannot follow, so the tool holds the transition off and sets its opacity from the game
+// time since the wash began (CSS ease-out, as the transition draws it): your eye frames show the wash as you would see
+// it at that game time; the vantage frames never show it (it is your screen, not the world).
 //   --orb-standin   while BOTMOTION's windup pose is a stub (WP7 lands it), show the windup with BOTKIT's windup-orb
 //                   protocol (enemy.v23Orb, kit module 23 in the bot's right hand): V23.bots.windup is wrapped for this
-//                   run only to set it from 0 < code, t < 1. Off by default; the files say which was used.
+//                   run only to set it from 0 < code, t < 1. Off by default; the files say which was used. (BOTKIT draws
+//                   the orb only on a bot whose agent has a built look: on a stub look it shows nothing.)
+//   --anim on|off   Enhanced Animations (game.userSettings.animDetail, through enhancedAnim.set; the game's default is
+//                   off): BOTMOTION draws a windup's arm gesture with it on, the windup orb (kit module 23) with it off.
 // Output (<out>): NNN-<phase>-<ms>.png (the vantage; ms from the decision), eye-<phase>.png (your view at the decision,
-// the throw, the pop and mid-push) and clip.json (the events, their game times and the positions).
+// the throw, the pop, mid-push and after the push) and clip.json (the events, their game times and the positions, the
+// wash's opacity in each eye frame, the windup pose calls).
 // Usage: NODE_PATH=tests/node_modules node tests/tools/bot-clip.js [--out <dir>] [--size 640x360] [--every 3]
-//        [--orb-standin] [--quality medium]
+//        [--orb-standin] [--anim on|off] [--quality medium]
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
@@ -29,6 +39,7 @@ const [W, H] = arg('size', '640x360').split('x').map(Number);
 const EVERY = Math.max(1, +arg('every', 3));
 const STANDIN = flag('orb-standin');
 const QUALITY = arg('quality', 'medium');
+const ANIM = arg('anim', null);
 
 // In the page: the stepped driver, the scene, the vantage and the event record
 const PAGE = () => {
@@ -45,7 +56,10 @@ const PAGE = () => {
             soundFX._noiseBuffer = b;
         }
     }
-    S.T0 = Math.ceil(performance.now() / 1000) * 1000 + 1e6;
+    // a fixed clock base, past any real boot time: the float sums of the 60 Hz steps (and so the tick each timer lands
+    // on) are then the same in every run (a base from the real clock moved the decision by a tick between runs)
+    S.T0 = 1e8;
+    if (performance.now() >= S.T0) throw new Error('the page has run longer than the clock base');
     let seed = 20221;
     performance.now = () => S.T0 + S.el;
     Date.now = () => 1.7e12 + S.T0 + S.el;
@@ -75,8 +89,9 @@ const PAGE = () => {
     };
     // the scene: Wave on Ascent, wingmen off, every bot out but one rusher, out of your sight, whose route to you turns a
     // corner 3-10 m away that you can see (the bot-utility test's spot rule)
-    window.__scene = (standin) => {
+    window.__scene = (standin, anim) => {
         tacticalEnhancements.toggleWingmanAI(false);
+        if (anim === 'on' || anim === 'off') { game.userSettings.animDetail = anim; enhancedAnim.set(anim === 'on'); }
         if (game.gameMode !== 'wave') tacticalDirector.setGameMode('wave');
         if (game.mapPreset !== 'ascent') rebuildMapPreset('ascent');
         for (const o of enemyObjects) { o.isActive = false; o.hit = true; o.renderActive = false; if (o.broadKeys) actorBroadphase.remove(o); }
@@ -112,11 +127,26 @@ const PAGE = () => {
         activateEnemy(e, spot[0], 0, spot[1], 'rusher');
         e.nextAbilityAt = gameNow() + 600; e.repositionAt = Infinity; e.nextFlankAt = Infinity;
         S.hold = [spot[0], e.mesh.position.y, spot[1]];
-        // the windup-orb stand-in (see the header): BOTKIT's protocol, set from the windup pose calls
-        if (standin) {
-            const real = V23.bots.windup;
-            V23.bots.windup = function (en, code, t) { en.v23Orb = code > 0 && t < 1; en.colorDirty = true; return real.apply(this, arguments); };
-        }
+        // the windup pose calls [tick, code, t] (V23.bots.windup, what BOTMOTION draws), and the windup-orb stand-in (see
+        // the header): BOTKIT's protocol, set from those calls
+        const realWindup = V23.bots.windup;
+        S.poses = [];
+        V23.bots.windup = function (en, code, t) {
+            if (en === S.e) S.poses.push([S.k, code, +t.toFixed(3)]);
+            if (standin) { en.v23Orb = code > 0 && t < 1; en.colorDirty = true; }
+            return realWindup.apply(this, arguments);
+        };
+        // the flash's screen wash: the game's own (agentSystem.triggerScreenWash), its start on the game clock; the
+        // element is kept visible (data-wash) and its CSS transition held off: __draw sets its opacity
+        const realWash = agentSystem.triggerScreenWash;
+        S.wash = null;
+        agentSystem.triggerScreenWash = function (css, ms) {
+            const out = realWash.apply(this, arguments);
+            const el = agentSystem._washEl;
+            if (el) { el.setAttribute('data-wash', '1'); el.style.transition = 'none'; el.style.opacity = '0'; }
+            S.wash = { at: gameNow(), ms: Math.max(60, ms || 400), css };
+            return out;
+        };
         // your eye toward the corner
         camera.rotation.set(0, Math.atan2(-(spot[2] - p.x), -(spot[3] - p.z)), 0, 'YXZ');
         if (cc.targetRotation) cc.targetRotation.y = camera.rotation.y;
@@ -153,16 +183,39 @@ const PAGE = () => {
         }
         return { k: S.k, cast: S.e.botCast ? S.e.botCast.kind : '', ai: S.e.aiState, decided: S.decided || 0 };
     };
-    // draw the world from the vantage or your eye into the canvas
+    // CSS ease-out (cubic-bezier(0, 0, 0.58, 1)) at x in [0, 1]: the transition's progress
+    const easeOut = (x) => {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        // the curve's parameter u where its x is x (bisection), then its y there (P1 = (0, 0), P2 = (0.58, 1))
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 40; i++) { const u = (lo + hi) / 2, bx = 3 * u * u * (1 - u) * 0.58 + u * u * u; if (bx < x) lo = u; else hi = u; }
+        const u = (lo + hi) / 2;
+        return 3 * u * u * (1 - u) + u * u * u;
+    };
+    // the wash's opacity at the game time now (1 when it began, 0 after its fade), 0 with no wash
+    window.__washAt = () => {
+        const w = S.wash;
+        if (!w) return 0;
+        return 1 - easeOut((gameNow() - w.at) / w.ms);
+    };
+    // draw the world from the vantage or your eye into the canvas; the wash shows on your eye only
     window.__draw = (which) => {
+        const el = agentSystem._washEl;
+        const wo = which === 'eye' ? __washAt() : 0;
+        if (el) { el.style.transition = 'none'; el.style.opacity = String(wo); }
         packEnemyBatches();
         if (typeof packTargetBatches === 'function') packTargetBatches();
         const cam = which === 'eye' ? camera : S.cam;
         if (which === 'eye') { camera.position.copy(characterController.position); camera.updateMatrixWorld(); }
         cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+        // a new info frame: r128 uploads changed geometry attributes (instanceAnim, instanceAnim2/3: the walk, Enhanced
+        // Animations' pose and a windup's gesture; instanceKit) once per info frame, which the game's own loop (stopped
+        // here) starts; without it every frame would draw the poses of the first
+        renderer.info.reset();
         renderer.setRenderTarget(null);
         renderer.render(scene, cam);
-        return true;
+        return wo;
     };
 };
 
@@ -184,22 +237,24 @@ const PAGE = () => {
     await page.evaluate((q) => setQualitySettings(q), QUALITY);
     await frames(12);
     await page.evaluate(PAGE);
-    // only the 3D canvas: every other element hidden (the HUD, the minimap, notifications)
+    // only the 3D canvas and the flash's wash: every other element hidden (the HUD, the minimap, notifications)
     await page.evaluate(() => {
         renderer.domElement.setAttribute('data-clip', '1');
         const st = document.createElement('style');
-        st.textContent = 'body * { visibility: hidden !important; } canvas[data-clip] { visibility: visible !important; }';
+        st.textContent = 'body * { visibility: hidden !important; } canvas[data-clip], div[data-wash] { visibility: visible !important; }';
         document.head.appendChild(st);
     });
-    const scene = await page.evaluate((s) => __scene(s), STANDIN);
+    const scene = await page.evaluate(([s, a]) => __scene(s, a), [STANDIN, ANIM]);
     if (!scene) throw new Error('no occluded spot with a corner on its route');
     console.log('scene', JSON.stringify(scene));
-    const canvas = await page.evaluateHandle(() => renderer.domElement);   // (the first canvas is the minimap's)
     let n = 0;
+    const washes = {};
+    // the page (the canvas and, on your eye, the wash over it) at the viewport's size
     const shot = async (name, which) => {
-        await page.evaluate((w) => __draw(w), which);
+        const wo = await page.evaluate((w) => __draw(w), which);
+        if (which === 'eye') washes[name] = +wo.toFixed(3);
         const file = path.join(OUT, name + '.png');
-        await canvas.screenshot({ path: file, timeout: 600000 });
+        await page.screenshot({ path: file, timeout: 600000 });
         return file;
     };
     // up to the decision (ticked quickly), then every EVERY ticks through the windup, the throw, the pop and the push
@@ -221,15 +276,20 @@ const PAGE = () => {
         const ph = phase(info.k, info.ev);
         const ms = Math.round((info.k - kd) * 1000 / 60);
         const f = await shot(String(n++).padStart(3, '0') + '-' + ph + '-' + (ms >= 0 ? '+' : '') + ms + 'ms', 'vantage');
-        if (!eyes[ph] && ph !== 'after') { eyes[ph] = true; await shot('eye-' + ph, 'eye'); }
+        if (!eyes[ph]) { eyes[ph] = true; await shot('eye-' + ph, 'eye'); }
         return f;
     };
     await sh();
     for (let t = 0; t < 110; t += EVERY) { await page.evaluate((e) => __step(e), EVERY); await sh(); }
-    const rec = await page.evaluate(() => ({ events: __clip.events, rows: __clip.rows, T0: __clip.T0, kit: __clip.kit, stats: V23.util._stats, programs: [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls] }));
+    const rec = await page.evaluate(() => ({ events: __clip.events, rows: __clip.rows, T0: __clip.T0, kit: __clip.kit, stats: V23.util._stats, poses: __clip.poses,
+        wash: __clip.wash ? { at: +(__clip.wash.at - __clip.T0).toFixed(1), ms: __clip.wash.ms, css: __clip.wash.css } : null,
+        anim: game.userSettings.animDetail, agentId: __clip.e.agentId, motion: !!(V23.bots && V23.bots.windup && !/stub/.test(String(V23.bots.windup))),
+        programs: [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls] }));
     delete rec.stats.log;
-    fs.writeFileSync(path.join(OUT, 'clip.json'), JSON.stringify({ scene, decisionTick: kd, standin: STANDIN, size: [W * 2, H * 2], quality: QUALITY, every: EVERY, events: rec.events, kit: rec.kit, stats: rec.stats, programs: rec.programs, rows: rec.rows, errors }, null, 1));
+    fs.writeFileSync(path.join(OUT, 'clip.json'), JSON.stringify({ build: path.basename(GAME), scene, decisionTick: kd, standin: STANDIN, anim: rec.anim, agentId: rec.agentId, size: [W * 2, H * 2], quality: QUALITY, every: EVERY,
+        events: rec.events, poses: rec.poses, wash: rec.wash, eyeWash: washes, kit: rec.kit, stats: rec.stats, programs: rec.programs, rows: rec.rows, errors }, null, 1));
     console.log('events', JSON.stringify(rec.events));
+    console.log('wash', JSON.stringify(rec.wash), 'eye frames', JSON.stringify(washes), 'anim', rec.anim, 'agent', rec.agentId, 'poses', rec.poses.length);
     console.log(n, 'frames in', OUT, 'programs', JSON.stringify(rec.programs), 'errors', JSON.stringify(errors));
     await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

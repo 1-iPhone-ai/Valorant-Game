@@ -18,10 +18,16 @@
 //   kills/min    bots you killed a minute; yourTtk: from your first hit on a bot's life to its death (mean, seconds)
 //   flashed      bot flashes that washed your screen (and the seconds you could not fire); slowed: the seconds you
 //                spent slowed by an agent slow zone; casts: hazards by type; agent: BOTUTIL's agent-mode counters
+//   byArch       hazards by the caster's archetype and type (hz.caster, else hz.owner); decisions: tryCastBotAbility's
+//                decisions (a timer write) by archetype; lives: lives started by archetype (the first ones and each
+//                respawn) and their mean length in seconds; teleports: the sniper's (no hazard)
+// Modes: classic, agent, and agent-noreset: agent mode with BOTUTIL's per-life timer reset undone (onActivate's
+//   nextAbilityAt, dashUntil and nextTpAt = 0 in agent mode; the wrapper puts back what the bot had, as classic keeps
+//   it), to measure how much of agent mode's cast count that reset costs in a skirmish where bots die every few seconds.
 // --verbs c41 (default): the roster's bot.verbs as design 10 and the coordinator's C41 table give them (kayo, skye, fade,
 //   cypher flashPeek; sage, breach, gekko, tejo, deadlock, vyse, veto slowEntry; omen, viper, clove, harbor, astra, miks
 //   smokeChoke), through V23.core.resolve, as EP-A's verbsOf will; --verbs build: the build's own looks only.
-// Usage: NODE_PATH=tests/node_modules node tests/tools/bot-balance.js [--modes classic,agent] [--seeds 20221,4242]
+// Usage: NODE_PATH=tests/node_modules node tests/tools/bot-balance.js [--modes classic,agent,agent-noreset] [--seeds 20221,4242]
 //        [--minutes 5] [--verbs c41|build] [--out <file.json>]
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
@@ -31,7 +37,7 @@ const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : d; };
 if (process.argv.indexOf('--help') > 0) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n')); process.exit(0); }
-const MODES = arg('modes', 'classic,agent').split(',');
+const MODES = arg('modes', 'classic,agent,agent-noreset').split(',');
 const SEEDS = arg('seeds', '20221,4242').split(',').map(Number);
 const MINUTES = +arg('minutes', 5);
 const VERBS = arg('verbs', 'c41');
@@ -78,8 +84,28 @@ const PAGE = (cfg) => {
             return made[id];
         };
     }
-    const T0 = Math.ceil(performance.now() / 1000) * 1000 + 5e6;
-    const B = window.__B = { T0, k: 0, dmg: [], washes: 0, blindFrames: 0, slowFrames: 0, kills: [], hits: new Map(), casts: {}, seen: [], shots: 0, errors: [] };
+    // a fixed clock base, past any real boot time, so the float sums of the frame steps are the same in every run
+    const T0 = 1e8;
+    if (performance.now() >= T0) throw new Error('the page has run longer than the clock base');
+    const B = window.__B = { T0, k: 0, dmg: [], washes: 0, blindFrames: 0, slowFrames: 0, kills: [], hits: new Map(), casts: {}, seen: [], shots: 0, errors: [],
+        byArch: {}, decisions: {}, lives: {}, lifeFrames: {}, born: [0, 0, 0, 0], teleports: 0 };
+    // agent-noreset: BOTUTIL's agent-mode reset in onActivate undone (the timers the bot had come back, as classic keeps them)
+    if (cfg.noReset && typeof V23 !== 'undefined') {
+        const realAct = V23.util.onActivate;
+        V23.util.onActivate = function (a) {
+            const n = a.nextAbilityAt, d = a.dashUntil, t = a.nextTpAt;
+            try { return realAct.apply(this, arguments); } finally { a.nextAbilityAt = n; a.dashUntil = d; a.nextTpAt = t; }
+        };
+    }
+    // the decisions (a timer write by tryCastBotAbility) by archetype, and the sniper's teleports
+    const realTry = tacticalDirector.tryCastBotAbility;
+    tacticalDirector.tryCastBotAbility = function (en) {
+        const a = en.nextAbilityAt, tp = en.nextTpAt;
+        const out = realTry.apply(this, arguments);
+        if (a && en.nextAbilityAt !== a) B.decisions[en.archetype] = (B.decisions[en.archetype] || 0) + 1;
+        if (en.nextTpAt !== tp) B.teleports++;
+        return out;
+    };
     let seed = cfg.seed;
     const realStep = window.stepSimulation;
     let inStep = 0;
@@ -89,6 +115,11 @@ const PAGE = (cfg) => {
     performance.now = () => (inStep ? simClock : simClock + simAccumulator * 1000);
     Date.now = () => 1.7e12 + performance.now();
     Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    // the sounds' noise draws (soundFX._rand, V2.2's indirection for playNoise, noiseLayer and gunshot) on a stream of
+    // their own: which sounds play depends on the audio context's real clock (its state and voices), so on the game's
+    // stream they made a classic run differ between two runs of one seed; V23.seeded puts this back after its events
+    let sseed = (cfg.seed % 2147483646) + 1;
+    soundFX._rand = () => { sseed = (sseed * 48271) % 2147483647; return (sseed - 1) / 2147483646; };
     gameTime = T0; gameClock = T0;
     timingResetPending = true;
     for (const t of __timers) t.at = Math.min(t.at, T0);
@@ -117,7 +148,11 @@ const PAGE = (cfg) => {
     const ringAt = (e) => ring[(e.slot * 5 + e.generation * 3) % ring.length];
     while (enemyObjects.length < 4) createEnemyActor(ENEMY_ARCHETYPE_ORDER[enemyObjects.length % ENEMY_ARCHETYPE_ORDER.length]);
     for (const e of enemyObjects) { e.isActive = false; e.hit = true; e.renderActive = false; if (e.broadKeys) actorBroadphase.remove(e); }
-    const place = (e) => { const p = ringAt(e); activateEnemy(e, p[0], 0, p[1], ENEMY_ARCHETYPE_ORDER[e.slot % 4]); };
+    const place = (e) => {
+        const p = ringAt(e), arch = ENEMY_ARCHETYPE_ORDER[e.slot % 4];
+        activateEnemy(e, p[0], 0, p[1], arch);
+        B.lives[arch] = (B.lives[arch] || 0) + 1; B.born[e.slot] = B.k;
+    };
     for (let i = 0; i < 4; i++) place(enemyObjects[i]);
     window.respawnEnemy = function (e) { if (e.slot < 4) place(e); };
     B.deadAt = [0, 0, 0, 0];
@@ -198,14 +233,18 @@ const PAGE = (cfg) => {
             for (let j = 0; j < 4; j++) {
                 const e = enemyObjects[j];
                 if (e.isActive && !e.hit) { B.deadAt[j] = 0; continue; }
-                if (!B.deadAt[j]) B.deadAt[j] = k || 1;
+                if (!B.deadAt[j]) { B.deadAt[j] = k || 1; const a = ENEMY_ARCHETYPE_ORDER[j % 4]; B.lifeFrames[a] = (B.lifeFrames[a] || 0) + (k - B.born[j]); }
                 else if (k - B.deadAt[j] >= 180) { B.place(e); B.deadAt[j] = 0; }
             }
             if (typeof V23 !== 'undefined' && V23.util.playerSpeedMult(gameNow()) < 1) B.slowFrames++;
             const pool = tacticalDirector.botHazardsPool;
             for (let j = 0; j < pool.length; j++) {
                 const h = pool[j];
-                if (h.inUse && h.startTime !== B.seen[j]) { B.seen[j] = h.startTime; B.casts[h.type] = (B.casts[h.type] || 0) + 1; }
+                if (h.inUse && h.startTime !== B.seen[j]) {
+                    B.seen[j] = h.startTime; B.casts[h.type] = (B.casts[h.type] || 0) + 1;
+                    const by = (h.caster && h.caster.archetype) || (h.owner && h.owner.archetype) || '?', key = by + ' ' + h.type;
+                    B.byArch[key] = (B.byArch[key] || 0) + 1;
+                }
             }
             B.k++;
         }
@@ -224,9 +263,17 @@ const PAGE = (cfg) => {
         const S = typeof V23 !== 'undefined' ? V23.util._stats : {};
         const agent = {};
         for (const k of ['agent', 'agentReleased', 'agentCancelled', 'agentLost', 'corners', 'chokes', 'pushes', 'peekFlashes', 'slows', 'flashBlocked']) agent[k] = S[k];
+        // the lives' mean length (a life still going at the end counts to the end)
+        const lifeS = {};
+        for (let j = 0; j < 4; j++) {
+            const a = ENEMY_ARCHETYPE_ORDER[j % 4], e = enemyObjects[j];
+            const fr = (B.lifeFrames[a] || 0) + (e.isActive && !e.hit ? B.k - B.born[j] : 0);
+            lifeS[a] = B.lives[a] ? +(fr / 60 / B.lives[a]).toFixed(2) : null;
+        }
         return { frames: B.k, minutes: +min.toFixed(3), dmgPerMin: +(sum / min).toFixed(1), dmgBy: by, ttkMean: mean(ttk) && +mean(ttk).toFixed(2), ttkMedian: med(ttk) && +med(ttk).toFixed(2), ttkEpisodes: ttk.length,
             killsPerMin: +(B.kills.length / min).toFixed(2), yourTtkMean: mean(B.kills.map((x) => x[1])) && +mean(B.kills.map((x) => x[1])).toFixed(2), kills: B.kills.length, shots: B.shots,
             flashed: B.washes, flashedS: +(B.blindFrames / 60).toFixed(2), slowedS: +(B.slowFrames / 60).toFixed(2), casts: B.casts, agent, errors: B.errors.slice(0, 5),
+            hazards: Object.values(B.casts).reduce((t, n) => t + n, 0), byArch: B.byArch, decisions: B.decisions, teleports: B.teleports, lives: B.lives, lifeS,
             programs: [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls] };
     };
     return T0;
@@ -247,7 +294,7 @@ async function run(browser, mode, seed) {
     await page.waitForFunction((f0) => frameIndex >= f0 + 12, f0, { timeout: 120000, polling: 50 });
     await page.evaluate(QUEUE);
     for (let i = 0; i < 600 && !(await page.evaluate(() => __rafQ.length > 0)); i++) await new Promise((r) => setTimeout(r, 50));
-    await page.evaluate(PAGE, { mode, seed, verbs: VERBS === 'c41' ? C41 : null });
+    await page.evaluate(PAGE, { mode: mode === 'agent-noreset' ? 'agent' : mode, noReset: mode === 'agent-noreset', seed, verbs: VERBS === 'c41' ? C41 : null });
     // nothing drawn: drawing changes nothing the log reads, and it is most of a frame's time
     await page.evaluate(() => { renderer.render = function () {}; });
     const total = Math.round(MINUTES * 3600), t = Date.now();
@@ -266,14 +313,24 @@ async function run(browser, mode, seed) {
         const r = await run(browser, mode, seed);
         r.mode = mode; r.seed = seed;
         out.runs.push(r);
-        console.log(`${mode.padEnd(7)} seed ${seed}: dmg/min ${r.dmgPerMin} (${JSON.stringify(r.dmgBy)}), ttk ${r.ttkMean} s mean / ${r.ttkMedian} median (${r.ttkEpisodes}), ` +
-            `kills/min ${r.killsPerMin}, your ttk ${r.yourTtkMean} s, flashed ${r.flashed} (${r.flashedS} s), slowed ${r.slowedS} s, casts ${JSON.stringify(r.casts)}, agent ${JSON.stringify(r.agent)}, ` +
+        console.log(`${mode.padEnd(13)} seed ${seed}: dmg/min ${r.dmgPerMin} (${JSON.stringify(r.dmgBy)}), ttk ${r.ttkMean} s mean / ${r.ttkMedian} median (${r.ttkEpisodes}), ` +
+            `kills/min ${r.killsPerMin}, your ttk ${r.yourTtkMean} s, flashed ${r.flashed} (${r.flashedS} s), slowed ${r.slowedS} s, hazards ${r.hazards} ${JSON.stringify(r.casts)}, ` +
+            `byArch ${JSON.stringify(r.byArch)}, decisions ${JSON.stringify(r.decisions)}, teleports ${r.teleports}, lives ${JSON.stringify(r.lives)} (mean s ${JSON.stringify(r.lifeS)}), agent ${JSON.stringify(r.agent)}, ` +
             `programs ${JSON.stringify(r.programs)}, errors ${JSON.stringify(r.errors.concat(r.pageErrors))} [${r.wallS} s]`);
     }
     // the means over the seeds, agent against classic
     const avg = (mode, k) => { const rs = out.runs.filter((r) => r.mode === mode && r[k] != null); return rs.length ? rs.reduce((t, r) => t + r[k], 0) / rs.length : null; };
     out.summary = {};
-    for (const mode of MODES) out.summary[mode] = Object.fromEntries(['dmgPerMin', 'ttkMean', 'ttkMedian', 'killsPerMin', 'yourTtkMean', 'flashed', 'flashedS', 'slowedS'].map((k) => [k, avg(mode, k) == null ? null : +avg(mode, k).toFixed(2)]));
+    for (const mode of MODES) out.summary[mode] = Object.fromEntries(['dmgPerMin', 'ttkMean', 'ttkMedian', 'killsPerMin', 'yourTtkMean', 'flashed', 'flashedS', 'slowedS', 'hazards'].map((k) => [k, avg(mode, k) == null ? null : +avg(mode, k).toFixed(2)]));
+    // the hazards by archetype and type, summed over the seeds, a row per mode
+    for (const mode of MODES) {
+        const t = {};
+        for (const r of out.runs.filter((x) => x.mode === mode)) for (const [k, n] of Object.entries(r.byArch || {})) t[k] = (t[k] || 0) + n;
+        out.summary[mode].byArch = Object.fromEntries(Object.entries(t).sort());
+        const d = {};
+        for (const r of out.runs.filter((x) => x.mode === mode)) for (const [k, n] of Object.entries(r.decisions || {})) d[k] = (d[k] || 0) + n;
+        out.summary[mode].decisions = Object.fromEntries(Object.entries(d).sort());
+    }
     console.log('summary', JSON.stringify(out.summary));
     if (OUT) fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
     await browser.close();
