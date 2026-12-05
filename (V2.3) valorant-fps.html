@@ -28476,7 +28476,8 @@
         //   the shader warm-up (H3), settings and agent-change service, the staged builder, bot pool assignment data, and the
         //   shared helpers V23.rand / V23.seeded. WP1 ships every function as a no-op stub, so the game plays as V2.2.
         // Clocks: none at boot (init, warm-up); the staged builder runs on the display clock (animate delta/now), only in the
-        //   menu, the picker, post-round, while dead or while a killcam is pending.
+        //   menu, the picker, post-round, while dead, while a killcam is pending or in a Match's buy phase (V2.3 (contract v1):
+        //   stagedState bit 32; never in live combat).
         //
         // ---------------------------------------------------------------------------------------------------------------
         // V2.3 CONTRACT v1 (frozen at the M1 gate). V2.3 (contract v1): WP1's v0 below, plus the M1 gate's amendments and
@@ -28529,8 +28530,14 @@
         //    V23.seeded (every draw goes through an indirection): fxKit._emit, burst, ring, smokeCloud, smokeShell and
         //    embers; abilityLook.emit and spray; soundFX.playNoise, noiseLayer, playTone, gunshot and the voices built only
         //    from them. Never call from V2.3 code: abilityLook's renderers (make_*, scorch and the per-ability updates),
-        //    which draw Math.random directly. The shared noise and reverb buffers draw Math.random once, when first built
-        //    (V23.audio.prebuild builds them at the first user gesture, as V2.2 would at its first sound).
+        //    which draw Math.random directly. V2.3 (contract v1): the shared noise and reverb buffers take no draw from the
+        //    game's stream: with identity on, V23.audio.prebuild (the first user-activation gesture), or a preview that makes
+        //    the AudioContext, builds the noise buffer from a V23.rand stream and the reverb IR inside V23.core._quiet (design
+        //    2.7, V23.CONTRACT.v1.audio); the drivers and the boot probe build them first, so seeded and tested streams match
+        //    V2.2 up to the Lock In; a session with no user activation (pad only) makes the context through V2.2's own first
+        //    sound, with V2.2's draws; with identity off nothing is built at a gesture (V2.2's timing). Two sanctioned sites
+        //    swap Math.random without calling it: CORE's quiet markers (the only one in V2.3 blocks) and WP8's region
+        //    R8.initBotAbilities3D (tacticalDirector.botUtilStream() for the hazard pool's entries 6-9; v1.privates).
         //  - soundFX._out (null by default): while set, _route sends voices to it instead of ctx.destination, and they get
         //    no shared reverb (_route skips _send), so a bus that is silenced or ramped silences its voices completely.
         //  - Boot order (initGame; the hooks that run before the first frame, first call each): H32.2 arena.applyTier,
@@ -28743,6 +28750,19 @@
                     'compassDial (C40): its dial on the left wrist only; used alone as a wrist module it fails fp-identity\'s right-wrist check',
                     'V23.parts._prims(look, tier) -> { prims, nodes, D, flags, nodeCount } (private, tests): nodeCount is null when the look names a custom module'
                 ]),
+                // V2.3 (contract v1, integration review): the look rules agent-roster holds every entry to (EP-A: C1, C47), which
+                // the role batches' looks must meet
+                lookRules: Object.freeze([
+                    'unique node names: the show expansion\'s nodes (V23.parts._prims(look, \'show\').nodes) carry distinct names (a custom ' +
+                        'module that pushes a node itself bypasses _node\'s dedupe and fails \'duplicate node names\'); the node count from ' +
+                        'the entry must equal the expansion\'s, unless the look names a custom module (nodeCount null)',
+                    'prop clearance (C47): every full entry\'s prop node (and everything under it) clears the rest of its own show figure (every ' +
+                        'visible mesh but the holding hand\'s, for a hand hold) by 6 mm with no crossing on its stance, idle and tic, unless the ' +
+                        'contact (body part @ clip) is listed exactly in agent-roster\'s KNOWN_CONTACT (sage only today; a new contact fails, ' +
+                        'and a listed one goes when its fix lands)',
+                    'orbiting props: a full entry whose prop holds orbitR has it ride the right forearm, 1.5 cm or more off the right hand ' +
+                        'and forearm over the idle, the intro, the lock-in, the MVP pose and every slot clip'
+                ]),
                 // V2.3 (contract v1): the stub flag (WP2, WP8)
                 lookStub: 'resolve(id).stub is true when the agent has no entry or its entry has a truthy stub key (any truthy stub makes an entry ' +
                     'a stub); a stub entry carries only stubFields and resolves from its role\'s defaults; full entries carry no stub key',
@@ -28750,11 +28770,16 @@
                 // V2.3 (contract v1): bot verbs (C41) and the roster colour rules (G8, E5)
                 botVerbs: Object.freeze(['flashPeek', 'slowEntry', 'smokeChoke']),
                 botVerbsRule: 'V23.CONTRACT.botVerbs gives each verb its one pool (flashPeek sniper, slowEntry armored, smokeChoke standard; no ' +
-                    'rusher verb: the rusher push is every rusher\'s, by pool); resolve(id).bot.verbs defaults to design 10\'s rule over the c, q ' +
+                    'rusher verb: the rusher push is every rusher\'s, by archetype); resolve(id).bot.verbs defaults to design 10\'s rule over the c, q ' +
                     'and e AGENT_TUNING look tags (standard with a smoke: smokeChoke; sniper with a flash: flashPeek; armored with a groundZone ' +
                     'whose slowMs > 0: slowEntry; else []), stubs included; an entry\'s own verbs must be distinct verbs of its own pool (define ' +
                     'rejects others); validate() rule verbs reports a full entry whose verbs differ from the rule; an agent-mode verb cast sends ' +
-                    'botCue(enemy, \'sig.\' + verb) and no windup.flash for the same cast',
+                    'botCue(enemy, \'sig.\' + verb) and no windup.flash for the same cast. ' +
+                    // V2.3 (contract v1, integration review): C41's rules for WP8's agent mode (M2), recorded for WP8m2
+                    'WP8\'s agent mode (C41): per-agent behaviour reads V23.core.resolve(enemy.agentId).bot.verbs (cached: a tick allocates ' +
+                    'nothing); the verbs are never gated by agentIdentity (only the visuals take BOTUTIL\'s _identity(), so play never changes ' +
+                    'with a visual setting) and never read in classic or under the Ranked pin; the rusher push is gated by enemy.archetype === ' +
+                    '\'rusher\', not by verbs',
                 palette: 'validate() rule palette on full entries (stubs exempt): base Lab dE76 >= 10 for every pair, >= 15 when the pair shares ' +
                     'a rig or a bot pool; glow dE76 >= 10 for a pair whose bases are within 25. V23.core._paletteRules(list) -> [{ id: \'a/b\', ' +
                     'rule: \'palette\', msg }] (private, pure data) runs them on any list of { id, rig, pool, base, glow } (sRGB hex)',
@@ -28776,11 +28801,17 @@
                 ]),
                 botUtilStream: 'tacticalDirector.botUtilStream() = V23.rand(0x51ED0006): the random source while the hazard pool builds entries 6-9 ' +
                     '(past V2.2\'s 6) at boot, so their uuids take no draw from the game\'s stream',
-                // V2.3 (contract v1): private members other blocks call, and the one sanctioned random site
+                // V2.3 (contract v1): private members other blocks call, and the two sanctioned random sites (integration review: the
+                // quiet markers are the only one inside V2.3 blocks, which v23-static checks; WP8's R8 region swap is the other)
                 privates: Object.freeze([
                     'V23.core._quiet(fn) -> fn\'s result: runs fn while the game\'s random source is a V23.rand stream (three.js uuids) and restores ' +
-                        'it; the CORE quiet markers are the only V2.3 code that names it (save, swap, restore; never a call)',
-                    'V23.bots._sync(): BOTKIT\'s identity sync, called by CORE\'s applySettings on an identity change from any path',
+                        'it; the CORE quiet markers are the only Math.random site in V2.3 blocks (save, swap, restore; never a call; v23-static ' +
+                        'checks the blocks)',
+                    'the second sanctioned Math.random site, outside the blocks: WP8\'s region R8.initBotAbilities3D saves Math.random (v23mr), ' +
+                        'swaps in tacticalDirector.botUtilStream() for the hazard pool\'s entries 6-9 (past V2.2\'s 6) and restores it in a finally ' +
+                        'block (save, swap, restore; never a call; see botUtilStream)',
+                    'V23.bots._sync(): BOTKIT\'s identity sync, called by CORE\'s applySettings on an identity change from any path (the first ' +
+                        'switch-on\'s call included: startSwitch); never by core.init (H2)',
                     'V23.core._paletteRules(list) and V23.parts._prims(look, tier): see palette and parts'
                 ]),
                 hooks: Object.freeze(['H29.9: the High Fidelity flash adapter for a bot hazard (make_flash ADAPT.hazard) adds the orb\'s flight offset ' +
@@ -28793,7 +28824,11 @@
                     'core.resolve after core.warmVm; agentParts.define at load is not a V23 call and is not recorded',
                 renderPose: 'V23.stage.renderPose(agentId, rect, clip, ms): the clip holds its last frame until renderPose(null), which stops it ' +
                     '(or the element goes); a call with the same pose keeps its time',
-                kitRep: 'V23.bots.kitRep(enemy, rec): rec = { agentId | lookIdx, d?, orb? }: the recorded agent or look index, the dissolve d and the windup orb',
+                // V2.3 (contract v1, integration review): with the null and identity-off returns BOTKIT's kitRep makes
+                kitRep: 'V23.bots.kitRep(enemy, rec) -> bool: rec = { agentId | lookIdx, d?, orb? }: the recorded agent or look index, the dissolve d ' +
+                    'and the windup orb (absent: 0 and false); kitRep(enemy, null) clears the override (with identity on or off) and returns true; ' +
+                    'starting one returns false and changes nothing while identity is off, or for an agent or look index outside AGENT_ORDER; ' +
+                    'false for no enemy',
                 // V2.3 (contract v1): first person (the M1 gate's item h, E8, E10)
                 fpState: 'V23.fp.state getters: rest (the rest group while it waits for an agent\'s draw, else null), restDrawn, setsDrawn (the ' +
                     'agents whose current set is drawn by either path), lateSets (sets built at once by the fallback), sharedMs, fillMs, ' +
@@ -28814,7 +28849,9 @@
                     'cup while the support hand is otherwise away; V23.vm.state.hold (0..1) and gripPose (bool) are test data; identity off ' +
                     'keeps GRIP everywhere',
                 // V2.3 (contract v1): the staged builder and the boot (E8)
-                boot: 'V23.core.init (H2) builds the kit superset (with the part pool and the bots\' sync) and the active agent\'s first-person ' +
+                // V2.3 (contract v1, integration review): H2 makes no bots' sync (bootBuild never calls V23.bots._sync; only the
+                // switch-on's call and applySettings do: see switchOn and privates)
+                boot: 'V23.core.init (H2) builds the kit superset (with the part pool) and the active agent\'s first-person ' +
                     'set only, and draws nothing (the warm-up\'s tagged draws compile and upload them); the boot tail (the active agent\'s show ' +
                     'and world LODs) is built whole by the first stagedStep (frame 1); the other agents\' sets are staged units (queue key ' +
                     '<agent>|fp); warmPost (H3d) builds and draws every queued set (flush boot) when identity is on and the start screen is skipped',
@@ -28822,9 +28859,15 @@
                     'the picker or menu open, a buy phase), switch-on phases (one a frame, in a staged state, identity on), then queued units ' +
                     'within min(3 ms, 0.15 x the median frame); never in live combat; stats.state bits 1 menu, 2 picker, 4 post-round, 8 dead, ' +
                     '16 killcam, 32 Match buy phase (the settings panel is not a staged state)',
-                uploads: 'staged uploads: at most 256 KB a frame and over any 3 consecutive frames (the boot tail, switch-on frames and staged ' +
-                    'steps alike); a mesh whose unsent buffers pass 256 KB is sent a vertex attribute a draw (quiet scratch meshes ' +
-                    'v23UpAttr), then drawn with its index; uploadDraw keeps the drawn BufferAttributes (a WeakSet) and draws chunks on layer 31',
+                // V2.3 (contract v1, integration review): the boot tail is not capped (runTail builds both LODs whole through
+                // finishJob and counts their bytes after: winAdd); it stays under 256 KB only by measurement
+                uploads: 'staged uploads: switch-on frames and staged steps send at most 256 KB a frame and over any 3 consecutive frames (an ' +
+                    'upload that would pass it waits for a later frame); the boot tail is built and drawn whole in frame 1 (runTail, no byte ' +
+                    'cap) and is measured, not capped: its bytes open the window (winAdd), and identity-budget asserts the boot agent\'s tail ' +
+                    'frame at <= 256 KB (about 226 KB today: 225,972 B for jett\'s role-default show and world LODs); no check holds another ' +
+                    'agent\'s show + world first upload to 256 KB; a mesh whose unsent buffers pass 256 KB is sent a vertex attribute a draw ' +
+                    '(quiet scratch meshes v23UpAttr), then drawn with its index; uploadDraw keeps the drawn BufferAttributes (a WeakSet) and ' +
+                    'draws chunks on layer 31',
                 queue: 'nextKey order: a pending killcam\'s ghost (the dead player\'s world LOD) -1, the highlighted agent\'s show LOD 0 and ' +
                     'its first-person set 0.5, the active agent\'s world LOD 1, first-person sets 1.5 + roster index, role-filter neighbours\' ' +
                     'show LODs 2, roster order 10+',
@@ -28836,7 +28879,11 @@
                     'then one phase a frame in staged states: fpArms, fpPlan, fpPose (a pose a frame), fpShared, fpCast (half, planL, planR, ' +
                     'castL, castR), fpBuild, fpApply (FP held, nothing drawn), fpUp (the warm set in chunks within the 256 KB window); then ' +
                     'the show and world LODs and the other sets as ordinary units; turned off part way it keeps its phases and resumes when ' +
-                    'turned on again',
+                    'turned on again; ' +
+                    // V2.3 (contract v1, integration review): the unit names stats.switchOn.frames records (EP-B)
+                    'stats.switchOn.frames[].unit is the phase name, except fpCast:<unit> (fpCast:half, fpCast:planL, fpCast:planR, ' +
+                    'fpCast:castL, fpCast:castR: a unit a frame), fpUp:attr (a frame whose chunk sends a vertex attribute apart from its ' +
+                    'mesh: drawAttr) and fpUp:wait (a frame the 3-frame window has no room for the next chunk: nothing sent, the phase stays)',
                 coreStats: 'V23.core.stats getters (tests): state, tailPending, tail, switchOn { call, frames [{ phase, unit, ms, bytes, frame }], ' +
                     'done, cancelled, resumed }, switching (a switch-on pending), flush { why: boot, sets, ms, bytes, frame }, fpLeft, yields, ' +
                     'waits, identityBuilt (the kit superset built), lastStep { ms, units, budget, maxUnitMs, beforeLast, key, longest, bytes, waited, win }',
@@ -28863,7 +28910,25 @@
                         'UsageError, USAGE, OPTIONS }; crops and grids are reproducible, full frames are not guaranteed to be',
                     'matrix.js [--role R] [--review file] [--md] [--game file] <log|dir>...: exit 0 when every selected row is green, 1 when ' +
                         'not, 2 on an error; one node --test run per log; a cell is green when every print is ok and its log passed (every ' +
-                        'summary fail 0 and cancelled 0, no top-level not ok); prints V23MATRIX { agent, column, ok, detail }',
+                        'summary fail 0 and cancelled 0, no top-level not ok); it reads the tests\' V23MATRIX { agent, column, ok, detail } lines',
+                    // V2.3 (contract v1, integration review): matrix.js's exports, its review entries and its columns (EP-C)
+                    'matrix.js exports { COLUMNS, REVIEW_COLUMNS, INFO_COLUMNS, ALIASES, parseArgs, readRoster, readLog, runStatus, ' +
+                        'readReview, build, main, UsageError }; runStatus(log) -> \'run passed\', or every reason the log\'s cells are not green ' +
+                        '(failed, cancelled, summaries with no cancelled count, top-level not ok results, prints after its summary, no summary)',
+                    'matrix.js --review file: [{ agent, column, ok, detail, evidence }] or { entries: [...] }, for the two review columns only ' +
+                        '(\'originality review signed off (contact sheet)\': green only from a review entry; \'bot variant drawn and readable in ' +
+                        'red/yellow/purple/cyan\': green only when bot-identity\'s printed cell and the review entry are ok); agent an AGENT_ORDER ' +
+                        'id, ok a boolean, ok true needs a non-empty evidence string; a later entry for a cell replaces an earlier one; any ' +
+                        'other entry is an error (exit 2)',
+                    'V23MATRIX columns: a printed column is one of matrix.js COLUMNS (the 22 DESIGN-extra coverageMatrixColumns, verbatim, in ' +
+                        'order) or the info column \'show LOD hand nodes swap pose geometry by reference\' (read, not a cell); another name, an ' +
+                        'agent outside AGENT_ORDER or a printed originality cell is an error (exit 2); ALIASES reads agent-roster\'s ' +
+                        '\'programs == watermark == V2.2, 0 stalls\' as \'programs == watermark, 0 stalls\' and prints each use (a stopgap ' +
+                        'until that printer is renamed)',
+                    // V2.3 (contract v1, integration review): identity-budget's init script hook (EP-A)
+                    'identity-budget.test.js initPage(opts) (boot\'s initScript, opts its initArg): opts.countRandom true wraps Math.random, ' +
+                        'before any game script, in a counter window.__rand = { n, on } that counts the calls made while on is true and returns ' +
+                        'the real draw (the C2 test: building a look with a custom module takes no draw)',
                     'fp-shots.js view tap-<slot>[@p] (opt-in): the tap clip frozen at p (0.3 by default)',
                     'agent-previews: every preview recipe, base and impact is a V23.stage._recipes key; pilot recipes stay in pilot looks; a ' +
                         'non-tag recipe belongs to one agent; no full look plays one chain on two slots (RECIPES_STRICT=1 holds stubs to it too)'
@@ -28942,7 +29007,9 @@
         //    or the menu's open, a buy phase) is that event's frame: the builder yields it. The boot (H2) builds only the kit
         //    superset and the active agent's first-person set, and draws nothing (the warm-up's tagged draws compile and
         //    upload them); the active agent's show and world LODs are the boot tail, built whole by the first staged step
-        //    (frame 1, before mainMenu.boot opens the menu); the other agents' first-person sets are staged units in the
+        //    (frame 1, before mainMenu.boot opens the menu; V2.3 (contract v1): built and drawn whole, so measured, not capped
+        //    by the 256 KB rules above: about 226 KB for jett's role-default look today, and its bytes open the three-frame
+        //    window; identity-budget checks only the boot agent's); the other agents' first-person sets are staged units in the
         //    menu; a boot that skips the start screen builds and draws them in the warm-up (H3d, behind the loading screen:
         //    the flush 'boot'). V2.3 (EP-B, review 2): sets still queued when play starts (the start screen left early, a
         //    switch-on's staged state ended first) are not built in live play: they wait for the next staged state, and
@@ -29829,7 +29896,9 @@
             function finishJob(J) { const o = { bytes: 0 }; while (!stepJob(J, o)); return o.bytes; }
             // V2.3 (EP-B): the boot tail: the active agent's show and world LODs, built and upload-drawn whole by the first staged
             // step after core.init (frame 1: animate's first call, right after initGame and before mainMenu.boot opens the
-            // menu, so before the menu's first render), whatever the state (the boot's own continuation)
+            // menu, so before the menu's first render), whatever the state (the boot's own continuation). V2.3 (contract v1): no
+            // byte cap: finishJob runs both jobs to their end and their bytes are counted after (winAdd), so the tail frame stays
+            // within 256 KB only by measurement (225,972 B for jett's role-default look; identity-budget asserts the boot agent's)
             function runTail() {
                 const t0 = performance.now(), keys = S.tail;
                 S.tail = null;
