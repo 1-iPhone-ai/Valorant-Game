@@ -32904,14 +32904,269 @@
         // Purpose: data only (V23.core.define entries).
         // Clocks: none (data).
         (V23.looks = V23.looks || {}).INITIATOR = {};
+        // V2.3 (WP14): the Initiator role batch: seven full entries (design 5 as approved in the M2 approvals and the M2 rulings,
+        // final/initiators.js), each preceded by its custom modules (agentParts.define at load, at most two per agent, letters
+        // only, each checked for a false return); every module only emits primitive specs through the cx helpers, at build time
+        // V2.3 (WP14): the Initiator modules' shared helper: plain arithmetic on arrays (no THREE object, no Math.random, no
+        // clock), used only inside the modules' build functions: a unit vector, the XYZ Euler of a frame (three.js's
+        // Euler.setFromRotationMatrix for order XYZ, columns X, Y, Z), the frame whose Y runs along d with its Z facing n, a
+        // point along a direction, two directions perpendicular to a unit vector, and a strap box from a to b whose thickness
+        // faces n (straps, pads and bars that follow a surface or a limb instead of floating off it or cutting into it). The
+        // hand props' STANCE vectors below are the world up in the holding forearm's rest frame in the look's stance pose (the
+        // 'prop' node rides that forearm), so a prop built along it stands or hangs plumb in the stance
+        const _wp14 = Object.freeze({
+            unit: function (v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; },
+            euler: function (X, Y, Z) {
+                if (Math.abs(Z[0]) < 0.9999999) return [Math.atan2(-Z[1], Z[2]), Math.asin(Z[0]), Math.atan2(-Y[0], X[0])];
+                return [Math.atan2(Y[2], Y[1]), Math.asin(Math.max(-1, Math.min(1, Z[0]))), 0];
+            },
+            frame: function (d, n) {
+                const Y = _wp14.unit(d), k = n[0] * Y[0] + n[1] * Y[1] + n[2] * Y[2];
+                const Z = _wp14.unit([n[0] - k * Y[0], n[1] - k * Y[1], n[2] - k * Y[2]]);
+                return _wp14.euler([Y[1] * Z[2] - Y[2] * Z[1], Y[2] * Z[0] - Y[0] * Z[2], Y[0] * Z[1] - Y[1] * Z[0]], Y, Z);
+            },
+            along: function (p, u, s) { return [p[0] + u[0] * s, p[1] + u[1] * s, p[2] + u[2] * s]; },
+            // two unit vectors perpendicular to unit U: A (the reference r made perpendicular) and B = U x A
+            perp: function (U, r) {
+                const k = r[0] * U[0] + r[1] * U[1] + r[2] * U[2], A = _wp14.unit([r[0] - k * U[0], r[1] - k * U[1], r[2] - k * U[2]]);
+                return [A, [U[1] * A[2] - U[2] * A[1], U[2] * A[0] - U[0] * A[2], U[0] * A[1] - U[1] * A[0]]];
+            },
+            strap: function (cx, a, b, w, t, n, bone, slot, x) {
+                const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                return cx.add(Object.assign({ prim: 'box', size: [w, Math.hypot(d[0], d[1], d[2]), t], at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+                    rot: _wp14.frame(d, n), bone: bone, slot: slot }, x || {}));
+            }
+        });
+        // V2.3 (WP14): sovaRig (back: at 'back', slot trim), every piece set on the parka's own shells (the parka preset: 4.5 cm
+        // thick, closed) or the head: (1) a rope coil, torus R 0.07 r 0.016 in trim on bone 1 at chestDiagL (x -0.08, y 1.30),
+        // its ring facing -Z, hung on a dark sash 5 cm wide and 1.2 cm thick, 3 mm or more off the parka, running at 0.62 rad
+        // from the right hip up over the left shoulder and down the back to the tripod case, in straight pieces that follow
+        // the chest, the waist and the shoulder's rounded edge (nothing is clipped to the coil: R5-7); (3) the folded tripod
+        // in a short horizontal case across the lower back (rbox 0.46 x 0.11 x 0.09 r 0.02, trim, with dark end caps), 3 mm
+        // off the parka, its top at y 1.135, nothing above the shoulders (A2); (4) a flat compass dial on the left wrist band
+        // (bone 6, trim: r 0.019, h 0.008, with a tiny dark needle), its axis on the forearm's outward normal toward -Z and
+        // its inner face 3 mm outside the band (C40); (5) the chin strap (L6): two dark straps from under the helmet rim down
+        // in front of the ears to the jaw, and a dark bar under the chin (bone 2), each 3 mm or more off the head and the
+        // crop, no cup. World tier: the case and the sash; no dial, needle or chin strap. Keeps clear of 'quiver or upright
+        // bundle of rods on the back' and 'tall rod or stave rising behind the head' (a low horizontal case), 'any lens or
+        // device in front of or beside an eye' and 'a rangefinder, scope or other optic' (nothing at the eyes), 'archery
+        // bracer or arm guard' and 'glowing piece on the left (bow-arm) forearm' (a 4 cm flat trim disc on the band)
+        if (!agentParts.define('sovaRig', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', W = cx.world, t = 0.045, T = Math.tan(0.62);
+            // the parka's chest shell (y 1.17-1.61, rounded 9 cm) and waist shell faces, front and back
+            const fz = D.chestD / 2 + t, wz = D.chestD * 0.45 + t, zc = fz + 0.009, zw = wz + 0.009, xs = (y) => -0.08 - (y - 1.3) * T;
+            const F = [0, 0, -1], B = [0, 0, 1], st = (a, b, n) => _wp14.strap(cx, a, b, 0.05, 0.012, n, 1, 'dark');
+            // the sash: front waist piece, a slope over the chest shell's rounded lower edge, the chest piece, the shoulder's
+            // rounded edge in three chords (offset 1.25 cm), the top, the back edge, and the same pieces down the back to the case
+            st([xs(1.04), 1.04, -zw], [xs(1.175), 1.175, -zw], F);
+            st([xs(1.17), 1.17, -zw], [xs(1.255), 1.255, -zc], F);
+            st([xs(1.25), 1.25, -zc], [xs(1.52), 1.52, -zc], F);
+            const xt = xs(1.52), e0 = fz - 0.09, ro = 0.1025, arc = (k, sz) => [xt, 1.52 + ro * Math.sin(k * Math.PI / 6), sz * (e0 + ro * Math.cos(k * Math.PI / 6))];
+            for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
+                const a = arc(k, sz), b = arc(k + 1, sz), m = (k + 0.5) * Math.PI / 6;
+                st(a, b, [0, Math.sin(m), sz * Math.cos(m)]);
+            }
+            st(arc(3, -1), arc(3, 1), [0, 1, 0]);
+            st([xs(1.52), 1.52, zc], [xs(1.25), 1.25, zc], B);
+            st([xs(1.255), 1.255, zc], [xs(1.17), 1.17, zw], B);
+            st([xs(1.175), 1.175, zw], [xs(1.14), 1.14, zw], B);
+            // (1) the rope coil on the sash (the sash's front face is 3 mm + 1.2 cm off the chest shell)
+            cx.add({ prim: 'torus', size: [0.07, 0.016], seg: [6, 18], at: [-0.08, 1.3, -(zc + 0.006 + 0.002 + 0.016)], bone: 1, slot: s });
+            // (3) the tripod case across the lower back and its two dark end caps
+            const cz = wz + 0.003 + 0.045;
+            cx.add({ prim: 'rbox', size: [0.46, 0.11, 0.09], r: 0.02, at: [0, 1.08, cz], bone: 1, slot: s });
+            for (const k of [-1, 1]) cx.add({ prim: 'rbox', size: [0.012, 0.115, 0.084], r: 0.005, at: [k * 0.232, 1.08, cz], bone: 1, slot: 'dark' });
+            if (W) return;
+            // (4) the compass dial on the left band: the band module's own radius at 3 cm up the forearm (its _wrist rule)
+            const R0 = AGENT_RIG.rest, el = R0.elbowL, wr = R0.wristL, u = _wp14.unit([el[0] - wr[0], el[1] - wr[1], el[2] - wr[2]]);
+            const len = Math.hypot(el[0] - wr[0], el[1] - wr[1], el[2] - wr[2]), rB = D.fore * 0.85 + 0.15 * D.fore * 0.03 / len + 0.0078;
+            const c = _wp14.along(wr, u, 0.03), n = _wp14.unit([u[2] * u[0], u[2] * u[1], u[2] * u[2] - 1]);
+            const dr = _wp14.frame(n, [-u[0], -u[1], -u[2]]);
+            cx.add({ prim: 'cyl', size: [0.019, 0.019, 0.008], seg: 14, at: _wp14.along(c, n, rB + 0.003 + 0.004), rot: dr, bone: 6, slot: s });
+            cx.add({ prim: 'box', size: [0.016, 0.002, 0.002], at: _wp14.along(c, n, rB + 0.003 + 0.008 + 0.0005), rot: dr, bone: 6, slot: 'dark', tiny: true });
+            // (5) the chin strap: from under the helmet rim (x 0.166, y 1.975), down in front of the ear to the jaw, in to a
+            // bar under the chin; the strap's thickness faces out from the head
+            for (const k of [-1, 1]) {
+                const top = [k * 0.166, 1.975, -0.035], jaw = [k * 0.154, 1.78, -0.055], chin = [k * 0.045, 1.685, -0.09];
+                _wp14.strap(cx, top, jaw, 0.01, 0.008, [k, 0, 0], 2, 'dark');
+                _wp14.strap(cx, jaw, chin, 0.01, 0.008, [k * 0.5, -0.8, -0.3], 2, 'dark');
+            }
+            cx.add({ prim: 'box', size: [0.1, 0.01, 0.012], at: [0, 1.685, -0.09], bone: 2, slot: 'dark' });
+        })) throw new Error('V2.3 (WP14): sovaRig is taken');
+        // V2.3 (WP14): sovaBeacon (prop, hold handL, slot glow): a squat survey puck held in the left hand's fingers: a dark body
+        // cyl r 0.05 h 0.045 with a flat top (no dome, no lens), one horizontal glow ring torus R 0.053 r 0.006 round its middle
+        // (the only glow; 11.8 cm across) and one blunt dark peg under it (the legs folded flush, nothing standing on legs), its
+        // axis on the stance's up (STANCE), so the ring is level in the stance and the idle. Show:
+        // the 'prop' node on the left forearm (cx.propNode); world: bone 6. Keeps clear of 'round prop standing on visible legs
+        // (turret or robot helper)', 'single round lens or dome on the prop (drone eye)', 'cone-headed bolt or arrowhead prop'
+        // and 'owl or bird shapes' (a flat puck, nothing vertical on it)
+        if (!agentParts.define('sovaBeacon', function (cx, p, slot) {
+            const P = cx.propNode('handL'), c = P.at, o = P.o || {}, g = slot || 'glow';
+            const STANCE = _wp14.unit([-0.1025, 0.9488, -0.2989]), rot = _wp14.frame(STANCE, [0, 0, 1]), ring = _wp14.frame(_wp14.perp(STANCE, [1, 0, 0])[0], STANCE);
+            const m = _wp14.along(c, STANCE, -0.02);
+            cx.add(Object.assign({ prim: 'cyl', size: [0.05, 0.05, 0.045], seg: 16, at: m, rot: rot, bone: P.bone, slot: 'dark' }, o));
+            cx.add(Object.assign({ prim: 'torus', size: [0.053, 0.006], seg: [5, 20], at: m.slice(), rot: ring, bone: P.bone, slot: g }, o));
+            cx.add(Object.assign({ prim: 'cyl', size: [0.012, 0.012, 0.03], seg: 8, at: _wp14.along(m, STANCE, -0.0225 - 0.011), rot: rot, bone: P.bone, slot: 'dark' }, o));
+        })) throw new Error('V2.3 (WP14): sovaBeacon is taken');
+        // V2.3 (WP14): Sova slot, the Ridge Surveyor: a tall mountain surveyor in a berry-red quilted parka to the hips and a rounded
+        // brimless berry helmet with a dark chin strap (no cup), dark brown crop; a rope coil on a dark sash across the chest, a
+        // folded tripod in a short case low across the back, a flat compass dial on the left wrist band, and a squat survey puck
+        // with one survey-yellow ring held in the left hand. Nothing at the eyes; nothing rises behind the head.
+        defineAgentLook('sova', {
+            codename: 'Ridge Surveyor',
+            concept: 'A tall mountain surveyor in a berry-red quilted parka and a rounded brimless helmet; a rope coil on a dark strap crosses his chest, a folded tripod case rides low across his back, and he carries a squat survey beacon whose flat ring glows survey yellow.',
+            avoid: ['bow and arrows', 'hood', 'cybernetic eye', 'braid', 'bowstring or bow limbs on the back', 'quiver or upright bundle of rods on the back',
+                'owl or bird shapes, owl drone, bird emblem', 'any lens or device in front of or beside an eye', 'blond hair', 'beard or stubble',
+                'navy coat with white panels and blue glow', 'archery bracer or arm guard', 'bow-draw pose with a hand at the cheek',
+                'cone-headed bolt or arrowhead prop', 'three wall-piercing energy blasts', 'tall rod or stave rising behind the head',
+                'bolt or arrow stuck in a wall', 'glowing piece on the left (bow-arm) forearm', 'blue glow or blue preview light',
+                'round prop standing on visible legs (turret or robot helper)', 'single round lens or dome on the prop (drone eye)',
+                'a rangefinder, scope or other optic carried on the figure (the sova slot\'s recon eye; chamber\'s instrument)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'tall', height: 1.05, shoulderScale: 0.98, hips: 0.98,
+            stance: { kind: 'square', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x9a4a6a, r: 0.6, m: 0.05 }, under: { c: 0x23272b, r: 0.85 }, trim: { c: 0x2b2f33, r: 0.55, m: 0.1 },
+                dark: { c: 0x15181b, r: 0.7 }, skin: { c: 0xe3c2a8, r: 0.55 }, glove: { c: 0x3a3530, r: 0.75 },
+                glow: { c: 0xf5c518, e: 0xd9a400, ei: 1 }, hair: { c: 0x4a3a2c, r: 0.8 } },
+            head: { hair: 'crop', gear: ['helmHalf'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'parka', slot: 'base' }, { m: 'collarFold', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'cargo', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'sovaRig', slot: 'trim' },
+            equipment: [{ m: 'holsterThigh', at: 'thighR', slot: 'dark' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'sovaBeacon', hold: 'handL', slot: 'glow' },
+            motion: { tempo: 0.9, snap: 0.5, sway: 0.4, asym: 0.15 },
+            idle: { style: 'poised', breath: [0.008, 4.4], shift: [7, 10], look: 0.6, hands: 'relaxed', tic: { clip: 'glanceBack', every: [7, 10] } },
+            showroom: { intro: 'lensRise', introMs: 1000, lockIn: 'pointOut', detail: ['back', 'chestDiagL'] },
+            gestures: { c: 'overhandThrow', q: 'overhandThrow.long', e: 'overhandThrow.high', x: 'twoHandChannel' },
+            previews: {  },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'ping', wave: 'sine', base: 1318, intervals: [0, 7, 19], noise: { type: 'bandpass', f: 2600, q: 5 }, attack: 0.002, tail: 0.6, shimmer: 0.2, sub: 0, footwear: 'boot' },
+            bot: { pool: 'sniper', kit: [0, 11, 19], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP14): kayoNullGear (equipment at chestL, side L; slot trim), all of the lineman's worn kit: (1) two flat amber
+        // reflective decals on the hard hat's sides (rbox 0.004 x 0.03 x 0.07, bone 2, 2 mm proud of helmHalf at x +-0.17, y
+        // 1.98; no band round the crown, nothing on its front or back); (2) a slim amber chin cup (rbox 0.06 x 0.035 x 0.04 r
+        // 0.01 at (0, 1.73, -0.125), bone 2) on two dark straps 1.2 cm wide that run from the cup back under the jaw and up
+        // behind the ears to the shell's rim, so the face stays open from brow to chin and no strap comes forward from the ear
+        // to the mouth (no headset-mic read); nothing at the ears; (3) a matte amber field
+        // dish at chestL (a closed lathe bowl r 0.055 facing -Z on a short trim housing, its rim a matte trim torus R 0.055 r
+        // 0.004, bone 1; nothing on the chest glows); (4) a thin dark cable (cyl r 0.006, tiny) from the dish up over the left
+        // shoulder to the pack; (5) amber bands round both upper arms just above the elbow (bones 3 and 5, coaxial with the
+        // sleeve, 1 cm outside it, nothing on bones 4 or 6); (6) hi-vis tape: two open amber bands round the torso at y 1.20 and
+        // 1.31 (in phase with the body shell's facets, 8 mm outside it at the sides and 12 mm at the front, passing behind the
+        // suit's two front seams, which stand 2-4 cm off the chest there) and one round
+        // each shin at y 0.40 (bones 10 and 12, coaxial with the shin, outside the boot shaft's radius). World tier: the cup,
+        // the dish and the torso tape; no decals, straps, cable, rim, arm or shin bands. Keeps clear of 'robot head with side
+        // pods' and 'head shell framing the face like a display' (nothing at the ears or along the face opening), 'round
+        // glowing light in the chest' and 'glowing seams on the body' (the dish and rim are matte trim), 'glowing cable or
+        // conduit along the arms' (a dark cable over the shoulder) and 'military uniform read' (no crown band, no tabs)
+        if (!agentParts.define('kayoNullGear', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', W = cx.world, ez = D.chestD / D.chestW;
+            // the body's spine shell radius at a height (its lathe profile, as the base body builds it)
+            const prof = [[D.waistW * 0.43, 0.98], [D.waistW * 0.5, 1.08], [D.chestW * 0.47, 1.28], [D.chestW * 0.5, 1.44], [D.chestW * 0.44, 1.56]];
+            const rAt = (y) => { for (let k = 1; k < prof.length; k++) if (y <= prof[k][1]) { const a = prof[k - 1], b = prof[k], f = (y - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * f; } return prof[prof.length - 1][0]; };
+            // (6) the torso tape: open bands in phase with the shell's 14 facets, 8 mm out at the sides and 12 mm at the front
+            for (const y of [1.2, 1.31]) {
+                const r0 = Math.max(rAt(y - 0.0175), rAt(y + 0.0175)), r = r0 + 0.008;
+                cx.add({ prim: 'cyl', size: [r, r, 0.035], seg: 14, open: true, scl: [1, 1, (r0 * ez + 0.012) / r], at: [0, y, 0], bone: 1, slot: s });
+            }
+            // (2) the chin cup
+            cx.add({ prim: 'rbox', size: [0.06, 0.035, 0.04], r: 0.01, at: [0, 1.73, -0.125], bone: 2, slot: s });
+            // (3) the dish: a short housing from the chest, a closed lathe bowl facing -Z, a matte rim
+            const dx = -0.13 * (cx.look ? cx.look.shoulderScale : 1), dy = 1.42, dzB = -0.205;
+            cx.add({ prim: 'cyl', size: [0.03, 0.03, 0.035], seg: 12, at: [dx, dy, dzB + 0.0155], rot: [Math.PI / 2, 0, 0], bone: 1, slot: s });
+            cx.add({ prim: 'lathe', pts: [[0.0, 0.0], [0.035, 0.006], [0.055, 0.02], [0.051, 0.024], [0.032, 0.012], [0.0, 0.008]], seg: 16, at: [dx, dy, dzB], rot: [-Math.PI / 2, 0, 0], bone: 1, slot: s });
+            if (W) return;
+            cx.add({ prim: 'torus', size: [0.055, 0.004], seg: [4, 20], at: [dx, dy, dzB - 0.022], bone: 1, slot: s });
+            // (1) the side decals
+            for (const k of [-1, 1]) cx.add({ prim: 'rbox', size: [0.004, 0.03, 0.07], r: 0.001, at: [k * 0.1685, 1.98, 0.01], bone: 2, slot: s, tiny: true });
+            // (2) the cup's straps: from the cup back along under the jaw to below the ear, then up behind the ear to the shell's
+            // rim (a chin strap's run: it never comes forward from the ear toward the mouth)
+            for (const k of [-1, 1]) {
+                const P = [[k * 0.03, 1.715, -0.125], [k * 0.13, 1.72, -0.03], [k * 0.158, 1.79, 0.035], [k * 0.165, 1.88, 0.05], [k * 0.162, 1.975, 0.055]];
+                const N = [[k * 0.3, -0.9, -0.3], [k * 0.7, -0.7, 0.1], [k, 0, 0.2], [k, 0, 0.1]];
+                for (let j = 0; j + 1 < P.length; j++) _wp14.strap(cx, P[j], P[j + 1], 0.012, 0.008, N[j], 2, 'dark');
+            }
+            // (4) the cable: dish, over the left shoulder, into the pack's top
+            const path = [[-0.17, 1.47, -0.2], [-0.245, 1.58, -0.13], [-0.265, 1.625, 0.0], [-0.225, 1.58, 0.15], [-0.12, 1.45, 0.24]];
+            for (let k = 0; k + 1 < path.length; k++) {
+                const a = path[k], b = path[k + 1], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]);
+                cx.add({ prim: 'cyl', size: [0.006, 0.006, l + 0.004], seg: 6, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], rot: _wp14.frame(d, [1, 0, 0]), bone: 1, slot: 'dark', tiny: true });
+            }
+            // (5) the upper-arm bands, 11 cm above the elbow on the sleeve's own axis
+            const R0 = AGENT_RIG.rest;
+            for (const k of [-1, 1]) {
+                const sh = [k * 0.41, 1.52, 0], el = k > 0 ? R0.elbowR : R0.elbowL, u = _wp14.unit([sh[0] - el[0], sh[1] - el[1], sh[2] - el[2]]);
+                const r = D.arm * 1.12;
+                cx.add({ prim: 'cyl', size: [r, r, 0.035], seg: 12, at: _wp14.along(el, u, 0.11), rot: _wp14.frame(u, [0, 0, 1]), bone: k > 0 ? 3 : 5, slot: s });
+            }
+            // (6) the shin tape, on the shin's own axis at y 0.40, outside the leg and the boot shaft's radius
+            for (const k of [-1, 1]) {
+                const kn = [k * 0.17, 0.5, 0], an = [k * 0.18, 0.1, 0], u = _wp14.unit([kn[0] - an[0], kn[1] - an[1], kn[2] - an[2]]), f = 0.1 / 0.4;
+                const r = Math.max(D.shin - (D.shin - D.shin * 0.78) * f + 0.006, D.shin * 0.9 + 0.014 + 0.006);
+                cx.add({ prim: 'cyl', size: [r, r, 0.035], seg: 12, at: [kn[0] + (an[0] - kn[0]) * f, 0.4, 0], rot: _wp14.frame(u, [0, 0, 1]), bone: k > 0 ? 10 : 12, slot: s });
+            }
+        })) throw new Error('V2.3 (WP14): kayoNullGear is taken');
+        // V2.3 (WP14): kayoInsulator (prop, hold hip, slot glow): a ceramic insulator stack hanging at the right hip from a short
+        // trim clip under the belt line: three dark discs cyl r 0.045 h 0.022, 1.2 cm apart, on a trim core rod, amber end caps
+        // cyl r 0.03 h 0.015 (flat ends: no point, no blade) and one warm-white glow ring torus R 0.047 r 0.004 between discs 2
+        // and 3 (the only glow), 0.14 m tall, its inner edge 1.9 cm outside the pelvis and the clip 9 mm under the belt band
+        // (the prop clears the body by 6 mm). Show: the 'prop' node on the pelvis (cx.propNode); world: bone 0. Keeps clear of
+        // 'kunai-style throwing knife' and 'pointed dart or blade prop' (a blunt stack), 'round glowing light in the chest'
+        // (worn at the hip) and 'energy sphere or aura around the body' (one thin ring)
+        if (!agentParts.define('kayoInsulator', function (cx, p, slot) {
+            const P = cx.propNode('hip'), o = P.o || {}, g = slot || 'glow', x = 0.36, z = 0.03;
+            const cyl = (r, h, y, sl, sg) => cx.add(Object.assign({ prim: 'cyl', size: [r, r, h], seg: sg, at: [x, y, z], bone: P.bone, slot: sl }, o));
+            cx.add(Object.assign({ prim: 'box', size: [0.018, 0.034, 0.012], at: [x, 0.949, z], bone: P.bone, slot: 'trim' }, o));
+            cyl(0.03, 0.015, 0.929, 'trim', 12);
+            for (const y of [0.9145, 0.8805, 0.8465]) cyl(0.045, 0.022, y, 'dark', 16);
+            cyl(0.03, 0.015, 0.832, 'trim', 12);
+            cyl(0.01, 0.104, 0.878, 'trim', 8);
+            cx.add(Object.assign({ prim: 'torus', size: [0.047, 0.004], seg: [4, 20], at: [x, 0.8635, z], rot: [Math.PI / 2, 0, 0], bone: P.bone, slot: g }, o));
+        })) throw new Error('V2.3 (WP14): kayoInsulator is taken');
+        // V2.3 (WP14): Kayo slot, the Grid Lineman: a broad power-line worker in one olive insulated suit taped with amber hi-vis bands round
+        // the chest, the upper arms and the shins, an open-face olive hard hat with two small amber side decals and a slim amber
+        // chin cup on thin dark straps, a dark tool belt and pack; a matte amber field dish on the left chest with a dark cable over
+        // the shoulder, and a stack of ceramic insulator discs with one warm-white ring hanging at the right hip. Nothing glows on
+        // the body; nothing at the ears.
+        defineAgentLook('kayo', {
+            codename: 'Grid Lineman',
+            concept: 'A broad power-line worker in a one-piece olive insulated suit taped with amber hi-vis bands round the chest, upper arms and shins, an open-face olive hard hat with amber reflective side decals and a slim amber chin cup on thin dark straps, and a tool belt; a matte amber field dish sits on his left chest strap and a stack of ceramic insulator discs with one warm-white light ring hangs at his right hip.',
+            avoid: ['robot body', 'face screen', 'visor or screen that shows symbols or expressions', 'exposed mechanical joints or pistons in the limbs',
+                'light armour plates over a dark frame', 'glowing seams on the body', 'round glowing light in the chest', 'lettering or slash glyphs',
+                'kunai-style throwing knife', 'hunched war-machine stance', 'downed kneel-and-reboot pose', 'white-and-black armour with indigo glow lines',
+                'pointed dart or blade prop', 'overhand knife-throw pose', 'glowing or overcharged body', 'energy sphere or aura around the body',
+                'glowing cable or conduit along the arms', 'segmented mechanical hands or neck rings', 'stepped mechanical head turns', 'robot head with side pods',
+                'head shell framing the face like a display', 'graphite, blue-grey, light grey or white body', 'indigo or blue-violet glow or preview light',
+                'military uniform read: olive fatigues under a dark vest with gold collar tabs or piping, a cap band, or a headset with a mic',
+                'a codename or concept word taken from the slot character\'s ability names (the replay tag and the kill recap print the codename beside the slot name)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'broad', height: 1, shoulderScale: 1.08, hips: 1.02,
+            stance: { kind: 'square', weight: 'centre', carry: 'folded' },
+            palette: { base: { c: 0x474a2a, r: 0.75, m: 0.05 }, under: { c: 0x383b22, r: 0.85 }, trim: { c: 0xf2a541, r: 0.5, m: 0.1 },
+                dark: { c: 0x121418, r: 0.6, m: 0.2 }, skin: { c: 0x5e3d2b, r: 0.55 }, glove: { c: 0x1f2228, r: 0.45 },
+                glow: { c: 0xffe8c0, e: 0xf0c890, ei: 1 } },
+            head: { hair: null, gear: ['helmHalf'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'compressionSuit', slot: 'base' }, { m: 'collarFold', slot: 'base' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'packSmall', slot: 'dark' },
+            equipment: [{ m: 'kayoNullGear', at: 'chestL', slot: 'trim' }, { m: 'beltPouches', at: 'belt', slot: 'dark' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'kayoInsulator', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 0.85, snap: 0.9, sway: 0.2, asym: 0.1 },
+            idle: { style: 'restless', breath: [0.007, 3.8], shift: [8, 11], look: 0.3, hands: 'fist', tic: { clip: 'checkAmpoule', every: [6, 9] } },
+            showroom: { intro: 'linemanTurn', introMs: 1000, lockIn: 'nodSquare', detail: ['head', 'chestL'] },
+            gestures: { c: 'underhandLob', q: 'overhandThrow', e: 'sideFlick', x: 'twoHandChannel.chest' },
+            previews: { x: { recipe: 'pulseRings', scale: 1 } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'digital', wave: 'square', base: 440, intervals: [0, 3, 7, 10], noise: { type: 'highpass', f: 4500, q: 1 }, attack: 0.001, tail: 0.3, shimmer: 0.1, sub: 0.1, footwear: 'heavy' },
+            bot: { pool: 'sniper', kit: [0, 15, 19], accent: 'glow', verbs: ['flashPeek'] },
+            mvp: 'guardPlant'
+        });
         // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
         // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.INITIATOR until the role batch replaces each line
-        defineAgentLook('sova', { stub: true, codename: 'Ridge Surveyor', avoid: ['bow and arrows', 'hood', 'cybernetic eye', 'braid'],
-            palette: { base: { c: 0x2f4a66, r: 0.55, m: 0.15 }, trim: { c: 0xe8e4da, r: 0.4, m: 0.5 }, glow: { c: 0x57a8ff, e: 0x57a8ff, ei: 0.9 }, skin: { c: 0xe3c2a8, r: 0.55 } },
-            bot: { pool: 'sniper', kit: [0, 11, 21] } });
-        defineAgentLook('kayo', { stub: true, codename: 'Null Lineman', avoid: ['robot body', 'face screen'],
-            palette: { base: { c: 0x3a3f4b, r: 0.55, m: 0.15 }, trim: { c: 0xf2a541, r: 0.4, m: 0.5 }, glow: { c: 0x7c83ff, e: 0x7c83ff, ei: 0.9 }, skin: { c: 0x5e3d2b, r: 0.55 } },
-            bot: { pool: 'sniper', kit: [0, 2, 19] } });
         defineAgentLook('skye', { stub: true, codename: 'Grove Warden', avoid: ['animal companions', 'braid', 'leaf cloak'],
             palette: { base: { c: 0x5d6b3a, r: 0.55, m: 0.15 }, trim: { c: 0xc8a46e, r: 0.4, m: 0.5 }, glow: { c: 0x7ee08a, e: 0x7ee08a, ei: 0.9 }, skin: { c: 0xb07a52, r: 0.55 } },
             bot: { pool: 'sniper', kit: [3, 11, 17] } });
