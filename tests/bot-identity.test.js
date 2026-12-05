@@ -32,6 +32,10 @@
 //    and a save from an earlier life is dropped after a respawn;
 //  - steady frames (bots moved inside their chunks) upload no kit bytes; programs == watermark, 0 stalls, no page errors.
 // ROLE=<role> (design 17.1) narrows the per-agent kit mask rows to that role's agents; the pool checks stay whole.
+// V2.3 (EP-C, coordinator item C37): each of those agents prints its coverage-matrix cell 'bot variant drawn and readable in
+// red/yellow/purple/cyan': drawn = its kit mask holds on every tier and the four highlight colours' rest, page and kit
+// colours follow enemyPartPalette; its readability is the coordinator's review of the bot sheet (tests/tools/matrix.js
+// needs both).
 // (tests/bot-identity-switch.test.js boots with Agent Identity off and switches it on in play.)
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -72,6 +76,8 @@ const hexHue = (h) => hueOf((h >> 16) & 255, (h >> 8) & 255, h & 255);
 // and the forced content tier, if any, saved before the game reads it
 const TIER = process.env.BOT_IDENTITY_TIER || null;
 const ROLE = process.env.ROLE ? process.env.ROLE.toUpperCase() : null;
+// V2.3 (EP-C): a coverage-matrix cell (tests/tools/matrix.js reads them)
+const matrix = (agent, column, ok, detail) => console.log('V23MATRIX ' + JSON.stringify({ agent, column, ok: !!ok, detail: detail === undefined ? '' : detail }));
 const INIT = (tier) => {
     Element.prototype.requestPointerLock = function () {}; document.exitPointerLock = function () {};
     if (tier) try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.contentTierMode = tier; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {}
@@ -429,6 +435,14 @@ test(`bot identity (${TIER ? TIER + ' content tier' : 'the machine\'s content ti
     const badMask = [], rows = masks.filter((m) => !ROLE || m.role === ROLE);
     assert.ok(rows.length > 0, `agents to check${ROLE ? ' for ROLE ' + ROLE : ''}`);
     for (const m of rows) for (const t of m.tiers) if (m.kit.length && (!t.bits.length || !t.held || !t.exact)) badMask.push(m.id + '/' + t.tier + ' kit ' + m.kit + ' bits ' + t.bits);
+    // V2.3 (EP-C, C37): the bot-variant cell per agent, before the assertion (a red cell shows): drawn on every tier and in
+    // the four highlight colours; readability: the coordinator's review
+    const coloursOk = ['red', 'yellow', 'purple', 'cyan'].every((mode) => kits.colours[mode] && kits.colours[mode].ok);
+    for (const m of rows) {
+        const bad = badMask.filter((b) => b.startsWith(m.id + '/'));
+        matrix(m.id, 'bot variant drawn and readable in red/yellow/purple/cyan', coloursOk && bad.length === 0,
+            `drawn (${m.pool}, kit [${m.kit.join(', ')}], tiers ${m.tiers.map((t) => t.tier + ' [' + t.bits.join(' ') + ']').join(', ')}${coloursOk ? '' : '; highlight colours do not follow enemyPartPalette'}${bad.length ? '; ' + bad.join('; ') : ''}); readability: review`);
+    }
     assert.deepEqual(badMask, [], `every agent kit draws on every tier, only modules the tier holds, the kit itself where it can (${rows.length} agents${ROLE ? ', ROLE ' + ROLE : ''})`);
     // and two agents of one pool never draw the same kit on a tier (Low's stand-ins included; every pool, whatever ROLE)
     const same = [];
