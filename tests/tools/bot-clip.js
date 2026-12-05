@@ -1,0 +1,232 @@
+#!/usr/bin/env node
+'use strict';
+// V2.3 (WP8): a screenshot sequence of an agent-mode rusher (Bot Utility 'agent', design 10) winding up, throwing its
+// flash at the corner it is heading for and pushing through that corner when the flash pops. A tool, not a test.
+// One boot of the V2.3 build (GAME_FILE to override) at deviceScaleFactor 2, Medium quality, Wave on Ascent, one rusher,
+// wingmen off. The game's own frame loop is stopped and play is stepped here, as the tests' __det driver does: 60 Hz
+// ticks of game time (updateEnemies, updateEnemyAnimation, tacticalDirector.updateBotAbilities) with performance.now,
+// Date.now and Math.random fixed, so the run is the same every time. After the chosen ticks the world is drawn twice:
+// from a vantage beside the corner (it sees the bot, the corner and the push) and from your eye (where the bot is out
+// of sight until the push). Only the 3D canvas is captured (the HUD is hidden for the run).
+//   --orb-standin   while BOTMOTION's windup pose is a stub (WP7 lands it), show the windup with BOTKIT's windup-orb
+//                   protocol (enemy.v23Orb, kit module 23 in the bot's right hand): V23.bots.windup is wrapped for this
+//                   run only to set it from 0 < code, t < 1. Off by default; the files say which was used.
+// Output (<out>): NNN-<phase>-<ms>.png (the vantage; ms from the decision), eye-<phase>.png (your view at the decision,
+// the throw, the pop and mid-push) and clip.json (the events, their game times and the positions).
+// Usage: NODE_PATH=tests/node_modules node tests/tools/bot-clip.js [--out <dir>] [--size 640x360] [--every 3]
+//        [--orb-standin] [--quality medium]
+const path = require('path'), fs = require('fs');
+const { chromium } = require('playwright');
+const REPO = path.resolve(__dirname, '..', '..');
+const GAME = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.html');
+const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
+const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : d; };
+const flag = (k) => process.argv.indexOf('--' + k) > 0;
+if (flag('help')) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n')); process.exit(0); }
+const OUT = path.resolve(arg('out', path.join(REPO, 'tests', 'out', 'bot-clip')));
+const [W, H] = arg('size', '640x360').split('x').map(Number);
+const EVERY = Math.max(1, +arg('every', 3));
+const STANDIN = flag('orb-standin');
+const QUALITY = arg('quality', 'medium');
+
+// In the page: the stepped driver, the scene, the vantage and the event record
+const PAGE = () => {
+    const S = window.__clip = { k: 0, events: [], T0: 0, el: 0, rows: [] };
+    // the game's own frames stop (its next requestAnimationFrame is kept, never run): play is stepped from here
+    window.requestAnimationFrame = () => 0;
+    // the sound buffers made on first use take Math.random calls: made before the seeded numbers (as the tests do)
+    const ctx = soundFX.ensureContext && soundFX.ensureContext();
+    if (ctx) {
+        soundFX._ensureReverb(ctx);
+        if (!soundFX._noiseBuffer || soundFX._noiseBuffer.sampleRate !== ctx.sampleRate) {
+            const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = b.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+            soundFX._noiseBuffer = b;
+        }
+    }
+    S.T0 = Math.ceil(performance.now() / 1000) * 1000 + 1e6;
+    let seed = 20221;
+    performance.now = () => S.T0 + S.el;
+    Date.now = () => 1.7e12 + S.T0 + S.el;
+    Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    gameClock = S.T0; gameTime = S.T0;
+    window.__tick = (n) => {
+        for (let i = 0; i < n; i++) {
+            game.health = 100; game.shield = 50; game.isDead = false;
+            S.el += 1000 / 60;
+            const now = S.T0 + S.el;
+            gameClock = now; gameTime = now;
+            updateEnemies(now, 1 / 60);
+            updateEnemyAnimation(1 / 60);
+            tacticalDirector.updateBotAbilities(1 / 60, gameNow());
+            S.k++;
+            const e = S.e;
+            if (e) {
+                // every BOTUTIL event this tick (the pop and the push share one), from the newest back to the last seen
+                const U = V23.util._stats.log, add = [];
+                for (let j = U.length - 1; j >= 0 && U[j] !== S.lastLog; j--) add.unshift(U[j]);
+                if (add.length) S.lastLog = add[add.length - 1];
+                for (const q of add) if (q[1] === e.slot) S.events.push([S.k, q[0], q[2], +(q[3] - S.T0).toFixed(1)]);
+                S.rows.push([S.k, +e.mesh.position.x.toFixed(3), +e.mesh.position.z.toFixed(3), e.botCast ? e.botCast.kind : '', e.aiState || '', e.dashUntil > gameNow() ? 1 : 0, e.hasSight ? 1 : 0]);
+            }
+        }
+        return S.k;
+    };
+    // the scene: Wave on Ascent, wingmen off, every bot out but one rusher, out of your sight, whose route to you turns a
+    // corner 3-10 m away that you can see (the bot-utility test's spot rule)
+    window.__scene = (standin) => {
+        tacticalEnhancements.toggleWingmanAI(false);
+        if (game.gameMode !== 'wave') tacticalDirector.setGameMode('wave');
+        if (game.mapPreset !== 'ascent') rebuildMapPreset('ascent');
+        for (const o of enemyObjects) { o.isActive = false; o.hit = true; o.renderActive = false; if (o.broadKeys) actorBroadphase.remove(o); }
+        for (const h of tacticalDirector.botHazardsPool) { h.inUse = false; h.detonated = false; h.group.visible = false; }
+        tacticalDirector.lastBotAbilityCastAt = 0;
+        game.botAbilityAI = true;
+        game.userSettings.botDifficulty = 'gold';
+        game.userSettings.botUtility = 'agent';
+        const L = mapLayout(), cc = characterController;
+        cc.position.set(L.start.x, cc.standHeight, L.start.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        camera.position.copy(cc.position);
+        camera.rotation.set(0, 0, 0, 'YXZ');
+        V23.util.cancelWindups();
+        const p = cc.position, eye = new THREE.Vector3(p.x, p.y - 0.2, p.z), tmp = [];
+        let spot = null;
+        for (let d = 10; d <= 18 && !spot; d += 1) for (let k = 0; k < 32 && !spot; k++) {
+            const a = k * Math.PI / 16;
+            const v = new THREE.Vector3(p.x + Math.sin(a) * d, 0, p.z - Math.cos(a) * d), w = v.clone();
+            resolveEnemyMapCollision(w, 0.75);
+            if (w.distanceTo(v) > 1e-6) continue;
+            const t = new THREE.Vector3(v.x, 1.38, v.z);
+            if (agentSystem.hasWallLineOfSight(eye, t, eye.distanceTo(t))) continue;
+            const n = navGrid._plan(v.x, v.z, p.x, p.z, tmp);
+            if (n < 2) continue;
+            const c = tmp[0], dc = Math.hypot(c.x - v.x, c.z - v.z);
+            if (dc < 3 || dc > 10) continue;
+            const ct = new THREE.Vector3(c.x, 1.65, c.z);
+            if (!agentSystem.hasWallLineOfSight(eye, ct, eye.distanceTo(ct))) continue;
+            spot = [v.x, v.z, c.x, c.z];
+        }
+        if (!spot) return null;
+        const e = S.e = enemyObjects[0];
+        activateEnemy(e, spot[0], 0, spot[1], 'rusher');
+        e.nextAbilityAt = gameNow() + 600; e.repositionAt = Infinity; e.nextFlankAt = Infinity;
+        S.hold = [spot[0], e.mesh.position.y, spot[1]];
+        // the windup-orb stand-in (see the header): BOTKIT's protocol, set from the windup pose calls
+        if (standin) {
+            const real = V23.bots.windup;
+            V23.bots.windup = function (en, code, t) { en.v23Orb = code > 0 && t < 1; en.colorDirty = true; return real.apply(this, arguments); };
+        }
+        // your eye toward the corner
+        camera.rotation.set(0, Math.atan2(-(spot[2] - p.x), -(spot[3] - p.z)), 0, 'YXZ');
+        if (cc.targetRotation) cc.targetRotation.y = camera.rotation.y;
+        // the vantage: in front of the bot (toward you, where its right hand and the windup orb face), 5.5 m from the
+        // middle of the bot and its corner, 3 m up: the first direction, from straight ahead outwards in 15 degree
+        // steps, that sees both
+        const mid = new THREE.Vector3((spot[0] + spot[2]) / 2, 1.2, (spot[1] + spot[3]) / 2);
+        const cam = S.cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 300);
+        const fwd = Math.atan2(p.x - spot[0], p.z - spot[1]);
+        let best = null;
+        for (let k = 0; k < 24 && !best; k++) {
+            const a = fwd + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 12, vp = new THREE.Vector3(mid.x + Math.sin(a) * 5.5, 3, mid.z + Math.cos(a) * 5.5);
+            const ok = [[spot[0], 1.2, spot[1]], [spot[2], 1.6, spot[3]]].every(([x, y, z]) => { const t = new THREE.Vector3(x, y, z); return agentSystem.hasWallLineOfSight(vp, t, vp.distanceTo(t)); });
+            if (ok) best = vp;
+        }
+        cam.position.copy(best || new THREE.Vector3(mid.x, 14, mid.z + 0.01));
+        cam.lookAt(mid);
+        return { spot, vantage: [cam.position.x, cam.position.y, cam.position.z], fromAbove: !best, you: [p.x, p.z] };
+    };
+    // hold the bot until its decision (out of your sight), as the test does
+    window.__step = (n) => {
+        const e = S.e;
+        for (let i = 0; i < n; i++) {
+            if (!S.decided && e.botCast) S.decided = S.k;
+            if (!S.decided && S.k > 0 && e.nextAbilityAt && e.nextAbilityAt !== S.firstTimer && S.firstTimer !== undefined) S.decided = S.k;
+            if (S.firstTimer === undefined) S.firstTimer = e.nextAbilityAt;
+            if (!S.decided) { e.mesh.position.set(S.hold[0], S.hold[1], S.hold[2]); e.poseDirty = true; syncEnemyBroadphase(e); }
+            __tick(1);
+            // what BOTKIT has for the bot a tick into its windup (the kit's state, the orb flag, the page's kit)
+            if (S.decided && !S.kit && S.k > S.decided) S.kit = { on: V23.bots._state.on, built: V23.bots._state.built, kitWrites: V23.bots._stats.kitWrites, orb: e.v23Orb === true, pageKit: !!(e.page && e.page.kit), agentId: e.agentId, lookIdx: e.lookIdx };
+        }
+        return { k: S.k, cast: S.e.botCast ? S.e.botCast.kind : '', ai: S.e.aiState, decided: S.decided || 0 };
+    };
+    // draw the world from the vantage or your eye into the canvas
+    window.__draw = (which) => {
+        packEnemyBatches();
+        if (typeof packTargetBatches === 'function') packTargetBatches();
+        const cam = which === 'eye' ? camera : S.cam;
+        if (which === 'eye') { camera.position.copy(characterController.position); camera.updateMatrixWorld(); }
+        cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+        renderer.setRenderTarget(null);
+        renderer.render(scene, cam);
+        return true;
+    };
+};
+
+(async () => {
+    fs.mkdirSync(OUT, { recursive: true });
+    for (const f of fs.readdirSync(OUT)) if (/\.(png|json)$/.test(f)) fs.unlinkSync(path.join(OUT, f));
+    const browser = await chromium.launch({ args: LAUNCH_ARGS });
+    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    await page.addInitScript(() => { window.__skipMainMenu = true; Element.prototype.requestPointerLock = function () {}; document.exitPointerLock = function () {}; });
+    await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ body: THREE_JS, contentType: 'application/javascript' }));
+    await page.route((url) => !url.href.startsWith('file:') && !url.href.startsWith('https://cdnjs.cloudflare.com'), (r) => r.abort());
+    await page.goto('file://' + GAME, { timeout: 300000 });
+    await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0, null, { timeout: 300000 });
+    const frames = async (n) => { const f0 = await page.evaluate(() => frameIndex); await page.waitForFunction(([f0, n]) => frameIndex >= f0 + n, [f0, n], { timeout: 120000, polling: 20 }); };
+    await page.evaluate((q) => setQualitySettings(q), QUALITY);
+    await frames(12);
+    await page.evaluate(PAGE);
+    // only the 3D canvas: every other element hidden (the HUD, the minimap, notifications)
+    await page.evaluate(() => {
+        renderer.domElement.setAttribute('data-clip', '1');
+        const st = document.createElement('style');
+        st.textContent = 'body * { visibility: hidden !important; } canvas[data-clip] { visibility: visible !important; }';
+        document.head.appendChild(st);
+    });
+    const scene = await page.evaluate((s) => __scene(s), STANDIN);
+    if (!scene) throw new Error('no occluded spot with a corner on its route');
+    console.log('scene', JSON.stringify(scene));
+    const canvas = await page.evaluateHandle(() => renderer.domElement);   // (the first canvas is the minimap's)
+    let n = 0;
+    const shot = async (name, which) => {
+        await page.evaluate((w) => __draw(w), which);
+        const file = path.join(OUT, name + '.png');
+        await canvas.screenshot({ path: file, timeout: 600000 });
+        return file;
+    };
+    // up to the decision (ticked quickly), then every EVERY ticks through the windup, the throw, the pop and the push
+    let st = await page.evaluate(() => __step(1));
+    while (!st.decided && st.k < 400) st = await page.evaluate(() => __step(1));
+    if (!st.decided) throw new Error('no decision in 400 ticks');
+    const kd = st.decided;
+    const phase = (k, ev) => {
+        const pop = ev.find((x) => x[1] === 'pop'), rel = ev.find((x) => x[1] === 'release'), push = ev.find((x) => x[1] === 'push');
+        if (push && k > push[0] + 41) return 'after';
+        if (pop && k < pop[0] + 6 && k >= pop[0]) return 'pop';
+        if (push && k >= push[0]) return 'push';
+        if (rel && k >= rel[0]) return 'throw';
+        return 'windup';
+    };
+    const eyes = {};
+    const sh = async () => {
+        const info = await page.evaluate(() => ({ k: __clip.k, ev: __clip.events, el: __clip.el }));
+        const ph = phase(info.k, info.ev);
+        const ms = Math.round((info.k - kd) * 1000 / 60);
+        const f = await shot(String(n++).padStart(3, '0') + '-' + ph + '-' + (ms >= 0 ? '+' : '') + ms + 'ms', 'vantage');
+        if (!eyes[ph] && ph !== 'after') { eyes[ph] = true; await shot('eye-' + ph, 'eye'); }
+        return f;
+    };
+    await sh();
+    for (let t = 0; t < 110; t += EVERY) { await page.evaluate((e) => __step(e), EVERY); await sh(); }
+    const rec = await page.evaluate(() => ({ events: __clip.events, rows: __clip.rows, T0: __clip.T0, kit: __clip.kit, stats: V23.util._stats, programs: [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls] }));
+    delete rec.stats.log;
+    fs.writeFileSync(path.join(OUT, 'clip.json'), JSON.stringify({ scene, decisionTick: kd, standin: STANDIN, size: [W * 2, H * 2], quality: QUALITY, every: EVERY, events: rec.events, kit: rec.kit, stats: rec.stats, programs: rec.programs, rows: rec.rows, errors }, null, 1));
+    console.log('events', JSON.stringify(rec.events));
+    console.log(n, 'frames in', OUT, 'programs', JSON.stringify(rec.programs), 'errors', JSON.stringify(errors));
+    await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
