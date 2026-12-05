@@ -16,6 +16,17 @@
 // after boot, from its first reload on, V2.3 (gate): WP4 upload-draws every agent's first-person set outside combat, in
 // the boot's warm-up; High Detail turned on after boot, once WP4's own first use of the new hands is out of the way);
 // programs == watermark, 0 stalls.
+// V2.3 (M2): every gun on its own, not one per slot: the rounds that stand in for a magazine (the Bucky's min(missing, 4)
+// shells, the Outlaw's one or two, the Marshal's single round, the Sheriff's pairs and its cylinder swung out and back);
+// magFX through 20 empty reloads on each gun that drops (its class's own mesh, Medium's cap of 4 never passed, a run-out
+// reload keeping its drops; High's 8 on one gun of each other class); a reload cancelled past its drop on each gun
+// (switching refused, no refill, the floor cleared, everything at rest) and the refill timers run out on the game's own
+// clock for one gun of each slot; each gun's whole draw (380 / 280 ms) and a draw cut by a shot (the holster ghost
+// snapped away; the knife's slash replaces its draw and ends the ghost too); each gun's whole inspect and inspects ended
+// by ADS, a cast and a shot; each gun at full ADS exactly at its slot's ADS position; 'classic' equal to V2.2's clips for
+// every gun's tactical and empty reloads, inspect and draw, Enhanced Animations off and on; the moving parts (the Bucky's
+// pump, the Bandit's hammer, High Detail's charging handle and bolt) out with the hand and back exactly, also when their
+// clip is cut short by a shot, ADS, a cast or a cancel; the Judge's own draw ending.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
@@ -187,9 +198,17 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             const alive0 = V23.vm.state.alive, drops0 = V23.vm.state.stats.drops;
             reload();
             const c = vmAnim.clip;
-            const res = { kind: c && c.kind, empty: c && c.empty, dur: c && c.dur, phases: '', hand: false, spare: false, off: false, magHid: false, handMax: 0, handAt: -1, turnMax: 0, turnAt: -1 };
+            const res = { kind: c && c.kind, empty: c && c.empty, dur: c && c.dur, phases: '', hand: false, spare: false, off: false, magHid: false, handMax: 0, handAt: -1, turnMax: 0, turnAt: -1,
+                shellsMax: 0, pushes: 0, magMoved: 0, part: 0 };
             c.start = T;
             const R = V23.vm.state.slots[slot];
+            // V2.3 (M2): the rounds in the hand (how many at most, how many times they went in), how far the slot's magazine
+            // part moved (the Sheriff's swings out as its cylinder), and the gun's moving part (the Bucky's pump; High
+            // Detail's charging handle and bolt when it is on): its largest offset from rest
+            const partId = { bucky: 'pump', operator: 'bolt', marshal: 'bolt', vandal: 'charge', judge: 'charge', ares: 'charge', odin: 'charge', outlaw: 'barrel' }[gun];
+            const part = partId ? (V23.vm._parts(partId) || [])[0] : null;
+            const partAt = part ? new THREE.Vector3(part.rest[0], part.rest[1], part.rest[2]) : null;
+            let shells0 = 0;
             const path = __path((t) => { const p = (t - T) / c.dur; return p > 0 && p < 1 && Math.round(p * 100) % 10 === 0 ? 1 : null; });
             let last = '', hp = null, hq = null;
             __vm(T, T + c.dur + 200, (t, m) => {
@@ -208,7 +227,13 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 if (R && R.spare.visible) res.spare = true;
                 if (V23.vm.state.offModel === w.model) res.off = true;
                 if (R && R.mag && !R.mag.visible) res.magHid = true;
+                const ns = R ? (R.shells[0].visible ? 1 : 0) + (R.shells[1].visible ? 1 : 0) : 0;
+                if (ns < shells0) res.pushes++;
+                shells0 = ns; res.shellsMax = Math.max(res.shellsMax, ns);
+                if (R && R.mag && R.mag.visible && V23.vm.state.phase === 'G') res.magMoved = Math.max(res.magMoved, +R.mag.position.distanceTo(R.restP).toFixed(4));
+                if (part) res.part = Math.max(res.part, +Math.max(part.m.position.distanceTo(partAt), Math.abs(part.m.rotation.x - part.rest[3]), Math.abs(part.m.rotation.z - part.rest[5])).toFixed(4));
             });
+            res.partRest = part ? (part.m.position.x === part.rest[0] && part.m.position.y === part.rest[1] && part.m.position.z === part.rest[2] && part.m.rotation.x === part.rest[3] && part.m.rotation.z === part.rest[5]) : null;
             T += c.dur + 216;
             game.reloading = false;
             settle();
@@ -231,6 +256,8 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 g.tac = reloadOnce(gun, 1);
                 g.tac2 = reloadOnce(gun, 1);
                 g.empty = reloadOnce(gun, 0);
+                // V2.3 (M2): the Bucky with 2 shells missing pushes 2 (min(missing, 4))
+                if (gun === 'bucky') g.tac3 = reloadOnce(gun, 3);
                 g.cls = GUN_DEFS[gun].cls;
             } else {
                 // the knife's R: its 560 ms flourish under the reload lock
@@ -560,6 +587,34 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             res.knife = JSON.stringify(fp.out);
             game.reloading = false;
             settle();
+            // V2.3 (M2): every gun in GUN_ORDER: its tactical (ammo 1) and empty reloads (the magazine and slide sampled with
+            // the gun), its inspect, its draw from another slot; then the knife's inspect
+            for (const gun of GUN_ORDER) {
+                const slot = GUN_DEFS[gun].slot;
+                take(gun);
+                const w = game.weapons[slot];
+                for (const ammo of [1, 0]) {
+                    w.ammo = ammo; game.reloading = false; reload();
+                    const c = vmAnim.clip; c.start = T;
+                    const p = __path(() => 1);
+                    __vm(T, T + c.dur + 100, (t, m) => { p.sample(t, m); p.out.push([w.magazine ? +w.magazine.position.y.toFixed(5) : 0, w.magazine ? w.magazine.visible : 0, w.slide ? +w.slide.position.z.toFixed(5) : 0]); shown += extras(); });
+                    T += c.dur + 116; game.reloading = false;
+                    res[gun + (ammo ? '.tac' : '.empty')] = JSON.stringify(p.out);
+                }
+                inspectWeapon(); vmAnim.clip.start = T;
+                const gp = __path(() => 1); __vm(T, T + 2500, both(gp.sample)); T += 2516;
+                res[gun + '.inspect'] = JSON.stringify(gp.out);
+                switchWeapon(slot === 'rifle' ? 'pistol' : 'rifle'); __vm(T, T + 500); T += 516;
+                switchWeapon(slot); vmAnim.clip.start = T;
+                const dp = __path(() => 1); __vm(T, T + 500, both(dp.sample)); T += 516;
+                res[gun + '.draw'] = JSON.stringify(dp.out);
+            }
+            switchWeapon('knife'); __vm(T, T + 400); T += 416;
+            inspectWeapon(); vmAnim.clip.start = T;
+            const kq = __path(() => 1); __vm(T, T + 2500, both(kq.sample)); T += 2516;
+            res['knife.inspect'] = JSON.stringify(kq.out);
+            game.reloading = false;
+            settle();
             return [res, shown];
         };
         game.userSettings.weaponAnims = 'classic';
@@ -586,16 +641,24 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     });
 
     // a cancelled reload never refills, on the game's own timers (the refill timer runs out with the reload cancelled)
+    // V2.3 (M2): one gun of each slot (the Operator, the Bandit, then the Vandal), each cancelled at once; every refill timer
+    // runs out while they wait
     const until = await evaluate(() => {
-        applyGunDef('vandal'); switchWeapon('rifle'); if (vmAnim.clip) vmAnim.finishClip(game.weapons.rifle);
-        game.reloading = false;
-        const w = game.weapons.rifle; w.ammo = 0;
-        reload();
-        cancelReload();
-        return performance.now() + w.reloadTime * 1000 + 400;
+        let end = 0;
+        for (const gun of ['operator', 'bandit', 'vandal']) {
+            const slot = GUN_DEFS[gun].slot;
+            applyGunDef(gun); switchWeapon(slot); if (vmAnim.clip) vmAnim.finishClip(game.weapons[slot]);
+            game.reloading = false;
+            const w = game.weapons[slot]; w.ammo = 0;
+            reload();
+            cancelReload();
+            end = Math.max(end, performance.now() + w.reloadTime * 1000 + 400);
+        }
+        return end;
     });
     await page.waitForFunction((t) => performance.now() > t, until, { timeout: 120000, polling: 100 });
     assert.deepEqual(await evaluate(() => [game.weapons.rifle.ammo, game.reloading]), [0, false], 'the cancelled reload never refilled');
+    assert.deepEqual(await evaluate(() => [game.weapons.sniper.ammo, game.weapons.pistol.ammo]), [0, 0], 'V2.3 (M2): nor the sniper\'s or the pistol\'s');
 
     // ---- every gun and the knife --------------------------------------------------------------------------------------
     const drop = { rifle: 'rifle', smg: 'rifle', heavy: 'rifle', pistol: 'pistol', sniper: 'sniper' };
@@ -633,12 +696,33 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             // after both)
             if (gun === 'outlaw') assert.deepEqual([g.tac.drops, g.empty.drops], [0, 1], 'Outlaw: the break drops the spent shells but V2.2\'s own');
             if (gun === 'sheriff') assert.deepEqual([g.tac.drops, g.empty.drops], [0, 2], 'Sheriff: the brass falls out on an empty reload');
+            // V2.3 (M2): what stands in for the magazine where there is no swap: the rounds go in by hand, so many at a time
+            // ([most in the hand at once, how many times they went in])
+            if (gun === 'bucky') {
+                assert.deepEqual([g.tac.shellsMax, g.tac.pushes, g.tac3.pushes, g.empty.pushes], [1, 4, 2, 4], 'Bucky: min(missing, 4) shells pushed one at a time (ammo 1, 3, 0)');
+                assert.notEqual(g.tac.path, g.tac3.path, 'Bucky: 2 pushes are not 4');
+            }
+            if (gun === 'outlaw') assert.deepEqual([g.tac.shellsMax, g.tac.pushes, g.empty.shellsMax, g.empty.pushes], [1, 1, 2, 1], 'Outlaw: one shell after one barrel, two after both');
+            if (gun === 'marshal') assert.deepEqual([g.tac.shellsMax, g.tac.pushes, g.empty.shellsMax, g.empty.pushes], [1, 1, 1, 1], 'Marshal: a single round');
+            if (gun === 'sheriff') {
+                assert.deepEqual([g.tac.shellsMax, g.tac.pushes, g.empty.shellsMax, g.empty.pushes], [2, 1, 2, 1], 'Sheriff: two rounds at a time from the side');
+                assert.ok(g.tac.magMoved > 0.03 && g.empty.magMoved > 0.03, `Sheriff: its cylinder (the magazine part) swings out and back (${g.tac.magMoved}, ${g.empty.magMoved})`);
+            }
+            if (kind === 'mag') assert.deepEqual([g.tac.shellsMax, g.empty.shellsMax], [0, 0], `${gun}: no loose rounds in the hand`);
+            // V2.3 (M2): the moving parts (the Bucky's pump; High Detail's charging handle and bolt, built earlier in this
+            // test): out with the hand and back exactly
+            if (g.tac.partRest !== null) for (const k of ['tac', 'tac2', 'empty']) assert.equal(g[k].partRest, true, `${gun} ${k}: its moving part back at rest exactly`);
+            if (gun === 'bucky') assert.ok(g.empty.part > 0.07 && g.tac.part === 0, `Bucky: the pump racks on the empty reload only (${g.tac.part}, ${g.empty.part})`);
+            if (gun === 'operator' || gun === 'marshal') assert.ok(g.tac.part > 1 && g.empty.part > 1, `${gun}: the bolt lifts on both reloads (${g.tac.part}, ${g.empty.part})`);
+            if (['vandal', 'judge', 'ares', 'odin'].includes(gun)) assert.ok(g.empty.part > 0.07 && g.tac.part === 0, `${gun}: the charging handle comes back on the empty reload only (${g.tac.part}, ${g.empty.part})`);
+            if (gun === 'outlaw') assert.ok(g.tac.part > 0.2 && g.empty.part > g.tac.part, `Outlaw: its barrels drop open, wider after both (${g.tac.part}, ${g.empty.part})`);
             status.push({ gun, cls: g.cls, kind, tactical: 'ok', empty: 'ok', drops: g.empty.drops, inspect: g.inspect.dur, hand: Math.max(g.tac.handMax, g.empty.handMax), turn: Math.max(g.tac.turnMax, g.empty.turnMax) });
         }
         assert.equal(g.inspect.kind, 'inspect'); assert.equal(g.inspect.dur, 2400, `${gun}: the inspect lasts 2400 ms`);
         assert.equal(g.inspect.after, null); assert.ok(g.inspect.rest < 1e-6, `${gun}: back at rest after the inspect (${g.inspect.rest})`);
     }
     console.log('V23WP5 ' + JSON.stringify(status));
+    assert.ok(['bucky', 'operator', 'marshal', 'vandal', 'judge', 'ares', 'odin', 'outlaw'].every((x) => r.guns[x].tac.partRest !== null), 'the moving parts were found (the Bucky\'s kit; High Detail\'s, built earlier in this test)');
     // inspects differ per class
     const byCls = {};
     for (const g of Object.values(r.guns)) (byCls[g.cls] = byCls[g.cls] || new Set()).add(g.inspect.path);
@@ -743,6 +827,225 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         return out;
     });
     console.log('V23WP5DRAWS ' + JSON.stringify(draws));
+
+    // ---- V2.3 (M2): every gun in GUN_ORDER and the knife, the rest of design 8's list on each gun ----------------------
+    // magFX through 20 empty reloads (each stepped past its drop, then run out: the class's own mesh, within the tier's cap,
+    // kept on the floor by a reload that runs out; High for one gun of each other class); a reload cancelled past its
+    // drop (switching refused while it runs, no refill, the floor cleared, the magazine, slide and moving parts at rest);
+    // the whole draw from another slot (380 / 280 ms, its parts) and a draw cut by a shot (the holster ghost snapped away;
+    // the knife's slash replaces its draw, which ends the ghost); the whole inspect (its parts) and inspects ended by ADS,
+    // a cast and a shot; then the gun at full ADS sits exactly at its slot's ADS position
+    const every = await evaluate(() => {
+        window.updateEnemies = () => {};
+        window.presentPlayerCamera = () => {};
+        const U = game.userSettings;
+        U.infiniteAmmo = false; U.weaponAnims = 'v23'; U.leftHanded = false;
+        enhancedAnim.set(false);
+        adaptiveSettings.currentQuality = 'medium';
+        const cc = characterController;
+        cc.position.set(0, cc.standHeight, 22); cc.velocity.set(0, 0, 0); camera.position.copy(cc.position); camera.rotation.set(0, 0, 0, 'YXZ');
+        const VS = V23.vm.state;
+        let T = performance.now() + 2e7;
+        const slotOf = (g) => g === 'knife' ? 'knife' : GUN_DEFS[g].slot;
+        const take = (gun) => {
+            if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]);
+            game.reloading = false;
+            if (gun !== 'knife') applyGunDef(gun);
+            switchWeapon(slotOf(gun));
+            if (vmAnim.clip) vmAnim.clip.start = T;
+            __vm(T, T + 500); T += 516;
+            game.reloading = false;
+        };
+        const settle = () => { __vm(T, T + 1600); T += 1616; };
+        const drawn = () => Object.values(VS.meshes).reduce((n, m) => n + (m.visible ? m.count : 0), 0);
+        const moved = () => Object.values(VS.parts).reduce((n, x) => n + x[1], 0);
+        const atRest = (w) => (!w.magazine || (w.magazine.visible && Math.abs(w.magazine.position.y - w.magRestY) < 1e-9)) &&
+            (!w.slide || w.slideRestZ === undefined || Math.abs(w.slide.position.z - w.slideRestZ) < 1e-9);
+        const last = () => [vmAnim.last.px, vmAnim.last.py, vmAnim.last.pz, vmAnim.last.rx, vmAnim.last.ry, vmAnim.last.rz].map((x) => +x.toFixed(4));
+        const burst = (w, n) => {
+            let max = 0;
+            for (let i = 0; i < n; i++) {
+                w.ammo = 0; game.reloading = false; reload();
+                const c = vmAnim.clip; c.start = T;
+                __vm(T, T + 0.32 * c.dur, () => { max = Math.max(max, VS.alive); }); T += 0.32 * c.dur + 16;
+                c.start = T - c.dur;   // it runs out on the next step (finishClip)
+                __vm(T, T); T += 16;
+                game.reloading = false;
+            }
+            return max;
+        };
+        const out = { guns: {} };
+        for (const gun of GUN_ORDER.concat(['knife'])) {
+            const slot = slotOf(gun), o = out.guns[gun] = { slot };
+            take(gun);
+            const w = game.weapons[slot];
+            if (gun !== 'knife') {
+                o.magfx = { cap: VS.cap, max: burst(w, 20), alive: VS.alive, cls: {} };
+                for (const k in VS.meshes) o.magfx.cls[k] = VS.meshes[k].visible ? VS.meshes[k].count : 0;
+                if (['classic', 'operator', 'outlaw', 'sheriff'].includes(gun)) {
+                    adaptiveSettings.currentQuality = 'high';
+                    o.magfx.high = { cap: VS.cap, max: burst(w, 20) };
+                    adaptiveSettings.currentQuality = 'medium';
+                    __vm(T, T + 32); T += 48;
+                    o.magfx.high.backToMedium = VS.alive;
+                }
+                // a reload cancelled past its drop (0.32: the Sheriff's brass at 0.28 is the latest drop)
+                w.ammo = 0; game.reloading = false; reload();
+                const c = vmAnim.clip; c.start = T;
+                __vm(T, T + 0.32 * c.dur); T += 0.32 * c.dur + 16;
+                switchWeapon(slot === 'rifle' ? 'pistol' : 'rifle');
+                o.cancel = { refused: game.activeWeapon === slot && game.reloading, alive: VS.alive };
+                cancelReload();
+                o.cancel.after = { reloading: game.reloading, ammo: w.ammo, alive: VS.alive, rest: atRest(w), off: VS.offModel, parts: moved() };
+                __vm(T, T + 32); T += 48;
+                Object.assign(o.cancel.after, { drawn: drawn(), hand: castFX.group.visible });
+                settle();
+            }
+            // the whole draw from another slot
+            const from = slot === 'rifle' ? 'pistol' : 'rifle';
+            switchWeapon(from); if (vmAnim.clip) vmAnim.clip.start = T; __vm(T, T + 500); T += 516;
+            switchWeapon(slot);
+            let dc = vmAnim.clip, dmax = 0;
+            const dp = [];
+            dc.start = T; V23.vm._ghost.start = T;
+            __vm(T, T + dc.dur + 100, (t) => { dmax = Math.max(dmax, moved()); if (t - T < dc.dur) dp.push(last()); }); T += dc.dur + 116;
+            o.draw = { dur: dc.dur, parts: dmax, after: moved(), path: JSON.stringify(dp), clip: vmAnim.clip ? vmAnim.clip.kind : null };
+            // a draw cut by a shot 40 ms in: the holster ghost goes (the knife's slash replaces its draw: gone by the next step)
+            switchWeapon(from); if (vmAnim.clip) vmAnim.clip.start = T; __vm(T, T + 500); T += 516;
+            switchWeapon(slot);
+            dc = vmAnim.clip;
+            const prev = game.weapons[from].model;
+            o.draw.ghost = VS.ghost === prev && prev.visible;
+            dc.start = T; V23.vm._ghost.start = T;
+            __vm(T, T + 40); T += 56;
+            if (w.maxAmmo) w.ammo = w.maxAmmo;
+            game.lastShot = 0; game.reloading = false;
+            shoot();
+            o.draw.atShot = { ghost: VS.ghost === prev, clip: vmAnim.clip ? vmAnim.clip.kind : null };
+            __vm(T, T); T += 16;
+            o.draw.snapped = { ghost: VS.ghost, visible: prev.visible };
+            game.reloading = false;
+            settle();
+            // the whole inspect, then inspects ended by ADS, a cast and a shot (the knife: its slash)
+            game.reloading = false; inspectWeapon();
+            vmAnim.clip.start = T;
+            let imax = 0;
+            __vm(T, T + 2500, () => { imax = Math.max(imax, moved()); }); T += 2516;
+            o.inspect = { parts: imax, after: moved(), clip: vmAnim.clip ? vmAnim.clip.kind : null };
+            settle();
+            const insp = () => { game.reloading = false; game.lastShot = 0; inspectWeapon(); vmAnim.clip.start = T; __vm(T, T + 300); T += 316; };
+            const ends = {};
+            insp(); game.adsActive = true; __vm(T, T + 32); T += 48; ends.ads = vmAnim.clip ? vmAnim.clip.kind : null;
+            game.adsActive = false; game.adsProgress = 0; settle();
+            insp(); castFX.start('cast', 0x34d399, 'sage.q'); ends.cast = vmAnim.clip ? vmAnim.clip.kind : null;
+            castFX.active = null; castFX.hide(); settle();
+            insp(); if (w.maxAmmo) w.ammo = w.maxAmmo; game.lastShot = 0; shoot(); ends.shot = vmAnim.clip ? vmAnim.clip.kind : null;
+            game.reloading = false; settle();
+            ends.parts = moved();
+            o.ends = ends;
+            // the ADS position after all of it (the slot's adsPos; the gun's turn back at 0)
+            if (gun !== 'knife') {
+                if (vmAnim.clip) vmAnim.finishClip(w);
+                game.adsProgress = 1;
+                __vm(T, T + 4000); T += 4016;
+                const m = w.model, a = w.adsPos;
+                o.ads = [m.position.x - a.x, m.position.y - a.y, m.position.z - a.z, m.rotation.y, m.rotation.z].map((x) => Math.abs(x) < 1e-9 ? 0 : +x.toExponential(2));
+                game.adsProgress = 0;
+                settle();
+            }
+        }
+        // the moving parts put back when their clip is cut short (High Detail on: its bolt and charging handle drawn):
+        // [moved before the cut, after it]
+        characterDetail.set(true);
+        __vm(T, T + 16); T += 32;
+        const cut = {};
+        const cutInspect = (gun, p, how) => {
+            take(gun);
+            const w = game.weapons[slotOf(gun)];
+            game.reloading = false; inspectWeapon(); vmAnim.clip.start = T;
+            __vm(T, T + p * 2400); T += p * 2400 + 16;
+            const before = moved();
+            if (how === 'shot') { w.ammo = w.maxAmmo; game.lastShot = 0; shoot(); }
+            else if (how === 'ads') { game.adsActive = true; __vm(T, T + 16); T += 32; game.adsActive = false; game.adsProgress = 0; }
+            else castFX.start('cast', 0x34d399, 'sage.q');
+            const after = moved();
+            if (how === 'cast') { castFX.active = null; castFX.hide(); }
+            game.reloading = false;
+            settle();
+            return [before, after];
+        };
+        const cutReload = (gun, p) => {
+            take(gun);
+            const w = game.weapons[slotOf(gun)];
+            w.ammo = 0; game.reloading = false; reload();
+            const c = vmAnim.clip; c.start = T;
+            __vm(T, T + p * c.dur); T += p * c.dur + 16;
+            const before = moved();
+            cancelReload();
+            const after = moved();
+            settle();
+            return [before, after];
+        };
+        cut.buckyInspect = cutInspect('bucky', 0.41, 'shot');
+        cut.banditInspect = cutInspect('bandit', 0.66, 'ads');
+        cut.marshalInspect = cutInspect('marshal', 0.58, 'cast');
+        cut.buckyReload = cutReload('bucky', 0.8);
+        cut.operatorReload = cutReload('operator', 0.79);
+        cut.vandalReload = cutReload('vandal', 0.85);
+        cut.outlawReload = cutReload('outlaw', 0.4);
+        characterDetail.set(false);
+        __vm(T, T + 16); T += 32;
+        out.cut = cut;
+        out.partsFound = VS.parts;
+        take('vandal');
+        return out;
+    });
+    const DROP = (gun, o) => gun === 'outlaw' || gun === 'sheriff' ? 'shell' : o.slot;
+    const NO_DROP = ['bucky', 'marshal'];
+    const partsIn = { bucky: { draw: 4, inspect: 4 }, bandit: { inspect: 1 }, marshal: { inspect: 2 }, outlaw: { inspect: 4 } };
+    for (const [gun, o] of Object.entries(every.guns)) {
+        if (gun !== 'knife') {
+            const m = o.magfx;
+            if (NO_DROP.includes(gun)) assert.deepEqual([m.max, m.alive], [0, 0], `${gun}: nothing drops into magFX`);
+            else {
+                assert.equal(m.cap, 4, `${gun}: Medium's cap`);
+                assert.equal(m.max, 4, `${gun}: 20 empty reloads fill magFX up to its cap of 4 and never past it (${m.max})`);
+                assert.ok(m.alive > 0, `${gun}: a reload that runs out (finishClip) leaves its drops on the floor (${m.alive})`);
+                const want = DROP(gun, o);
+                for (const [k, n] of Object.entries(m.cls)) assert.ok(k === want ? n > 0 : n === 0, `${gun}: its drops are drawn by magFX's ${want} mesh (${JSON.stringify(m.cls)})`);
+            }
+            if (m.high) {
+                assert.equal(m.high.cap, 8, `${gun}: High's cap`);
+                assert.ok(m.high.max > 4 && m.high.max <= 8, `${gun}: High holds up to 8 (${m.high.max})`);
+                assert.ok(m.high.backToMedium <= 4, `${gun}: back on Medium, at most 4 (${m.high.backToMedium})`);
+            }
+            assert.deepEqual(o.cancel, { refused: true, alive: NO_DROP.includes(gun) ? 0 : o.cancel.alive,
+                after: { reloading: false, ammo: 0, alive: 0, rest: true, off: null, parts: 0, drawn: 0, hand: false } },
+            `${gun}: a reload cancelled past its drop: switching was refused, no refill, the floor cleared, everything at rest`);
+            if (!NO_DROP.includes(gun)) assert.ok(o.cancel.alive >= 1, `${gun}: it had dropped (${o.cancel.alive})`);
+            assert.deepEqual(o.ads, [0, 0, 0, 0, 0], `${gun}: at full ADS exactly at its slot's ADS position (${o.ads})`);
+        }
+        assert.equal(o.draw.dur, gun === 'knife' ? 280 : 380, `${gun}: the draw keeps V2.2's length`);
+        assert.equal(o.draw.clip, null, `${gun}: the draw ends`);
+        const pc = partsIn[gun] || {};
+        assert.equal(o.draw.parts, pc.draw || 0, `${gun}: the draw's moving parts (${o.draw.parts})`);
+        assert.equal(o.draw.after, 0, `${gun}: the draw leaves every part at rest`);
+        assert.ok(o.draw.ghost, `${gun}: the gun put away stays as a holster ghost`);
+        assert.deepEqual(o.draw.snapped, { ghost: null, visible: false }, `${gun}: a shot (the knife's slash) snaps the ghost away`);
+        if (gun !== 'knife') assert.deepEqual(o.draw.atShot, { ghost: false, clip: 'draw' }, `${gun}: at the shot itself`);
+        else assert.deepEqual(o.draw.atShot.clip, 'slash', 'knife: its slash replaces the draw');
+        assert.equal(o.inspect.parts, pc.inspect || 0, `${gun}: the inspect's moving parts (${o.inspect.parts})`);
+        assert.deepEqual([o.inspect.after, o.inspect.clip], [0, null], `${gun}: the inspect ends with every part at rest`);
+        assert.deepEqual([o.ends.ads, o.ends.cast], [null, null], `${gun}: an inspect ends on ADS and on a cast`);
+        assert.equal(o.ends.shot, gun === 'knife' ? 'slash' : null, `${gun}: and on a shot (the knife's slash)`);
+        assert.equal(o.ends.parts, 0);
+    }
+    // per-gun draws: the Judge (an auto shotgun with no pump) ends its draw its own way, not on the class's pump
+    assert.notEqual(every.guns.judge.draw.path, every.guns.bucky.draw.path, 'the Judge does not draw like the Bucky');
+    assert.deepEqual(every.cut, { buckyInspect: [4, 0], banditInspect: [1, 0], marshalInspect: [2, 0], buckyReload: [4, 0], operatorReload: [2, 0], vandalReload: [1, 0], outlawReload: [4, 0] },
+        'moving parts cut short (a shot, ADS, a cast, a cancel) go back at once');
+    assert.deepEqual(every.partsFound, { charge: [1, 0], pump: [4, 0], bolt: [2, 0], hammer: [1, 0], barrel: [1, 0], barrelHD: [3, 0] }, 'the moving parts found, all at rest');
+    console.log('V23WP5EVERY ' + JSON.stringify(Object.fromEntries(Object.entries(every.guns).map(([g, o]) => [g, { magfx: o.magfx && [o.magfx.max, o.magfx.alive, o.magfx.high ? o.magfx.high.max : null], drops: o.cancel && o.cancel.alive, drawParts: o.draw.parts, inspectParts: o.inspect.parts }]))));
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'no new shader programs');
     assert.equal(stalls, 0);
