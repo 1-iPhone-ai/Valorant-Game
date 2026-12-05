@@ -70559,7 +70559,12 @@
         //    render target null, viewport and scissor to the cached rect (CSS px, GL y-flip), clearDepth (in the picker's
         //    framed cell a colour clear to a dark slate too, so the live world never shows behind the figure: a clear, not a
         //    draw), render, then the viewport, scissor, scissor test and clear colour put back. The rect is measured only when a ResizeObserver, a window resize,
-        //    a scroll inside the picker or an open marks it dirty, never per frame. The camera (fov 30) is fitted to the
+        //    a scroll inside the picker or an open marks it dirty, never per frame. V2.3 (EP-B): an open's measure waits a
+        //    frame (the open's DOM is laid out by the browser first: no forced style or layout inside animate in the open's
+        //    frame, which draws no stage; the picker's cell shows a slate placeholder, body.v23-stage-wait, until the pass
+        //    first draws there); the picker's top inset is written at the open from the top bar's bottom as last measured;
+        //    the canvas rect is kept until a resize; the HUD walk reads before it writes, with the measure, and the
+        //    header's hit tests follow a round a frame; an MVP pose's box reads no layout. The camera (fov 30) is fitted to the
         //    rect's aspect so a 2.15 m figure box plus margins is always framed.
         //  - Lifecycle: contexts 'menu' (mainMenu.show / hide), 'picker' (toggleAgentPicker open / close, 'locked' from
         //    onAgentLocked) and 'mvp' (renderPose; held on the clip's last frame until renderPose(null) or until its element
