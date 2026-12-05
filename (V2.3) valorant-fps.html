@@ -29412,7 +29412,12 @@
         //   - tanksPair takes p.lie: the pair lies horizontal and low across the back (G15); without it, the upright pair.
         //   - compassDial draws its dial on the left wrist only, so used alone as the wrist module it fails fp-identity's
         //     right-wrist check (C40): the briefs use 'band' or 'toolBracer' and draw a dial in their own custom module.
-        //   - The tabard preset draws a closed skirt of four panels, two in front and two behind, sides open (C21).
+        //   - The tabard preset (front not parted) draws four skirt panels, two in front and two behind, and leaves the sides
+        //     open (C21).
+        //   - On a rolled-sleeve look (a coat with sleeves 'rolled': fieldJacket's p.sleeves, or the smock preset), no custom
+        //     part is centred on an elbow pivot (AGENT_RIG.rest.elbowR / elbowL): no dome (sph hemi 0.5) on bones 3 or 5 and
+        //     no whole sphere on bones 4 or 6. The roll leaves out the body's elbow joint, and the seam test in
+        //     agent-roster.test takes such a part for that joint ('an elbow joint under a rolled sleeve'; C46).
 
         // ---- AGENT_RIG: the EA_SHADER_POSE skeleton (same ids and pivots) ------------------------------------------------
         // V2.3: bot kits use these pivots exactly (EA_SHADER_POSE); the show and world LODs keep the same ids, parents and
