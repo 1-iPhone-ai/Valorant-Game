@@ -22253,8 +22253,11 @@
         //    charging-handle releases (Vandal, Judge, Ares, Odin) and its bolt handle lifts and draws back on the Operator's
         //    bolt, the Marshal's bolt and the Marshal's inspect; the Outlaw's barrel (the sniper's own, with High Detail's
         //    brake and shroud) drops open about the receiver's front foot with the gun's break and snaps shut with it, and its
-        //    spent shell leaves from that breech. Parts are posed from the clip's progress only (smoothstep,
-        //    as the hand) and put back exactly at their rest by reset() (finishClip, cancelReload) and whenever a clip ends.
+        //    spent shell leaves from that breech; its inspect breaks it open too. Parts are posed from the clip's progress
+        //    only (smoothstep, as the hand) and put back exactly at their rest by reset() (finishClip, cancelReload) and
+        //    whenever a clip ends; a part counts as moved (state.parts) only while its offset is not zero. An inspect's part
+        //    moves where the camera sees them: the Marshal brings the gun up and turns it back toward the view for its bolt
+        //    check, the Outlaw breaks its barrels in the class's lift with the gun turned side-on.
         //  - Inspects (H20.2): 2400 ms per class with per-gun accents, ending in the agent's flourish (the active look's motion:
         //    tempo, snap, sway, asym, shaped by its idle tic); the knife's 560 ms flourish takes its snap from the look. Ended
         //    by ADS and by a cast (V2.2) and by a shot (H19.5).
@@ -22379,7 +22382,7 @@
                 // the Marshal's: opened (tactical at 0.18 with the gun's roll; empty at once), held open for the round, closed at 0.78
                 bolt1Tac: [[0, 0, 0], [0.14, 0, 0], [0.18, LIFT, 0], [0.22, LIFT, DRAWN], [0.76, LIFT, DRAWN], [0.79, LIFT, 0], [0.83, 0, 0], [1, 0, 0]],
                 bolt1Empty: [[0, 0, 0], [0.03, 0, 0], [0.07, LIFT, 0], [0.1, LIFT, DRAWN], [0.76, LIFT, DRAWN], [0.79, LIFT, 0], [0.83, 0, 0], [1, 0, 0]],
-                // the inspect's bolt check (the Marshal's accent at 0.58)
+                // the inspect's bolt check (the Marshal's accent at 0.58, while it brings the gun up to show the bolt)
                 boltCheck: [[0, 0, 0], [0.52, 0, 0], [0.55, LIFT, 0], [0.58, LIFT, 0.05], [0.61, LIFT, 0], [0.64, 0, 0], [1, 0, 0]],
                 // the Bucky: the empty reload's pump (the hand at PU 0.76, PU2 0.81, PU 0.85), the draw's (the class's pump
                 // bumps at 0.74 and 0.86), the inspect's (its accent's at 0.4 and 0.45)
@@ -22389,10 +22392,10 @@
                 // the Bandit's inspect: the hammer thumbed back, the gun lifted (its accent at 0.68), the hammer eased down
                 hammerCheck: [[0, 0], [0.6, 0], [0.64, COCK], [0.7, COCK], [0.75, 0], [1, 0]],
                 // the Outlaw: its barrels drop open with the gun's break (0.12-0.2) and snap shut with it (0.68-0.74), wider after
-                // both barrels; its inspect's break check (its accent at 0.6)
+                // both barrels; its inspect's break check (its accent at 0.28, in the class's lift, the gun turned side-on)
                 breakTac: [[0, 0], [0.13, 0], [0.21, -0.26], [0.68, -0.26], [0.735, 0], [1, 0]],
                 breakEmpty: [[0, 0], [0.13, 0], [0.21, -0.34], [0.68, -0.34], [0.735, 0], [1, 0]],
-                breakCheck: [[0, 0], [0.55, 0], [0.59, -0.3], [0.63, -0.3], [0.67, 0], [1, 0]]
+                breakCheck: [[0, 0], [0.2, 0], [0.25, -0.35], [0.31, -0.35], [0.36, 0], [1, 0]]
             };
             // V2.3 (M2): the draws' part tracks by the draw's name (a gun's drawParts)
             const DRAW_PARTS = { bucky: { pump: TRACK.pumpDraw } };
@@ -22443,7 +22446,7 @@
                 // V2.3 (M2): clip, the draw it belongs to (a draw replaced by another clip ends it)
                 ghost: { model: null, start: 0, dur: 0, cls: null, h: 1, p0: new THREE.Vector3(), r0: new THREE.Euler(), clip: null },
                 released: { pistol: false },  // a slide released by an empty reload, until the refill (the lock waits for the next 0)
-                parts: {},                    // V2.3 (M2): part id -> [{ m: mesh, x, y, z, rx, ry, rz (its rest), moved }] (PARTS)
+                parts: {},                    // V2.3 (M2): part id -> [{ m: mesh, x, y, z, rx, ry, rz (its rest), moved (off its rest) }] (PARTS)
                 scripts: new Map(),
                 rng: null,                    // V2.3: the drop spins: a V23.rand stream (never Math.random), made at the first drop (CORE defines V23.rand after this block)
                 seq: null,                    // V2.3: the running reload's game.reloadSeq (reload() takes it right after onReload); null when none
@@ -22758,10 +22761,17 @@
                 spin: { bumps: [[0.5, 0.1, 0, 0.02, 0, 0, 1.2, 0]] },
                 hammer: { bumps: [[0.68, 0.025, 0, 0, 0, 0.12, 0, 0]], parts: { hammer: TRACK.hammerCheck } },
                 cylinder: { bumps: [[0.38, 0.05, 0, 0, 0, 0, 0, 0.5]], mag: [Z6(0), Z6(0.3), K(0.34, [-0.04, 0.01, 0, 0, 0, 0.6]), K(0.44, [-0.04, 0.01, 0, 0, 0, 0.6]), Z6(0.48), Z6(1)] },
-                bolt: { bumps: [[0.58, 0.04, 0, 0, 0.05, 0, 0, 0.18]], parts: { bolt: TRACK.boltCheck } },
-                // V2.3 (M2): the barrels drop open on their hinge and the gun lifts a little as they snap shut (M1 pitched the
-                // whole gun 0.35 rad down here instead, which swung its stock into the camera)
-                breakCheck: { bumps: [[0.6, 0.05, 0, 0.012, 0, 0.08, 0, 0]], parts: { barrel: TRACK.breakCheck, barrelHD: TRACK.breakCheck } },
+                // V2.3 (M2): the bolt worked (a pull back and a roll), while the gun is brought up toward the middle of the view,
+                // its muzzle tipped up and turned back toward the view (the class's side pose at 0.52-0.7 has the bolt side below
+                // the frame, the gun seen from behind), so the bolt handle stands up in view as it lifts, draws back and closes.
+                // (The muzzle's tip keeps the stock as far from the camera as the class pose has it)
+                bolt: { bumps: [[0.58, 0.04, 0, 0, 0.05, 0, 0, 0.18], [0.58, 0.1, -0.1, 0.1, -0.08, 0.3, 0.5, 0.4]], parts: { bolt: TRACK.boltCheck } },
+                // V2.3 (M2): the barrels drop open on their hinge in the class's lift (0.2-0.36), with the gun turned further
+                // side-on and held a little away (a bump at 0.28), so the break is seen from the side against the background,
+                // and the gun lifts a little as they snap shut (0.36). (M1 pitched the whole gun 0.35 rad down at 0.6 instead,
+                // which swung its stock into the camera; at 0.6 the class's side pose looks along the gun from behind and the
+                // barrels are out of the frame)
+                breakCheck: { bumps: [[0.28, 0.1, -0.06, 0.03, -0.08, 0.1, 0.6, -0.15], [0.36, 0.04, 0, 0.012, 0, 0.08, 0, 0]], parts: { barrel: TRACK.breakCheck, barrelHD: TRACK.breakCheck } },
                 heft: { bumps: [[0.4, 0.012, 0, 0.005, 0, 0, 0, 0.04], [0.43, 0.012, 0, -0.005, 0, 0, 0, -0.04], [0.46, 0.012, 0, 0.005, 0, 0, 0, 0.04], [0.49, 0.012, 0, -0.004, 0, 0, 0, -0.03]] },
                 knife: { bumps: [[0.44, 0.08, 0, 0.04, 0, 0, 0, 0]] }
             };
@@ -22894,7 +22904,9 @@
                 S.parts[id] = list;
                 return list;
             }
-            // V2.3 (M2): a script's part tracks at p, eased like the hand (smoothstep), so a part and the hand on it move together
+            // V2.3 (M2): a script's part tracks at p, eased like the hand (smoothstep), so a part and the hand on it move together.
+            // A part is 'moved' only while its offset is not zero: at a zero offset (a track's rest keys, the eased keys give
+            // exactly 0 there) it is put back exactly at its rest (once, if it was off it) and counts as at rest
             function _partsPose(tracks, p) {
                 if (!tracks) return;
                 for (const id in tracks) {
@@ -22902,6 +22914,7 @@
                     if (!list) continue;
                     _tk(tracks[id], p, _x6, _smooth);
                     const P = PARTS[id], a = _x6[0], b = tracks[id][0].length > 2 ? _x6[1] : 0;
+                    if (a === 0 && b === 0) { _partRest(list); continue; }
                     for (let i = 0; i < list.length; i++) {
                         const r = list[i], m = r.m;
                         if (P.move === 'z') m.position.z = r.z + a;
@@ -22928,19 +22941,20 @@
                     }
                 }
             }
+            // V2.3 (M2): a part's moved meshes back at their rest exactly
+            function _partRest(list) {
+                for (let i = 0; i < list.length; i++) {
+                    const r = list[i];
+                    if (!r.moved) continue;
+                    r.m.position.set(r.x, r.y, r.z);
+                    r.m.rotation.set(r.rx, r.ry, r.rz);
+                    r.m.updateMatrix();
+                    r.moved = false;
+                }
+            }
             // V2.3 (M2): every moved part back at its rest exactly
             function _partsRest() {
-                for (const id in S.parts) {
-                    const list = S.parts[id];
-                    for (let i = 0; i < list.length; i++) {
-                        const r = list[i];
-                        if (!r.moved) continue;
-                        r.m.position.set(r.x, r.y, r.z);
-                        r.m.rotation.set(r.rx, r.ry, r.rz);
-                        r.m.updateMatrix();
-                        r.moved = false;
-                    }
-                }
+                for (const id in S.parts) _partRest(S.parts[id]);
             }
             // V2.3: the support hand (WP4's off-hand API): hidden on model (the side by h), or back (model null)
             function _offHand(model, h) {
@@ -23362,7 +23376,7 @@
                     get alive() { return S.pool ? S.pool.recs.filter((r) => r.alive).length : 0; }, get cap() { return _cap(); },
                     get meshes() { return S.pool ? S.pool.meshes : null; }, get slots() { return S.slots; }, get stats() { return Object.assign({}, S.stats); },
                     get scripts() { return S.scripts.size; },
-                    // V2.3 (M2): the moving parts found so far: id -> [how many meshes, how many off their rest]
+                    // V2.3 (M2): the moving parts found so far: id -> [how many meshes, how many off their rest (a non-zero offset)]
                     get parts() { const o = {}; for (const id in S.parts) o[id] = [S.parts[id].length, S.parts[id].filter((r) => r.moved).length]; return o; },
                     get locked() { const w = game.weapons.pistol; return !!(w && w.slide && w.slideRestZ !== undefined && w.slide.position.z > w.slideRestZ + 0.04); }
                 },
