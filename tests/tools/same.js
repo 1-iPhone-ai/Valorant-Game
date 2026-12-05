@@ -8,6 +8,8 @@
 // After a difference both builds are booted afresh, so the next scenario starts from the same state.
 // V2.3 (EP-C): the bots' ability clocks the real-clock frames before the driver left behind (nextAbilityAt, nextTpAt,
 // dashUntil, tacticalDirector.lastBotAbilityCastAt) are reset the same way in both builds when the driver takes over.
+// V2.3 (E11g): and the bots' hazards those frames left in use (tacticalDirector.botHazardsPool), ended and their times
+// cleared the same way in both (each scenario's log line counts the ones each build ended: preHazards).
 //
 // Usage (from the repository root, NODE_PATH=tests/node_modules):
 //   node tests/tools/same.js --a '(V2.2) valorant-fps.html' --b '(V2.3) valorant-fps.html' [--parts defaults,game]
@@ -132,12 +134,33 @@ const DRIVER = () => {
     // bot casts). enemy.eaAbil, Enhanced Animations' copy of nextAbilityAt (its cast-gesture detector, looks only),
     // follows, so the reset is not read as a cast. Run at the end of DRIVER() and again when the driven clock starts
     // (the first __scenario), after that last real frame.
+    // V2.3 (E11g): and the bots' hazards those frames left (tacticalDirector.botHazardsPool, the same pool in both builds;
+    // V2.3's entries 6-9 included): a hazard a real frame cast is in use with real-clock times (startTime, detonateAt,
+    // endTime, lastTickAt), in one build and not the other by how many real frames each boot ran, so it is ended here as
+    // updateBotAbilities ends one (inUse false, its group hidden) and its times and detonated flag are cleared, in every
+    // entry, the same way in both builds. The flake this closes: the bot clocks alone still left wave-bind's first sample
+    // differing by one mortar 1 run in 3 (EP-B's probe; [29.85, 0.07, 6.45] on either side).
+    // (window.__preHazards counts the ones it found in use: the log's preHazards)
+    window.__preHazards = 0;
+    window.__resetBotHazards = () => {
+        const pool = (typeof tacticalDirector !== 'undefined' && tacticalDirector.botHazardsPool) || [];
+        for (const hz of pool) {
+            if (!hz || typeof hz !== 'object') continue;
+            if (hz.inUse) window.__preHazards++;
+            hz.inUse = false;
+            if (hz.group) hz.group.visible = false;
+            for (const k of ['startTime', 'detonateAt', 'endTime', 'lastTickAt']) if (typeof hz[k] === 'number') hz[k] = 0;
+            if (typeof hz.detonated === 'boolean') hz.detonated = false;
+        }
+        return pool.length;
+    };
     window.__resetBotClocks = () => {
         for (const e of enemyObjects) {
             e.nextAbilityAt = 0; e.nextTpAt = 0; e.dashUntil = 0;
             if (typeof e.eaAbil === 'number') e.eaAbil = 0;
         }
         tacticalDirector.lastBotAbilityCastAt = 0;
+        __resetBotHazards();   // V2.3 (E11g)
         window.__clocksPending = false;
     };
 
@@ -572,6 +595,8 @@ async function compare(SCEN, part) {
         const same = !d && JSON.stringify(errs.a) === JSON.stringify(errs.b);
         if (!same) differences++;
         const r = { part, name: s.name, samples: ra.trace.length, same, diff: d, errors: errs, realS: +((Date.now() - t0) / 1000).toFixed(1) };
+        // V2.3 (E11g): the pre-driver hazards each build's reset ended so far (in use when the driver took over)
+        r.preHazards = { a: await a.page.evaluate(() => window.__preHazards || 0), b: await b.page.evaluate(() => window.__preHazards || 0) };
         // what went on in it (from the first build): the most ability items out at once, bots and you moved
         const act = { itemsMax: 0, kinds: {}, youMoved: 0, botsMoved: 0, replaySamples: 0, deaths: 0 };
         for (const t of ra.trace) {
@@ -588,7 +613,8 @@ async function compare(SCEN, part) {
         r.activity = act;
         if (DUMP) r.dump = { a: ra.trace.map((t) => t.items), b: rb.trace.map((t) => t.items) };
         log(r);
-        say(part, s.name, ra.trace.length + ' samples', d ? 'DIFFERS at ' + d.at + ' ' + JSON.stringify(d.parts) : (same ? 'same' : 'errors differ'), 'errors', errs.a.length + '/' + errs.b.length, r.realS + ' s', 'activity', JSON.stringify(act));
+        say(part, s.name, ra.trace.length + ' samples', d ? 'DIFFERS at ' + d.at + ' ' + JSON.stringify(d.parts) : (same ? 'same' : 'errors differ'), 'errors', errs.a.length + '/' + errs.b.length, r.realS + ' s', 'activity', JSON.stringify(act),
+            'pre-driver hazards ended', r.preHazards.a + '/' + r.preHazards.b);
         if (d) {
             say('   a', short(d.a));
             say('   b', short(d.b));
