@@ -120,17 +120,19 @@ test('Agent Identity off from boot: nothing built, the off-hand drawRange follow
 });
 
 // V2.3 (gate, review 2): a second boot with Agent Identity saved 'off', switched on in live play through the settings pill
-// after the warm-up (V23.core.applySettings(cfg, 'agentIdentity'): the first switch-on builds the set there, design 2.5).
-// The build after the warm-up upload-draws the rest set (every agent's arm pair, forearm halves and cast forearms) and the
-// active agent's warm set (the cast pose geometries and the guns' grouped hands, which the rest set does not hold), so
-// nothing uploads in play afterwards: 0 gl.bufferData and 0 texImage calls across the first cast and ultimate, the
+// after the warm-up (V23.core.applySettings(cfg, 'agentIdentity'): the first switch-on builds the set, design 2.5).
+// V2.3 (EP-B): the switch-on is split over the frames that follow, each under 30 ms (design 2.5): the call builds the kit
+// superset (with the part pool) and syncs the bots, then the frames build and apply the active agent's set (its warm set
+// drawn: the cast pose geometries and the guns' grouped hands), its show and world LODs, then every other agent's set
+// (its arm pair, forearm halves and cast forearms, each drawn through the rest-set path), so nothing uploads in play
+// afterwards: 0 gl.bufferData and 0 texImage calls across the first cast and ultimate, the
 // tactical and empty reloads on the rifle and the pistol, the first sniper equip with its reload (the sniper's hands are
 // outside the view at rest) and the first knife equip (review 2 found 10 gl.bufferData calls there: the cup pose's index
 // at the first tactical reload and the pistol, sniper and knife grouped hands at each gun's first view, when the rest
 // set's draw marked the active set drawn and its warm draw was skipped).
 // Every V2.2 first use of these walks (the guns' parts, magFX drops, spare magazines) runs with identity off before the
 // switch, so what is recorded after it is the switch's own. Programs == watermark, no stalls, no page errors.
-test('gate: identity switched on after the warm-up upload-draws the whole first-person set at the switch; nothing uploads in play', { timeout: 600000 }, async () => {
+test('gate: identity switched on after the warm-up upload-draws the whole first-person set in its switch-on frames (each under 30 ms); nothing uploads in play', { timeout: 600000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initArg: SETTINGS_KEY, initScript: (key) => {
         // headless pointer lock leaks renderer memory when play resumes many times
         Element.prototype.requestPointerLock = function () {};
@@ -224,30 +226,41 @@ test('gate: identity switched on after the warm-up upload-draws the whole first-
     await evaluate(() => { equipGun('vandal'); if (vmAnim.clip) vmAnim.finishClip(game.weapons[game.activeWeapon]); });
     await frames(3);
     const take = () => evaluate(() => { const r = __up.map((u) => ({ at: u.at, fn: u.fn, what: __name(u.data) })); __up.length = 0; return r; });
-    // the switch-on, in live play, through the settings pill (applySettings(cfg, 'agentIdentity'))
-    const sw = await evaluate(() => {
+    // the switch-on, in live play, through the settings pill (applySettings(cfg, 'agentIdentity')), then its frames
+    const sw0 = await evaluate(() => {
         window.__up.length = 0; window.__rec = true; window.__pt = 'switch';
         document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click();
         window.__pt = 'after-switch';
         const st = V23.fp.state;
+        return { enabled: V23.core.enabled(), built: st.built, applied: st.applied, switching: V23.core.stats.switching, play: !game.paused && !game.agentPickerOpen && !mainMenu.open };
+    });
+    await page.waitForFunction(() => !V23.core.stats.switching, null, { timeout: 120000 });
+    const sw = await evaluate(() => {
+        const st = V23.fp.state, rec = V23.core.stats.switchOn;
         return { enabled: V23.core.enabled(), built: st.built, applied: st.applied, builds: st.builds, restDrawn: st.restDrawn, sets: st.setsDrawn.length, uploads: st.agentUploads, n: AGENT_ORDER.length,
-            play: !game.paused && !game.agentPickerOpen && !mainMenu.open };
+            play: !game.paused && !game.agentPickerOpen && !mainMenu.open, call: rec.call, frames: rec.frames.map((f) => ({ phase: f.phase, ms: +f.ms.toFixed(2), kb: Math.round(f.bytes / 1024), sets: f.sets })), done: rec.done,
+            late: st.lateSets, built2: (V23.core.stats.built[game.activeAgent] || []).slice().sort() };
     });
     await frames(3);
     const atSwitch = await take();
     const rest = await evaluate(() => V23.fp.state.rest);
-    assert.deepEqual([sw.enabled, sw.built, sw.applied, sw.builds, sw.play], [true, true, true, 1, true], 'the pill turned identity on in live play: built and applied once, at the switch');
+    assert.deepEqual([sw0.enabled, sw0.built, sw0.applied, sw0.switching, sw0.play], [true, false, false, true, true], 'the pill turned identity on in live play; the call builds no first-person set (its frames do)');
+    assert.deepEqual([sw.enabled, sw.built, sw.applied, sw.builds, sw.done, sw.late], [true, true, true, 1, true, 0], 'the switch-on frames built and applied the set once');
+    assert.deepEqual(sw.built2, ['show', 'world'], 'and built the active agent\'s show and world LODs');
+    // design 2.5: the switch-on's call and each of its frames under 30 ms (frame CPU: re-run alone if other browsers ran)
+    const spans = [{ phase: 'call', ms: sw.call }].concat(sw.frames);
+    assert.ok(spans.every((f) => f.ms < 30), `each switch-on step under 30 ms: ${JSON.stringify(spans)}`);
     // identity on, the same walks: the first cast and ultimate, the reloads, the sniper and the knife
     await walks('on');
     await frames(3);
     const after = await take();
     await evaluate(() => { window.__rec = false; });
-    console.log('V23SWITCHON ' + JSON.stringify({ sw, atSwitch: atSwitch.length, after: after.length, equips }));
+    console.log('V23SWITCHON ' + JSON.stringify({ sw0, sw, atSwitch: atSwitch.length, after: after.length, equips }));
     for (const e of equips) assert.equal(e.active, e.label.endsWith('knife') ? 'knife' : 'sniper', `${e.label}: the gun is out`);
     assert.deepEqual(after, [], 'after the switch-on: the first cast and ultimate, the tactical and empty reloads (rifle and pistol) and the first sniper and knife equips upload nothing (gl.bufferData, texImage)');
     assert.ok(atSwitch.length > 0, `the switch's build uploaded its set there (${atSwitch.length} calls)`);
-    assert.deepEqual([sw.restDrawn, sw.sets, rest], [sw.n, sw.n, null], `the switch's build drew every agent's set (the rest set: ${sw.restDrawn} of ${sw.n}), then dropped it`);
-    assert.equal(sw.uploads, 1, 'and drew the active agent\'s warm set (the cast pose geometries and the guns\' grouped hands), which the rest set does not hold');
+    assert.deepEqual([sw.restDrawn + 1, sw.sets, rest], [sw.n, sw.n, null], `the switch-on frames drew every other agent's set through the rest-set path (${sw.restDrawn} of ${sw.n - 1}), and nothing waits for a draw`);
+    assert.equal(sw.uploads, 1, 'and drew the active agent\'s warm set (its own set, the cast pose geometries and the guns\' grouped hands)');
     const ga = await evaluate(() => ({ grouped: !!game.weapons.rifle.model.children.find((c) => c.userData.isHands).geometry.userData.v23Src, arm: game.weapons.rifle.model.children.some((c) => c.userData.isAgentArm) }));
     assert.deepEqual(ga, { grouped: true, arm: true }, 'identity applied: the grouped hands and the arms');
     const [programs, watermark, stalls] = await programState(page);

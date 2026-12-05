@@ -832,8 +832,10 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
 });
 
 // V2.3 (gate): a second boot, fresh:
-//  - every agent's first-person set is upload-drawn outside combat: the boot agent's at the build, every other agent's in
-//    the boot's warm-up (the rest set, then dropped), so an agent change uploads nothing, neither at the change (the
+//  - every agent's first-person set is upload-drawn outside combat, before play can start: the boot agent's by the
+//    warm-up (its warm set), every other agent's by the staged builder through the rest-set path (V2.3 (EP-B): this boot
+//    skips the menu, so play's first frame builds and draws them all at once: CORE's flush, counted in
+//    V23.core.stats.flush), so an agent change uploads nothing, neither at the change (the
 //    picker path, selectAgent, or a Tab in live play: the review found 12 gl.bufferData calls, 26-28 KB, at a first Tab)
 //    nor across the first cast and ultimate and the first tactical and empty reloads (rifle and pistol) after it (WP5
 //    found 9 first-use gl.bufferData calls in the first reload after an agent change: the arm pair, the off-hand forearm
@@ -842,8 +844,10 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
 //    weapon's model is), but it is in the cap: FP's cost (its share counted) equals the draws the viewmodel pass really
 //    makes over V2.2's (counted per object, __budget), and with a two-hand cast at the cap (Sage +6) the ghost yields (its
 //    hands to one material) so the pass stays within +6 (the review measured +3 over the cap there before);
-//  - the reload hand: while the support hand is away (V23.fp.offHand), castFX's hand shows the cast set's cup pose (its
-//    grip on the magazine), and opens again when the reload ends;
+//  - the reload hand: while the support hand is away (V23.fp.offHand), castFX's hand shows the cast set's grip on the
+//    magazine (the cup pose; V2.3 (EP-B, E10): the deeper 'grip' pose on a pistol-class magazine, every fingertip past its
+//    far face, within its height and at most a finger's half width beside it, where the cup's stopped inside it), and
+//    opens again when the reload ends;
 //  - programs == watermark, no stalls, no page errors.
 test('gate: every agent\'s first-person set is drawn outside combat; the holster ghost is in the cap; the reload hand grips', { timeout: 600000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: () => {
@@ -852,9 +856,12 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
         document.exitPointerLock = function () {};
     } });
     await page.addScriptTag({ content: PAGE });
-    // the boot: the warm-up drew every agent's set (the rest set marked each agent's and was dropped)
-    const booted = await evaluate(() => ({ rest: V23.fp.state.rest, drawn: V23.fp.state.setsDrawn.length, n: AGENT_ORDER.length, restDrawn: V23.fp.state.restDrawn }));
-    assert.deepEqual([booted.rest, booted.drawn], [null, booted.n], `every agent's first-person set drawn by the boot (${booted.drawn} of ${booted.n}; ${booted.restDrawn} by the warm-up's rest set), the rest set dropped`);
+    // the boot: every agent's set drawn before play (V2.3 (EP-B): the boot agent's by the warm-up, the others' by the
+    // rest-set path: this boot skips the menu, so play's first frame flushed them all)
+    const booted = await evaluate(() => ({ rest: V23.fp.state.rest, drawn: V23.fp.state.setsDrawn.length, n: AGENT_ORDER.length, restDrawn: V23.fp.state.restDrawn,
+        flush: V23.core.stats.flush ? { sets: V23.core.stats.flush.sets, why: V23.core.stats.flush.why } : null, left: V23.core.stats.fpLeft, late: V23.fp.state.lateSets }));
+    assert.deepEqual([booted.rest, booted.drawn, booted.left, booted.late], [null, booted.n, 0, 0], `every agent's first-person set drawn before play (${booted.drawn} of ${booted.n}; ${booted.restDrawn} by the rest-set path), none waiting, none built late`);
+    assert.deepEqual(booted.flush, { sets: booted.n - 1, why: 'play' }, 'the menu skipped: play\'s first frame built and drew the other agents\' sets (the flush)');
     await evaluate(() => {
         window.updateEnemies = () => {};
         try { tacticalEnhancements.toggleWingmanAI(false); } catch (e) {}
@@ -905,7 +912,21 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
         for (const p of PTS) {
             await evaluate(([p, l]) => { window.__pt = l + '@' + p; __walk.start = performance.now() - p * 1e8; }, [p, label]);
             await frames(1);
-            if (setup === '__reload') grips.push(await evaluate(([l, p]) => ({ at: l + '@' + p, hand: V23.vm.state.handOn, spare: !!(V23.vm.state.slots[game.activeWeapon] && V23.vm.state.slots[game.activeWeapon].spare.visible), off: !!V23.vm.state.offModel, pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose }), [label, p]));
+            if (setup === '__reload') grips.push(await evaluate(([l, p]) => {
+                const Q = V23.vm.state.slots[game.activeWeapon], spare = !!(Q && Q.spare.visible);
+                const out = { at: l + '@' + p, hand: V23.vm.state.handOn, spare: spare, off: !!V23.vm.state.offModel, pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose, cls: game.weapons[game.activeWeapon].def.cls };
+                // V2.3 (EP-B, E10): the magazine in the hand (its box in castFX.group's space) and the pose's fingertips there
+                if (spare) {
+                    castFX.group.updateMatrixWorld(true);
+                    const g = Q.spare.geometry;
+                    if (!g.boundingBox) g.computeBoundingBox();
+                    const m = new THREE.Matrix4().copy(castFX.group.matrixWorld).invert().multiply(Q.spare.matrixWorld);
+                    const b = g.boundingBox.clone().applyMatrix4(m);
+                    out.mag = { min: b.min.toArray(), max: b.max.toArray() };
+                    out.tips = V23.fp._tips(out.pose);
+                }
+                return out;
+            }, [label, p]));
         }
         await evaluate(() => {
             window.__pt = 'end';
@@ -967,13 +988,29 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
     assert.deepEqual([again.sets, again.at.length, again.rest.length], [0, 0, 0], 'an agent already drawn is not drawn again at its next change');
     console.log('V23GATEUPLOADS ' + JSON.stringify({ booted, firstUse, again: again.at.length }));
 
-    // the reload hand: the cup pose (the cast set's grip) while the support hand is away, open again after the reload
+    // the reload hand: the cast set's grip while the support hand is away (the cup pose; V2.3 (EP-B, E10): the deeper 'grip'
+    // pose for the pistol class), open again after the reload
     const held = grips.filter((g) => g.hand && g.spare);
     assert.ok(held.length >= 8, `the walks drew the reload hand holding a magazine (${held.length} frames)`);
-    for (const g of held) assert.deepEqual([g.off, g.pose, g.geo], [true, 'cup', 'cup'], `${g.at}: the support hand away and castFX's hand gripping the magazine (cup pose)`);
-    for (const g of grips.filter((x) => !x.off)) assert.notEqual(g.pose, 'cup', `${g.at}: no grip without the reload hand`);
+    assert.ok(held.some((g) => g.cls === 'pistol') && held.some((g) => g.cls === 'rifle'), 'pistol and rifle magazines held');
+    for (const g of held) {
+        const want = g.cls === 'pistol' ? 'grip' : 'cup';
+        assert.deepEqual([g.off, g.pose, g.geo], [true, want, want], `${g.at}: the support hand away and castFX's hand gripping the magazine (${want} pose, ${g.cls} class)`);
+    }
+    for (const g of grips.filter((x) => !x.off)) assert.ok(g.pose !== 'cup' && g.pose !== 'grip', `${g.at}: no grip without the reload hand`);
+    // V2.3 (EP-B, E10): the grip closes around the magazine: each of the four fingertips (the distal part's far end, castFX.group
+    // space) past the magazine's far face (min z: the palm faces -z), within its height and at most a finger's half width
+    // (8 mm) beside its sides; the rifle's cup does the same on its thinner magazine, and the cup on a pistol magazine does
+    // not (its tips stop inside it: the defect E10 fixes)
+    const FW = 0.008;
+    const around = (tips, mag) => tips.slice(0, 4).map((t) => t[2] <= mag.min[2] && t[1] >= mag.min[1] && t[1] <= mag.max[1] && t[0] >= mag.min[0] - FW && t[0] <= mag.max[0] + FW);
+    for (const g of held) assert.deepEqual(around(g.tips, g.mag), [true, true, true, true], `${g.at}: every fingertip around the ${g.cls} magazine (tips ${JSON.stringify(g.tips.slice(0, 4).map((t) => t.map((v) => +v.toFixed(4))))}, magazine ${JSON.stringify(g.mag)})`);
+    const pistolMag = held.find((g) => g.cls === 'pistol').mag;
+    const cupTips = await evaluate(() => V23.fp._tips('cup'));
+    assert.ok(around(cupTips, pistolMag).some((ok) => !ok), 'the cup pose does not close around a pistol magazine (why the pistol class has its own grip)');
     const rest = await evaluate(() => ({ pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose, off: V23.vm.state.offModel }));
     assert.deepEqual(rest, { pose: 'open', geo: 'open', off: null }, 'after the reload: the support hand back and the cast hand open');
+    console.log('V23GRIP ' + JSON.stringify(held.filter((g, i) => i % 4 === 0).map((g) => ({ at: g.at, pose: g.pose, tips: g.tips.slice(0, 4).map((t) => t.map((v) => +v.toFixed(4))), mag: g.mag }))));
 
     // the holster ghost and the draw budget: the rifle put away for the pistol, the draw and the ghost frozen mid-sink (the
     // rifle comes first in attach order, so a first-shown pick measured the ghost in the gun's place); then the ghost
