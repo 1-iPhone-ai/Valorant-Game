@@ -25518,7 +25518,8 @@
                     ['hiss', 'tonal'], ['tonal', 'hiss', ['tonal', { mul: 2 }]], 'hiss', { glide: 0.55, hissDrop: 0.6 }],
                 clockwork: ['gekko', 'triangle', 784, [0, 4, 9], ['bandpass', 5000, 6], 0.001, 0.3, 0.1, 0, 'runner',
                     ['clickTrain', 'tonal'], ['clickTrain', 'tonal', ['tonal', { mul: 2 }]], 'clickTrain', { rate: 16, glide: 1.8 }],
-                radio: ['tejo', 'square', 988, [0, 8, 12], ['bandpass', 1400, 9], 0.002, 0.3, 0, 0, 'boot',
+                // V2.3 (Q16): tejo's row is keyed 'spotter' (was 'radio'; the Initiator batch's sound.family); its values are unchanged
+                spotter: ['tejo', 'square', 988, [0, 8, 12], ['bandpass', 1400, 9], 0.002, 0.3, 0, 0, 'boot',
                     ['noiseSweep', 'pulse'], ['noiseSweep', 'pulse', ['pulse', { mul: 2 }]], 'pulse', { sweep: [1.6, 0.6], rate: 14 }],
                 // Controllers
                 void: ['omen', 'sawtooth', 110, [0, 6, 13], ['lowpass', 700, 1.2], 0.002, 0.8, 0.05, 0.6, 'plated',
@@ -25751,11 +25752,14 @@
                     : { wave: o.wave || P.wave, f0: f, f1: 0, dur: len, att: 0.004, gain: g, trem: [o.rate || sh.rate || 12, 0.85] })
             };
             // V2.3: one voice: source(s) -> [filter] -> envelope -> [tremolo] -> soundFX._route (the bus of a positional event or
-            // a preview, else the destination and V2.2's reverb). Master volume and the threshold as playTone; null when silent
-            function _voice(ctx, rng, v) {
+            // a preview, else the destination and V2.2's reverb). Master volume and the threshold as playTone; null when silent.
+            // V2.3 (E11f): te is the event's start, ctx.currentTime read once by the event's caller and passed down (_layer's
+            // opt.t0), so every voice of an event is scheduled from one clock reading: the context's clock can move on by a
+            // render quantum between two voices built in one task under load (absent: read here, as before)
+            function _voice(ctx, rng, v, te) {
                 const g0 = Math.min(0.45, Math.max(0, v.gain * _master()));
                 if (g0 <= 0.0002) return null;
-                const t0 = ctx.currentTime + Math.max(0, v.at || 0), dur = _clamp(v.dur, 0.02, 3);
+                const t0 = (typeof te === 'number' ? te : ctx.currentTime) + Math.max(0, v.at || 0), dur = _clamp(v.dur, 0.02, 3);
                 const srcs = [];
                 try {
                     let head;
@@ -25842,7 +25846,7 @@
                 } catch (e) { return null; }
             }
             // V2.3: a layer: items [recipe, opts] from a family; opt { si interval index, gains, len, cap, chord (voice i on
-            // interval si + i), stagger s, at0 s, fixed (exactly len), extra opts }
+            // interval si + i), stagger s, at0 s, fixed (exactly len), extra opts, t0 (V2.3 (E11f): the event's start) }
             function _layer(ctx, rng, P, F, items, opt) {
                 const out = [], sh = F.shape || {};
                 for (let i = 0; i < items.length && i < opt.gains.length; i++) {
@@ -25857,7 +25861,7 @@
                     v.r = _RECIPE[name] ? name : 'tonal';
                     if (opt.fixed) v.dur = len;
                     v.at = (opt.at0 || 0) + (opt.stagger || 0) * i;
-                    const played = _voice(ctx, rng, v);
+                    const played = _voice(ctx, rng, v, opt.t0);
                     if (played) out.push(played);
                 }
                 return out;
@@ -25887,19 +25891,19 @@
             }
             // V2.3: the cue timeline of a preview slot (see preview)
             function _previewVoices(ctx, rng, L, P, F, slot) {
-                const out = [];
+                const out = [], t0 = ctx.currentTime;   // V2.3 (E11f): the preview's one clock reading
                 const cue = (name, at) => {
-                    if (name === 'motif') { for (const v of _layer(ctx, rng, P, F, F.motif, { si: 0, gains: MOTIF_G, len: _motifLen(P), cap: 0.06, at0: at })) out.push(v); return; }
+                    if (name === 'motif') { for (const v of _layer(ctx, rng, P, F, F.motif, { si: 0, gains: MOTIF_G, len: _motifLen(P), cap: 0.06, at0: at, t0: t0 })) out.push(v); return; }
                     const C = CUES[name];
                     if (!C) return;
-                    for (const v of _layer(ctx, rng, P, F, C.items, { si: 0, gains: C.gains, len: C.len, cap: 0.08, at0: at })) out.push(v);
+                    for (const v of _layer(ctx, rng, P, F, C.items, { si: 0, gains: C.gains, len: C.len, cap: 0.08, at0: at, t0: t0 })) out.push(v);
                 };
                 if (Object.prototype.hasOwnProperty.call(SLOT_I, slot)) {
                     const pv = L.previews && L.previews[slot], calls = (pv && pv.sound && pv.sound.calls) || [];
                     // V2.3: the cast's own soundFX methods (PREVIEW_SOUNDS), on the bus, inside V23.seeded
                     for (const c of calls) if (typeof soundFX[c[0]] === 'function') soundFX[c[0]].apply(soundFX, c.slice(1));
-                    if (slot === 'x') for (const v of _layer(ctx, rng, P, F, F.sting, { si: 0, gains: STING_G, len: _stingLen(P), cap: 0.08, chord: true, stagger: 0.06 / ((L.motion && L.motion.tempo) || 1), at0: 0.1 })) out.push(v);
-                    else for (const v of _layer(ctx, rng, P, F, F.motif, { si: SLOT_I[slot], gains: MOTIF_G, len: _motifLen(P), cap: 0.06, at0: 0.12 })) out.push(v);
+                    if (slot === 'x') for (const v of _layer(ctx, rng, P, F, F.sting, { si: 0, gains: STING_G, len: _stingLen(P), cap: 0.08, chord: true, stagger: 0.06 / ((L.motion && L.motion.tempo) || 1), at0: 0.1, t0: t0 })) out.push(v);
+                    else for (const v of _layer(ctx, rng, P, F, F.motif, { si: SLOT_I[slot], gains: MOTIF_G, len: _motifLen(P), cap: 0.06, at0: 0.12, t0: t0 })) out.push(v);
                 } else if (slot === 'intro') {
                     const intro = L.showroom && L.showroom.intro, T = INTROS[intro] || [[(((L.showroom && L.showroom.introMs) || 1000) * 0.6) / 1000, 'motif']];
                     for (const t of T) cue(t[1], t[0]);
@@ -25967,13 +25971,14 @@
             // V2.3: an ability slot's interval index (c 0, q 1, e 2, x 3; anything else 0)
             const _si = (slot) => (Object.prototype.hasOwnProperty.call(SLOT_I, slot) ? SLOT_I[slot] : 0);
             // V2.3: the motif's and the ultimate sting's layers from a palette (the look's events and state.trial share them)
+            // (V2.3 (E11f): each event reads ctx.currentTime once: its t0)
             function _motifEv(ctx, agentId, slot, P, rng) {
-                const F = _fam(P), si = _si(slot);
-                return _event('motif', agentId, slot, P, rng, (r) => _layer(ctx, r, P, F, F.motif, { si: si, gains: MOTIF_G, len: _motifLen(P), cap: 0.06 }));
+                const F = _fam(P), si = _si(slot), t0 = ctx.currentTime;
+                return _event('motif', agentId, slot, P, rng, (r) => _layer(ctx, r, P, F, F.motif, { si: si, gains: MOTIF_G, len: _motifLen(P), cap: 0.06, t0: t0 }));
             }
             function _stingEv(ctx, agentId, P, tempo, rng) {
-                const F = _fam(P);
-                return _event('ult', agentId, 'x', P, rng, (r) => _layer(ctx, r, P, F, F.sting, { si: 0, gains: STING_G, len: _stingLen(P), cap: 0.08, chord: true, stagger: 0.06 / (tempo || 1) }));
+                const F = _fam(P), t0 = ctx.currentTime;
+                return _event('ult', agentId, 'x', P, rng, (r) => _layer(ctx, r, P, F, F.sting, { si: 0, gains: STING_G, len: _stingLen(P), cap: 0.08, chord: true, stagger: 0.06 / (tempo || 1), t0: t0 }));
             }
             // V2.3: whether the page holds a transient user activation now (a click or key being handled); browsers without
             // navigator.userActivation answer no
@@ -26096,12 +26101,13 @@
                     const P = L.sound, F = _fam(P), si = KIND_I[k] || 0;
                     const rng = typeof soundFX._rand === 'function' ? soundFX._rand : _stream(L.lookIdx, 8 + si);   // V2.3: WP8's stream when it set one
                     if (warn) S.stats.warnings++; else S.stats.cues++;
+                    const t0 = ctx.currentTime;   // V2.3 (E11f): the cue's one clock reading (the warning's 0.3 s span is exact)
                     A.atShared(x, y, z, () => {
                         _event(warn ? 'warn' : ev, enemy.agentId, kind, P, rng, (r) => (warn
-                            ? _layer(ctx, r, P, F, F.sting, { si: 0, gains: WARN_G, len: WARN_VOICE, cap: 0.08, chord: true, stagger: WARN_STAGGER, fixed: true, extra: { glide: 1.12, len: 1 } })
+                            ? _layer(ctx, r, P, F, F.sting, { si: 0, gains: WARN_G, len: WARN_VOICE, cap: 0.08, chord: true, stagger: WARN_STAGGER, fixed: true, extra: { glide: 1.12, len: 1 }, t0: t0 })
                             : ev === 'windup'
-                                ? _layer(ctx, r, P, F, [F.cue], { si: si, gains: [0.045], len: 0.35, cap: 0.05, extra: { glide: 1.08 } })
-                                : _layer(ctx, r, P, F, F.motif, { si: si, gains: MOTIF_G, len: _motifLen(P), cap: 0.06 })), { pos: [x, y, z] });
+                                ? _layer(ctx, r, P, F, [F.cue], { si: si, gains: [0.045], len: 0.35, cap: 0.05, extra: { glide: 1.08 }, t0: t0 })
+                                : _layer(ctx, r, P, F, F.motif, { si: si, gains: MOTIF_G, len: _motifLen(P), cap: 0.06, t0: t0 })), { pos: [x, y, z] });
                     });
                     return null;
                 },
