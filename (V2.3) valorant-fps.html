@@ -32688,14 +32688,154 @@
         // Purpose: data only. Each agent is one V23.core.define(id, {...}) entry in the design's appearance schema.
         // Clocks: none (data).
         (V23.looks = V23.looks || {}).DUELIST = {};
+        // V2.3 (WP13): the Duelist role batch: eight full entries (design 5 as approved in the M2 approvals, final/duelists.js),
+        // each preceded by its custom modules (agentParts.define at load, at most two per agent, letters only, each checked
+        // for a false return); every module only emits primitive specs through the cx helpers
+        // V2.3 (WP13): the Duelist modules' one shared helper: plain arithmetic on arrays (no THREE object, no Math.random,
+        // no clock): rotate a point by an XYZ Euler, so a piece built in its own frame (a tab, a strip, a leaf) lands in
+        // figure space exactly where its rotated parent sits
+        const _wp13 = Object.freeze({
+            rot: (v, r) => {
+                const cx = Math.cos(r[0]), sx = Math.sin(r[0]), cy = Math.cos(r[1]), sy = Math.sin(r[1]), cz = Math.cos(r[2]), sz = Math.sin(r[2]);
+                const x1 = v[0] * cz - v[1] * sz, y1 = v[0] * sz + v[1] * cz, z1 = v[2];
+                const x2 = x1 * cy + z1 * sy, z2 = -x1 * sy + z1 * cy;
+                return [x2, y1 * cx - z2 * sx, y1 * sx + z2 * cx];
+            },
+            at: (c, v, r) => { const q = _wp13.rot(v, r); return [c[0] + q[0], c[1] + q[1], c[2] + q[2]]; }
+        });
+        // V2.3 (WP13): jettAeroBand (head.gear; at null, slot trim): on bone 2, a rigid aerofoil brow band round the head,
+        // [0.33, 0.032, 0.345] at y 1.972 (y 1.956-1.988, above the eye strips at 1.905; 12 mm outside the crop's sides, 10 mm
+        // ahead of its cap), a 12 mm leading edge proud of its front, and two short rigid tapered tabs (each 0.12 m) sweeping
+        // back and slightly down from the rear corners like trailing-edge flaps, all in trim. Keeps clear of 'cloth headband
+        // knotted with hanging tails' (no knot, no cloth), 'respirator or any lower-face mask' (nothing below the brow), the
+        // shared single-eye item (nothing on the front but the edge) and 'eyewear raised onto the headwear' (no lens or block)
+        if (!agentParts.define('jettAeroBand', function (cx, p, slot) {
+            const s = slot || 'trim';
+            cx.add({ prim: 'rbox', size: [0.33, 0.032, 0.345], r: 0.014, at: [0, 1.972, 0.01], bone: 2, slot: s });
+            cx.add({ prim: 'rbox', size: [0.3, 0.012, 0.02], r: 0.005, at: [0, 1.967, -0.1685], bone: 2, slot: s });
+            for (const k of [-1, 1]) {
+                // each tab in its own frame: root at the band's rear corner, swept back, tipped down 0.22 rad, splayed out 0.18
+                const r = [0.22, k * 0.18, 0], o = [k * 0.1, 1.962, 0.17];
+                cx.add({ prim: 'rbox', size: [0.032, 0.01, 0.075], r: 0.004, at: _wp13.at(o, [0, 0, 0.0375], r), rot: r, bone: 2, slot: s });
+                cx.add({ prim: 'rbox', size: [0.02, 0.007, 0.06], r: 0.003, at: _wp13.at(o, [0, 0, 0.09], r), rot: r, bone: 2, slot: s });
+            }
+        })) throw new Error('V2.3 (WP13): jettAeroBand is taken');
+        // V2.3 (WP13): jettCapsule (prop, hold handR, slot glow): a sealed courier capsule held still in the right hand, its
+        // axis along the grip (across the palm): a closed trim body cyl [0.04, 0.04, 0.15], dark domed end caps (r 0.036,
+        // inside the body's rim, so the rims never coincide) and two thin glow bands cyl [0.047, 0.047, 0.012] at its thirds,
+        // 7 mm outside the body. Show: the 'prop' node on the right forearm (cx.propNode); world: bone 4. Keeps clear of
+        // 'throwing knives or any blade prop' and 'a fan of floating blades by the hands' (a closed tube: no vane, ring or
+        // edge; never orbiting or spinning), and of Sage's lit ampoules (glow on the two bands only)
+        if (!agentParts.define('jettCapsule', function (cx, p, slot) {
+            const P = cx.propNode(), c = P.at, o = P.o || {}, g = slot || 'glow', ax = [0, 0, Math.PI / 2];
+            cx.add(Object.assign({ prim: 'cyl', size: [0.04, 0.04, 0.15], seg: 12, at: c.slice(), rot: ax, bone: P.bone, slot: 'trim' }, o));
+            for (const k of [-1, 1]) {
+                cx.add(Object.assign({ prim: 'sph', size: [0.036, 0.028, 0.036], seg: [12, 6], hemi: 0.5, at: [c[0] + k * 0.075, c[1], c[2]], rot: [0, 0, -k * Math.PI / 2], bone: P.bone, slot: 'dark' }, o));
+                cx.add(Object.assign({ prim: 'cyl', size: [0.047, 0.047, 0.012], seg: 12, at: [c[0] + k * 0.025, c[1], c[2]], rot: ax, bone: P.bone, slot: g }, o));
+            }
+        })) throw new Error('V2.3 (WP13): jettCapsule is taken');
+        // V2.3 (WP13): Jett slot, the Aero Courier: a lean air courier in a sleeveless tan flight-canvas shell with bare arms over
+        // olive-charcoal leggings, a plain dark-teal crop under a rigid teal aerofoil brow band with two short rigid tabs, two
+        // capped canisters lying low across the small of the back, and a sealed courier capsule with two signal-coral bands
+        // held still in the right hand. Nothing over the face; no blade, fan or holster anywhere.
+        defineAgentLook('jett', {
+            codename: 'Aero Courier',
+            concept: 'a lean air courier in a sleeveless tan flight-canvas shell with bare arms and olive-charcoal leggings, a rigid teal aerofoil brow band with two short trailing tabs, two canisters lying low across the small of the back, and a sealed courier capsule with two signal-coral bands held still in the right hand',
+            avoid: ['white or silver swept hair', 'short hair swept to one side', 'throwing knives or any blade prop', 'a fan of floating blades by the hands',
+                'high white collar or hood-like collar', 'white jacket over a navy bodysuit', 'white, navy and pale-blue scheme', 'wind-swirl or bird emblem',
+                'knife twirl or gliding-with-blades pose', 'pale wind swirls or rising wind streaks around the figure', 'respirator or any lower-face mask',
+                'twin gas canisters on the back', 'cloth headband knotted with hanging tails', 'knife holsters strapped to the thighs',
+                'any lens, plate or device in front of or beside one eye', 'cyan, pale-blue or white glow on the figure or in previews',
+                'a thrown projectile curving into a smoke cloud', 'a palm pushed down over a burst at the feet',
+                'a fireball, a fire pool with rising embers or flame streaks in previews'],
+            rig: 'lean', height: 0.99, shoulderScale: 0.96, hips: 0.96,
+            stance: { kind: 'coiled', weight: 'front', carry: 'ready' },
+            palette: { base: { c: 0xb07a4a, r: 0.6, m: 0.1 }, under: { c: 0x2b2a22, r: 0.85 }, trim: { c: 0x2a9fb0, r: 0.4, m: 0.5 },
+                dark: { c: 0x15191c, r: 0.6 }, skin: { c: 0xe9c39b, r: 0.55 }, glove: { c: 0x2e2a24, r: 0.6 },
+                glow: { c: 0xf5785a, e: 0xe55a3c, ei: 0.9 }, hair: { c: 0x1f4f55, r: 0.7 } },
+            head: { hair: 'crop', gear: ['jettAeroBand'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'singlet', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.runner', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'tanksPair', slot: 'trim', p: { lie: true } },
+            equipment: [],
+            gloves: { type: 'tech', slot: 'glove', tips: 'glove', wrist: { m: 'coilBand', n: 1 } },
+            prop: { m: 'jettCapsule', hold: 'handR', slot: 'glow' },
+            motion: { tempo: 1.2, snap: 0.7, sway: 0.5, asym: 0.2 },
+            idle: { style: 'restless', breath: [0.008, 3.2], shift: [3, 5], look: 0.6, hands: 'open', tic: { clip: 'glanceBack', every: [4, 6] } },
+            showroom: { intro: 'spinUp', introMs: 1000, lockIn: 'pointOut', detail: ['wristR', 'face'] },
+            gestures: { c: 'underhandLob', q: 'palmPress', e: 'sideFlick', x: 'twoHandChannel.chest' },
+            previews: { c: { recipe: 'deviceSet', impact: 'smokeShell' }, q: { recipe: 'pulseRings' }, e: { recipe: 'groundDisc' }, x: { recipe: 'blastRing' } },
+            fp: { sleeve: 'skin', cuff: 'trim', glove: 'glove', wrist: 'coilBand' },
+            sound: { family: 'breeze', wave: 'sine', base: 880, intervals: [0, 5, 12], noise: { type: 'bandpass', f: 2400, q: 2.5 }, attack: 0.01, tail: 0.35, shimmer: 0.3, sub: 0, footwear: 'runner' },
+            bot: { pool: 'rusher', kit: [9, 19], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP13): phoenixHeatSink (equipment at hipL, slot trim): on bone 0, a finned heat-sink canister hanging at the
+        // left hip: an upright trim body cyl [0.05, 0.05, 0.16] 7.5 cm outside the pelvis shell's radius, four thin trim fins
+        // [0.004, 0.13, 0.06] radiating from it on the diagonals, a dark cap 4 mm above its top (no shared caps) and a short
+        // dark strap tab rising to the waist. No lathe and no glow on bone 0. Keeps clear of 'fire or a glowing orb held in
+        // an open hand' and 'a glowing orb' reads (an unlit, finned, worn part)
+        if (!agentParts.define('phoenixHeatSink', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', hipR = Math.max(D.hipW * 0.5, 0.14 + D.thigh + 0.012), x = -(hipR + 0.075), y = 0.9;
+            cx.add({ prim: 'cyl', size: [0.05, 0.05, 0.16], seg: 10, at: [x, y, 0], bone: 0, slot: s });
+            for (let k = 0; k < 4; k++) {
+                const a = Math.PI / 4 + k * Math.PI / 2;
+                cx.add({ prim: 'box', size: [0.004, 0.13, 0.06], at: [x + Math.cos(a) * 0.075, y, Math.sin(a) * 0.075], rot: [0, Math.PI / 2 - a, 0], bone: 0, slot: s });
+            }
+            cx.add({ prim: 'cyl', size: [0.052, 0.052, 0.02], seg: 10, at: [x, y + 0.08 + 0.004 + 0.01, 0], bone: 0, slot: 'dark' });
+            cx.add({ prim: 'box', size: [0.025, 0.07, 0.008], at: [x + 0.03, y + 0.133, 0], rot: [0, 0, -0.1], bone: 0, slot: 'dark' });
+        })) throw new Error('V2.3 (WP13): phoenixHeatSink is taken');
+        // V2.3 (WP13): phoenixKilnCore (prop, hold hip, slot glow): resting on the RIGHT hip, never tossed or held: a cage of
+        // six thin upright trim rods (cyl r 0.006, 0.12 m, on a 4.5 cm circle) between two square trim end plates (rbox [0.11,
+        // 0.012, 0.11]) round a short glowing core cylinder (cyl [0.03, 0.03, 0.08], never a sphere; the rods are not coaxial
+        // with it), its inner plate edge 1 cm outside the broad rig's pelvis shell. Show: the 'prop' node on the pelvis
+        // (cx.propNode); world: bone 0 (no lathe). Keeps clear of 'fireball-in-palm pose' and 'fire or a glowing orb held in
+        // an open hand' (a worn hip part: the hands never touch it)
+        if (!agentParts.define('phoenixKilnCore', function (cx, p, slot) {
+            const D = cx.D, P = cx.propNode(), o = P.o || {}, g = slot || 'glow', hipR = Math.max(D.hipW * 0.5, 0.14 + D.thigh + 0.012);
+            const c = [hipR + 0.01 + 0.055, 0.88, 0.03];
+            cx.add(Object.assign({ prim: 'cyl', size: [0.03, 0.03, 0.08], seg: 10, at: c.slice(), bone: P.bone, slot: g }, o));
+            for (let k = 0; k < 6; k++) {
+                const a = k * Math.PI / 3 + Math.PI / 6;
+                cx.add(Object.assign({ prim: 'cyl', size: [0.006, 0.006, 0.12], seg: 6, at: [c[0] + Math.cos(a) * 0.045, c[1], c[2] + Math.sin(a) * 0.045], bone: P.bone, slot: 'trim' }, o));
+            }
+            for (const k of [-1, 1]) cx.add(Object.assign({ prim: 'rbox', size: [0.11, 0.012, 0.11], r: 0.01, at: [c[0], c[1] + k * 0.066, c[2]], bone: P.bone, slot: 'trim' }, o));
+        })) throw new Error('V2.3 (WP13): phoenixKilnCore is taken');
+        // V2.3 (WP13): Phoenix slot, the Kiln Brawler: a broad kiln worker in a charred near-black leather apron over ash-grey heat
+        // sleeves, a close-shaved head with two copper-glazed cheek plates, a vent fin on the right shoulder blade, a finned
+        // heat sink at the left hip and a caged amber kiln core resting on the right hip; taped palm wraps with bare fingertips.
+        // The core is worn, never held or thrown.
+        defineAgentLook('phoenix', {
+            codename: 'Kiln Brawler',
+            concept: 'a broad kiln worker in a charred near-black leather apron over ash-grey heat sleeves, a close-shaved head with two copper-glazed ceramic cheek plates, a vent fin on the right shoulder blade, a finned heat sink at the left hip and a caged kiln core resting on the right hip',
+            avoid: ['white bomber or puffer jacket', 'flame hair', 'faded sides with a textured top', 'fireball-in-palm pose',
+                'fire or a glowing orb held in an open hand', 'finger-gun pose', 'fire-bird or flame emblem', 'white, black and flame-orange scheme',
+                'curving fireball or hand-drawn fire wall in previews', 'a glowing floor pool with rising embers', 'flame-like streaks rising around the figure',
+                'a glowing orb thrown in previews', 'a knit beanie or padded cap', 'any lens, plate or device in front of or beside one eye'],
+            rig: 'broad', height: 1, shoulderScale: 1.08, hips: 1,
+            stance: { kind: 'wide', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x2c1c14, r: 0.75, m: 0.05 }, under: { c: 0x4a433d, r: 0.85 }, trim: { c: 0xc8732a, r: 0.4, m: 0.5 },
+                dark: { c: 0x141110, r: 0.6 }, skin: { c: 0x7a4b30, r: 0.55 }, glove: { c: 0x6e6a64, r: 0.8 },
+                glow: { c: 0xffb347, e: 0xff8c1a, ei: 0.9 }, hair: { c: 0x6e4430, r: 0.7 } },
+            head: { hair: 'shaved', gear: [], face: { m: 'cheekPlates', slot: 'trim' } },
+            outfit: [{ m: 'apron', slot: 'base' }, { m: 'underSuit', slot: 'under', p: { ribbed: true, side: 'R' } }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: null, R: { m: 'ventFin', slot: 'trim' } },
+            back: null,
+            equipment: [{ m: 'phoenixHeatSink', at: 'hipL', slot: 'trim' }],
+            gloves: { type: 'wrap', slot: 'glove', tips: 'skin', wrist: { m: 'capacitor', n: 1 } },
+            prop: { m: 'phoenixKilnCore', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 1.1, snap: 0.65, sway: 0.6, asym: 0.3 },
+            idle: { style: 'heavy', breath: [0.01, 3.2], shift: [3, 5], look: 0.45, hands: 'fist', tic: { clip: 'adjustGear', every: [4, 6] } },
+            showroom: { intro: 'dropIn', introMs: 900, lockIn: 'fistTap', detail: ['face', 'hipR'] },
+            gestures: { c: 'underhandLob', q: 'overhandThrow', e: 'sideFlick', x: 'palmPlace' },
+            previews: { c: { recipe: 'deviceSet', impact: 'pulseRings' }, q: { recipe: 'deviceSet' }, e: { recipe: 'pulseRings' }, x: { impact: null } },
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'capacitor' },
+            sound: { family: 'crackle', wave: 'sawtooth', base: 98, intervals: [0, 7, 10], noise: { type: 'bandpass', f: 1800, q: 1.5 }, attack: 0.003, tail: 0.45, shimmer: 0.1, sub: 0.4, footwear: 'boot' },
+            bot: { pool: 'rusher', kit: [12, 16], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
         // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
         // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.DUELIST until the role batch replaces each line
-        defineAgentLook('jett', { stub: true, codename: 'Draft Courier', avoid: ['white cropped hair', 'throwing knives', 'high white collar'],
-            palette: { base: { c: 0xd9e2e6, r: 0.55, m: 0.15 }, trim: { c: 0x2a9fb0, r: 0.4, m: 0.5 }, glow: { c: 0x7df9ff, e: 0x7df9ff, ei: 0.9 }, skin: { c: 0xe9c39b, r: 0.55 } },
-            bot: { pool: 'rusher', kit: [4, 9, 20] } });
-        defineAgentLook('phoenix', { stub: true, codename: 'Kiln Brawler', avoid: ['white bomber or puffer jacket', 'flame hair', 'fireball-in-palm pose'],
-            palette: { base: { c: 0x3b2f2a, r: 0.55, m: 0.15 }, trim: { c: 0xc8732a, r: 0.4, m: 0.5 }, glow: { c: 0xffb347, e: 0xffb347, ei: 0.9 }, skin: { c: 0x7a4b30, r: 0.55 } },
-            bot: { pool: 'rusher', kit: [12, 16] } });
         defineAgentLook('reyna', { stub: true, codename: 'Nocturne Duelist', avoid: ['long braided ponytail', 'glowing eye', 'claws', 'soul orbs'],
             palette: { base: { c: 0x2a1f33, r: 0.55, m: 0.15 }, trim: { c: 0xb8a1d9, r: 0.4, m: 0.5 }, glow: { c: 0xd28cff, e: 0xd28cff, ei: 0.9 }, skin: { c: 0x9c6b52, r: 0.55 } },
             bot: { pool: 'rusher', kit: [10, 13] } });
