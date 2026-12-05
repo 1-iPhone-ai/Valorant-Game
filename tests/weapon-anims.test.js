@@ -176,6 +176,10 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         enhancedAnim.set(false);
         agentSystem.selectAgent('sage');
         const out = { guns: {}, errs: [] };
+        // V2.3 (M2, review 1): a model (the holster ghost, the model whose support hand is away) reported by name, never
+        // returned itself: Playwright would serialize it with its parents (the whole viewmodel scene), and a failed
+        // deepEqual's diff of that ran the test process out of memory
+        const tag = (m) => m ? 'model ' + (m.name || m.uuid) : null;
         const cc = characterController;
         cc.position.set(0, cc.standHeight, 22); cc.velocity.set(0, 0, 0); camera.position.copy(cc.position); camera.rotation.set(0, 0, 0, 'YXZ');
         // Math.random calls while a V23.vm function runs (there must be none)
@@ -260,7 +264,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             res.mag = R && R.mag ? R.mag.position.distanceTo(R.restP) + (R.mag.visible ? 0 : 1) + (R.mag.quaternion.angleTo(R.restQ)) + (R.mag.matrixAutoUpdate === R.mau ? 0 : 1) : 0;
             res.magRestY = w.magazine && w.magRestY !== undefined ? Math.abs(w.magazine.position.y - w.magRestY) : 0;
             res.slide = w.slide && w.slideRestZ !== undefined ? Math.abs(w.slide.position.z - w.slideRestZ) : 0;
-            res.after = { off: V23.vm.state.offModel, hand: castFX.group.visible, spare: R ? R.spare.visible : false };
+            res.after = { off: tag(V23.vm.state.offModel), hand: castFX.group.visible, spare: R ? R.spare.visible : false };
             return res;
         };
         // ---- every gun: tactical twice (deterministic at ammo 1), empty, inspect, draw ----------------------------------
@@ -404,7 +408,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         draw.sinking = ghostModel ? y0 - ghostModel.position.y : 0;
         draw.stillGhost = V23.vm.state.ghost === ghostModel && ghostModel.visible;
         __vm(T, T + 300); T += 316;
-        draw.ghostAfter = { ghost: V23.vm.state.ghost, visible: game.weapons.rifle.model.visible };
+        draw.ghostAfter = { ghost: tag(V23.vm.state.ghost), visible: game.weapons.rifle.model.visible };
         settle();
         switchWeapon('rifle');
         const g2 = V23.vm.state.ghost;
@@ -412,7 +416,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         __vm(T, T + 40); T += 56;
         const wr = game.weapons.rifle; wr.ammo = 10; game.lastShot = 0; game.reloading = false;
         shoot();
-        draw.snapped = { ghost: V23.vm.state.ghost, visible: g2 ? g2.visible : null, was: g2 === game.weapons.pistol.model };
+        draw.snapped = { ghost: tag(V23.vm.state.ghost), visible: g2 ? g2.visible : null, was: g2 === game.weapons.pistol.model };
         draw.rifle = vmAnim.clip ? vmAnim.clip.dur : 380;
         settle();
         switchWeapon('knife'); draw.knife = vmAnim.clip.dur; settle();
@@ -420,7 +424,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         switchWeapon('rifle');
         const g3 = V23.vm.state.ghost;
         vmAnim.finishClip(game.weapons.rifle);
-        draw.finished = { ghost: V23.vm.state.ghost, visible: g3 ? g3.visible : null, was: g3 === game.weapons.knife.model };
+        draw.finished = { ghost: tag(V23.vm.state.ghost), visible: g3 ? g3.visible : null, was: g3 === game.weapons.knife.model };
         settle();
         // draws per class: each its own shape
         const drawPath = (gun) => {
@@ -450,7 +454,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         out.cancel.dropped = V23.vm.state.stats.drops - drops0;
         out.cancel.ammo = wv.ammo;
         out.cancel.mag = wv.magazine.visible && Math.abs(wv.magazine.position.y - wv.magRestY) < 1e-9;
-        out.cancel.off = V23.vm.state.offModel;
+        out.cancel.off = tag(V23.vm.state.offModel);
         out.cancel.hand = castFX.group.visible;
         // cancelled past its drop (0.3: the old magazine on the floor, the fresh one in the hand): the floor pool cleared
         // (with whatever earlier reloads left there), the magazine back in the gun at rest, no refill
@@ -474,7 +478,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         out.midSwap = { spare: V23.vm.state.slots.rifle.spare.visible, magHidden: !wv.magazine.visible, off: V23.vm.state.offModel === wv.model };
         vmAnim.finishClip(wv);
         __vm(T, T + 32); T += 48;
-        out.midSwap.after = { spare: V23.vm.state.slots.rifle.spare.visible, mag: wv.magazine.visible && Math.abs(wv.magazine.position.y - wv.magRestY) < 1e-9, off: V23.vm.state.offModel, hand: castFX.group.visible, alive: V23.vm.state.alive };
+        out.midSwap.after = { spare: V23.vm.state.slots.rifle.spare.visible, mag: wv.magazine.visible && Math.abs(wv.magazine.position.y - wv.magRestY) < 1e-9, off: tag(V23.vm.state.offModel), hand: castFX.group.visible, alive: V23.vm.state.alive };
         game.reloading = false;
         settle();
         // ---- magFX: 20 empty reloads (each stepped past its drop, then run out: the rest of its clip skipped), capped per
@@ -862,6 +866,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         const cc = characterController;
         cc.position.set(0, cc.standHeight, 22); cc.velocity.set(0, 0, 0); camera.position.copy(cc.position); camera.rotation.set(0, 0, 0, 'YXZ');
         const VS = V23.vm.state;
+        const tag = (m) => m ? 'model ' + (m.name || m.uuid) : null;   // (a model by name, never itself: see the first block)
         let T = performance.now() + 2e7;
         const slotOf = (g) => g === 'knife' ? 'knife' : GUN_DEFS[g].slot;
         const take = (gun) => {
@@ -929,7 +934,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 switchWeapon(slot === 'rifle' ? 'pistol' : 'rifle');
                 o.cancel = { refused: game.activeWeapon === slot && game.reloading, alive: VS.alive };
                 cancelReload();
-                o.cancel.after = { reloading: game.reloading, ammo: w.ammo, alive: VS.alive, rest: atRest(w), off: VS.offModel, parts: moved() };
+                o.cancel.after = { reloading: game.reloading, ammo: w.ammo, alive: VS.alive, rest: atRest(w), off: tag(VS.offModel), parts: moved() };
                 __vm(T, T + 32); T += 48;
                 Object.assign(o.cancel.after, { drawn: drawn(), hand: castFX.group.visible });
                 settle();
@@ -990,7 +995,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             // reset would end the ghost however the ghost rule read)
             if (vmAnim.clip && vmAnim.clip !== dc) vmAnim.clip.start = T;
             __vm(T, T); T += 16;
-            o.draw.snapped = { ghost: VS.ghost, visible: prev.visible };
+            o.draw.snapped = { ghost: tag(VS.ghost), visible: prev.visible };
             game.reloading = false;
             settle();
             // V2.3 (M2): a draw replaced 40 ms in by a reload (the knife: its flourish) or by an inspect: the holster ghost
@@ -1011,7 +1016,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 res.clip = c && c !== d ? c.kind : null;
                 if (c && c !== d) c.start = T;
                 __vm(T, T); T += 16;
-                res.after = { ghost: VS.ghost, visible: pm.visible };
+                res.after = { ghost: tag(VS.ghost), visible: pm.visible };
                 cancelReload(); if (vmAnim.clip) vmAnim.finishClip(w);
                 game.reloading = false;
                 settle();
