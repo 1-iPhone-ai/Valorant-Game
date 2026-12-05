@@ -23,7 +23,10 @@
 // (Sage's riseSegments, healRings, riseColumn and Omen's riftBlink, shadowWave, shardReform, ruling G1, and any other
 // recipe outside the ten tag recipes a pilot look names); each recipe outside the ten tag recipes is named by one agent
 // at most; and no full look plays the same recipe chain (startPreview's recipe, then its impact) on two slots (a stub
-// plays its slots' look-tag defaults until its role batch lands: its repeats are listed, not failed). Each slot also
+// plays its slots' look-tag defaults until its role batch lands: its repeats are listed, not failed). V2.3 (EP-C, review
+// 1): RECIPES_STRICT=1 closes that exemption: every look, stubs included, is held to the one-chain-per-slot rule, so an
+// agent still a stub when the role batches are merged fails. The M3 and delivery runs set it (with ROLE=<any role> the
+// guard still covers the whole roster). Each slot also
 // prints its coverage-matrix cell (V23MATRIX 'preview C (gesture + FX + sound)', 'preview Q', 'preview E', 'preview X').
 // Sage and Omen (the pilots, full looks) are asserted in full: each preview plays the look's own override recipe (not
 // a tag fallback), and their signature intros are checked at 0.2, 0.5 and 1.0 s (Sage's shards converge on the crystal,
@@ -62,7 +65,9 @@ function readPreviewNames() {
 }
 
 // V2.3 (EP-C): the guard's problems from readPreviewNames' data (C18, C20, G11, X29); notes are listed, not failed
-function recipeGuard(d) {
+// V2.3 (EP-C, review 1): strict (RECIPES_STRICT=1) makes a stub's repeated chain a problem, as a full look's is
+const RECIPES_STRICT = process.env.RECIPES_STRICT === '1';
+function recipeGuard(d, strict) {
     const problems = [], notes = [], S = ['c', 'q', 'e', 'x'];
     const isRecipe = (n) => d.recipes.indexOf(n) >= 0, isTag = (n) => d.tag.indexOf(n) >= 0;
     const named = (row, s) => { const v = row.slots[s]; return [v.recipe, v.base, v.impact].filter((n, i, a) => n && a.indexOf(n) === i); };
@@ -83,10 +88,10 @@ function recipeGuard(d) {
                 if (isRecipe(n) && !isTag(n)) (owners[n] = owners[n] || new Set()).add(row.id);
             }
         }
-        // G11 / X29: one agent never plays the same chain on two slots (full looks; a stub's repeats are noted)
+        // G11 / X29: one agent never plays the same chain on two slots (full looks; a stub's repeats are noted, unless strict)
         const by = {};
         for (const s of S) (by[row.slots[s].chain] = by[row.slots[s].chain] || []).push(s);
-        for (const [chain, slots] of Object.entries(by)) if (slots.length > 1) (row.stub ? notes : problems).push(`${row.id} plays ${chain} on ${slots.join(', ')}` + (row.stub ? ' (stub: its look-tag defaults)' : ''));
+        for (const [chain, slots] of Object.entries(by)) if (slots.length > 1) (row.stub && !strict ? notes : problems).push(`${row.id} plays ${chain} on ${slots.join(', ')}` + (row.stub ? ' (stub: its look-tag defaults)' : ''));
     }
     // C18: a recipe outside the ten tag recipes belongs to one agent
     for (const [n, set] of Object.entries(owners)) if (set.size > 1) problems.push(`${n} is named by ${set.size} agents (${[...set].join(', ')}); a recipe outside the tag recipes is one agent's`);
@@ -256,7 +261,7 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
     const ids = await evaluate((role) => AGENT_ORDER.filter((id) => !role || AGENT_DEFS[id].role === role), role);
     // V2.3 (EP-C): the recipe guard's data, the whole roster (asserted after the previews below)
     const names = await evaluate(readPreviewNames);
-    const guard = recipeGuard(names);
+    const guard = recipeGuard(names, RECIPES_STRICT);
     const problems = [], lines = [];
     for (const id of ids) {
         const res = await evaluate(runAgent, { id });
@@ -300,8 +305,8 @@ test('every agent x 4 previews on a ticked display clock: motion, FX pixels, sou
     }
     for (const l of lines) console.log(l);
     // V2.3 (EP-C): the recipe guard (C18, C20, G11, X29), the whole roster
-    console.log('RECIPES ' + JSON.stringify({ recipes: names.recipes.length, tag: names.tag.length, outsideTag: guard.owners, stubRepeats: guard.notes }));
-    assert.deepEqual(guard.problems, [], 'preview recipes: every name a SHOWROOM recipe, pilot recipes in pilot looks only, one agent per recipe outside the tag recipes, no full look playing one chain on two slots');
+    console.log('RECIPES ' + JSON.stringify({ strict: RECIPES_STRICT, recipes: names.recipes.length, tag: names.tag.length, stubs: names.rows.filter((r) => r.stub).length, outsideTag: guard.owners, stubRepeats: guard.notes }));
+    assert.deepEqual(guard.problems, [], 'preview recipes: every name a SHOWROOM recipe, pilot recipes in pilot looks only, one agent per recipe outside the tag recipes, no ' + (RECIPES_STRICT ? 'look (RECIPES_STRICT=1: stubs included)' : 'full look') + ' playing one chain on two slots');
     assert.deepEqual(problems, []);
     assert.equal(lines.length, ids.length * 4);
     // the pilots' signature intros on the ticked clock (design 4.1, 4.2, 6.4)
