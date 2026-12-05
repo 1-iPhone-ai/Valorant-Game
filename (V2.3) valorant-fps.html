@@ -17700,18 +17700,19 @@
         //    idle style: the look's idle.style (1 deliberate .. 8 rhythmic) in instanceAnim3.w = style x 20 + phase.
         //  - Enhanced Animations off, identity on: windup shows kit module 23 (enemy.v23Orb, BOTKIT draws it in the look's
         //    accent slot) from the windup's start to its release; the rim flash on hits is BOTKIT's flash flag.
-        //  - Deaths (deathStep, H26; enhancedAnim.agentMotion.startDeath): onKilled (H25.2) records the zone and the shot's
-        //    direction (from you, or a wingman by its label); the style is hash(slot, generation, zone, side) mod 5:
-        //    0 fallAway (V2.2's topple, falling away from the shot as V2.2's Enhanced Animations does), 1 kneeCrumple (a
-        //    0.32 s fold forward, then a slow collapse), 2 backSnap (snapped backwards, a high rebound), 3 spinDrop (twisted
-        //    up to 1.5 rad as it falls back and aside), 4 sideSlump (a 0.38 s sway, then a slump to the side the shot
-        //    pushes). Every style tips the group about a horizontal axis toward one of 16 directions, after a yaw (twist),
-        //    lifted by the body's own support height at that angle (a table from the drawn torso, head and legs and the
-        //    bot's scale, made once per direction; the rifle may touch the floor, as in V2.2's topple), and keeps V2.2's
-        //    integrator, LIE (1.42 rad), the settle (|vel| < 0.35 sets lieT), the sink (1.4 m/s from lieT + 0.9 s), the end
-        //    (baseY < -1.2 or t > 4: renderActive false, the caster hidden) and the 10 s respawn (damageEnemyActor's). With
-        //    EA on the skeleton adds the style's limbs (V2.2's arms for fallAway, buckled knees, a head snap, arms out or
-        //    hanging, a side lean). V2.2's random spin (animateEnemyDeath's draw, unchanged) is not used by the styles.
+        //  - Deaths (deathStep, H26; enhancedAnim.agentMotion.startDeath): onKilled (H25.2) records the zone and the
+        //    shot's direction (from you, or a wingman by its label); the style is hash(slot, generation, zone, side)
+        //    mod 5: 0 fallAway (V2.2's topple, falling away from the shot as V2.2's Enhanced Animations does), 1
+        //    kneeCrumple (a 0.32 s fold forward, then a slow collapse), 2 backSnap (snapped backwards and across, a
+        //    small counter-twist, a high rebound), 3 spinDrop (twisted up to 1.5 rad as it falls back and aside), 4
+        //    sideSlump (a 0.38 s sway, then a slump to the side the shot pushes). Every style tips the group about a
+        //    horizontal axis toward one of 16 directions, after a yaw (twist), lifted by the body's own support height
+        //    at that angle (a table from the drawn torso, head and legs and the bot's scale, made once per direction;
+        //    the rifle may touch the floor, as in V2.2's topple), and keeps V2.2's integrator, LIE (1.42 rad), the
+        //    settle (|vel| < 0.35 sets lieT), the sink (1.4 m/s from lieT + 0.9 s), the end (baseY < -1.2 or t > 4:
+        //    renderActive false, the caster hidden) and the 10 s respawn (damageEnemyActor's). With EA on the skeleton
+        //    adds the style's limbs (V2.2's arms for fallAway, buckled knees, a head snap, arms out or hanging, a side
+        //    lean). V2.2's random spin (animateEnemyDeath's draw, unchanged) is not used by the styles.
         //  - The dissolve is BOTKIT's (instanceKit.w from the topple record's t and lieT: from lieT + 0.6 s over 0.9 s, in
         //    the highlight accent), so every style keeps anim.t and anim.lieT. Embers (Medium and up: fxKit.enabled()) rise
         //    from the body in the accent while it dissolves, about 1.2 a tick, every draw from the death's own V23.rand
@@ -17732,7 +17733,7 @@
             const STYLES = [
                 { name: 'fallAway', pre: 0, preA: 0, v0: 0.6, g: 1, bounce: 0.22, spin: 0 },
                 { name: 'kneeCrumple', pre: 0.32, preA: 0.34, v0: 0.3, g: 0.75, bounce: 0.12, spin: 0 },
-                { name: 'backSnap', pre: 0, preA: 0, v0: 2.6, g: 1.1, bounce: 0.3, spin: 0 },
+                { name: 'backSnap', pre: 0, preA: 0, v0: 2.6, g: 1.1, bounce: 0.3, spin: -0.35 },
                 { name: 'spinDrop', pre: 0, preA: 0, v0: 0.55, g: 0.9, bounce: 0.2, spin: 1.5 },
                 { name: 'sideSlump', pre: 0.38, preA: 0.1, v0: 0.2, g: 0.65, bounce: 0.15, spin: 0 }
             ];
@@ -18140,7 +18141,7 @@
                 const style = styleOf(actor.slot, actor.generation, m.kZone, side), S = STYLES[style];
                 let dx = m.kLx, dz = m.kLz;   // fallAway: away from the shot, as V2.2's Enhanced Animations falls
                 if (style === 1) { dx = 0.35 * sg; dz = 1; }
-                else if (style === 2) { dx = 0.25 * sg; dz = -1; }
+                else if (style === 2) { dx = -0.45 * sg; dz = -1; }
                 else if (style === 3) { dx = 0.7 * sg; dz = -0.7; }
                 else if (style === 4) { dx = sg; dz = 0.3; }
                 const di = Math.round(Math.atan2(dx, dz) / (Math.PI / 8)) & 15, a = di * Math.PI / 8;
