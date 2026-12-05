@@ -511,11 +511,14 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             assert.equal(x.ev, 'warn', `${x.kind}: the warning sting`);
             assert.equal(x.voices, 3, `${x.kind}: 3 voices`);
             // 300 ms in all (design 12.3, open decision 7): every voice ends by 0.3 s and the last one at it, each at least
-            // 0.2 s long; and the spied envelopes (what the context plays) span 0.3 s, give or take a render quantum
+            // 0.2 s long; and the spied envelopes (what the context plays) span 0.3 s: exactly, since M2 schedules every
+            // voice of an event from one time base (before, each voice read ctx.currentTime, and a slow main thread
+            // stretched a sting to 0.309 s)
             const ends = x.lens.map((v) => v[0] + v[1]);
             assert.ok(ends.every((t) => t <= 0.3 + 1e-6) && Math.abs(Math.max.apply(null, ends) - 0.3) < 1e-6, `${x.kind}: the sting ends at 0.3 s (voices [at, dur] ${JSON.stringify(x.lens)})`);
             assert.ok(x.lens.every((v) => v[1] >= 0.2 && v[0] >= 0), `${x.kind}: each voice 0.2-0.3 s (${JSON.stringify(x.lens)})`);
             assert.ok(x.span !== null && x.span >= 0.29 && x.span <= 0.3 + 0.006, `${x.kind}: the scheduled envelopes span ${x.span} s (0.3 s)`);
+            assert.ok(Math.abs(x.span - 0.3) < 1e-6, `${x.kind}: the scheduled envelopes span exactly 0.3 s from the event's one time base (${x.span})`);
         }
         assert.deepEqual(r.arm.pos, r.hz, 'the mortar sting is placed at the hazard');
         assert.deepEqual(r.occluded, { lp: 1, panners: 1 }, 'occluded: one low-pass and one panner for the event');
