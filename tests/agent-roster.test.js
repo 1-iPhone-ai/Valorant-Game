@@ -32,14 +32,15 @@
 //  - bot verbs: V23.CONTRACT.botVerbs and every agent's resolved verbs equal design 10's table (C41); verbs outside the
 //    vocabulary or another pool's are rejected; the custom-module count includes the wrist (C39), a custom name takes no
 //    variant and one null-at role at most (C12); the roster-wide colour rules (E5, G8) on a planted list and on a pair
-//    planted in the registry for a moment (restored after);
+//    planted in the registry for a moment (restored after; only that pair's rows are compared exactly);
 //  - seams: a look that names a custom module skips the node-count comparison (its pool count is by expansion, C1), node
 //    names are unique, and the base body's parts are picked as the last match (the body runs last; custom traps on the
 //    limb and pelvis bones no longer fail it with a misleading message, C46); every full entry's prop node clears the body
 //    by 6 mm with no crossing on its stance, idle and tic (a known contact is listed exactly, C47), and every orbiting prop
 //    clears its forearm by 1.5 cm in every clip;
 //  - PARTS: the tabard preset's skirt (C21), tanksPair p.lie (G15), agentParts.define and the cx helpers (C2, C48), a
-//    composite custom module (C12), and last, a look with a custom prop through the seams' node-count predicate (C1).
+//    composite custom module (C12), and last, through the seams' own node checks (nodeProblems), a look with a custom prop
+//    and a custom prop that names its node twice (C1).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -70,6 +71,21 @@ function hitBoxes() {
     const low = parse(body.slice(split, body.indexOf('T.enemyHead'))).concat(head);
     return { detailed, low };
 }
+
+// V2.3 (EP-A, C1; review 1): the seams' node checks on one look's show expansion X (V23.parts._prims(look, 'show')), shared
+// by the seams loop and the C1 probe at the end of the file (each page evaluate rebuilds it from this source, so both run
+// this one function). A null node count means the look names a custom module and the pool counts its show nodes by
+// expansion (_poolNeeds): the built figure has one mesh per expanded node, so there is nothing to compare here (the builds
+// section checks the pool against the built figures); a number is the count from the entry (_nodeCount) and must equal
+// the expansion's. Node names are unique either way (a custom module that pushes a node itself bypasses _node's dedupe).
+// Returns the problems, [] when there are none.
+function nodeProblems(X) {
+    const out = [];
+    if (X.nodeCount !== null && X.nodeCount !== X.nodes.length) out.push('node count from the entry ' + X.nodeCount + ' != ' + X.nodes.length);
+    if (new Set(X.nodes.map((n) => n.name)).size !== X.nodes.length) out.push('duplicate node names ' + X.nodes.map((n) => n.name).join(','));
+    return out;
+}
+const NODE_PROBLEMS = nodeProblems.toString();
 
 test('agent roster: registry, lint, builds, budgets, hit volume, staged builder, programs', { timeout: 900000 }, async () => {
     const boxes = hitBoxes();
@@ -210,19 +226,31 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         out.planted = V23.core._paletteRules([{ id: 'pa', rig: 'lean', pool: 'rusher', base: 0x5a6070, glow: 0xff5a36 }, { id: 'pb', rig: 'std', pool: 'sniper', base: 0x606878, glow: 0x36a0ff },
             { id: 'pc', rig: 'lean', pool: 'armored', base: 0x4a5a7a, glow: 0xff6a40 }, { id: 'pd', rig: 'heavy', pool: 'sniper', base: 0x6a6050, glow: 0xff5a36 },
             { id: 'pe', rig: 'compact', pool: 'sniper', base: 0x506a80, glow: 0x9a6bff }, { id: 'pf', rig: 'lean', pool: 'rusher', base: 0x5c6274, glow: 0xffd166 }]);
-        // and through validate(): chamber's stub replaced for a moment by a copy of Sage's entry (sniper pool) with a base 9 dE76
-        // from hers, then with a far base, then restored (its stub entry comes back exactly)
-        const chamber0 = JSON.stringify(AGENT_LOOKS.chamber);
+        // and through validate(): chamber's entry (a stub until the Sentinel batch lands) replaced for a moment by a copy of
+        // Sage's entry (sniper pool) with a base 9 dE76 from hers, then with a far base, then restored (its entry and its
+        // stub flag come back exactly). V2.3 (EP-A, review 1): only the planted pair's own palette rows (id 'sage/chamber')
+        // are compared exactly. Every other row the twin brings, against a validate() taken before it, must be one of the
+        // twin's own pairs: with Sage (a copy of her: signature and sound) or with another full entry (a role batch's entry
+        // may sit near the twin's colours, as fade does near the near twin)
+        const chamber0 = JSON.stringify(AGENT_LOOKS.chamber), chamberStub0 = V23.core.resolve('chamber').stub;
+        const before = V23.core.validate().map((p) => JSON.stringify(p));
+        const isPair = (p) => p.rule === 'palette' && p.id === 'sage/chamber';
+        const pairRows = (list) => list.filter(isPair);
+        const otherRows = (list) => list.filter((p) => !isPair(p) && before.indexOf(JSON.stringify(p)) < 0);
         const twin = JSON.parse(JSON.stringify(AGENT_LOOKS.sage));
         twin.bot = { pool: 'sniper', kit: [9, 14], accent: 'glow', verbs: [] };
         twin.palette.base.c = 0xe9e1d0;
         V23.core.define('chamber', twin);
-        out.twinNear = V23.core.validate().filter((p) => p.rule === 'palette');
+        const near = V23.core.validate();
+        out.twinNear = pairRows(near);
+        out.twinNearOther = otherRows(near);
         twin.palette.base.c = 0x355e3b;
         V23.core.define('chamber', twin);
-        out.twinFar = V23.core.validate().filter((p) => p.rule === 'palette');
+        const far = V23.core.validate();
+        out.twinFar = pairRows(far);
+        out.twinFarOther = otherRows(far);
         V23.core.define('chamber', JSON.parse(chamber0));
-        out.chamberRestored = JSON.stringify(AGENT_LOOKS.chamber) === chamber0 && V23.core.resolve('chamber').stub === true;
+        out.chamberRestored = JSON.stringify(AGENT_LOOKS.chamber) === chamber0 && V23.core.resolve('chamber').stub === chamberStub0;
         out.validateAfter = V23.core.validate();
         return out;
     });
@@ -268,8 +296,11 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     ], 'E5: the colour rules on the planted list');
     assert.deepEqual(lint.twinNear, [{ id: 'sage/chamber', rule: 'palette', msg: 'base Lab dE76 9.0 < 15 (shared rig lean)' },
         { id: 'sage/chamber', rule: 'palette', msg: 'glow Lab dE76 0.0 < 10 (bases 9.0 apart, within 25)' }], 'E5: validate() reports a near pair of full entries');
-    assert.deepEqual(lint.twinFar, [], 'E5: and nothing once the bases are far apart');
-    assert.ok(lint.chamberRestored, 'chamber\'s stub entry was restored');
+    assert.deepEqual(lint.twinFar, [], 'E5: and nothing for the pair once the bases are far apart');
+    // V2.3 (EP-A, review 1): every other row the twin brings names it (one of its own pairs, any rule)
+    console.log('# E5 twin: other rows (near, far)', JSON.stringify([lint.twinNearOther, lint.twinFarOther]));
+    assert.deepEqual(lint.twinNearOther.concat(lint.twinFarOther).filter((p) => p.id.split('/').indexOf('chamber') < 0), [], 'E5: the twin adds no row outside its own pairs');
+    assert.ok(lint.chamberRestored, 'chamber\'s entry and its stub flag were restored');
     assert.deepEqual(lint.validateAfter, [], 'the roster still validates after the rejected entries');
 
     // ---- builds: no Math.random once the pool exists, budgets, deterministic hashes, build times ---------------------
@@ -521,7 +552,8 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.equal(motion.flex.flexL, 0, 'the left hand keeps its idle shape');
 
     // ---- seams and clearances on the show LODs' primitives (no coincident or grazing shells) ---------------------------
-    const seams = await evaluate(() => {
+    const seams = await evaluate((NP) => {
+        const nodeProblems = new Function('return ' + NP)();
         const R0 = V23.parts.rig().rest, out = { problems: [], pairs: 0, checked: {}, traps: {}, keys: {}, clear: {} };
         const bad = (id, what) => out.problems.push(id + ': ' + what);
         const S1 = new THREE.Vector3(1, 1, 1);
@@ -606,12 +638,9 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         for (const id of AGENT_ORDER) {
             const look = V23.core.resolve(id), X = V23.parts._prims(look, 'show'), P = X.prims;
             const done = [];
-            // V2.3 (EP-A, C1): a null node count means the look names a custom module and the pool counts its show nodes by
-            // expansion (_poolNeeds); the built figure has one mesh per expanded node, so there is nothing left to compare
-            // here (the builds section checks the pool against the built figures). Node names stay unique either way (a
-            // custom module that names a node itself bypasses _node's dedupe)
-            if (X.nodeCount !== null && X.nodeCount !== X.nodes.length) bad(id, 'node count from the entry ' + X.nodeCount + ' != ' + X.nodes.length);
-            if (new Set(X.nodes.map((n) => n.name)).size !== X.nodes.length) bad(id, 'duplicate node names ' + X.nodes.map((n) => n.name).join(','));
+            // V2.3 (EP-A, C1): the node count (skipped for a look that names a custom module) and unique node names, through
+            // the function the C1 probe at the end of the file runs too
+            for (const w of nodeProblems(X)) bad(id, w);
             // (1) coaxial cylinders on one node: at least 6 mm apart (less any tilt) where they overlap, and facing caps of
             // cylinders that do not overlap at least 3 mm apart across the whole cap
             const cyl = P.filter((s) => s.prim === 'cyl' && uniform(s));
@@ -642,7 +671,8 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         // match took it for the body's own part: a reel drum on the pelvis bone, a strap tube along the upper arm (longer
         // than it), a cuff tube along the forearm, a hemisphere on the elbow pivot, a rod along the thigh (longer than it).
         // Each is added to a copy of Omen (sleeves not rolled) and of Sage (rolled, with shoulder caps): the body checks
-        // find nothing. (Not the elbow trap on Sage: under a rolled sleeve a dome at the elbow pivot is what (2) forbids.)
+        // find nothing. (Not the elbow trap on Sage: under a rolled sleeve a dome at the elbow pivot is what (2) forbids; the
+        // PARTS header's custom-module rules tell the role batches so.)
         // A stud dome on the upper arm grazes the sleeve for real and stays reported, under its own name.
         const put = (s) => function (cx) { cx.out.push(Object.assign({ rot: null, slot: 'trim' }, JSON.parse(JSON.stringify(s)))); };
         const TRAPS = {
@@ -815,7 +845,7 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
             out.clear[id] = { contacts: Object.keys(contacts).sort(), detail: Object.keys(contacts).sort().map((k) => k + ' ' + contacts[k].mm.toFixed(1) + ' mm, ' + contacts[k].cross + ' crossings, t ' + contacts[k].t.map((x) => x.toFixed(2)).join('-')), worst, samples, info };
         }
         return out;
-    });
+    }, NODE_PROBLEMS);
     console.log('# seams: ' + seams.pairs + ' coaxial cylinder pairs checked; open domes on the upper arms clear by (mm)', (seams.checked.cap || []).join(', '), '| pelvis floor margins (mm)',
         [...new Set((seams.checked.floor || []).map((s) => s.split(' ')[1]))].join(', '), '| orbiting props', Object.entries(seams.keys).map(([id, k]) => id + ' ' + (k.gap * 1000).toFixed(1) + ' mm over ' + k.samples + ' samples').join(', '));
     assert.deepEqual(seams.problems, [], 'no coincident or grazing shells, capsule shoulders, elbow balls, cap and floor clearances');
@@ -1249,19 +1279,29 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         'C12: a composite module is called once per field, with its at, side, slot and p');
     assert.equal(parts.kitNodeCount, null, 'C1: a look that names a custom module has no node count from its entry');
 
-    // ---- V2.3 (EP-A, C1): the last check in the file (it registers one more module that nothing later sees): a look whose
-    // prop is a custom module expands to the prop node and the two hands, has a null node count, and passes the seams'
-    // node-count predicate, while a non-custom mismatch is still reported
-    const c1 = await evaluate(() => {
-        const ok = V23.parts.define('zzRosterProbe', function (cx, p, slot) { const P = cx.propNode(); cx.add(Object.assign({ prim: 'box', size: [0.05, 0.05, 0.05], at: P.at, bone: P.bone, slot: slot || 'glow' }, P.o)); });
-        const L = JSON.parse(JSON.stringify(V23.core.resolve('sage')));
-        L.prop.m = 'zzRosterProbe';
-        const X = V23.parts._prims(L, 'show'), Y = V23.parts._prims(V23.core.resolve('sage'), 'show');
-        const flag = (Z) => Z.nodeCount !== null && Z.nodeCount !== Z.nodes.length;
-        return { ok, nodeCount: X.nodeCount, nodes: X.nodes.map((n) => n.name), flagged: flag(X), sage: [Y.nodeCount, Y.nodes.length, flag(Y)], forced: flag(Object.assign({}, Y, { nodeCount: Y.nodeCount + 1 })) };
-    });
-    assert.ok(c1.ok, 'C1: the probe module registered');
-    assert.deepEqual([c1.nodeCount, c1.nodes, c1.flagged], [null, ['prop', 'handR', 'handL'], false], 'C1: a custom prop: null node count, the prop node and the hands, not flagged');
-    assert.deepEqual([c1.sage, c1.forced], [[9, 9, false], true], 'C1: Sage\'s own count matches, and a forced mismatch is still flagged');
+    // ---- V2.3 (EP-A, C1): the last check in the file (it registers two more modules that nothing later sees), through the
+    // seams loop's own nodeProblems: a look whose prop is a custom module expands to the prop node and the two hands, has a
+    // null node count and reports nothing; Sage's own count matches; a forced mismatch on a non-custom look is reported;
+    // and a custom prop that pushes a second 'prop' node next to cx.propNode's (bypassing _node's dedupe) is reported as
+    // duplicate node names. V2.3 (EP-A, review 1): so the node-count predicate and the unique-name guard the loop runs are
+    // exercised on a custom look and on a duplicate name, not a copy of them
+    const c1 = await evaluate((NP) => {
+        const nodeProblems = new Function('return ' + NP)();
+        const ok = [V23.parts.define('zzRosterProbe', function (cx, p, slot) { const P = cx.propNode(); cx.add(Object.assign({ prim: 'box', size: [0.05, 0.05, 0.05], at: P.at, bone: P.bone, slot: slot || 'glow' }, P.o)); }),
+            V23.parts.define('zzRosterDupe', function (cx, p, slot) {
+                const P = cx.propNode();
+                cx.add(Object.assign({ prim: 'box', size: [0.05, 0.05, 0.05], at: P.at, bone: P.bone, slot: slot || 'glow' }, P.o));
+                if (P.node) cx.nodes.push({ name: P.node, parent: P.parent, pivot: P.at.slice() });
+            })];
+        const sage = V23.core.resolve('sage');
+        const withProp = (m) => { const L = JSON.parse(JSON.stringify(sage)); L.prop.m = m; return V23.parts._prims(L, 'show'); };
+        const X = withProp('zzRosterProbe'), D = withProp('zzRosterDupe'), Y = V23.parts._prims(sage, 'show');
+        return { ok, nodeCount: X.nodeCount, nodes: X.nodes.map((n) => n.name), problems: nodeProblems(X), sage: [Y.nodeCount, Y.nodes.length, nodeProblems(Y)],
+            forced: nodeProblems(Object.assign({}, Y, { nodeCount: Y.nodeCount + 1 })), dupe: [D.nodeCount, D.nodes.map((n) => n.name), nodeProblems(D)] };
+    }, NODE_PROBLEMS);
+    assert.deepEqual(c1.ok, [true, true], 'C1: the probe modules registered');
+    assert.deepEqual([c1.nodeCount, c1.nodes, c1.problems], [null, ['prop', 'handR', 'handL'], []], 'C1: a custom prop: null node count, the prop node and the hands, nothing reported');
+    assert.deepEqual([c1.sage, c1.forced], [[9, 9, []], ['node count from the entry 10 != 9']], 'C1: Sage\'s own count matches, and a forced mismatch is still reported');
+    assert.deepEqual(c1.dupe, [null, ['prop', 'prop', 'handR', 'handL'], ['duplicate node names prop,prop,handR,handL']], 'C1: a node named twice is reported');
     assert.deepEqual(errors, []);
 });
