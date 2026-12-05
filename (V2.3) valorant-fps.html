@@ -70572,12 +70572,14 @@
         //    render target null, viewport and scissor to the cached rect (CSS px, GL y-flip), clearDepth (in the picker's
         //    framed cell a colour clear to a dark slate too, so the live world never shows behind the figure: a clear, not a
         //    draw), render, then the viewport, scissor, scissor test and clear colour put back. The rect is measured only when a ResizeObserver, a window resize,
-        //    a scroll inside the picker or an open marks it dirty, never per frame. V2.3 (EP-B): an open's measure waits a
-        //    frame (the open's DOM is laid out by the browser first: no forced style or layout inside animate in the open's
-        //    frame, which draws no stage; the picker's cell shows a slate placeholder, body.v23-stage-wait, until the pass
-        //    first draws there); the picker's top inset is written at the open from the top bar's bottom as last measured;
-        //    the canvas rect is kept until a resize; the HUD walk reads before it writes, with the measure, and the
-        //    header's hit tests follow a round a frame; an MVP pose's box reads no layout. The camera (fov 30) is fitted to the
+        //    a scroll inside the picker or an open marks it dirty, never per frame. V2.3 (EP-B): an open's measure is not
+        //    made in the open's frame (the open's DOM is laid out by the browser first: no forced style or layout inside
+        //    animate in the open's frame, which draws no stage; the picker's cell shows a slate placeholder,
+        //    body.v23-stage-wait, until the pass first draws there): the ResizeObserver makes it once the browser has laid
+        //    that frame out, before it is painted (the cell, the HUD walk and the header's first hit tests read, then one
+        //    batch of writes), else the next frame does; the picker's top inset is written at the open from the top bar's
+        //    bottom as last measured; the canvas rect is kept until a resize; the header's later hit-test rounds follow a
+        //    round a frame; an MVP pose's box reads no layout. The camera (fov 30) is fitted to the
         //    rect's aspect so a 2.15 m figure box plus margins is always framed.
         //  - Lifecycle: contexts 'menu' (mainMenu.show / hide), 'picker' (toggleAgentPicker open / close, 'locked' from
         //    onAgentLocked) and 'mvp' (renderPose; held on the clip's last frame until renderPose(null) or until its element
@@ -70638,10 +70640,11 @@
                 // in play, the picker's top inset under the HUD's top bar (CSS px; see pickerTop); V2.3 (EP-B): the bar's bottom as
                 // last measured (-1 not yet), so the open writes the inset before the browser lays the picker out
                 picTop: -1, barBottom: -1,
-                // V2.3 (EP-B): the open's measure waits a frame (measureWait); the header's hit-test rounds follow the HUD walk,
-                // a frame apart (header); the canvas rect kept until a resize (cr, crDirty); the picker cell's placeholder class
-                // on until the pass first draws (waitCls)
-                measureWait: false, header: null, cr: null, crDirty: true, waitCls: false,
+                // V2.3 (EP-B): the open's measure is not made in the open's frame (measureWait) but by the observer once the
+                // browser has laid that frame out (roMeasure; else the next frame); the header's hit-test rounds after the first
+                // follow a frame apart (header); the canvas rect kept until a resize (cr, crDirty); the picker cell's placeholder
+                // class on until the pass first draws (waitCls)
+                measureWait: false, roMeasure: false, header: null, cr: null, crDirty: true, waitCls: false,
                 // the rect (CSS px, relative to the canvas) and the elements it comes from
                 rect: { x: 0, y: 0, w: 0, h: 0, ok: false }, canvas: { w: 1, h: 1 }, rectDirty: true, ro: null, el: null,
                 // preview and MVP pose
@@ -70833,6 +70836,11 @@
                     S.ro = new ResizeObserver((entries) => {
                         dirty();
                         for (const e of entries) if (e.target && e.target.id === 'tactical-top-bar') { const r = e.target.getBoundingClientRect(); S.barBottom = r.width > 0 && r.height > 0 ? r.bottom : 0; }
+                        // V2.3 (EP-B): an open's measure: the open's DOM (the picker or the menu shown: their cells observed
+                        // here) has just been laid out by the browser for the open's frame, so the cell, the HUD walk and the
+                        // header's first hit tests read that layout (no forced one) and their writes land before that frame
+                        // is painted: its first visible frame has the HUD over the cell and the header hidden
+                        if (S.roMeasure) { S.roMeasure = false; if (S.active && (S.ctx.picker || S.ctx.menu)) openMeasure(); }
                     });
                     for (const el of stageEls()) S.ro.observe(el);
                     // V2.3: the HUD's top bar too: in play the picker starts below it (pickerTop), so a change of its height
@@ -71034,7 +71042,7 @@
                 if (S.crDirty || !S.cr) { const cr = renderer.domElement.getBoundingClientRect(); S.cr = { left: cr.left, top: cr.top, width: cr.width, height: cr.height }; S.crDirty = false; }
                 return S.cr;
             }
-            function measure() {
+            function measure(pend) {
                 S.rectDirty = false;
                 const R = S.rect;
                 if (hasDom()) pickerTop();
@@ -71066,8 +71074,18 @@
                 R.ok = R.w >= 40 && R.h >= 60;
                 // V2.3 (EP-B): the HUD over the cell judged with the rect (its reads follow these, before any write, then one
                 // batch of writes), so the first frame that draws the stage has it hidden; the tabs-and-CLOSE hit tests on
-                // the frames after (headerClear)
-                hudUnderStage();
+                // the frames after (headerClear). pend (openMeasure): the pieces found are left to the caller to hide
+                hudUnderStage(pend);
+            }
+            // V2.3 (EP-B): an open's measure, from the observer (the open's frame laid out, not painted yet): the cell, the HUD
+            // walk and the header's first round of hit tests all read (the walk's pieces counted as hidden), then every piece
+            // found is hidden in one batch of writes; the header's later rounds, if any, follow a frame apart (headerClear)
+            function openMeasure() {
+                const pend = [];
+                S.measureWait = false;
+                measure(pend);
+                if (S.header) headerClear(pend);
+                for (const el of pend) { el.classList.add('v23-under-stage'); S.hud.push(el); }
             }
             // V2.3: in play, the picker's stage cell is see-through and the stage pass draws into the canvas, under every DOM
             // layer: a HUD piece over the cell would sit on top of the figure. Only those pieces are hidden while the in-game
@@ -71085,7 +71103,7 @@
             // over the role tabs or CLOSE (the minimap over the tabs' second line at 960x540 and 1024x600, as in V2.2) is
             // hidden whole as well (see headerClear). V2.3 (EP-B): the walk only reads; the pieces it finds are hidden in one
             // batch after it, and the header's hit tests come on the next frame
-            function hudUnderStage() {
+            function hudUnderStage(pend) {
                 if (!hasDom() || !S.ctx.picker || !S.rect.ok || (typeof mainMenu !== 'undefined' && mainMenu.open)) { clearHud(); return; }
                 const root = document.getElementById('ui-root'), cell = S.el;
                 if (!root || !cell) { clearHud(); return; }
@@ -71107,7 +71125,8 @@
                 for (const el of root.children) walk(el, 0);
                 clearHud();
                 S.hudKey = key;
-                for (const el of hide) { el.classList.add('v23-under-stage'); S.hud.push(el); }
+                if (pend) for (const el of hide) pend.push(el);
+                else for (const el of hide) { el.classList.add('v23-under-stage'); S.hud.push(el); }
                 S.header = { root: root, vw: vw, vh: vh, pts: null, round: 0 };
             }
             // V2.3: the role tabs' row (every point along each line of it, whatever its scroll) and CLOSE are hit-tested
@@ -71116,8 +71135,10 @@
             // 60% of the view), then the point is tested again. The full-screen washes are never hidden; the settings panel
             // and the main menu are not HUD. V2.3 (EP-B): one round a frame, from the frame after the walk: every point
             // tested (reads), then the pieces found hidden in one batch; the points that found one are tested again the next
-            // frame, up to 4 rounds (V2.2's up to 4 tests a point)
-            function headerClear() {
+            // frame, up to 4 rounds (V2.2's up to 4 tests a point). pend (openMeasure: the first round, with the walk's
+            // pieces not hidden yet): a hit inside one of those counts as hidden (its point is tested again the next frame),
+            // and the pieces found join pend for the caller's one batch of writes
+            function headerClear(pend) {
                 const H = S.header;
                 if (!H) return;
                 const root = H.root, vw = H.vw, vh = H.vh;
@@ -71151,14 +71172,16 @@
                 for (let i = 0; i < H.pts.length; i += 2) {
                     const t = document.elementFromPoint(H.pts[i], H.pts[i + 1]);
                     if (!t || (ov && ov.contains(t))) continue;
+                    if (pend && pend.some((p) => p.contains(t))) { again.push(H.pts[i], H.pts[i + 1]); continue; }
                     const e = pieceOf(t);
                     if (!e || e.classList.contains('v23-under-stage')) continue;
                     if (found.indexOf(e) < 0) found.push(e);
                     again.push(H.pts[i], H.pts[i + 1]);
                 }
-                for (const e of found) { e.classList.add('v23-under-stage'); S.hud.push(e); }
+                if (pend) { for (const e of found) if (pend.indexOf(e) < 0) pend.push(e); }
+                else for (const e of found) { e.classList.add('v23-under-stage'); S.hud.push(e); }
                 H.round++;
-                if (found.length && H.round < 4) H.pts = again; else S.header = null;
+                if (again.length && H.round < 4) H.pts = again; else S.header = null;
             }
             function clearHud() {
                 for (const el of S.hud) el.classList.remove('v23-under-stage');
@@ -71849,7 +71872,7 @@
                 clearHud();
                 S.beatT0 = -1; S.beatW = 0; S.padRX = 0; S.padRY = 0; S.spin = 0; S.reset = null; S.ws = false; S.lockFl = false; S.riftYaw = 0;
                 if (hasDom()) document.body.classList.remove('v23-stage-on', 'v23-picker', 'v23-stage-wait');
-                S.waitCls = false; S.measureWait = false; S.header = null;
+                S.waitCls = false; S.measureWait = false; S.roMeasure = false; S.header = null;
                 S.active = false;
                 S.stats.closes++;
                 S.root.visible = false;
@@ -71993,11 +72016,13 @@
                 guard();
                 if (!S.active) return;
                 // V2.3 (EP-B): no forced style or layout in the frame an open made the rect dirty: the open's DOM is not laid out
-                // yet, so a read here would force that layout inside animate (the gate measured 17-30 ms there); the frame
-                // after reads it from the layout the browser made, and until then the pass draws nothing (no stage in a wrong
-                // rect; the picker's cell shows its slate placeholder). The HUD walk comes with the measure, the header's hit
-                // tests on the frames after, each reading first and writing after (measure, hudUnderStage, headerClear)
-                if (S.rectDirty) { if (S.measureWait) { S.measureWait = false; S.rect.ok = false; } else measure(); }
+                // yet, so a read here would force that layout inside animate (the gate measured 17-30 ms there); the observer
+                // reads it once the browser has laid that frame out (openMeasure: the cell, the HUD walk and the header's
+                // first hit tests, then their writes, all before that frame is painted), or else the frame after does, and
+                // until then the pass draws nothing (no stage in a wrong rect; the picker's cell shows its slate placeholder).
+                // The header's later hit-test rounds follow a frame apart, each reading first and writing after (measure,
+                // hudUnderStage, headerClear)
+                if (S.rectDirty) { if (S.measureWait) { S.measureWait = false; S.rect.ok = false; } else { S.roMeasure = false; measure(); } }
                 else if (S.header) headerClear();
                 // V2.3: a lock-in flourish only where the stage is still on screen after the lock (see close('locked'))
                 if (S.lockFl) { S.lockFl = false; if (S.ctx.picker || S.ctx.menu) playLockIn(); }
@@ -72075,10 +72100,11 @@
                     else return null;
                     if ((ctx === 'menu' || ctx === 'picker') && S.pose) { S.pose = null; S.ctx.mvp = false; }
                     S.rectDirty = true;
-                    // V2.3 (EP-B): a menu or picker open is measured on the next frame (frame); the picker's cell shows a slate
-                    // placeholder (CSS SHOWROOM) until the pass draws there, so its first visible frame never shows the world
-                    // through it nor a stage in another rect
-                    if (ctx === 'menu' || ctx === 'picker') S.measureWait = true;
+                    // V2.3 (EP-B): a menu or picker open is not measured in the open's frame (frame): the observer measures it
+                    // once the browser has laid that frame out (openMeasure; without an observer, or if it does not fire, the
+                    // next frame does); the picker's cell shows a slate placeholder (CSS SHOWROOM) until the pass draws there,
+                    // so its first visible frame never shows the world through it nor a stage in another rect
+                    if (ctx === 'menu' || ctx === 'picker') { S.measureWait = true; S.roMeasure = !!S.ro; }
                     if (ctx === 'picker' && hasDom() && !S.waitCls) { S.waitCls = true; document.body.classList.add('v23-stage-wait'); }
                     if (!S.active) activate();
                     else if (ctx === 'picker' || ctx === 'menu') showAgent(idFor(), ctx === 'picker');
