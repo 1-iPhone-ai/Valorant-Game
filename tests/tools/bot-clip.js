@@ -120,16 +120,19 @@ const PAGE = () => {
         // your eye toward the corner
         camera.rotation.set(0, Math.atan2(-(spot[2] - p.x), -(spot[3] - p.z)), 0, 'YXZ');
         if (cc.targetRotation) cc.targetRotation.y = camera.rotation.y;
-        // the vantage: in front of the bot (toward you, where its right hand and the windup orb face), 5.5 m from the
+        // the vantage: in front of the bot (toward you, where its right hand and the windup orb face), 6.5 m from the
         // middle of the bot and its corner, 3 m up: the first direction, from straight ahead outwards in 15 degree
-        // steps, that sees both
+        // steps, that sees the whole bot (feet to head, both shoulders), the corner and the point 3 m past it
         const mid = new THREE.Vector3((spot[0] + spot[2]) / 2, 1.2, (spot[1] + spot[3]) / 2);
         const cam = S.cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 300);
         const fwd = Math.atan2(p.x - spot[0], p.z - spot[1]);
         let best = null;
         for (let k = 0; k < 24 && !best; k++) {
-            const a = fwd + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 12, vp = new THREE.Vector3(mid.x + Math.sin(a) * 5.5, 3, mid.z + Math.cos(a) * 5.5);
-            const ok = [[spot[0], 1.2, spot[1]], [spot[2], 1.6, spot[3]]].every(([x, y, z]) => { const t = new THREE.Vector3(x, y, z); return agentSystem.hasWallLineOfSight(vp, t, vp.distanceTo(t)); });
+            const a = fwd + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 12, vp = new THREE.Vector3(mid.x + Math.sin(a) * 6.5, 3, mid.z + Math.cos(a) * 6.5);
+            const ux = p.x - spot[2], uz = p.z - spot[3], ul = Math.hypot(ux, uz) || 1, sx = -(spot[1] - p.z), sz = spot[0] - p.x, sl = Math.hypot(sx, sz) || 1;
+            const pts = [[spot[0], 0.4, spot[1]], [spot[0], 1.7, spot[1]], [spot[0] + sx / sl * 0.5, 1.2, spot[1] + sz / sl * 0.5], [spot[0] - sx / sl * 0.5, 1.2, spot[1] - sz / sl * 0.5],
+                [spot[2], 1.6, spot[3]], [spot[2] + ux / ul * 3, 1.2, spot[3] + uz / ul * 3]];
+            const ok = pts.every(([x, y, z]) => { const t = new THREE.Vector3(x, y, z); return agentSystem.hasWallLineOfSight(vp, t, vp.distanceTo(t)); });
             if (ok) best = vp;
         }
         cam.position.copy(best || new THREE.Vector3(mid.x, 14, mid.z + 0.01));
