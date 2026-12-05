@@ -20956,7 +20956,7 @@
                 // V2.3 (EP-B): the rest group (8 meshes the staged builder points at each agent's set for its one upload draw), the
                 // agent it is pointed at while that draw waits, the sets it drew, and the sets built at once (an agent applied
                 // before the staged builder came to it: the fallback)
-                restG: null, restFor: null, restDrawn: 0, lateSets: 0
+                restG: null, restFor: null, restDrawn: 0, lateSets: 0, csPre: null, sharedMs: 0
             };
             let api = null;   // the object returned below (the per-render check reapplies through it)
             // ---- scratch (no allocation while a gesture plays) -------------------------------------------------------------
@@ -21298,16 +21298,24 @@
             // Built inside V23.core._quiet; an agent change writes the skin region and slot and swaps references (no allocation).
             // The shared part is rebuilt only when a skin run outgrows its room; an agent's part when its look is redefined (a
             // development path), the old one disposed
-            function _castSet(roomV, roomI) {
+            // V2.3 (EP-B): in two steps, so the switch-on's frames can take them apart: the poses' vertices (_castPoses: the
+            // parts, the shared buffer with its skin room, every pose emitted) and the geometries over them (_castSet)
+            function _castPoses(roomV, roomI) {
                 const poses = _poseNames(), parts = poses.map((p) => _castHandParts(p));
                 const RV = roomV || _SKIN_V, RI = roomI || _SKIN_I;
                 let pv = 0;
                 for (const list of parts) for (const e of list) pv += V23.parts.prim(e[0]).v;
                 const nv = pv + 2 * RV;
-                const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), Ix = nv > 65535 ? Uint32Array : Uint16Array;
+                const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
                 let vo = 0;
                 const vr = [];
                 const pruns = parts.map((list) => { const r = [[], []], v0 = vo; vo = _emit(list, P, N, vo, r); vr.push([v0, vo]); return r; });
+                return { poses: poses, RV: RV, RI: RI, pv: pv, nv: nv, P: P, N: N, vr: vr, pruns: pruns };
+            }
+            function _castSet(roomV, roomI, pre) {
+                const Q = pre && (!roomV || pre.RV === roomV) && (!roomI || pre.RI === roomI) ? pre : _castPoses(roomV, roomI);
+                const poses = Q.poses, RV = Q.RV, RI = Q.RI, pv = Q.pv, nv = Q.nv, P = Q.P, N = Q.N, vr = Q.vr, pruns = Q.pruns;
+                const Ix = nv > 65535 ? Uint32Array : Uint16Array;
                 const gc = pruns[0][0].length, tc = pruns[0][1].length;
                 const pa = new THREE.BufferAttribute(P, 3), na = new THREE.BufferAttribute(N, 3);
                 const prev = S.cs;
@@ -21510,21 +21518,25 @@
 
             // ---- the build (the first identity application) ------------------------------------------------------------------
             // V2.3 (EP-B): the build's shared part: the materials and the cast set's shared part (the poses). The switch-on's
-            // frames make it a frame before the rest (_prebuild); the boot build runs both at once
-            function _buildShared() {
+            // frames make it before the rest, in two frames (posesOnly: the materials and the poses' vertices; then the pose
+            // geometries: _prebuild); the boot build runs it all at once
+            function _buildShared(posesOnly) {
                 if (S.cs) return;
                 const t0 = performance.now();
                 V23.core._quiet(() => {   // V2.3: every THREE object below takes its uuid from a V23.rand stream
-                    const vm = (c) => V23.mat.vm({ c: c, r: 0.6 });
-                    S.mats = { glove: vm(0x808080), tip: vm(0x808080), sl0: vm(0x808080), sl1: vm(0x808080), dt0: vm(0x808080), dt1: vm(0x808080) };
-                    S.handArr = [S.mats.glove, S.mats.tip];
-                    S.sleeveArr = [S.mats.sl0, S.mats.sl1];
-                    S.detailArr = [S.mats.dt0, S.mats.dt1];
-                    S.castArr = [S.mats.sl0, S.mats.dt0, S.mats.dt1];   // the cast forearms' [sleeve, cuff, accent] (accent: per agent)
-                    S.castXf = _castTransform();
-                    _castSet();
+                    if (!S.mats) {
+                        const vm = (c) => V23.mat.vm({ c: c, r: 0.6 });
+                        S.mats = { glove: vm(0x808080), tip: vm(0x808080), sl0: vm(0x808080), sl1: vm(0x808080), dt0: vm(0x808080), dt1: vm(0x808080) };
+                        S.handArr = [S.mats.glove, S.mats.tip];
+                        S.sleeveArr = [S.mats.sl0, S.mats.sl1];
+                        S.detailArr = [S.mats.dt0, S.mats.dt1];
+                        S.castArr = [S.mats.sl0, S.mats.dt0, S.mats.dt1];   // the cast forearms' [sleeve, cuff, accent] (accent: per agent)
+                        S.castXf = _castTransform();
+                    }
+                    if (!S.csPre) S.csPre = _castPoses();
+                    if (!posesOnly) { _castSet(0, 0, S.csPre); S.csPre = null; }
                 });
-                S.sharedMs = performance.now() - t0;
+                S.sharedMs = (S.sharedMs || 0) + performance.now() - t0;
             }
             function _build() {
                 _buildShared();
@@ -22340,9 +22352,10 @@
                 // agents whose set is not built and drawn yet (AGENT_ORDER)
                 _job: function (agentId) { return _jobOf(agentId); },
                 // V2.3 (EP-B) (private: CORE's switch-on frames): the first build alone, not applied yet (its application, and its
-                // warm set's upload draw, come with the next reapply: a frame of their own); shared true: only its shared part
-                // (materials and the cast set's poses), a frame before the rest. True once that much is built
-                _prebuild: function (shared) { if (!S.built && _enabled()) { if (shared) _buildShared(); else _build(); } return shared ? !!S.cs : S.built; },
+                // warm set's upload draw, come with the next reapply: a frame of their own); shared 'poses': the materials and
+                // the poses' vertices only; shared true: the shared part (the pose geometries too), a frame before the rest.
+                // True once that much is built
+                _prebuild: function (shared) { if (!S.built && _enabled()) { if (shared) _buildShared(shared === 'poses'); else _build(); } return shared ? !!(S.cs || S.csPre) : S.built; },
                 _unbuilt: function () { return S.built ? AGENT_ORDER.filter((id) => !_setDrawn(id)) : []; },
                 // V2.3 (EP-B) (private, the tests): a cast-hand pose's five fingertips in castFX.group space (each distal part's
                 // far end: the four fingers, index to little, then the thumb): fp-identity checks the grip closes around a
@@ -29313,18 +29326,19 @@
             // is split over frames, each under 30 ms: the call itself builds the kit superset (with the part pool) and syncs
             // the bots (BOTKIT would build the kit on its own at the next page write); then one phase a frame: the active
             // agent's arm pair (V23.parts.fpArms, the look's expansion: 'fpArms'), the first-person build's shared part (the
-            // cast set's poses: 'fpShared'), the rest of it with that agent's set ('fpBuild'), its application with its warm
-            // set's upload draw ('fpApply'), its show
+            // cast set's poses: their vertices, 'fpPoses', then their geometries, 'fpShared'), the rest of it with that
+            // agent's set ('fpBuild'), its application with its warm set's upload draw ('fpApply'), its show
             // LOD and its world LOD (each as units, up to 20 ms a frame), then the other agents' first-person sets as many as
             // fit in 20 ms a frame. Until its phase runs each part stays as identity off draws it (FP not applied: V2.2's
             // hands; no LOD: no stage figure, V2.2's ghost)
-            const SW_MS = 20;
+            const SW_MS = 20, SW_SETS_MS = 16;
             function switchStep() {
                 const W = S.sw, t0 = performance.now();
                 if (!enabledNow()) { S.sw = null; S.swRec.cancelled = true; return false; }
                 const ph = W.phases[W.i];
                 let bytes = 0, n = 0, more = false;
                 if (ph === 'fpArms') { const look = resolveImpl(S.active); if (look) V23.parts.fpArms(look); }
+                else if (ph === 'fpPoses') { if (V23.fp && V23.fp._prebuild) V23.fp._prebuild('poses'); }
                 else if (ph === 'fpShared') { if (V23.fp && V23.fp._prebuild) V23.fp._prebuild(true); }
                 else if (ph === 'fpBuild') { if (V23.fp && V23.fp._prebuild) V23.fp._prebuild(false); }
                 else if (ph === 'fpApply') { V23.fp && V23.fp.reapply(); queueFp(); }
@@ -29349,7 +29363,7 @@
                         for (const q of S.queue) if (q.endsWith('|fp')) { k = q; break; }
                         if (!k) break;
                         const e = performance.now() - t0;
-                        if (n && (e + last > SW_MS || bytes + lastB > UP_CAP)) break;
+                        if (n && (e + last > SW_SETS_MS || bytes + lastB > UP_CAP)) break;
                         dequeue(k);
                         const J = makeJob(k), s0 = performance.now();
                         if (J) { const b = finishJob(J); bytes += b; lastB = b; n++; }
@@ -29370,7 +29384,7 @@
                 V23.bots && V23.bots._sync && V23.bots._sync();
                 enqueue(S.active + '|world', true);
                 enqueue(S.active + '|show');
-                S.sw = { phases: ['fpArms', 'fpShared', 'fpBuild', 'fpApply', 'show', 'world', 'sets'], i: 0, job: null };
+                S.sw = { phases: ['fpArms', 'fpPoses', 'fpShared', 'fpBuild', 'fpApply', 'show', 'world', 'sets'], i: 0, job: null };
                 S.swRec = { call: performance.now() - t0, frames: [], done: false, cancelled: false };
             }
             // V2.3 (EP-B): play has started with first-person sets still unbuilt (the menu skipped: Skip Menu or the tests'
@@ -29486,7 +29500,7 @@
                     enqueue(agentId + '|world', true);
                     enqueue(agentId + '|show');
                     // (during a switch-on, before its first-person phases, they apply the agent current then)
-                    if (enabledNow() && !(S.sw && S.sw.i < 4)) V23.fp && V23.fp.reapply();
+                    if (enabledNow() && !(S.sw && S.sw.i < 5)) V23.fp && V23.fp.reapply();
                     return null;
                 },
                 // V2.3 (H33): record the three settings (unknown values fall back to the defaults); switching identity on the
@@ -29502,7 +29516,7 @@
                         // switchStep: each under 30 ms); a later switch only reapplies (references and values)
                         if (enabledNow() && !S.identityBuilt) { startSwitch(); return null; }
                         if (S.sw && !enabledNow()) { S.sw = null; if (S.swRec) S.swRec.cancelled = true; }
-                        if (!(S.sw && S.sw.i < 4)) { V23.fp && V23.fp.reapply(); if (enabledNow()) queueFp(); }
+                        if (!(S.sw && S.sw.i < 5)) { V23.fp && V23.fp.reapply(); if (enabledNow()) queueFp(); }
                         V23.bots && V23.bots._sync && V23.bots._sync();
                     }
                     return null;
