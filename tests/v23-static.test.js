@@ -913,3 +913,15 @@ test('every V2.2 Math.random() call site is still there, in the same order (the 
         assert.equal(n, 1, `${obj}.${field} starts null in the ${obj} literal`);
     }
 });
+
+// V2.3 (lane, L1): the minimap draws a cold ring only for hz.type 'slow', which only BOTUTIL writes (agent mode's slow
+// zone); classic's ring colours are V2.2's literals (tests/bot-utility.test.js draws them in both builds)
+test('lane L1: the minimap\'s slow ring; only BOTUTIL writes a bot hazard\'s type \'slow\'', () => {
+    // (strings matter here: SCAN.noComments keeps them, codeOnly blanks them)
+    const writes = [], re = /\bhz\.type\s*=(?!=)[^;\n]*'slow'/g;
+    let mw;
+    while ((mw = re.exec(SCAN.noComments))) writes.push((JS.blocks.find((b) => mw.index > b.start && mw.index < b.end) || { name: 'outside' }).name);
+    assert.deepEqual(writes, ['BOTUTIL'], 'one write of a bot hazard\'s type \'slow\' in the whole file, in BOTUTIL (_placeZone)');
+    assert.ok(SRC.includes("ctx.strokeStyle = hz.type === 'flash' ? '#fbbf24' : (hz.type === 'sonar' ? '#38bdf8' : (hz.type === 'slow' ? '#7dd3fc' : '#ff4655'));"), 'the minimap\'s ring stroke: V2.2\'s, slow cold');
+    assert.ok(SRC.includes("ctx.fillStyle = hz.type === 'mortar' ? 'rgba(255, 70, 85, 0.24)' : (hz.type === 'smoke' ? 'rgba(153, 27, 27, 0.36)' : (hz.type === 'slow' ? 'rgba(14, 165, 233, 0.22)' : 'rgba(251, 191, 36, 0.22)'));"), 'the minimap\'s ring fill: V2.2\'s, slow cold');
+});

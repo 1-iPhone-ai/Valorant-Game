@@ -1501,3 +1501,60 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     assert.equal(stalls, 0, 'no first-use stall');
     assert.deepEqual(errors, []);
 });
+
+// V2.3 (lane, L1): the minimap's bot-hazard rings (tacticalRadar.update). One hazard at a time on pool entry 0, in use
+// 4 m beside you, each type in turn (and none): the arcs drawn at the ring's lineWidth 1.3 with their stroke and fill.
+// The hazard's ring is what its list adds to the empty one. Every type classic uses (and any unknown one) keeps V2.2's
+// colours; only agent mode's 'slow' (BOTUTIL's slow zone, the one writer of that type) draws cold, as its 3D ring and disc.
+const RADAR_TYPES = ['none', 'flash', 'sonar', 'mortar', 'smoke', 'teleport', 'slow'];
+const RADAR_RINGS = (types) => {
+    const pool = tacticalDirector.botHazardsPool, h0 = pool[0];
+    const keep = pool.map((hz) => [hz.inUse, hz.type, hz.x, hz.z, hz.radius]);
+    if (!tacticalRadar.ctx) tacticalRadar.init();
+    const ctx = tacticalRadar.ctx, arc = ctx.arc, out = {};
+    let rec = null;
+    // (the canvas keeps lineWidth as a float32: 1.3 reads back as 1.2999999523162842)
+    ctx.arc = function () { if (rec && Math.abs(this.lineWidth - 1.3) < 1e-6) rec.push([this.strokeStyle, this.fillStyle]); return arc.apply(this, arguments); };
+    try {
+        for (const hz of pool) hz.inUse = false;
+        for (const t of types) {
+            if (t !== 'none') { h0.inUse = true; h0.type = t; h0.x = characterController.position.x + 4; h0.z = characterController.position.z; h0.radius = 3.4; }
+            rec = [];
+            tacticalRadar.lastDrawAt = -1e12;
+            tacticalRadar.update(performance.now());
+            out[t] = rec;
+            rec = null;
+            h0.inUse = false;
+        }
+    } finally {
+        ctx.arc = arc;
+        pool.forEach((hz, i) => { [hz.inUse, hz.type, hz.x, hz.z, hz.radius] = keep[i]; });
+    }
+    return out;
+};
+// the entries of list a that list b lacks (a multiset difference of [stroke, fill] pairs)
+function ringsAdded(a, b) {
+    const left = b.map((x) => x.join('|')), add = [];
+    for (const x of a) { const i = left.indexOf(x.join('|')); if (i >= 0) left.splice(i, 1); else add.push(x); }
+    return add;
+}
+
+test('minimap (lane, L1): an agent-mode slow zone draws cold; every classic hazard type keeps V2.2\'s ring colours', { timeout: 600000 }, async () => {
+    const rings = {};
+    for (const [name, file] of [['v22', V22], ['v23', null]]) {
+        const b = await boot(file ? { quality: 'low', file } : { quality: 'low' });
+        rings[name] = await b.evaluate(`(${RADAR_RINGS.toString()})(${JSON.stringify(RADAR_TYPES)})`);
+        assert.deepEqual(b.errors, [], name + ': no page errors');
+    }
+    const V22_RING = {
+        flash: ['#fbbf24', 'rgba(251, 191, 36, 0.22)'], sonar: ['#38bdf8', 'rgba(251, 191, 36, 0.22)'], mortar: ['#ff4655', 'rgba(255, 70, 85, 0.24)'],
+        smoke: ['#ff4655', 'rgba(153, 27, 27, 0.36)'], teleport: ['#ff4655', 'rgba(251, 191, 36, 0.22)'], slow: ['#ff4655', 'rgba(251, 191, 36, 0.22)']
+    };
+    assert.deepEqual(rings.v23.none, rings.v22.none, 'no hazard: the same rings in both builds');
+    for (const t of RADAR_TYPES.slice(1)) {
+        const a22 = ringsAdded(rings.v22[t], rings.v22.none), a23 = ringsAdded(rings.v23[t], rings.v23.none);
+        assert.deepEqual(a22, [V22_RING[t]], `V2.2 draws one ring for a '${t}' hazard, in its colours`);
+        if (t === 'slow') assert.deepEqual(a23, [['#7dd3fc', 'rgba(14, 165, 233, 0.22)']], 'V2.3: agent mode\'s slow zone draws cold (its 3D ring 0x7dd3fc, disc 0x0ea5e9)');
+        else assert.deepEqual(a23, a22, `V2.3 keeps V2.2's ring for a '${t}' hazard`);
+    }
+});
