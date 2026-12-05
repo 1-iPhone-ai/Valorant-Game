@@ -67,10 +67,11 @@ function recipeGuard(d) {
     const isRecipe = (n) => d.recipes.indexOf(n) >= 0, isTag = (n) => d.tag.indexOf(n) >= 0;
     const named = (row, s) => { const v = row.slots[s]; return [v.recipe, v.base, v.impact].filter((n, i, a) => n && a.indexOf(n) === i); };
     for (const [pilot, list] of Object.entries(PILOT_RECIPES)) for (const n of list) if (!isRecipe(n)) problems.push(`the pilot recipe ${n} (${pilot}) is not a SHOWROOM recipe`);
-    // pilot-only: the reserved lists, and any recipe outside the tag recipes that a pilot look names
+    // pilot-only: the reserved lists, then any other recipe outside the tag recipes that a pilot look names (a reserved
+    // recipe keeps its owner: another pilot naming it is flagged like any other look)
     const pilotOnly = {};
     for (const [pilot, list] of Object.entries(PILOT_RECIPES)) for (const n of list) pilotOnly[n] = pilot;
-    for (const row of d.rows) if (PILOT_RECIPES[row.id]) for (const s of S) for (const n of named(row, s)) if (!isTag(n) && isRecipe(n)) pilotOnly[n] = row.id;
+    for (const row of d.rows) if (PILOT_RECIPES[row.id]) for (const s of S) for (const n of named(row, s)) if (!isTag(n) && isRecipe(n) && !pilotOnly[n]) pilotOnly[n] = row.id;
     const owners = {};
     for (const row of d.rows) {
         for (const s of S) {
