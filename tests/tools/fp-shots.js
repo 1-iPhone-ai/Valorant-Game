@@ -13,6 +13,10 @@
 //   knife-inspect  the knife's inspect, mid flip (p 0.3)
 //   cast-<slot>    the off-hand cast gesture just after its release key (p 0.3 of the clip; cast-<slot>@p another p)
 //   ult            the ultimate's gesture at p 0.5 (hand2 up, the centre clear; ult@p another p)
+//   tap-<slot>     V2.3 (EP-C, coordinator item C38; not in the default set): a second press of the slot (c, q, e: the
+//                  look's gestures.c2 / q2 / e2) or an X tap (x: wristTap, there is no x2 key) on castFX's tap clip, frozen
+//                  at p 0.3 (tap-<slot>@p another p), the rifle drawn; for the originality check of every second press
+//                  mapped to a gesture other than wristTap: --views tap-e,tap-e@0.12 --off
 // A pose is frozen by stretching its clip (castFX.active.dur, vmAnim.clip.dur) so its progress stands still while the
 // game keeps rendering. The HUD is hidden so the viewmodel shows in full; bots are frozen. Between views every ability
 // item still out is ended through its own update path (agent-casts' clear), so no earlier cast (a wall, a smoke) is in
@@ -127,6 +131,18 @@ const W = +(args.width || 640), H = +(args.height || 360);
                 vmAnim.play('inspect', 2400);
                 const c = vmAnim.clip; c.dur = 1e8; c.start = performance.now() - p * 1e8;
             }, w === 'rifle' ? INSPECT_P : 0.3);
+        } else if (view.startsWith('tap-')) {
+            // V2.3 (EP-C, C38): tap-<slot>[@p]: the tap clip with the slot's key (the second press's gesture), at p (default 0.3)
+            const [v, at] = view.split('@');
+            const slot = v.slice(4), p = at !== undefined ? +at : 0.3;
+            if (['c', 'q', 'e', 'x'].indexOf(slot) < 0) throw new Error('tap-<slot>: c, q, e or x, not ' + slot);
+            await page.evaluate(() => { switchWeapon('rifle'); });
+            await frames(30);
+            await page.evaluate(([slot, p]) => {
+                castFX.start('tap', AGENT_DEFS[game.activeAgent].themeColor, game.activeAgent + '.' + slot);
+                const a = castFX.active;
+                if (a) { a.dur = 1e8; a.start = performance.now() - p * 1e8; }
+            }, [slot, p]);
         } else if (view.startsWith('cast-') || view.startsWith('ult')) {
             // cast-<slot>[@p], ult[@p]: the clip progress to freeze at (default 0.3, the ultimate 0.5)
             const [v, at] = view.split('@');
