@@ -33100,14 +33100,139 @@
             bot: { pool: 'rusher', kit: [7, 12, 19], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
-        // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
-        // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.DUELIST until the role batch replaces each line
-        defineAgentLook('iso', { stub: true, codename: 'Contract Duelist', avoid: ['hexagonal shields', 'undercut with high collar'],
-            palette: { base: { c: 0x2b2540, r: 0.55, m: 0.15 }, trim: { c: 0xcfc8e8, r: 0.4, m: 0.5 }, glow: { c: 0x9a6bff, e: 0x9a6bff, ei: 0.9 }, skin: { c: 0xe0bc9a, r: 0.55 } },
-            bot: { pool: 'rusher', kit: [15, 9] } });
-        defineAgentLook('waylay', { stub: true, codename: 'Lumen Runner', avoid: ['prisms or crystal refraction', 'holographic copies'],
-            palette: { base: { c: 0xf2efe6, r: 0.55, m: 0.15 }, trim: { c: 0xf2b705, r: 0.4, m: 0.5 }, glow: { c: 0xfde047, e: 0xfde047, ei: 0.9 }, skin: { c: 0x6f4630, r: 0.55 } },
-            bot: { pool: 'rusher', kit: [9, 12] } });
+        // V2.3 (WP13): isoHudStrip (head.gear; at null, slot trim, pushes slot glow itself): one level glow strip box [0.08,
+        // 0.012, 0.004] floating above the LEFT brow on bone 2, x -0.035 to -0.115, y 1.976-1.988, 2 cm ahead of the bob's
+        // fringe (z -0.158). Nothing at eye height, beside the eye, at the temple or the ear; no disc, no lens. Keeps clear of
+        // the shared single-eye item and 'a glow over or in front of one eye' (above the brow, 7 cm over the eye strips)
+        if (!agentParts.define('isoHudStrip', function (cx) {
+            cx.add({ prim: 'box', size: [0.08, 0.012, 0.004], at: [-0.075, 1.982, -0.18], bone: 2, slot: 'glow' });
+        })) throw new Error('V2.3 (WP13): isoHudStrip is taken');
+        // V2.3 (WP13): isoSealDisc (prop, hold hip, slot glow): a flat seal coin worn on the RIGHT hip, its face turned out: an
+        // ivory trim disc (cyl r 0.041, 8 mm thick) split by a 4 mm glow seam (a box 1 mm proud of each face, inside the rim),
+        // and a thin glow rim of two half-torus arcs (r 0.046, tube 2 mm) 3 mm outside the disc, parted where the seam runs;
+        // its inner face 1 cm outside the pelvis shell. Show: the 'prop' node on the pelvis (cx.propNode); world: bone 0 (no
+        // lathe). Keeps clear of 'hexagonal shields' and 'hexagon motifs anywhere' (round), 'a glowing orb or sphere' and 'a
+        // glowing shield or aura around the figure' (a flat unlit coin with a lit seam and rim only)
+        if (!agentParts.define('isoSealDisc', function (cx, p, slot) {
+            const D = cx.D, P = cx.propNode(), o = P.o || {}, g = slot || 'glow', hipR = Math.max(D.hipW * 0.5, 0.14 + D.thigh + 0.012);
+            const c = [hipR + 0.01 + 0.005, 0.9, 0.05], face = [0, 0, Math.PI / 2];
+            const add = (sp) => cx.add(Object.assign(sp, { bone: P.bone }, o));
+            add({ prim: 'cyl', size: [0.041, 0.041, 0.008], seg: 16, at: c.slice(), rot: face, slot: 'trim' });
+            add({ prim: 'box', size: [0.01, 0.08, 0.004], at: c.slice(), slot: g });
+            for (const k of [0, 1]) add({ prim: 'torus', size: [0.046, 0.002], seg: [4, 12], arc: Math.PI - 0.14, at: c.slice(), rot: [0, Math.PI / 2, -Math.PI / 2 + 0.07 + k * Math.PI], order: 'YZX', slot: g });
+        })) throw new Error('V2.3 (WP13): isoSealDisc is taken');
+        // V2.3 (WP13): Iso slot, the Seal Duelist: a composed duelist in a cropped, closed, military-cut stone-taupe jacket with ivory
+        // trim (no lapels, no tie), an ash-brown bob, a thin wax-red strip floating above the left brow, an ivory plate floating
+        // off the left shoulder, and a flat two-half seal coin with a glowing seam and rim worn at the right hip.
+        defineAgentLook('iso', {
+            codename: 'Seal Duelist',
+            concept: 'a composed duelist in a cropped, closed, military-cut stone-taupe jacket with ivory trim, an ash-brown bob, a thin wax-red glow strip floating above the left brow, an ivory plate floating off the left shoulder, and a flat two-half seal coin with a glowing seam at the right hip',
+            avoid: ['hexagonal shields', 'hexagon motifs anywhere', 'an undercut or close-cropped sides, with or without a high collar', 'slicked-back black hair',
+                'slicked hair gathered at the back', 'black and violet jacket scheme', 'violet or purple glow on the figure or in previews',
+                'a duel arena or a ring of walls', 'tailored suit with lapels and tie', 'a glow over or in front of one eye',
+                'a glowing shield or aura around the figure', 'a glowing orb or sphere', 'any lens, plate or device in front of or beside one eye'],
+            rig: 'std', height: 1, shoulderScale: 1.02, hips: 0.96,
+            stance: { kind: 'square', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x787068, r: 0.55, m: 0.1 }, under: { c: 0x24211e, r: 0.8 }, trim: { c: 0xe8e0cf, r: 0.45, m: 0.2 },
+                dark: { c: 0x161412, r: 0.6 }, skin: { c: 0xe0bc9a, r: 0.55 }, glove: { c: 0x1d1b1a, r: 0.45, m: 0.2 },
+                glow: { c: 0xff4d6d, e: 0xe11d48, ei: 0.9 }, hair: { c: 0x3b3330, r: 0.7 } },
+            head: { hair: 'bob', gear: ['isoHudStrip'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'shortJacket', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            shoulders: { L: { m: 'floatingPlate', slot: 'trim' }, R: null },
+            back: null,
+            equipment: [],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 2 } },
+            prop: { m: 'isoSealDisc', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 1, snap: 0.85, sway: 0.2, asym: 0.4 },
+            idle: { style: 'deliberate', breath: [0.006, 4.4], shift: [9, 13], look: 0.2, hands: 'relaxed', tic: { clip: 'wristRoll', every: [7, 10] } },
+            showroom: { intro: 'materialize', introMs: 1100, lockIn: 'nodSquare', detail: ['face', 'shoulderL'] },
+            gestures: { c: 'palmPush', q: 'sideFlick', e: 'fingerSnap', x: 'pointDirect', e2: 'wristTap' },
+            previews: { e: { recipe: 'flashBurst' }, x: { recipe: 'groundDisc', impact: null } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'seal', wave: 'triangle', base: 55, intervals: [0, 7, 14], noise: { type: 'bandpass', f: 5200, q: 8 }, attack: 0.002, tail: 0.4, shimmer: 0.4, sub: 0.8, footwear: 'boot' },
+            bot: { pool: 'rusher', kit: [15, 9], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP13): waylayGilet (outfit, slot base; listed after compressionSuit, so the signature torso stays the suit; its
+        // only null-at role is outfit). On bone 1: an open-front, sleeveless gilet: the built-in short jacket's open chest and
+        // waist shells at this rig (cx.module, sleeves none: _coat's open-front offsets, fronts 18 mm ahead of the torso, 1 cm
+        // shorter than the back shell). On bone 0: eight hem panels (rbox, no lathe, none coaxial with the pelvis) round an
+        // ellipse outside the hips and the waist shell, down to y 0.92 with the front left open, each with a 2.5 cm gold trim
+        // band 2 mm proud at its foot; two bellows hip pockets on the hem with gold flap edges. Nothing on bones 3-6 and
+        // nothing on the head (the brow peak is dropped: on the contact sheet it read as a cap brim, its named fallback).
+        // Keeps clear of 'cropped top with a jacket tied at the waist' (an open gilet to the hips, no knot), 'a single
+        // reflective or mismatched sleeve' (no sleeve part), 'goggles, tinted lenses or a glowing band across the eyes' and
+        // 'a glowing disc or core on the chest'
+        if (!agentParts.define('waylayGilet', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'base';
+            cx.module('shortJacket', { open: true, sleeves: 'none' }, s);
+            const t = 0.022, rx = Math.max(D.hipW / 2 + 0.03, (D.waistW + 2 * t) / 2 + 0.004), rz = D.chestD / 2 + 0.03;
+            const top = 1.02, hem = 0.92, H = top - hem, gap = 0.3, n = 8, span = (Math.PI * 2 - 2 * gap) / n, rAvg = Math.sqrt((rx * rx + rz * rz) / 2);
+            for (let k = 0; k < n; k++) {
+                const th = gap + (k + 0.5) * span, w = span * rAvg * 1.06, x = rx * Math.sin(th), z = -rz * Math.cos(th);
+                const nx = Math.sin(th), nz = -Math.cos(th);
+                cx.add({ prim: 'rbox', size: [w, H, 0.02], r: 0.008, at: [x, hem + H / 2, z], rot: [0, -th, 0], bone: 0, slot: s });
+                cx.add({ prim: 'rbox', size: [w + 0.004, 0.025, 0.006], r: 0.002, at: [x + nx * 0.011, hem + 0.0125 - 0.002, z + nz * 0.011], rot: [0, -th, 0], bone: 0, slot: 'trim' });
+            }
+            for (const k of [-1, 1]) {
+                const px = k * (rx + 0.01 + 0.011);
+                cx.add({ prim: 'rbox', size: [0.026, 0.07, 0.1], r: 0.008, at: [px, 0.965, 0.0], bone: 0, slot: s });
+                cx.add({ prim: 'rbox', size: [0.03, 0.016, 0.104], r: 0.004, at: [px + k * 0.002, 1.0, 0.0], bone: 0, slot: 'trim' });
+            }
+        })) throw new Error('V2.3 (WP13): waylayGilet is taken');
+        // V2.3 (WP13): waylayReel (prop, hold handL, slot glow): a small reel hanging from the left fist on a short dark
+        // handle: a trim spool (cyl r 0.035, 3 cm) between two trim flanges (cyl r 0.045) with 4 mm facing gaps, its axle along
+        // x (flanges facing the sides), and one flat ribbon of yellow light leaving the front of the spool forward and down:
+        // three thin glow strips, 0.255 m in all, bending gently (never a loop or lasso, one colour). Show: the 'prop' node
+        // on the left forearm (cx.propNode); world: bone 6. Keeps clear of 'prisms or crystal refraction', 'a crystal or prism
+        // prop' and 'rainbow or split-spectrum light' (a round reel, one plain ribbon)
+        if (!agentParts.define('waylayReel', function (cx, p, slot) {
+            const P = cx.propNode(), c = P.at, o = P.o || {}, g = slot || 'glow', ax = [0, 0, Math.PI / 2];
+            const add = (sp) => cx.add(Object.assign(sp, { bone: P.bone }, o));
+            const rc = [c[0], c[1] - 0.06, c[2] - 0.005];
+            add({ prim: 'box', size: [0.012, 0.075, 0.012], at: [rc[0], rc[1] + 0.05, rc[2]], slot: 'dark' });
+            add({ prim: 'cyl', size: [0.035, 0.035, 0.03], seg: 12, at: rc.slice(), rot: ax, slot: 'trim' });
+            for (const k of [-1, 1]) add({ prim: 'cyl', size: [0.045, 0.045, 0.004], seg: 12, at: [rc[0] + k * 0.021, rc[1], rc[2]], rot: ax, slot: 'trim' });
+            let q = [rc[0], rc[1] - 0.01, rc[2] - 0.034];
+            for (const a of [0.45, 0.7, 0.95]) {
+                const d = [0, -Math.sin(a), -Math.cos(a)], L = 0.085;
+                add({ prim: 'box', size: [0.025, 0.002, L], at: [q[0], q[1] + d[1] * L / 2, q[2] + d[2] * L / 2], rot: [-a, 0, 0], slot: g });
+                q = [q[0], q[1] + d[1] * L, q[2] + d[2] * L];
+            }
+        })) throw new Error('V2.3 (WP13): waylayReel is taken');
+        // V2.3 (WP13): Waylay slot, the Lumen Runner: a light-footed runner in a hip-length open-front dark slate-navy utility gilet with
+        // a gold reflective hem and hip pockets over a warm charcoal compression suit, a short dark crop under a flat dark brow
+        // peak above the eye line, a flare tube on the right thigh, and a small reel in the left hand unspooling one ribbon of
+        // yellow light.
+        defineAgentLook('waylay', {
+            codename: 'Lumen Runner',
+            concept: 'a light-footed runner in a hip-length, open-front dark-navy utility gilet with a gold reflective hem and hip pockets over a charcoal compression suit, a short dark crop, a flare tube on the right thigh, and a small reel in the left hand unspooling one ribbon of yellow light',
+            avoid: ['prisms or crystal refraction', 'holographic copies', 'rainbow or split-spectrum light', 'afterimage trails of the figure',
+                'a crystal or prism prop', 'light, all-white outfit with prismatic accents', 'cropped top with a jacket tied at the waist',
+                'a single reflective or mismatched sleeve', 'bleached or two-tone hair tips', 'goggles, tinted lenses or a glowing band across the eyes',
+                'a glowing disc or core on the chest', 'any lens, plate or device in front of or beside one eye'],
+            rig: 'lean', height: 0.98, shoulderScale: 0.95, hips: 0.97,
+            stance: { kind: 'relaxed', weight: 'front', carry: 'low' },
+            palette: { base: { c: 0x1a2a3a, r: 0.55, m: 0.1 }, under: { c: 0x3a3733, r: 0.7 }, trim: { c: 0xf2b705, r: 0.3, m: 0.6 },
+                dark: { c: 0x0f1216, r: 0.6 }, skin: { c: 0x6f4630, r: 0.55 }, glove: { c: 0x1d2229, r: 0.6 },
+                glow: { c: 0xfde047, e: 0xfacc15, ei: 0.9 }, hair: { c: 0x1a1410, r: 0.7 } },
+            head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'compressionSuit', slot: 'under' }, { m: 'waylayGilet', slot: 'base' }, { m: 'boot.runner', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: null,
+            equipment: [{ m: 'holsterThigh', at: 'thighR', slot: 'trim' }],
+            gloves: { type: 'fingerless', slot: 'glove', tips: 'skin', wrist: { m: 'beadString', n: 1 } },
+            prop: { m: 'waylayReel', hold: 'handL', slot: 'glow' },
+            motion: { tempo: 1.2, snap: 0.6, sway: 0.7, asym: 0.25 },
+            idle: { style: 'floaty', breath: [0.008, 3], shift: [3, 5], look: 0.5, hands: 'open', tic: { clip: 'shakeOut', every: [6, 9] } },
+            showroom: { intro: 'materialize', introMs: 1100, lockIn: 'pointOut', detail: ['face', 'wristL'] },
+            gestures: { c: 'overhandThrow', q: 'sideFlick', e: 'palmPlace', x: 'groundSlam', e2: 'wristTap' },
+            previews: {  },
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'beadString' },
+            sound: { family: 'shimmer', wave: 'sine', base: 1046, intervals: [0, 2, 9], noise: { type: 'highpass', f: 6000, q: 0.7 }, attack: 0.008, tail: 0.4, shimmer: 0.6, sub: 0, footwear: 'runner' },
+            bot: { pool: 'rusher', kit: [9, 12], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
         // ===== END V2.3 BLOCK LOOKS-DUELISTS =====
 
         // ===== V2.3 BLOCK LOOKS-INITIATORS [WP2,WP14] =====
