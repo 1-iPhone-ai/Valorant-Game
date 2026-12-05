@@ -7232,13 +7232,16 @@
         floorAOTexture.generateMipmaps = false;
         floorAOTexture.needsUpdate = true;
         const floorHDUniform = { value: 0.0 };
-        // V2.3 REGION R11.floorShader [WP11]: single owner. The floor shader string below gains uV23Floor (Medium AO from .r,
-        // light pools from .g); the text change keeps one program
+        // V2.3 REGION R11.floorShader [WP11]: single owner. The floor shader string below gains uV23Floor (AO from .r, light
+        // pools from .g; set from High up under design 15's fallback); the text change keeps one program
         floorMaterial.onBeforeCompile = (s) => {
             s.uniforms.uFloorHD = floorHDUniform;
             s.uniforms.tFloorAO = { value: floorAOTexture };
             s.uniforms.tFloorN = { value: surfaceTextureFactory.textures.floor };
             Object.assign(s.uniforms, weatherSurf, reflectU, abilityLightU);
+            // V2.3: uV23Floor, the arena's floor shading (x contact shading, y light pools; zero vector: off). The ARENA block
+            // owns the vector (floorMaterial.userData.v23Floor) and sets it on Ascent only, so every other map skips the branch
+            s.uniforms.uV23Floor = floorMaterial.userData.v23Floor || { value: new THREE.Vector4(0, 0, 0, 0) };
             s.vertexShader = s.vertexShader
                 .replace('#include <common>', '#include <common>\nvarying vec2 vFloorW; varying vec4 vReflCoord; uniform mat4 uReflMatrix;')
                 .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
@@ -7253,7 +7256,8 @@
                     uniform sampler2D tFloorAO; uniform sampler2D tFloorN;
                     float fh21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
                     float fnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-                        return mix(mix(fh21(i), fh21(i+vec2(1.0,0.0)), f.x), mix(fh21(i+vec2(0.0,1.0)), fh21(i+vec2(1.0,1.0)), f.x), f.y); }`)
+                        return mix(mix(fh21(i), fh21(i+vec2(1.0,0.0)), f.x), mix(fh21(i+vec2(0.0,1.0)), fh21(i+vec2(1.0,1.0)), f.x), f.y); }
+                    uniform vec4 uV23Floor;`)
                 .replace('#include <color_fragment>', `#include <color_fragment>
                     vec3 fhdN = vec3(0.0, 1.0, 0.0);
                     float fhdRough = 1.0;
@@ -7288,6 +7292,15 @@
                         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.39, 0.45), wSnowC);
                         float sd = fnoise(vec2(vFloorW.x * 0.09 + vFloorW.y * 0.04, vFloorW.y * 0.3));
                         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.21, 0.11), uSand * mix(0.25, 0.75, smoothstep(0.35, 0.75, sd)));
+                    }
+                    // V2.3: the arena's floor (ARENA, Ascent from High up; a zero uV23Floor skips it, so every other map draws
+                    // as before): contact shading from the bake's .r where High Detail is off (High Detail applies its own from
+                    // the same .r), and the warm light pools the arena bakes into .g (lit in lights_fragment_end below)
+                    float v23Pool = 0.0;
+                    if (uV23Floor.x + uV23Floor.y > 0.0) {
+                        vec4 v23B = texture2D(tFloorAO, (vFloorW + ${FLOOR_AO_EXTENT.toFixed(1)}) / ${(FLOOR_AO_EXTENT * 2).toFixed(1)});
+                        if (uFloorHD <= 0.0) diffuseColor.rgb *= mix(1.0, v23B.r, uV23Floor.x);
+                        v23Pool = v23B.g * uV23Floor.y;
                     }`)
                 .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                     roughnessFactor = clamp(roughnessFactor * fhdRough, 0.04, 1.0);
@@ -7298,7 +7311,8 @@
                     if (uFloorHD > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(fhdN, 0.0)).xyz, uFloorHD * (1.0 - wPud)));
                     if (wPud > 0.0) normal = normalize(normal + (viewMatrix * vec4(wRip.x, 0.0, wRip.y, 0.0)).xyz);`)
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-                    if (uALOn > 0.5) { vec3 al = abilityLight(vec3(vFloorW.x, 0.0, vFloorW.y), vec3(0.0, 1.0, 0.0)); reflectedLight.directDiffuse += (diffuseColor.rgb * 2.2 + 0.03) * al; }`)
+                    if (uALOn > 0.5) { vec3 al = abilityLight(vec3(vFloorW.x, 0.0, vFloorW.y), vec3(0.0, 1.0, 0.0)); reflectedLight.directDiffuse += (diffuseColor.rgb * 2.2 + 0.03) * al; }
+                    if (v23Pool > 0.0) reflectedLight.directDiffuse += (diffuseColor.rgb + 0.03) * v23Pool * vec3(1.0, 0.66, 0.36);`)
                 .replace('#include <tonemapping_fragment>', `
                     // Planar reflection: sharp in puddles, blurred by roughness, strongest at grazing angles
                     if (uReflect > 0.0) {
@@ -8598,6 +8612,9 @@
             applyVisualOverrides(profile);
             // V2.3 REGION R11.autoFog [WP11]: single owner. The 'auto' step re-applies the atmosphere fog (Competitive 0.0012)
             scene.fog.density = profile.fogDensity;
+            // V2.3: an automatic step keeps the atmosphere theme's fog (scene.userData.v23AtmoFog, recorded by the ARENA block at
+            // each applyAtmosphereTheme; weatherFX puts its multiplier back on it as usual); unset or 0: V2.2's profile fog
+            if (reason === 'auto' && scene.userData.v23AtmoFog > 0) scene.fog.density = scene.userData.v23AtmoFog;
             
             // V1.7: suspend/resume instead of toggling shadowMap.enabled (no recompile)
             if (profile.shadows) shadowManager.resume(); else shadowManager.suspend();
@@ -9300,8 +9317,10 @@
                 const item = decals[i];
                 if (!item.inUse || !item.renderVisible) continue;
                 mesh.setMatrixAt(n, item.matrix);
-                // V2.3 REGION R11.decalColour [WP11]: single owner. H32.4 makes this linearColorFromHex(item.tint || 0x333333)
-                mesh.setColorAt(n, linearColorFromHex(0x333333));
+                // V2.3 REGION R11.decalColour [WP11]: single owner. H32.4: a frost or scorch layer (ARENA) is drawn in its item.tint
+                // V2.3: only while the item is still that mark's (tintSeq is the acquisition it was tinted for): a reused item is grey
+                if (item.tint !== undefined && item.tintSeq === item.acquireSequence) mesh.setColorAt(n, linearColorFromHex(item.tint));
+                else mesh.setColorAt(n, linearColorFromHex(0x333333));
                 opacities[n] = item.fadeOpacity;
                 n++;
             }
@@ -9803,6 +9822,9 @@
             s.uniforms.tSurf2 = { value: tx.metal };
             s.uniforms.tSurf3 = { value: tx.wood };
             Object.assign(s.uniforms, weatherSurf, abilityLightU);
+            // V2.3: uV23Tone, the arena's material contrast (x tone, y lamp-bulb glow; zero vector: off). The ARENA block owns
+            // the vector (mapMaterial.userData.v23Tone) and sets it on Ascent only, so every other map skips the branch
+            s.uniforms.uV23Tone = mapMaterial.userData.v23Tone || { value: new THREE.Vector4(0, 0, 0, 0) };
             s.vertexShader = s.vertexShader
                 .replace('#include <common>', `#include <common>
                     varying vec3 vWPos;
@@ -9827,7 +9849,8 @@
                     uniform sampler2D tSurf0; uniform sampler2D tSurf1; uniform sampler2D tSurf2; uniform sampler2D tSurf3;
                     float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
                     float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-                        return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }`)
+                        return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }
+                    uniform vec4 uV23Tone;`)
                 .replace('#include <color_fragment>', `#include <color_fragment>
                     // Uniform branch (same for every fragment): Low skips the noise
                     float grime = 0.5;
@@ -9924,6 +9947,17 @@
                         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.29, 0.16), sandA);
                         wxRough = mix(0.34 - 0.16 * streak, 0.8, snowC);
                         wxAmt = max(uWet, snowC);
+                    }
+                    // V2.3: the arena's material contrast (ARENA, Ascent from Medium up; a zero uV23Tone.x skips it, so every
+                    // other map draws as before): a gain per surface id (aSurf.x: stone and plaster lighter, wood and metal
+                    // darker), a dusty grime band along the base and a lift toward the tops of the walls
+                    if (uV23Tone.x > 0.0) {
+                        float v23S = vSurf.x - 10.0 * step(9.5, vSurf.x);
+                        vec3 v23G = v23S < 0.5 ? vec3(1.0) : v23S < 1.5 ? vec3(0.97, 0.97, 0.98) : v23S < 2.5 ? vec3(1.1, 1.07, 1.02)
+                            : v23S < 3.5 ? vec3(0.84, 0.87, 0.92) : vec3(0.88, 0.83, 0.77);
+                        vec3 v23Band = mix(vec3(0.8, 0.76, 0.7), vec3(1.0), clamp(vWPos.y * 1.15 - 0.05, 0.0, 1.0))
+                            * (1.0 + 0.14 * clamp(vWPos.y * 0.185 - 0.48, 0.0, 1.0));
+                        diffuseColor.rgb *= mix(vec3(1.0), v23G * v23Band, uV23Tone.x);
                     }`)
                 .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                     if (uDetail > 0.0) roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.75 + 0.5 * grime, uDetail), 0.04, 1.0);
@@ -9931,6 +9965,9 @@
                     roughnessFactor = mix(roughnessFactor, wxRough, wxAmt);`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                     if (hdOn > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(hdN, 0.0)).xyz, hdOn));`)
+                .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+                    // V2.3: the arena's lamp bulbs (aSurf.x -1, only in the arena's polish batch) glow by uV23Tone.y
+                    if (uV23Tone.y > 0.0 && vSurf.x < -0.5) totalEmissiveRadiance += diffuseColor.rgb * uV23Tone.y;`)
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                     if (uALOn > 0.5) { vec3 al = abilityLight(vWPos, normalize((vec4(normal, 0.0) * viewMatrix).xyz)); reflectedLight.directDiffuse += (diffuseColor.rgb * 2.2 + 0.03) * al; }`);
         };
@@ -12347,18 +12384,832 @@
         // ===== V2.3 BLOCK ARENA [WP11] =====
         // Owner: WP11 (Ascent as the V2.3 visual reference). Only WP11 edits this block (and its single-owner shader, decal
         //   and fog lines).
-        // Purpose: the polish batch on mapMaterial, uV23Tone, uV23Floor (AO from .r, light pools from .g), palette ability
-        //   lights, frost and scorch marks through effectBatches.decals, seeded signature particles, Competitive caps.
-        //   MAP_PRESETS.ascent and piece.surf are never edited; nothing goes through createBox. Stubs only in WP1.
-        // Clocks: none per frame of its own (map build, tier and atmosphere events); its lights and particles run on
-        //   abilityLights' and fxKit's existing clocks.
-        V23.arena = {
-            enabled: true,                                                   // debug override for same.js 'views' (false: all off)
-            onMapBuilt: function () { return null; },                        // H32.1
-            applyTier: function () { return null; },                         // H32.2
-            onAtmosphere: function (mode) { return null; },                  // H32.3
-            mark: function (x, z, kind, colorHex) { return false; }
-        };
+        // Purpose: Ascent's polish batches on mapMaterial (High up: frames and lintels at the chokes and doorways, quoins,
+        //   awnings, lamp brackets with glowing bulbs, wall planters), uV23Tone (material contrast), uV23Floor (contact
+        //   shading from the floor bake's .r, warm light pools baked into its .g), brief palette ability lights, frost and
+        //   scorch marks through effectBatches.decals, seeded signature particles through fxKit, the Competitive caps and
+        //   the auto-quality fog fix. MAP_PRESETS.ascent and piece.surf are never edited; nothing goes through createBox
+        //   (no collider, hit proxy, nav cell, sightline or shot-index entry), and every other map draws exactly as before.
+        // Clocks: the build, the bake and the uniforms follow map builds, tier and atmosphere changes (H32.1-H32.3). While
+        //   the arena is up (Ascent, Medium and up, enabled), a watch runs once per drawn frame (frameIndex) from the
+        //   onBeforeRender of the frames batch (High up: drawn every frame anyway) or of an empty host batch (count 0: no
+        //   GL draw) while that one is hidden: the contract has no per-frame ARENA clock yet (a gap reported to the
+        //   coordinator: a hook such as V23.arena.step(now) after abilityLights.update would replace it). It reads castFX
+        //   (the real clock: release keys), agentSystem's ability items through abilityLook's registry (gameNow: their
+        //   lives), the bots' hazards (gameNow: pops) and the Ultra kit's state. Its lights fade on abilityLights' clock,
+        //   its marks on the decal pool's (performance.now), its particles on fxKit's.
+        //
+        // V2.3: how it works (design 11):
+        //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium the tone, marks (2 layers) and the release-key
+        //    lights; High (and Ultra, Cinematic) adds the frames (jambs) and lintel bands, the floor's contact shading and
+        //    pools, the plinths and props, 3-layer marks, the bot pops' lights and sparks and the signature particles.
+        //    Design 11 put the frames, the floor, the pops' lights and the particles on Medium too; design 15's fallback
+        //    ('anything over its share moves to High and up') moved the floor and the plinths to High after the builder's
+        //    Medium A/B measured the polish over its 1% share, the pops' lights and the particles after the first review's
+        //    A/B, and the frames and bands after the second review's: an in-page interleaved render A/B (26 views, an A/A
+        //    control within 0.2%) measured the frames batch at +2.3% of a Medium render on its own (+1.6% with one
+        //    instance: on SwiftShader one more draw call is about 1 ms, whatever it draws) and the tone at +1.1%.
+        //    In the Ultra Realism tier with its Detail feature wanted, Ultra's own map kit (its door frames, quoins,
+        //    lanterns, roofs) replaces the polish props (they would overlap), while lights, marks and particles stay. The
+        //    watch re-reads this every drawn frame (the Detail switch and the kit's own build fire no tier or atmosphere
+        //    event), so the swap follows at the next frame and a doorway never keeps both kits or neither.
+        //  - Polish: placed from the OPENINGS table on the faces of Ascent's own pieces. Every prop is checked against
+        //    mapPieces before it is placed (solid just behind it, open just in front), so each one sits flush on a wall and
+        //    never stands in a passage; built once (inside V23.core._quiet: no draw from the game's stream), two
+        //    InstancedMeshes on mapMaterial with the map batches' attributes (instanceColor, aSurf), so they draw with the
+        //    map's own program, one batch per tier (on SwiftShader a draw call costs more than every frame's vertices: 25 m
+        //    chunks measured worse along the bench route). No shadows (small props). They draw
+        //    before the map's batches (renderOrder -1), so the walls behind them are not shaded twice. The watch hangs on the
+        //    frames batch (the Medium list: never culled) while it shows (High up); on Medium, and while the Ultra kit hides
+        //    it, on an empty batch of the same kind (count 0: no GL draw).
+        //    The layout and the meshes are made at load time: at Ascent's map build when the tier is Medium or up, or when
+        //    the quality is Auto (a later automatic step then only shows them).
+        //  - uV23Tone (mapMaterial.userData.v23Tone): x the tone (1, Competitive 0.5), y the bulbs' glow (High; Competitive
+        //    x0.6). uV23Floor (floorMaterial.userData.v23Floor, High and up): x the contact shading where High Detail is off,
+        //    y the pools (Competitive x0.5). Both are zero on every other map, on Low and when enabled is false.
+        //  - The bake: at each Ascent map build (load time) on Medium and up, or under Auto quality on any tier, the floor's
+        //    contact shading is made by High Detail's own bakeFloorAO when it is stale (.r, .b; High Detail and Ultra read
+        //    only .r), then .g gets the pools: the doorways (both faces), the lamps and the lane corners (POOLS). A later
+        //    tier step (an automatic one mid-combat included) then only sets uniforms. Only a map built on a manual Low
+        //    tier that is later raised to High bakes at that step. A High Detail bake that replaces the image later is
+        //    noticed at the next tier change (the image identity) and gets .g again.
+        //  - Marks (Classic only: High Fidelity draws its own and claims every item, so marks go when it is on): an ability
+        //    item that abilityLook routes to its groundZone, blast or wall renderer, new by its stamp, gets a frost (ice,
+        //    slow) or scorch (fire, electric, concussive, toxic, cosmic) mark on the ground under it: 2 or 3 pool items of
+        //    about one size, at seeded rotations 45/n degrees apart (their overlap a 16- or 24-sided disc: round), tinted
+        //    (item.tint for the H32.4 colour line, valid while item.tintSeq equals its acquisition), held while the item is
+        //    out (the same stamp: the layers' nextFadeAt is Infinity, so no frame gap, tab-away or hitch fades a live one)
+        //    and 0.7 s after the watch sees it end (a blast 2.2 s), then faded by the pool's own fade (its real clock). At
+        //    most min(4, floor(maxDecals / 3)) marks; the oldest goes first; they count in the decal cap like bullet holes.
+        //    The bots' armed mortars get a scorch mark too.
+        //  - Lights: a release key (castFX's clip at p 0.13; not the ultimate, whose release already lights) that found no
+        //    light of its own (a flash born since the cast started within OWN_LIGHT_M of you: a bot's pop or a far impact is
+        //    not yours) flashes abilityLights (its 6-slot pool) in the agent's palette glow (its theme colour with Agent
+        //    Identity off) for 220 ms; on High and up (design 15's fallback) a bot hazard's pop (hz.detonated) within 30 m
+        //    of the camera flashes in its caster's palette glow for 240 ms (a far one would light nothing in view, yet any
+        //    light runs the 6-slot loop on every map and floor pixel while it lives).
+        //  - Signature particles (High up: design 15's fallback): at every mark and bot pop, a few seeded fxKit particles
+        //    (frost glints and mist, embers and soot, sparks) inside V23.seeded with the arena's stream (at most 22
+        //    additive and 4 smoke per event, far inside ADD_CAP 420 and SMOKE_CAP 160); Competitive alpha x0.5. They ride
+        //    on the game's own particles: fxKit uploads each whole pool (about 45 KB additive, 17 KB smoke) every frame one
+        //    of its particles lives, so the arena emits into a pool only while the game's own particles live there, and no
+        //    longer than the longest of them (design 15: steady uploads at most 1 KB a frame, at most 256 KB an event).
+        //    With nothing of the game's alive (a quiet cast), there are no signature particles: the arena never opens an
+        //    upload of its own.
+        //  - Competitive (applyAtmosphereTheme, H32.3): particle alpha x0.5, bulb glow x0.6, pools x0.5, tone x0.5; the ult
+        //    vignette is FP's (at most 0.35, half in Competitive). The fog and the grade stay the theme's. The theme's fog
+        //    (before weather) is recorded in scene.userData.v23AtmoFog for the single-owner 'auto' fog line, so an automatic
+        //    quality step keeps 0.0012 in Competitive (and every theme's fog in the others).
+        //  - enabled false (the debug override same.js 'views' uses): the next map, tier or atmosphere event turns
+        //    everything off (uniforms zero, polish hidden, marks released, no watch, the recorded fog cleared). Turned on
+        //    again, the first watch only takes note of what is already out (casts, items, pops), so nothing from the off
+        //    time lights, marks or sparks late.
+        // ---------------------------------------------------------------------------------------------------------------
+        // V2.3: the uniform vectors the single-owner shader regions read (outside the blocks no V23 name may appear, so they
+        // hang on the materials themselves); zero: off
+        floorMaterial.userData.v23Floor = { value: new THREE.Vector4(0, 0, 0, 0) };
+        mapMaterial.userData.v23Tone = { value: new THREE.Vector4(0, 0, 0, 0) };
+        V23.arena = (function () {
+            // V2.3: the chokes and doorways (design 11 change 1: A main, B main, mid, the four site doors, both links and
+            // the four mouths into the courtyard): [id, kind, axis, lo, hi, a0, a1, top]. The passage runs along `axis`
+            // through the wall between lo and hi (its two faces); the opening spans a0..a1 across it, up to `top` (the
+            // underside of its arch or lintel). Read from MAP_PRESETS.ascent's own build; nothing here changes it.
+            const OPENINGS = [
+                ['aMain', 'arch', 'x', -22, -18, -38.75, -35.25, 5], ['mid', 'arch', 'x', -21, -18, 2.25, 5.75, 5],
+                ['bMain', 'arch', 'x', -22, -18, 35.25, 38.75, 5],
+                ['aDoorW', 'door', 'x', -7, -4, -39.5, -35.5, 4.5], ['aDoorE', 'door', 'x', 12, 15, -33, -29, 4.5],
+                ['bDoorW', 'door', 'x', -7, -4, 35.5, 39.5, 4.5], ['bDoorE', 'door', 'x', 12, 15, 29, 33, 4.5],
+                ['aLink', 'link', 'z', -26.3, -25.7, -3, 0.5, 4.2], ['bLink', 'link', 'z', 25.7, 26.3, -3, 0.5, 4.2],
+                ['aLinkMouth', 'mouth', 'z', -15, -14, 3, 9, 5], ['bLinkMouth', 'mouth', 'z', 14, 15, 3, 9, 5],
+                ['midWMouth', 'mouth', 'x', -15, -14, 1, 7, 5], ['midEMouth', 'mouth', 'x', 14, 15, -7, -1, 5]
+            ];
+            // V2.3: light pools besides the doorways and lamps: the lane corners (x, z, radius, strength)
+            const CORNER_POOLS = [[-44.75, -37, 2.4, 0.45], [-39, 37, 2.4, 0.45], [-28, -8, 2.4, 0.4], [28, 8, 2.4, 0.4],
+                [46, -30.5, 2.4, 0.4], [39, 30.5, 2.4, 0.4]];
+            // V2.3: Ascent's own materials, lighter and darker (stone frames, darker plinths, dark metal, a warm bulb, wood
+            // and leaves for the planters, three faded awning cloths)
+            const C = { frame: 0xa39279, plinth: 0x6e5e4e, quoin: 0xab9a82, metal: 0x2e2c2a, bulb: 0xffd28a, wood: 0x5a4632,
+                leaf: 0x3f6a35, cloth: [0x8c4b3c, 0x5b6b5a, 0x8a7448] };
+            const SURF = { none: 0, stone: 2, metal: 3, wood: 4, bulb: -1 };
+            const TIER = { low: 0, medium: 1, high: 2, ultra: 2, cinematic: 2, ultraRealism: 2 };
+            const JW = 0.24, JD = 0.07, BH = 0.22, BD = 0.1;  // jamb width and depth, band height and depth (m)
+            const AO = 0.8, POOL = 4.5, BULB = 2.4;          // uniform strengths (Competitive scales pools, tone and bulbs)
+            // V2.3: design 15's fallback, applied after the Medium A/B measured the polish over its 1% share: the floor's
+            // contact shading and light pools (and their bake) from High up, the jambs' plinths too (and since the second
+            // review the frames themselves: FRAME_TIER)
+            const FLOOR_TIER = 2;
+            // V2.3: design 15's fallback again (the second review's in-page render A/B, Medium: the frames batch +2.3% of a
+            // render, mostly its one draw call; the tone +1.1%): the frames and lintel bands from High up. Medium keeps
+            // the tone, the marks and the release-key lights; the watch then rides on the empty batch (count 0: three.js
+            // issues no GL draw for it, measured free)
+            const FRAME_TIER = 2;
+            const RELEASE_P = 0.13;                           // castFX clip progress of the release key (FP: p 0.10-0.16)
+            const POP_LIGHT_M = 30;                           // a bot pop lights (and sparks) only this near the camera
+            // V2.3: design 15's fallback for the event effects (the review's Medium A/B over 1%): the bot pops' lights and
+            // sparks and the signature particles from High up; the release-key lights and the marks stay on Medium
+            const EVENT_TIER = 2;
+            const OWN_LIGHT_M = 4;                            // a cast's own light is born this near you (its hand, its feet)
+            const FX_MIN_LIFE = 0.15;                         // s: signature particles need the game's own to live this long
+            const FROST = { ice: 1, slow: 1 }, SCORCH = { fire: 1, electric: 1, concussive: 1, toxic: 1, cosmic: 1 };
+            const SCORCH_TINT = { fire: 0x1b140f, electric: 0x131823, concussive: 0x1d1813, toxic: 0x161d0f, cosmic: 0x1b1424 };
+            const EMBER = { fire: 0xff8a3a, electric: 0x8fd0ff, concussive: 0xffc27a, toxic: 0x9be15d, cosmic: 0xc9a2ff };
+            const MARK_RENDERERS = { groundZone: 1, blast: 1, wall: 1 };
+            const S = {
+                tier: 0, comp: false, ultraKit: false, on: false, built: false, mapSerial: 0, bakedSerial: -1, bakedImage: null,
+                group: null, meds: [], highs: [], watchMesh: null, medN: 0, highN: 0, pools: [], lamps: [], frames: [], jambs: [],
+                bakeMs: 0, buildMs: 0, acc: null, bakes: 0,
+                marks: [], seen: new WeakMap(), srcs: null, frame: -1, watched: 0, primed: false,
+                cast: null, castDone: true, hz: [], rng: null,
+                lights: 0, pops: 0, marksMade: 0, fxBursts: 0, fxQuiet: 0, fxParts: 0, casts: 0, ownLight: 0
+            };
+            const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion();
+            const _qf = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+            const _yAxis = new THREE.Vector3(0, 1, 0), _c = new THREE.Color(), _cB = new THREE.Color(), _cW = new THREE.Color(0xffffff);
+
+            // ---- placement: every prop checked against Ascent's pieces -----------------------------------------------
+            function solidAt(x, y, z) {
+                for (let i = 0; i < mapPieces.length; i++) {
+                    const b = mapPieces[i].bounds;
+                    if (x > b.min.x && x < b.max.x && y > b.min.y && y < b.max.y && z > b.min.z && z < b.max.z) return true;
+                }
+                return false;
+            }
+            // a point by (passage axis coordinate u, across coordinate a, height y)
+            const solidU = (axis, u, a, y) => (axis === 'x' ? solidAt(u, y, a) : solidAt(a, y, u));
+            // V2.3: the face nearest `approx` (within 0.6 m) that faces `side` at (a, y): the outermost when several do
+            function faceNear(axis, side, approx, a, y) {
+                let best = null;
+                for (let i = 0; i < mapPieces.length; i++) {
+                    const b = mapPieces[i].bounds;
+                    if (y <= b.min.y || y >= b.max.y) continue;
+                    const lo = axis === 'x' ? b.min.z : b.min.x, hi = axis === 'x' ? b.max.z : b.max.x;
+                    if (a <= lo || a >= hi) continue;
+                    const f = side > 0 ? (axis === 'x' ? b.max.x : b.max.z) : (axis === 'x' ? b.min.x : b.min.z);
+                    if (Math.abs(f - approx) > 0.6) continue;
+                    if (best === null || (side > 0 ? f > best : f < best)) best = f;
+                }
+                return best;
+            }
+            // V2.3: a prop of span a0..a1 and height y0..y1 sits on the face fp: solid 4 cm behind it, open 4 cm in front, at
+            // both ends and the middle, low and high
+            function onWall(axis, side, fp, a0, a1, y0, y1) {
+                if (fp === null) return false;
+                for (let i = 0; i < 3; i++) {
+                    const a = a0 + (a1 - a0) * (0.04 + 0.46 * i);
+                    for (let j = 0; j < 2; j++) {
+                        const y = y0 + (y1 - y0) * (0.1 + 0.8 * j);
+                        if (!solidU(axis, fp - side * 0.04, a, y) || solidU(axis, fp + side * 0.04, a, y)) return false;
+                    }
+                }
+                return true;
+            }
+            function push(list, x, y, z, sx, sy, sz, hex, gain, surf, rot) {
+                list.push({ x: x, y: y, z: z, sx: sx, sy: sy, sz: sz, hex: hex, gain: gain || 1, surf: surf || 0, rot: rot || null });
+            }
+            // a box on a face: across a0..a1, up y0..y1, from `out` to out + depth in front of the face
+            function faceBox(list, axis, side, fp, a0, a1, y0, y1, depth, hex, gain, surf, out) {
+                const u = fp + side * ((out || 0) + depth / 2), ac = (a0 + a1) / 2;
+                if (axis === 'x') push(list, u, (y0 + y1) / 2, ac, depth, y1 - y0, a1 - a0, hex, gain, surf);
+                else push(list, ac, (y0 + y1) / 2, u, a1 - a0, y1 - y0, depth, hex, gain, surf);
+            }
+            // V2.3: a wall lamp centred at across `a`, its bulb at height y: plate, arm, cap, bulb, base (5 instances)
+            function lamp(list, axis, side, fp, a, y) {
+                const k = 1.3;   // sizes in units of k (a lamp reads at 15-20 m)
+                faceBox(list, axis, side, fp, a - 0.07 * k, a + 0.07 * k, y - 0.14 * k, y + 0.16 * k, 0.03, C.metal, 1, SURF.metal);
+                faceBox(list, axis, side, fp, a - 0.022 * k, a + 0.022 * k, y + 0.12 * k, y + 0.165 * k, 0.34 * k, C.metal, 1, SURF.metal, 0.03);
+                faceBox(list, axis, side, fp, a - 0.11 * k, a + 0.11 * k, y + 0.095 * k, y + 0.145 * k, 0.22 * k, C.metal, 1, SURF.metal, 0.25 * k);
+                faceBox(list, axis, side, fp, a - 0.06 * k, a + 0.06 * k, y - 0.09 * k, y + 0.095 * k, 0.12 * k, C.bulb, 1, SURF.bulb, 0.3 * k);
+                faceBox(list, axis, side, fp, a - 0.08 * k, a + 0.08 * k, y - 0.125 * k, y - 0.09 * k, 0.16 * k, C.metal, 1, SURF.metal, 0.28 * k);
+                const u = fp + side * 0.36 * k;
+                // the bulb's centre and the wall's outward normal (x, z): the tests look at a bulb from in front of it
+                S.lamps.push(axis === 'x' ? [u, y, a, side, 0] : [a, y, u, 0, side]);
+                const uf = fp + side * 0.95;
+                S.pools.push(axis === 'x' ? [uf, a, 2.4, 0.75] : [a, uf, 2.4, 0.75]);
+            }
+            // V2.3: a wall planter (above head height) centred at across `a`: two brackets, the box, the leaves (4 instances)
+            function planter(list, axis, side, fp, a, y) {
+                for (const d of [-0.32, 0.32]) faceBox(list, axis, side, fp, a + d - 0.025, a + d + 0.025, y - 0.22, y, 0.26, C.metal, 1, SURF.metal);
+                faceBox(list, axis, side, fp, a - 0.45, a + 0.45, y, y + 0.3, 0.3, C.wood, 1, SURF.wood);
+                faceBox(list, axis, side, fp, a - 0.41, a + 0.41, y + 0.3, y + 0.5, 0.24, C.leaf, 1, SURF.none, 0.03);
+            }
+            // V2.3: a cloth awning over an opening, sloping down and out 0.24 m over its 0.95 m depth, and two wall brackets
+            function awning(list, axis, side, fp, a0, a1, top, k) {
+                const d = 0.95, th = Math.atan2(0.24, d), yc = top + 0.5;
+                const u = fp + side * (d / 2) * Math.cos(th), ac = (a0 + a1) / 2;
+                const q = new THREE.Quaternion();
+                if (axis === 'x') q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -side * th);
+                else q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), side * th);
+                if (axis === 'x') push(list, u, yc, ac, d, 0.06, a1 - a0, C.cloth[k % 3], 1, SURF.none, q);
+                else push(list, ac, yc, u, a1 - a0, 0.06, d, C.cloth[k % 3], 1, SURF.none, q);
+                for (const e of [a0 + 0.12, a1 - 0.12]) faceBox(list, axis, side, fp, e - 0.03, e + 0.03, top + 0.3, top + 0.58, 0.3, C.metal, 1, SURF.metal);
+            }
+
+            // V2.3: lay out the polish from OPENINGS (S.frames: each framed face, for the pools and the tests)
+            function layout() {
+                const med = [], high = [];
+                S.pools.length = 0; S.lamps.length = 0; S.frames.length = 0; S.jambs.length = 0;
+                for (let k = 0; k < OPENINGS.length; k++) {
+                    const [id, kind, axis, lo, hi, a0, a1, top] = OPENINGS[k];
+                    for (const side of [-1, 1]) {
+                        const approx = side < 0 ? lo : hi;
+                        const placed = { id: id, side: side, jambs: 0, band: false, lamp: false, planter: false, awning: false };
+                        // jambs with a plinth at their feet, each on the face it finds at its own place
+                        for (const [j0, j1] of [[a0 - JW, a0], [a1, a1 + JW]]) {
+                            const fp = faceNear(axis, side, approx, (j0 + j1) / 2, 2);
+                            if (!onWall(axis, side, fp, j0, j1, 0.05, top - 0.05)) continue;
+                            faceBox(high, axis, side, fp, j0 - 0.04, j1 + 0.04, 0, 0.36, 0.12, C.plinth, 1, SURF.stone);   // (High: design 15)
+                            faceBox(med, axis, side, fp, j0, j1, 0.36, top, JD, C.frame, 1, SURF.stone);
+                            S.jambs.push(axis === 'x' ? [fp, (j0 + j1) / 2] : [(j0 + j1) / 2, fp]);
+                            placed.jambs++;
+                        }
+                        // the band under the arch or lintel: past both jambs where the wall carries it, else the opening only
+                        const fpB = faceNear(axis, side, approx, (a0 + a1) / 2, top + 0.13);
+                        let b0 = a0 - JW, b1 = a1 + JW;
+                        if (!onWall(axis, side, fpB, b0, b1, top, top + BH)) { b0 = a0; b1 = a1; }
+                        if (onWall(axis, side, fpB, b0, b1, top, top + BH)) { faceBox(med, axis, side, fpB, b0, b1, top, top + BH, BD, C.frame, 1, SURF.stone); placed.band = true; }
+                        if (!placed.jambs && !placed.band) continue;
+                        // a warm pool on the floor in front of the opening
+                        const fpP = fpB !== null ? fpB : approx, uP = fpP + side * 1.4, aP = (a0 + a1) / 2;
+                        S.pools.push(axis === 'x' ? [uP, aP, 3.0, 0.55] : [aP, uP, 3.0, 0.55]);
+                        // High: a lamp beside the opening (right, else left), a planter on the other side, an awning over doors
+                        // and courtyard mouths
+                        const lampSpots = [a1 + JW + 0.45, a0 - JW - 0.45];
+                        let lampAt = null;
+                        for (const a of lampSpots) {
+                            const fp = faceNear(axis, side, approx, a, 3.25);
+                            if (onWall(axis, side, fp, a - 0.15, a + 0.15, 2.95, 3.6)) { lamp(high, axis, side, fp, a, 3.25); lampAt = a; placed.lamp = true; break; }
+                        }
+                        const plSpots = lampAt !== null && lampAt > a1 ? [a0 - JW - 0.8, a1 + JW + 1.5] : [a1 + JW + 0.8, a0 - JW - 1.5];
+                        for (const a of plSpots) {
+                            const fp = faceNear(axis, side, approx, a, 2.6);
+                            if (onWall(axis, side, fp, a - 0.48, a + 0.48, 2.3, 3.05)) { planter(high, axis, side, fp, a, 2.55); placed.planter = true; break; }
+                        }
+                        if ((kind === 'door' || kind === 'mouth') && placed.jambs === 2) {
+                            const fpA = faceNear(axis, side, approx, (a0 + a1) / 2, top + 0.5);
+                            if (onWall(axis, side, fpA, a0 - JW - 0.1, a1 + JW + 0.1, top + 0.3, top + 0.7)) {
+                                awning(high, axis, side, fpA, a0 - JW - 0.1, a1 + JW + 0.1, top, k);
+                                placed.awning = true;
+                            }
+                        }
+                        S.frames.push(placed);
+                    }
+                }
+                // High: quoins on the free corners of the tall blocks near an opening (not where a jamb stands)
+                for (let i = 0; i < mapPieces.length; i++) {
+                    const p = mapPieces[i], b = p.bounds;
+                    if (p.shape !== 'box' || b.min.y > 0.05 || b.max.y - b.min.y < 6 || Math.max(b.max.x - b.min.x, b.max.z - b.min.z) >= 90) continue;
+                    for (const ex of [-1, 1]) for (const ez of [-1, 1]) {
+                        const X = ex > 0 ? b.max.x : b.min.x, Z = ez > 0 ? b.max.z : b.min.z;
+                        if (solidAt(X + ex * 0.3, 3, Z + ez * 0.3) || solidAt(X + ex * 0.3, 3, Z - ez * 0.5) || solidAt(X - ex * 0.5, 3, Z + ez * 0.3)) continue;
+                        let near = false;
+                        for (const o of OPENINGS) {
+                            const cu = (o[3] + o[4]) / 2, ca = (o[5] + o[6]) / 2;
+                            const ox = o[2] === 'x' ? cu : ca, oz = o[2] === 'x' ? ca : cu;
+                            if (Math.hypot(X - ox, Z - oz) < 7) { near = true; break; }
+                        }
+                        if (!near) continue;
+                        let clash = false;
+                        for (const j of S.jambs) if (Math.hypot(X - j[0], Z - j[1]) < 0.9) { clash = true; break; }
+                        if (clash) continue;
+                        const yTop = Math.min(b.max.y - 0.6, 4.8);
+                        for (let y = 0.4, n = 0; y + 0.42 <= yTop; y += 0.44, n++) {
+                            const lx = n % 2 ? 0.3 : 0.56, lz = n % 2 ? 0.56 : 0.3;
+                            push(high, X + ex * (0.035 - lx) / 2, y + 0.21, Z + ez * (0.035 - lz) / 2, lx + 0.035, 0.42, lz + 0.035, C.quoin, 1, SURF.stone);
+                        }
+                    }
+                }
+                for (const cp of CORNER_POOLS) if (!solidAt(cp[0], 0.5, cp[1])) S.pools.push(cp);
+                return { med: med, high: high };
+            }
+            // V2.3: one InstancedMesh on mapMaterial with the map batches' attributes (instanceColor, aSurf), so the map's
+            // own program draws it (made inside V23.core._quiet by build())
+            function makeMesh(list) {
+                const src = unitBoxGeometry, geo = new THREE.BufferGeometry();
+                geo.setIndex(src.index);
+                for (const k in src.attributes) geo.setAttribute(k, src.attributes[k]);
+                const surf = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, list.length) * 4), 4);
+                geo.setAttribute('aSurf', surf);
+                const box = new THREE.Box3(), tmp = new THREE.Box3();
+                const mesh = new THREE.InstancedMesh(geo, mapMaterial, Math.max(1, list.length));
+                for (let i = 0; i < list.length; i++) {
+                    const it = list[i];
+                    _m.compose(_p.set(it.x, it.y, it.z), it.rot || _q.identity(), _s.set(it.sx, it.sy, it.sz));
+                    mesh.setMatrixAt(i, _m);
+                    mesh.setColorAt(i, _c.copy(linearColorFromHex(it.hex)).multiplyScalar(it.gain));
+                    surf.setXYZW(i, it.surf, mapSurfaceSeed(it.x, it.y, it.z), 0, 0);
+                    box.union(tmp.set(_p.set(-0.5, -0.5, -0.5), _s.set(0.5, 0.5, 0.5)).applyMatrix4(_m));
+                }
+                if (!list.length) mesh.setColorAt(0, _c.setRGB(1, 1, 1));   // the instanceColor attribute either way (one program)
+                mesh.count = list.length;
+                geo.boundingBox = box;
+                geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+                mesh.castShadow = false;
+                mesh.receiveShadow = true;
+                mesh.visible = false;
+                // V2.3: drawn before the map's batches (same program and material, so the opaque sort would keep the order
+                // they were added in): the wall behind a frame then fails the depth test instead of being shaded and
+                // overdrawn, so the polish costs about its own pixels and no more (design 15: Ascent polish at most 1%)
+                mesh.renderOrder = -1;
+                freezeStaticTransform(mesh);
+                return mesh;
+            }
+            // V2.3: one batch per tier, never culled: on SwiftShader a draw call costs more than the vertices of every frame in
+            // the map (the interleaved A/B along bench.js's route: 25 m chunks +7.3% of a frame's render, one batch +1.9%)
+            function chunked(list) {
+                const m = makeMesh(list);
+                m.frustumCulled = false;
+                return [m];
+            }
+            function build() {
+                const t0 = performance.now();
+                ensureUnitMapGeometry();
+                let L = null;
+                V23.core._quiet(() => {   // V2.3: the uuids of the objects made here take no draw from the game's stream
+                    L = layout();         // (its math objects too: everything this build constructs is made in here)
+                    S.group = new THREE.Group();
+                    S.group.name = 'v23ArenaPolish';
+                    S.meds = chunked(L.med);
+                    S.highs = chunked(L.high);
+                    // V2.3: the watch's hosts: the frames batch (never culled, drawn every frame while it shows, High up, so the
+                    // watch adds no draw), and an empty batch on the same material, shown whenever the frames batch is hidden
+                    // (Medium; the Ultra kit): its onBeforeRender runs every drawn frame and, count 0, it issues no GL draw
+                    S.meds[0].onBeforeRender = onBeforeRender;
+                    S.watchMesh = makeMesh([]);
+                    S.watchMesh.frustumCulled = false;
+                    S.watchMesh.onBeforeRender = onBeforeRender;
+                    S.group.add(S.watchMesh, ...S.meds, ...S.highs);
+                    freezeStaticTransform(S.group);
+                    scene.add(S.group);
+                });
+                S.medN = L.med.length; S.highN = L.high.length;
+                S.built = true;
+                S.buildMs = performance.now() - t0;
+            }
+
+            // ---- the floor bake: .r the contact shading (High Detail's own), .g the pools -------------------------------
+            function bake() {
+                const t0 = performance.now();
+                if (mapHiDetail.aoStale && mapPieces.length) mapHiDetail.bakeFloorAO();
+                const img = floorAOTexture.image, n = FLOOR_AO_SIZE, ext = FLOOR_AO_EXTENT, cell = (ext * 2) / n;
+                if (!img || !img.data || img.width !== n) return false;
+                const acc = S.acc || (S.acc = new Float32Array(n * n));
+                acc.fill(0);
+                for (let i = 0; i < S.pools.length; i++) {
+                    const [px, pz, r, st] = S.pools[i];
+                    const x0 = Math.max(0, Math.floor((px - r + ext) / cell)), x1 = Math.min(n - 1, Math.ceil((px + r + ext) / cell));
+                    const z0 = Math.max(0, Math.floor((pz - r + ext) / cell)), z1 = Math.min(n - 1, Math.ceil((pz + r + ext) / cell));
+                    for (let z = z0; z <= z1; z++) {
+                        for (let x = x0; x <= x1; x++) {
+                            const dx = (x + 0.5) * cell - ext - px, dz = (z + 0.5) * cell - ext - pz;
+                            const f = 1 - (dx * dx + dz * dz) / (r * r);
+                            if (f > 0) acc[z * n + x] += st * f * f;
+                        }
+                    }
+                }
+                const d = img.data;
+                for (let i = 0; i < n * n; i++) d[i * 4 + 1] = Math.round(Math.min(1, acc[i]) * 255);
+                floorAOTexture.needsUpdate = true;
+                S.bakedSerial = S.mapSerial;
+                S.bakedImage = img;
+                S.bakes++;
+                S.bakeMs = performance.now() - t0;
+                return true;
+            }
+
+            // ---- state -----------------------------------------------------------------------------------------------
+            // V2.3: does Ultra's own map kit replace the polish props? The Ultra Realism tier with its Detail feature wanted (read
+            // from the tier and the setting, since H32.2 runs before ultraRealism.onProfile), and the kit built for this map
+            // (ultraRealism.built first: ultraDecor exists once it is), so a doorway is never left with neither frame
+            function ultraKitOn() {
+                return adaptiveSettings.currentQuality === 'ultraRealism' && ultraRealism.isSupported() && ultraRealism.wants('detail') &&
+                    ultraRealism.built && ultraDecor.meshes.length > 0;
+            }
+            // V2.3: is this build's bake current (made for this map build, and its image still the floor's)?
+            function bakeCurrent() { return S.bakedSerial === S.mapSerial && floorAOTexture.image === S.bakedImage; }
+            // V2.3: the load-time work at Ascent's map build: the polish meshes (once) and this build's floor bake, on Medium
+            // and up, or on any tier under Auto quality (an automatic step mid-combat then only shows meshes and sets
+            // uniforms: the reviewer measured a step that baked at 45 ms and 294 KB in one frame)
+            function prepareAtLoad() {
+                if (!api.enabled || game.mapPreset !== 'ascent' || !mapPieces.length) return;
+                if (S.tier < 1 && !qualityController.auto) return;   // a manual Low: none of this (the rare later raise bakes then)
+                if (!S.built) build();
+                if (!bakeCurrent()) bake();
+            }
+            function apply() {
+                const on = api.enabled && game.mapPreset === 'ascent' && S.tier >= 1 && mapPieces.length > 0;
+                const was = S.on;
+                S.on = on;
+                S.ultraKit = ultraKitOn();   // (also re-read by the watch: the Detail switch fires no tier or atmosphere event)
+                if (on && !S.built) build();
+                if (on && S.tier >= FLOOR_TIER && !bakeCurrent()) bake();   // (only when the load-time bake was not made)
+                const T = mapMaterial.userData.v23Tone.value, Fl = floorMaterial.userData.v23Floor.value;
+                const k = S.comp ? 0.5 : 1, baked = on && S.tier >= FLOOR_TIER && S.bakedSerial === S.mapSerial;   // (no floor term without this build's bake)
+                T.set(on ? k : 0, on && S.tier >= 2 ? BULB * (S.comp ? 0.6 : 1) : 0, 0, 0);
+                Fl.set(baked ? AO : 0, baked ? POOL * k : 0, 0, 0);
+                if (S.built) {
+                    for (const m of S.meds) m.visible = on && S.tier >= FRAME_TIER && !S.ultraKit;   // (High up; the Ultra kit's frames instead)
+                    for (const m of S.highs) m.visible = on && S.tier >= 2 && !S.ultraKit;
+                    S.watchMesh.visible = on && !S.meds[0].visible;          // the watch's host while the frames batch is hidden
+                }
+                if (!on) {
+                    clearMarks(); S.cast = null; S.castDone = true;
+                    // V2.3: nothing seen while off may light, mark or spark late: the next watch after the arena turns on again
+                    // takes note of the pops, items and clip already out without acting on them
+                    S.hz.length = 0;
+                    S.primed = false;
+                } else if (!was) S.primed = false;
+                if (!api.enabled && scene.userData) scene.userData.v23AtmoFog = 0;
+            }
+
+            // ---- marks through the decal pool ------------------------------------------------------------------------
+            function releaseMark(m) {
+                for (let i = 0; i < m.items.length; i++) {
+                    const it = m.items[i];
+                    if (it.inUse && it.acquireSequence === m.seqs[i]) releaseToPool(it, 'bulletImpacts');
+                }
+                m.items.length = 0; m.seqs.length = 0; m.it = null;
+            }
+            function clearMarks() {
+                for (let i = 0; i < S.marks.length; i++) releaseMark(S.marks[i]);
+                S.marks.length = 0;
+            }
+            // V2.3: is the ability item (or bot hazard) a mark was made for still out, the same cast (its stamp)?
+            function sourceLive(m) {
+                const it = m.it;
+                if (!it) return false;
+                if (m.skind === 'hazard') return it.inUse === true && it.startTime === m.stamp;
+                return (it.inUse === true || it.active === true) && abilityLook.stampOf(m.skind, it) === m.stamp;
+            }
+            // V2.3: a mark is gone when none of its layers is still its own (faded out, capped out or reused). While its item
+            // is out its layers are held: their nextFadeAt is Infinity, so the pool's fade (updatePooledEffects, the real
+            // clock, before the render) never steps them whatever the gap between two frames (a tab-away, a hitch); the item's
+            // life runs on game time. The first watch that finds the item gone starts the tail: the fade begins `tail` ms
+            // later (each further layer 140 ms after the one before), then steps on the pool's own clock.
+            function holdLayers(m, until) {
+                for (let j = 0; j < m.items.length; j++) {
+                    const it = m.items[j];
+                    if (it.inUse && it.acquireSequence === m.seqs[j]) it.nextFadeAt = until === Infinity ? Infinity : until + j * 140;
+                }
+            }
+            function pruneMarks(now) {
+                for (let i = S.marks.length - 1; i >= 0; i--) {
+                    const m = S.marks[i];
+                    let live = false;
+                    for (let j = 0; j < m.items.length; j++) if (m.items[j].inUse && m.items[j].acquireSequence === m.seqs[j]) { live = true; break; }
+                    if (!live) { m.items.length = 0; m.seqs.length = 0; m.it = null; S.marks.splice(i, 1); continue; }
+                    if (!m.it) continue;
+                    if (sourceLive(m)) holdLayers(m, Infinity);
+                    else { m.it = null; holdLayers(m, now + m.tail); }   // the item ended: the tail starts now
+                }
+            }
+            // the top of whatever stands under (x, z) up to y + 0.25 (the floor: 0)
+            function groundY(x, y, z) {
+                let top = 0;
+                for (let i = 0; i < mapPieces.length; i++) {
+                    const b = mapPieces[i].bounds;
+                    if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.25 && b.max.y > top) top = b.max.y;
+                }
+                return top;
+            }
+            // V2.3: the layers of a mark (design 11 change 5: the 8-sided disc reads round): n of them (2 on Medium, 3 on High),
+            // all about the same size (no smaller core: its 8-sided edge showed plainly), each turned 45/n degrees from the
+            // one before (22.5 or 15) with a small seeded jitter. Where all n overlap they make a 16-sided (Medium) or
+            // 24-sided (High) disc, and the rim steps down through their points (n-1 layers, then one), so the edge reads
+            // round and soft. Each layer has its own tint lift (lighter frost, darker scorch).
+            const LAYERS = {
+                frost: { scale: [1, 0.98, 0.96], alpha: [0.2, 0.2, 0.2], lift: [0, 0.12, 0.3] },
+                scorch: { scale: [1, 0.98, 0.96], alpha: [0.34, 0.34, 0.34], lift: [0, -0.15, -0.35] }
+            };
+            // V2.3: a mark of `kind` ('frost' | 'scorch') and radius R on the ground at (x, gy, z), tinted from tint; held while
+            // its source (an ability item of abilityLook source kind skind, or a bot 'hazard', with its stamp) is out, then
+            // tailMs more before the pool's fade
+            function place(x, gy, z, kind, tint, R, tailMs, glow, src, skind, stamp) {
+                if (typeof effectBatches === 'undefined' || !effectBatches.decals) return false;
+                const cap = Math.min(4, Math.floor((adaptiveSettings.maxDecals || 0) / 3));
+                if (cap < 1) return false;
+                while (S.marks.length >= cap) releaseMark(S.marks.shift());
+                const spec = LAYERS[kind], layers = S.tier >= 2 ? 3 : 2, now = performance.now();
+                const m = { kind: kind, x: x, z: z, items: [], seqs: [], it: src || null, skind: skind || null, stamp: stamp, tail: tailMs };
+                const r = S.rng || (S.rng = V23.rand(0x41524e41));
+                const ang0 = r() * Math.PI * 2, step = (Math.PI / 4) / layers;   // 45/n degrees between layers
+                for (let l = 0; l < layers; l++) {
+                    const it = getFromPool('bulletImpacts');
+                    const ang = ang0 + l * step + (r() - 0.5) * 0.05, sc = (R * spec.scale[l] * (0.985 + 0.03 * r())) / 0.1;   // the disc is 0.1 m
+                    _q.setFromAxisAngle(_yAxis, ang).multiply(_qf);
+                    it.matrix.compose(_p.set(x + (r() - 0.5) * 0.06 * R, gy + 0.012 + l * 0.003, z + (r() - 0.5) * 0.06 * R), _q, _s.set(sc, sc, 1));
+                    it.object.position.set(x, gy, z);
+                    it.renderVisible = true;
+                    it.fadeOpacity = spec.alpha[l];
+                    it.nextFadeAt = src ? Infinity : now + tailMs + l * 140;   // V2.3: held while its source is out (pruneMarks)
+                    // the tint: lighter (frost) or darker (scorch) per layer; the colour line reads it while tintSeq holds
+                    _c.setHex(tint);
+                    if (spec.lift[l] > 0) _c.lerp(_cW, spec.lift[l]); else if (spec.lift[l] < 0) _c.multiplyScalar(1 + spec.lift[l]);
+                    it.tint = _c.getHex();
+                    it.tintSeq = it.acquireSequence;
+                    adaptiveSettings.activeDecals.push(it);
+                    m.items.push(it); m.seqs.push(it.acquireSequence);
+                }
+                decalsDirty = true;
+                S.marks.push(m);
+                S.marksMade++;
+                signature(kind === 'frost' ? 'frost' : 'scorch', x, gy, z, R, glow);
+                return true;
+            }
+
+            // ---- the watch: casts, release keys, bot pops ------------------------------------------------------------
+            // V2.3: the item kinds a look routes to a mark renderer (built once, from abilityLook's registry)
+            function markSources() {
+                const out = [], L = abilityLook;
+                for (let i = 0; i < L.SOURCE_LIST.length; i++) {
+                    const s = L.SOURCE_LIST[i];
+                    let used = false;
+                    for (const key in L.LOOKS) {
+                        const r = L.LOOKS[key].routes[s.kind];
+                        if (!r) continue;
+                        if (MARK_RENDERERS[r.renderer]) { used = true; break; }
+                        if (r.also) for (let j = 0; j < r.also.length; j++) if (MARK_RENDERERS[r.also[j].renderer]) used = true;
+                        if (used) break;
+                    }
+                    if (used) out.push(s);
+                }
+                return out;
+            }
+            function markRenderer(rt) {
+                if (MARK_RENDERERS[rt.renderer]) return rt.renderer;
+                if (rt.also) for (let j = 0; j < rt.also.length; j++) if (MARK_RENDERERS[rt.also[j].renderer]) return rt.also[j].renderer;
+                return null;
+            }
+            function itemPos(it) {
+                if (it.position && it.position.isVector3) return it.position;
+                if (it.group && it.group.isObject3D) return it.group.position;
+                if (it.mesh && it.mesh.isObject3D) return it.mesh.position;
+                return null;
+            }
+            function considerItem(s, it, gnow, noteOnly) {
+                const L = abilityLook;
+                const key = L.keyOf(s.kind, it, gnow);
+                if (!key) return;
+                const stamp = L.stampOf(s.kind, it);
+                if (S.seen.get(it) === stamp) return;
+                S.seen.set(it, stamp);
+                if (noteOnly) return;   // (the first watch after the arena turns on: already out, not new)
+                const rt = L.routeOf(s.kind, key);
+                const rname = rt ? markRenderer(rt) : null;
+                if (!rname) return;
+                const st = L.LOOKS[key].styles[rname];
+                const preset = st && st.preset;
+                const kind = FROST[preset] ? 'frost' : SCORCH[preset] ? 'scorch' : null;
+                if (!kind) return;
+                const P = itemPos(it);
+                if (!P) return;
+                const gy = groundY(P.x, P.y, P.z);
+                if (P.y - gy > 1.8) return;   // a burst in the air leaves no mark
+                let r = it.radius || it.maxRadius || 0;
+                if (!r && (it.sizeX || it.sizeZ)) r = Math.max(it.sizeX || 0, it.sizeZ || 0) * 0.5;
+                if (!r) r = rname === 'blast' ? 2.5 : 2;
+                const R = Math.max(0.8, Math.min(rname === 'blast' ? 2.4 : 3.2, r * (rname === 'groundZone' ? 0.75 : rname === 'wall' ? 0.8 : 0.55)));
+                const agent = key.slice(0, key.indexOf('.'));
+                const glow = glowOf(agent, kind === 'frost' ? 0xbfe8ff : (EMBER[preset] || 0xff8a3a));
+                const tint = kind === 'frost' ? _mixHex(0xcfe6f2, glow, 0.18) : (SCORCH_TINT[preset] || 0x1b140f);
+                const ember = EMBER[preset] || 0xff8a3a;
+                place(P.x, gy, P.z, kind, tint, R, rname === 'blast' ? 2200 : 700, kind === 'frost' ? glow : (V23.core.enabled() ? glow : ember), it, s.kind, stamp);
+            }
+            function scanCasts(gnow, noteOnly) {
+                const srcs = S.srcs || (S.srcs = markSources());
+                for (let i = 0; i < srcs.length; i++) {
+                    const s = srcs[i];
+                    if (s.list) {
+                        const l = s.list();
+                        if (!l) continue;
+                        for (let j = 0; j < l.length; j++) { const it = l[j]; if (it && !it.timer) considerItem(s, it, gnow, noteOnly); }
+                    } else if (s.one) {
+                        const it = s.one();
+                        if (it && !it.timer) considerItem(s, it, gnow, noteOnly);
+                    }
+                }
+            }
+            function glowOf(agentId, fallback) {
+                if (agentId && V23.core && V23.core.enabled()) {
+                    const L = V23.core.resolve(agentId);
+                    if (L && L.palette && L.palette.glow && typeof L.palette.glow.c === 'number') return L.palette.glow.c;
+                }
+                const d = agentId && typeof AGENT_DEFS !== 'undefined' ? AGENT_DEFS[agentId] : null;
+                return d && typeof d.themeColor === 'number' ? d.themeColor : fallback;
+            }
+            function _mixHex(a, b, t) { return _c.setHex(a).lerp(_cB.setHex(b), t).getHex(); }
+            // V2.3: the release key of a cast or tap with no light of its own lights the floor and walls round you
+            function releaseKey(now) {
+                const a = castFX.active;
+                if (a !== S.cast) {
+                    // the clip watched ended (or was replaced) between two drawn frames: its key passed in between (a long
+                    // frame) unless it was cut before it
+                    const b = S.cast;
+                    if (b && !S.castDone && now - b.start >= RELEASE_P * b.dur) releaseLight(b);
+                    S.cast = a; S.castDone = !a || a.kind === 'ult';
+                    if (a) S.casts++;
+                }
+                if (!a || S.castDone || (now - a.start) / a.dur < RELEASE_P) return;
+                releaseLight(a);
+            }
+            function releaseLight(a) {
+                S.castDone = true;
+                // V2.3: its own light already: a flash born since the cast started, near you (where your hand or your feet
+                // are); a bot's pop, another effect's flash or a far impact in the same moment is not the cast's own
+                const fl = abilityLights.flashes, cp = camera.position, r2 = OWN_LIGHT_M * OWN_LIGHT_M;
+                for (let i = 0; i < fl.length; i++) {
+                    const f = fl[i];
+                    if (f.born < a.start - 1) continue;
+                    const dx = f.x - cp.x, dy = f.y - cp.y, dz = f.z - cp.z;
+                    if (dx * dx + dy * dy + dz * dz <= r2) { S.ownLight++; return; }
+                }
+                const yaw = camera.rotation.y;
+                const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+                abilityLights.flash(cp.x + fx * 0.9, cp.y - 0.35, cp.z + fz * 0.9, glowOf(game.activeAgent, a.hex), 4.5, 1.5, 220);
+                S.lights++;
+            }
+            // V2.3: a bot hazard's pop (hz.detonated): a brief light in the caster's palette, particles, an armed mortar's scorch
+            function botPops(gnow) {
+                const pool = tacticalDirector.botHazardsPool;
+                if (!pool) return;
+                for (let i = 0; i < pool.length; i++) {
+                    const hz = pool[i];
+                    let st = S.hz[i];
+                    if (!st) st = S.hz[i] = { start: hz.detonated ? hz.startTime : -1 };   // a pop before the watch began is old
+                    if (!hz.inUse || !hz.detonated || st.start === hz.startTime) continue;
+                    st.start = hz.startTime;
+                    const agent = hz.caster && hz.caster.agentId;
+                    const base = hz.type === 'mortar' ? 0xff7a2a : hz.type === 'flash' ? 0xfff1c2 : 0xb8c4d6;
+                    const hex = glowOf(agent, base);
+                    S.pops++;
+                    // V2.3: a light only for a pop within POP_LIGHT_M of the camera: a far one lights nothing in view, yet any
+                    // light runs the 6-slot loop on every map and floor pixel for its life (the A/B's slowest frames)
+                    const cdx = hz.x - camera.position.x, cdz = hz.z - camera.position.z;
+                    const near = cdx * cdx + cdz * cdz < POP_LIGHT_M * POP_LIGHT_M;
+                    const lit = near && S.tier >= EVENT_TIER;   // (High up: design 15's fallback)
+                    if (lit) { abilityLights.flash(hz.x, hz.y + 0.6, hz.z, hex, hz.type === 'flash' ? 6 : 5, 2.0, 240); S.lights++; }
+                    if (hz.type === 'mortar') {
+                        if (abilityLook.mode !== 'hifi') place(hz.x, groundY(hz.x, hz.y + 0.5, hz.z), hz.z, 'scorch', 0x1b140f, Math.min(3.2, (hz.radius || 3.8) * 0.75), 700, V23.core.enabled() ? hex : 0xff8a3a, hz, 'hazard', hz.startTime);
+                    } else if (lit) signature('pop', hz.x, hz.y + 0.6, hz.z, 1.2, hex);
+                }
+            }
+            function watch() {
+                if (!api.enabled || !S.on) return;
+                // V2.3: Ultra's kit follows its Detail switch (ultraRealism.refresh: no tier or atmosphere event) and its own
+                // build; the polish swaps with it here, at the next drawn frame, so the two never overlap for longer than the
+                // frame of the switch and a doorway never stays without a frame (a host is drawn whenever the arena is on)
+                if (ultraKitOn() !== S.ultraKit) apply();
+                if (!gameInitialized) return;
+                S.watched++;
+                const now = performance.now(), gnow = gameNow();
+                if (!S.primed) {
+                    // V2.3: the first watch since the arena came on: what is already out (ability items, the clip playing, popped
+                    // hazards: S.hz was cleared, so a popped one is recorded as old) is noted, not acted on
+                    S.primed = true;
+                    if (abilityLook.mode !== 'hifi') scanCasts(gnow, true);
+                    S.cast = castFX.active; S.castDone = true;
+                    botPops(gnow);
+                    return;
+                }
+                pruneMarks(now);
+                if (abilityLook.mode === 'hifi') { if (S.marks.length) clearMarks(); }   // High Fidelity keeps its own marks
+                else scanCasts(gnow);
+                releaseKey(now);
+                botPops(gnow);
+            }
+            function onBeforeRender() {
+                if (S.frame === frameIndex) return;   // once per frame (the reflection and post passes draw the scene again)
+                S.frame = frameIndex;
+                watch();
+            }
+
+            // ---- signature particles (fxKit, seeded) -----------------------------------------------------------------
+            // V2.3: how long the longest-lived particle alive in an fxKit pool has left (s; 0: none alive). fxKit marks a
+            // pool's whole buffers for upload every frame while any of its particles lives, so a particle that dies no later
+            // than this adds no upload: those frames upload anyway. (A signature particle emitted earlier was held to the
+            // horizon of its own moment, so counting it here never stretches the game's horizon.)
+            function liveHorizon(pool) {
+                let h = 0;
+                for (let i = 0; i < pool.length; i++) {
+                    const p = pool[i];
+                    if (p.alive && p.life - p.t > h) h = p.life - p.t;
+                }
+                return h;
+            }
+            const FXP = { kind: '', x: 0, y: 0, z: 0, R: 1, hex: 0, hA: 0, hS: 0 };
+            function emitSig(r) {
+                const P = FXP, dens = S.tier >= 2 ? 2 : 1, a = S.comp ? 0.5 : 1, K = FX_KIND, parts = fxKit.parts, smokes = fxKit.smokes;
+                // V2.3: each pool only while the game's own particles live there (FXP.hA, FXP.hS), and every life held to that
+                // horizon, so the arena never keeps a pool's full-buffer upload open past the game's own (design 15)
+                const add = P.hA >= FX_MIN_LIFE, smoke = P.hS >= FX_MIN_LIFE, hA = P.hA, hS = P.hS;
+                let n = 0;
+                if (P.kind === 'frost') {
+                    if (add) for (let i = 0; i < 6 * dens; i++, n++) {
+                        const th = r() * Math.PI * 2, d = Math.sqrt(r()) * P.R * 0.7;
+                        fxKit._emit(parts, K.glow, P.x + Math.cos(th) * d, P.y + 0.06, P.z + Math.sin(th) * d, (r() - 0.5) * 0.3, 0.25 + r() * 0.5, (r() - 0.5) * 0.3,
+                            i % 3 ? 0xe6f7ff : P.hex, Math.min(hA, 0.7 + r() * 0.5), 0.09, 0.02, 0.85 * a, 1.5, -0.15);
+                    }
+                    if (smoke) for (let i = 0; i < dens; i++, n++) {
+                        fxKit._emit(smokes, K.dust, P.x + (r() - 0.5) * P.R * 0.6, P.y + 0.15, P.z + (r() - 0.5) * P.R * 0.6, 0, 0.12, 0,
+                            0xcfe3ee, Math.min(hS, 1.2 + r() * 0.4), P.R * 0.3, P.R * 0.7, 0.22 * a, 1.2, 0);
+                    }
+                } else if (P.kind === 'scorch') {
+                    if (add) for (let i = 0; i < 5 * dens; i++, n++) {
+                        const th = r() * Math.PI * 2, d = Math.sqrt(r()) * P.R * 0.6;
+                        fxKit._emit(parts, K.ember, P.x + Math.cos(th) * d, P.y + 0.05, P.z + Math.sin(th) * d, (r() - 0.5) * 0.5, 0.8 + r() * 1.0, (r() - 0.5) * 0.5,
+                            P.hex, Math.min(hA, 0.5 + r() * 0.4), 0.06, 0.02, a, 0.9, -0.6);
+                    }
+                    if (smoke) for (let i = 0; i < dens; i++, n++) {
+                        fxKit._emit(smokes, K.smoke, P.x + (r() - 0.5) * P.R * 0.5, P.y + 0.3, P.z + (r() - 0.5) * P.R * 0.5, 0, 0.35, 0,
+                            0x2d2824, Math.min(hS, 1.6 + r() * 0.5), P.R * 0.25, P.R * 0.75, 0.28 * a, 1.0, -0.3);
+                    }
+                } else if (add) {
+                    for (let i = 0; i < 8 * dens; i++, n++) {
+                        const th = r() * Math.PI * 2, u = r() * 1.4 - 0.4, sp = 2 + r() * 2;
+                        fxKit._emit(parts, K.spark, P.x, P.y, P.z, Math.cos(th) * sp, u * sp, Math.sin(th) * sp, P.hex, Math.min(hA, 0.3 + r() * 0.2), 0.08, 0.02, 0.9 * a, 2, 4);
+                    }
+                }
+                return n;
+            }
+            function signature(kind, x, y, z, R, hex) {
+                if (!fxKit.enabled()) return;
+                if (S.tier < EVENT_TIER) { S.fxQuiet++; return; }   // V2.3: High up (design 15's fallback): none on Medium
+                FXP.kind = kind; FXP.x = x; FXP.y = y; FXP.z = z; FXP.R = R; FXP.hex = hex;
+                FXP.hA = liveHorizon(fxKit.parts); FXP.hS = liveHorizon(fxKit.smokes);
+                if (FXP.hA < FX_MIN_LIFE && FXP.hS < FX_MIN_LIFE) { S.fxQuiet++; return; }   // nothing of the game's alive: none
+                const n = V23.seeded(emitSig, S.rng || (S.rng = V23.rand(0x41524e41)));   // every draw on the arena's stream
+                if (n > 0) { S.fxBursts++; S.fxParts += n; } else S.fxQuiet++;
+            }
+
+            const api = {
+                enabled: true,                                                   // debug override for same.js 'views' (false: all off)
+                // V2.3 (H32.1) a map was built: Ascent gets its polish (once), its bake and its uniforms; other maps zero
+                onMapBuilt: function () {
+                    S.mapSerial++;
+                    clearMarks();
+                    S.hz.length = 0;
+                    S.cast = null; S.castDone = true;
+                    S.rng = V23.rand((0x41524e41 + S.mapSerial * 0x9E3779B1) >>> 0);
+                    prepareAtLoad();   // V2.3: the meshes and this build's bake now, at load time (Medium and up, or Auto)
+                    apply();
+                    return null;
+                },
+                // V2.3 (H32.2) the quality tier changed (and the boot's first profile, before any map)
+                applyTier: function () {
+                    S.tier = TIER[adaptiveSettings.currentQuality] || 0;
+                    apply();
+                    return null;
+                },
+                // V2.3 (H32.3) the atmosphere theme was applied: the Competitive caps; the theme's fog for the 'auto' fog line
+                onAtmosphere: function (mode) {
+                    S.comp = mode === 'competitive';
+                    if (scene.userData) scene.userData.v23AtmoFog = api.enabled ? (weatherFX._base ? weatherFX._base.dens : scene.fog.density) : 0;
+                    apply();
+                    return null;
+                },
+                // V2.3: a frost or scorch mark on the ground at (x, z) (Ascent, Medium and up, Classic look): kind 'frost' |
+                // 'scorch', colorHex its tint (optional). Returns whether it was placed.
+                mark: function (x, z, kind, colorHex) {
+                    if (!api.enabled || !S.on || abilityLook.mode === 'hifi' || (kind !== 'frost' && kind !== 'scorch')) return false;
+                    const tint = typeof colorHex === 'number' ? colorHex : kind === 'frost' ? 0xcfe6f2 : 0x1b140f;
+                    return place(x, groundY(x, 0.5, z), z, kind, tint, 1.6, 2600, kind === 'frost' ? 0xbfe8ff : 0xff8a3a, null, null, 0);
+                },
+                // V2.3 (private, tests and tools): the arena's state
+                _state: function () {
+                    let tinted = 0;
+                    const pool = objectPools.bulletImpacts;
+                    for (let i = 0; i < pool.length; i++) if (pool[i].inUse && pool[i].tint !== undefined && pool[i].tintSeq === pool[i].acquireSequence) tinted++;
+                    return {
+                        on: S.on, tier: S.tier, comp: S.comp, ultraKit: S.ultraKit, built: S.built, medN: S.medN, highN: S.highN,
+                        medVisible: S.meds.some((m) => m.visible), medCount: S.meds.reduce((n, m) => n + (m.visible ? m.count : 0), 0),
+                        highVisible: S.highs.some((m) => m.visible), batches: [S.meds.length, S.highs.length],
+                        // a watch host is drawn (the frames batch, or the empty one while that is hidden: Medium, the Ultra kit)
+                        watchVisible: !!(S.built && (S.meds[0].visible || S.watchMesh.visible)),
+                        mapSerial: S.mapSerial, bakedSerial: S.bakedSerial, bakes: S.bakes, bakeMs: S.bakeMs, buildMs: S.buildMs, pools: S.pools.length, lamps: S.lamps.length,
+                        frames: S.frames.map((f) => Object.assign({}, f)), marks: S.marks.length, marksMade: S.marksMade, tinted: tinted,
+                        markKinds: S.marks.map((m) => m.kind + (m.skind ? ':' + m.skind : '')),
+                        // per mark: its source still out (held), and each layer still its own: opacity, fade time ('hold':
+                        // Infinity), turn about y (rad) and scale (the disc's 0.1 m units); null for a layer no longer its own
+                        markLive: S.marks.map((m) => !!(m.it && sourceLive(m))),
+                        markLayers: S.marks.map((m) => m.items.map((it, j) => (it.inUse && it.acquireSequence === m.seqs[j] ? {
+                            a: it.fadeOpacity, fadeAt: it.nextFadeAt === Infinity ? 'hold' : it.nextFadeAt,
+                            yaw: Math.atan2(-it.matrix.elements[2], it.matrix.elements[0]),
+                            sc: Math.hypot(it.matrix.elements[0], it.matrix.elements[1], it.matrix.elements[2]), tint: it.tint
+                        } : null))),
+                        markCap: Math.min(4, Math.floor((adaptiveSettings.maxDecals || 0) / 3)), lights: S.lights, pops: S.pops, fxBursts: S.fxBursts,
+                        fxQuiet: S.fxQuiet, fxParts: S.fxParts, casts: S.casts, ownLight: S.ownLight, primed: S.primed,
+                        watchHost: !S.built ? null : S.meds[0].visible ? 'frames' : S.watchMesh.visible ? 'empty' : null,
+                        watched: S.watched, tone: mapMaterial.userData.v23Tone.value.toArray(), floor: floorMaterial.userData.v23Floor.value.toArray(),
+                        atmoFog: scene.userData ? scene.userData.v23AtmoFog : null
+                    };
+                },
+                _meshes: function () { return S.built ? [S.watchMesh].concat(S.meds, S.highs) : []; },
+                // V2.3 (private, tests and tools): the lamps' bulb centres and their walls' outward normals [x, y, z, nx, nz]
+                _lamps: function () { return S.lamps.map((l) => l.slice()); },
+                // V2.3 (private, tests): one watch step now (what the watch host's onBeforeRender runs once per frame)
+                _watch: function () { watch(); return S.watched; }
+            };
+            return api;
+        })();
         // ===== END V2.3 BLOCK ARENA =====
 
         function pointAabbDistanceSq(px, py, pz, b) {
