@@ -9,7 +9,8 @@
 //  3. mouse: a drag rotates and keeps turning with inertia, double-click resets, the wheel over the stage zooms, a
 //     wheel over the main menu (inside the view, off the stage cell: the event is seen to arrive) never cycles weapons;
 //     touch (synthetic pointer events): one-finger drag rotates, a double-tap resets, a pinch zooms, a tap highlights a
-//     card, the on-screen touch controls are hidden;
+//     card, the on-screen touch controls are hidden (V2.2's look area too: every card under its box takes the tap), a
+//     double-tap handled across a slow frame still resets (the taps' event times decide);
 //  4. keyboard: arrows in grid order, Home / End, Tab / Shift+Tab / [ ] / PageUp / PageDown cycle the role filters,
 //     C Q E X and 1-4 preview (a castAbility spy is never called; activeWeapon and activeAgent unchanged by Tab and
 //     the digits), with C and Q rebound the physical keys still cast nothing (the new keys preview), Shift+arrows and
@@ -35,8 +36,8 @@
 //     real click on CLOSE closes it; the gun hidden while it is open and restored exactly after;
 //  9. 20 open / close cycles of the G picker, then back to play: the stage inactive, no stage draws, the gun visible,
 //     the preview bus silent, renderer.info.memory constant, no Math.random call from the stage;
-// 10. Lock In through lockInPickerAgent (selectAgent, onAgentLocked, toggleAgentPicker(false), synchronous, in that
-//     order), the DOM ids unchanged; a lock in play leaves for play at once: the stage closed in the same call and no
+// 10. a double-tap on a card locks it in, also handled across a slow frame; Lock In through lockInPickerAgent (selectAgent,
+//     onAgentLocked, toggleAgentPicker(false), synchronous, in that order), the DOM ids unchanged; a lock in play leaves for play at once: the stage closed in the same call and no
 //     stage draw over play after it; when the picker stays open after onAgentLocked (ranked.test's call), the lock-in
 //     flourish (at most 400 ms) plays in place and gives way to the idle;
 // 11. programs == watermark with no stalls in Medium and in Cinematic (previews included).
@@ -266,6 +267,34 @@ test('3. mouse and touch on the stage', { timeout: 180000 }, async () => {
         const tc = document.createElement('div'); tc.className = 'touch-controls'; tc.style.display = 'flex'; document.body.appendChild(tc);
         out.touchHidden = getComputedStyle(tc).display === 'none';
         tc.remove();
+        // V2.3 (gate): V2.2's touch look area (a body child at z-index 999 over the view's top-right 70% x 70%, shown with an
+        // inline display, as setupMobileControls makes it) is hidden while the picker is open: every card under its box takes
+        // the tap (it took them all before: the roster stands on the right)
+        const la = document.createElement('div'); la.className = 'look-area'; la.style.display = 'block'; document.body.appendChild(la);
+        const under = [], grid = document.getElementById('agent-picker-grid');
+        for (const c of document.querySelectorAll('.agent-picker-card')) {
+            c.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // (each card scrolled into the roster's view, as test 8 does)
+            const q = c.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
+            if (q.width < 4 || x < innerWidth * 0.3 || x > innerWidth || y < 0 || y > innerHeight * 0.7) continue;
+            const hit = document.elementFromPoint(x, y);
+            under.push([c.getAttribute('data-agent-id'), !!hit && c.contains(hit)]);
+        }
+        grid.scrollTop = 0;
+        out.lookArea = { hidden: getComputedStyle(la).display === 'none', under: under.length, missed: under.filter((u) => !u[1]).map((u) => u[0]) };
+        la.remove();
+        // V2.3 (gate): a double-tap whose second tap is handled late (a slow frame between the two taps): the taps' own event
+        // times decide it (both events made together, 120 ms apart in real use; the handler of the second runs 400 ms later)
+        V23.stage._manual(true);
+        for (let i = 0; i < 30; i++) V23.stage._step(1 / 60);
+        V23.stage._manual(false);
+        const mk = (type, id) => new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 });
+        const taps = [mk('pointerdown', 18), mk('pointerup', 18), mk('pointerdown', 19), mk('pointerup', 19)];
+        const settled = V23.stage._state().resetting;
+        el.dispatchEvent(taps[0]); el.dispatchEvent(taps[1]);
+        const t0 = performance.now();
+        while (performance.now() - t0 < 400) { /* a slow frame */ }
+        el.dispatchEvent(taps[2]); el.dispatchEvent(taps[3]);
+        out.slowTap = { settled, reset: V23.stage._state().resetting, gap: +(taps[3].timeStamp - taps[1].timeStamp).toFixed(1) };
         out.touchAction = getComputedStyle(el).touchAction;
         // a tap on an ability row previews it
         const row = document.querySelector('.v23-ability-row[data-slot="q"]'), rr = row.getBoundingClientRect();
@@ -285,6 +314,9 @@ test('3. mouse and touch on the stage', { timeout: 180000 }, async () => {
     assert.equal(t.ptrs, 0, 'no pointer left dragging');
     assert.deepEqual([t.tapped, t.fig], ['sage', 'sage'], 'a tap on a card highlights it');
     assert.equal(t.touchHidden, true, 'touch controls hidden while the picker is open');
+    assert.ok(t.lookArea.hidden && t.lookArea.under > 0, `V2.2's touch look area hidden while the picker is open (${JSON.stringify(t.lookArea)})`);
+    assert.deepEqual(t.lookArea.missed, [], 'every card under the look area\'s box takes the tap');
+    assert.deepEqual([t.slowTap.settled, t.slowTap.reset], [false, true], `a double-tap handled across a slow frame still resets (its events ${t.slowTap.gap} ms apart)`);
     assert.equal(t.touchAction, 'none');
     assert.equal(t.rowPreview, 'q', 'a tap on an ability row previews it');
     assert.ok(t.lock.pos === 'sticky' && t.lock.h >= 44, `a large sticky LOCK IN with the touch UI (${JSON.stringify(t.lock)})`);
@@ -756,6 +788,21 @@ test('9. 20 open / close cycles of the G picker in play, then back to play', { t
 
 test('10. Lock In through lockInPickerAgent, in the V2.2 order; nothing over play after it; the flourish where the stage stays', { timeout: 180000 }, async () => {
     const { evaluate, frames, page } = C;
+    // V2.3 (gate): a double-tap on a card whose second tap is handled late (a slow frame between the taps): the taps' own
+    // event times decide it, so it still locks that agent in
+    const slow = await evaluate(() => {
+        tacticalDirector.toggleAgentPicker(true);
+        const card = document.querySelector('.agent-picker-card[data-agent-id="viper"]'), r = card.getBoundingClientRect();
+        const mk = (id) => new PointerEvent('pointerup', { pointerId: id, pointerType: 'touch', clientX: r.left + 8, clientY: r.top + 8, bubbles: true });
+        const ups = [mk(33), mk(34)];
+        card.dispatchEvent(ups[0]); card.click();
+        const t0 = performance.now();
+        while (performance.now() - t0 < 400) { /* a slow frame */ }
+        card.dispatchEvent(ups[1]); card.click();
+        return { agent: game.activeAgent, open: game.agentPickerOpen, active: V23.stage.active() };
+    });
+    assert.deepEqual(slow, { agent: 'viper', open: false, active: false }, 'a double-tap on a card handled across a slow frame locks that agent in');
+    await frames(1);
     // a pointer double-tap on a card locks it in (no dblclick needed)
     const tap = await evaluate(() => {
         tacticalDirector.toggleAgentPicker(true);

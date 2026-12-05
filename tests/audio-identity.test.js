@@ -1037,3 +1037,44 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
 
     assert.deepEqual(errors, []);
 });
+
+// V2.3 (gate, review round 1): a preview that makes the AudioContext (the page holding a transient user activation; the
+// harness's page.evaluate runs as a user gesture, as the gate's pad presses did) builds both shared buffers at once, as
+// prebuild does, so the frames after it take exactly the game-stream draws V2.2 takes on the same screen (V2.2 has no
+// preview: the same activation, the same wait). Before the fix the preview left the reverb unbuilt and V2.2's
+// acoustics.update filled its IR from Math.random on the next frame (176,400 draws).
+test("a preview that makes the AudioContext builds the reverb too: the next frames take V2.2's game-stream draws", { timeout: 600000 }, async () => {
+    const run = async (file) => {
+        const { page, errors, frames, evaluate } = await boot({ menu: true, initScript: init, file });
+        const r0 = await evaluate(() => {
+            // every Math.random call from now on (V23.core._quiet swaps its own stream in and puts this one back)
+            const real = Math.random;
+            window.__n = 0;
+            Math.random = function () { window.__n++; return real.apply(this, arguments); };
+            const out = { menu: mainMenu.open, ctx0: !!soundFX.ctx, ac0: __ac.n, at: performance.now(), hasPreview: typeof V23 !== 'undefined' && !!(V23.audio && V23.audio.preview), activation: navigator.userActivation.isActive };
+            if (out.hasPreview) V23.audio.preview('sage', 'c');
+            out.inCall = window.__n;
+            return out;
+        });
+        // until acoustics.update has run after the call (it runs every 250 ms of the page's clock, with or without a context)
+        await page.waitForFunction((t) => acoustics.nextAt >= t + 250, r0.at, { timeout: 120000 });
+        await frames(3);
+        const r1 = await evaluate(() => ({ n: window.__n, ctx: !!soundFX.ctx, ac: __ac.n, made: __ac.stacks.length ? /preview/.test(__ac.stacks[__ac.stacks.length - 1]) : false,
+            noise: !!soundFX._noiseBuffer, reverb: !!(soundFX._reverb && soundFX._reverb.conv), menu: mainMenu.open }));
+        const [programs, watermark, stalls] = await programState(page);
+        return Object.assign({ r0, programs, watermark, stalls, errors: errors.slice() }, r1);
+    };
+    const v22 = await run('(V2.2) valorant-fps.html');
+    const v23 = await run();
+    assert.deepEqual([v22.r0.menu, v22.r0.ctx0, v22.r0.hasPreview, v22.ctx], [true, false, false, false], 'V2.2 on the start screen: no context before or after');
+    assert.deepEqual([v23.r0.menu, v23.r0.ctx0, v23.r0.ac0, v23.r0.activation], [true, false, 0, true], 'V2.3 on the start screen: no context yet, the page holds a user activation');
+    assert.deepEqual([v23.ctx, v23.ac, v23.made], [true, 1, true], 'the preview made the AudioContext');
+    assert.deepEqual([v23.noise, v23.reverb], [true, true], 'with both shared buffers (the noise from V23.rand, the reverb inside V23.core._quiet)');
+    assert.equal(v23.r0.inCall, 0, 'no game-stream draw inside the preview');
+    assert.equal(v23.n, v22.n, `the frames after the preview take V2.2's game-stream draws (${v23.n} against V2.2's ${v22.n})`);
+    for (const r of [v22, v23]) {
+        assert.equal(r.programs, r.watermark, 'no shader compiled after the warm-up');
+        assert.equal(r.stalls, 0, 'no first-use stalls');
+        assert.deepEqual(r.errors, []);
+    }
+});

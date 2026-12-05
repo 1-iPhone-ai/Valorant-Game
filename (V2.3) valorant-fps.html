@@ -3627,6 +3627,9 @@
         /* V2.3: touch: the on-screen controls are hidden while the picker is open; a large LOCK IN (sticky where it sits in a
            scrolling list: the small layouts) */
         body.v23-picker .touch-controls, body.v23-picker .action-buttons { display: none !important; }
+        /* V2.3 (gate): V2.2's touch look area (a body child, z-index 999, the top-right 70% x 70%) is an on-screen control too:
+           it lay over the roster and the inspector, which now stand on the right, and took every tap meant for a card or a row */
+        body.v23-picker .look-area { display: none !important; }
         body.touch-ui .agent-picker-lock-btn { min-height: 52px; font-size: 15px; position: sticky; bottom: 0; }
         /* V2.3: Agent Select from the main menu (large screens): the stage stands left of the roster, where V2.2's figure was */
         @media (min-width: 761px) and (min-height: 481px) {
@@ -25051,13 +25054,14 @@
         //    builds it the same way first (_prep), so no V2.2 helper fills one from Math.random inside a V2.3 event.
         //  - The AudioContext (design 2.7): no V2.3 event makes one. motif, ultSting, botCue, atShared and preview play on
         //    the live soundFX.ctx and play nothing while there is none (a preview may make it while the page holds a
-        //    transient user activation: the showroom's own click). The only other V2.3 context is prebuild's, at the
-        //    gesture. Accepted deviation (design 2.7): with identity on, the context exists from the first gesture rather
-        //    than from V2.2's first sound, so the V2.2 systems that wait for soundFX.ctx (enemyAudio's steps, one
-        //    Math.random each; the weather's rain and wind buffers; acoustics) start at that gesture in unseeded play. The
-        //    drivers and the boot probe make the context and the buffers themselves, so their streams are unchanged. With
-        //    identity off nothing is built at a gesture (V2.2's timing); the listeners stay and build at the first gesture
-        //    once it is on.
+        //    transient user activation: the showroom's own click; V2.3 (gate): it then builds both shared buffers at once,
+        //    as prebuild does, so V2.2's acoustics never fills the reverb IR from Math.random after a V2.3 context). The
+        //    only other V2.3 context is prebuild's, at the gesture. Accepted deviation (design 2.7): with identity on, the
+        //    context exists from the first gesture rather than from V2.2's first sound, so the V2.2 systems that wait for
+        //    soundFX.ctx (enemyAudio's steps, one Math.random each; the weather's rain and wind buffers; acoustics) start
+        //    at that gesture in unseeded play. The drivers and the boot probe make the context and the buffers themselves,
+        //    so their streams are unchanged. With identity off nothing is built at a gesture (V2.2's timing); the
+        //    listeners stay and build at the first gesture once it is on.
         //  - Surface steps (design 12.4): surfAt(e) finds the collisionIndex box under the bot's (x, z) whose top is within
         //    0.3 m of its feet (the nearest; the higher on a tie): a map piece gives its surf % 10 (concrete, stone, metal,
         //    wood); a box that is no piece (a prop, door or breakable) gives undefined, so V2.2's step plays; no box gives the
@@ -25636,7 +25640,13 @@
                     // (or the destination); a new preview or preview(null) ramps the last bus to 0 in 30 ms. The live context; with
                     // none, one is made only while the page holds a transient user activation (the showroom's click), never on a timer
                     let ctx = _ctx();
-                    if (!ctx && agentId && game.soundEnabled && _activated()) ctx = soundFX.ensureContext();
+                    if (!ctx && agentId && game.soundEnabled && _activated()) {
+                        ctx = soundFX.ensureContext();
+                        // V2.3 (gate): a context made here gets prebuild's shared buffers at once, the reverb IR too (inside
+                        // V23.core._quiet): left unbuilt, V2.2's acoustics.update would fill the IR from the game's
+                        // Math.random on the next frame (176,400 draws V2.2 does not make there)
+                        if (ctx) _prep(ctx, true);
+                    }
                     if (!ctx) return null;
                     _fade(ctx);
                     if (!agentId) return null;
@@ -70384,14 +70394,17 @@
                 const card = cardOf(e);
                 if (!card) return;
                 e.stopPropagation();
-                if (S.lockedAt >= 0 && performance.now() - S.lockedAt < 450) return;   // the click that follows a double-tap lock
+                // V2.3 (gate): event times (as the double-tap's), so a slow frame between the taps does not decide it
+                if (S.lockedAt >= 0 && (e.timeStamp || performance.now()) - S.lockedAt < 450) return;   // the click that follows a double-tap lock
                 tacticalDirector.inspectAgentInPicker(card.getAttribute('data-agent-id'));
             }
             // V2.3: a pointer double-tap (mouse, touch or pen; no dblclick) on the same card locks that agent in
             function onGridUp(e) {
                 const card = cardOf(e);
                 if (!card) return;
-                const id = card.getAttribute('data-agent-id'), now = performance.now(), T = S.tap;
+                // V2.3 (gate): the taps' own event times: measured when the handler ran, a slow frame between two quick taps
+                // (a busy device) read them as too far apart
+                const id = card.getAttribute('data-agent-id'), now = e.timeStamp || performance.now(), T = S.tap;
                 if (T.id === id && now - T.t < 380 && Math.abs(e.clientX - T.x) < 30 && Math.abs(e.clientY - T.y) < 30) {
                     T.id = null;
                     S.lockedAt = now;
@@ -71369,7 +71382,7 @@
                     S.yawVel = ts - p.t < 90 ? clamp(S.dragVel, -12, 12) : 0;   // V2.3: the fling carries on with exp(-6t) inertia
                     // V2.3: a double-tap or double-click on the stage resets the view in 250 ms (touch does not rely on dblclick)
                     const still = Math.abs(e.clientX - p.x0) + Math.abs(e.clientY - p.y0) < 12 && S.moved < 12;
-                    const now = performance.now(), L = S.lastUp;
+                    const now = ts, L = S.lastUp;   // V2.3 (gate): the event's own time (as the fling's), not the handler's
                     if (still && L.t >= 0 && now - L.t < 350 && Math.abs(e.clientX - L.x) < 30 && Math.abs(e.clientY - L.y) < 30) { L.t = -1; resetView(true); }
                     else if (still) { L.t = now; L.x = e.clientX; L.y = e.clientY; }
                     else L.t = -1;
