@@ -174,7 +174,7 @@ test('a custom module defined at load with agentParts.define keeps the boot orde
             window.__rand.on = false;
             out.misses = V23.parts.stats.poolMisses - misses;
             out.built = built;
-            out.box = V23.parts._prims(L, 'show').prims.filter((s) => s.prim === 'box' && s.size && s.size[0] === 0.04 && s.at[2] === -0.2).length;
+            out.box = V23.parts._prims(L, 'show').prims.filter((s) => s.prim === 'box' && s.size && s.size[0] === 0.04 && s.at.join() === '0,0.99,-0.2').length;
             return out;
         });
         const first = [];
