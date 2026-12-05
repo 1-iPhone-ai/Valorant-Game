@@ -1210,7 +1210,8 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.equal(watermark, v22[1], 'the watermark is V2.2\'s');
     assert.equal(programs, v22[0], 'and so is the program count after every LOD was drawn');
     assert.equal(stalls, 0, 'no first-use stalls');
-    for (const id of agents) matrix(id, 'programs == watermark == V2.2, 0 stalls', programs === watermark && watermark === v22[1] && stalls === 0, `${programs}/${watermark} (V2.2 ${v22[1]}), stalls ${stalls}`);
+    // V2.3 (E11e, C37 item 6): the matrix column's own name (its cell still also requires V2.2's watermark, as asserted above)
+    for (const id of agents) matrix(id, 'programs == watermark, 0 stalls', programs === watermark && watermark === v22[1] && stalls === 0, `${programs}/${watermark} (V2.2 ${v22[1]}), stalls ${stalls}`);
 
     // ---- silhouettes (64 x 64 masks, front and 3/4) and idle vectors between full entries; info for the rest -----------
     const sil = await evaluate((ids) => {

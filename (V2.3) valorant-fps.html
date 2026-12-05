@@ -28920,7 +28920,8 @@
                         'not, 2 on an error; one node --test run per log; a cell is green when every print is ok and its log passed (every ' +
                         'summary fail 0 and cancelled 0, no top-level not ok); it reads the tests\' V23MATRIX { agent, column, ok, detail } lines',
                     // V2.3 (contract v1, integration review): matrix.js's exports, its review entries and its columns (EP-C)
-                    'matrix.js exports { COLUMNS, REVIEW_COLUMNS, INFO_COLUMNS, ALIASES, parseArgs, readRoster, readLog, runStatus, ' +
+                    // V2.3 (E11e): ALIASES is gone (agent-roster prints the programs column under its own name)
+                    'matrix.js exports { COLUMNS, REVIEW_COLUMNS, INFO_COLUMNS, parseArgs, readRoster, readLog, runStatus, ' +
                         'readReview, build, main, UsageError }; runStatus(log) -> \'run passed\', or every reason the log\'s cells are not green ' +
                         '(failed, cancelled, summaries with no cancelled count, top-level not ok results, prints after its summary, no summary)',
                     'matrix.js --review file: [{ agent, column, ok, detail, evidence }] or { entries: [...] }, for the two review columns only ' +
@@ -28930,9 +28931,8 @@
                         'other entry is an error (exit 2)',
                     'V23MATRIX columns: a printed column is one of matrix.js COLUMNS (the 22 DESIGN-extra coverageMatrixColumns, verbatim, in ' +
                         'order) or the info column \'show LOD hand nodes swap pose geometry by reference\' (read, not a cell); another name, an ' +
-                        'agent outside AGENT_ORDER or a printed originality cell is an error (exit 2); ALIASES reads agent-roster\'s ' +
-                        '\'programs == watermark == V2.2, 0 stalls\' as \'programs == watermark, 0 stalls\' and prints each use (a stopgap ' +
-                        'until that printer is renamed)',
+                        'agent outside AGENT_ORDER or a printed originality cell is an error (exit 2); agent-roster prints \'programs == ' +
+                        'watermark, 0 stalls\' (E11e, C37 item 6: the stopgap alias for its pre-rename name is gone, and that name is an error)',
                     // V2.3 (contract v1, integration review): identity-budget's init script hook (EP-A)
                     'identity-budget.test.js initPage(opts) (boot\'s initScript, opts its initArg): opts.countRandom true wraps Math.random, ' +
                         'before any game script, in a counter window.__rand = { n, on } that counts the calls made while on is true and returns ' +

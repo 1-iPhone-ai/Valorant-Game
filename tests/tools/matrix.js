@@ -20,11 +20,10 @@
 //    the log's last summary belongs to a run that never ended (not green). A log without prints is reported, not
 //    refused, and has passed only if every one of its summaries says 0 failures and 0 cancelled.
 //  - A column name that is not one of the 22 is an error (exit 2), except the info column 'show LOD hand nodes swap pose
-//    geometry by reference' (agent-roster's, read and ignored) and agent-roster's pre-rename name of the programs column,
-//    'programs == watermark == V2.2, 0 stalls' (its stricter check, read as 'programs == watermark, 0 stalls'; C37 item 6
-//    renames the printer). The alias is a stopgap (agent-roster.test.js belongs to another work package this run): each
-//    use is printed ('alias used: ...'), never accepted in silence, and at integration the printer is renamed and the
-//    alias deleted, so the old name is an error again. An agent not in AGENT_ORDER is an error too.
+//    geometry by reference' (agent-roster's, read and ignored). V2.3 (E11e, C37 item 6): agent-roster prints the programs
+//    column under its own name, 'programs == watermark, 0 stalls', so the stopgap alias for its pre-rename name
+//    ('programs == watermark == V2.2, 0 stalls') is gone and that name is an error like any other. An agent not in
+//    AGENT_ORDER is an error too.
 //  - --review <file.json>: the coordinator's entries, [{ agent, column, ok, detail, evidence }] (or { entries: [...] }),
 //    for two columns only: 'originality review signed off (contact sheet)' (green only from a review entry: a printed
 //    V23MATRIX line for it is an error, so originality never turns green by itself) and 'bot variant drawn and readable
@@ -71,7 +70,6 @@ const ORIGINALITY = 'originality review signed off (contact sheet)';
 const BOT_VARIANT = 'bot variant drawn and readable in red/yellow/purple/cyan';
 const REVIEW_COLUMNS = Object.freeze([ORIGINALITY, BOT_VARIANT]);
 const INFO_COLUMNS = Object.freeze(['show LOD hand nodes swap pose geometry by reference']);
-const ALIASES = Object.freeze({ 'programs == watermark == V2.2, 0 stalls': 'programs == watermark, 0 stalls' });
 const ROLES = ['DUELIST', 'INITIATOR', 'CONTROLLER', 'SENTINEL'];
 
 class UsageError extends Error {}
@@ -188,12 +186,11 @@ function readReview(file, roster) {
 
 // the matrix from the logs (and the review): cells keyed agent|column
 function build(roster, logs, review) {
-    const errors = [], cells = {}, info = {}, aliased = {};
+    const errors = [], cells = {}, info = {};
     for (const L of logs) {
         errors.push(...L.bad);
         for (const p of L.prints) {
-            const column = ALIASES[p.column] || p.column;
-            if (ALIASES[p.column]) aliased[p.column] = (aliased[p.column] || 0) + 1;   // V2.3 (EP-C, review 1): each use is printed
+            const column = p.column;
             if (roster.order.indexOf(p.agent) < 0) { errors.push(`${path.basename(L.file)}:${p.line}: unknown agent '${p.agent}'`); continue; }
             if (INFO_COLUMNS.indexOf(column) >= 0) { info[column] = (info[column] || 0) + 1; continue; }
             if (COLUMNS.indexOf(column) < 0) { errors.push(`${path.basename(L.file)}:${p.line}: '${p.column}' is not a matrix column`); continue; }
@@ -225,7 +222,7 @@ function build(roster, logs, review) {
         }
         return { green: printedOk, printed: !!c, reviewed: false, why, detail: c ? c.prints[c.prints.length - 1].detail : '' };
     };
-    return { errors, cells, info, aliased, cell };
+    return { errors, cells, info, cell };
 }
 
 function main(argv) {
@@ -248,8 +245,6 @@ function main(argv) {
     // the logs read and their runs
     for (const L of logs) console.log(`log ${path.basename(L.file)}: ${L.prints.length} cells, ${runStatus(L)}` + (L.summaries.length > 1 ? ` [${L.summaries.length} summaries]` : ''));
     for (const [c, n] of Object.entries(M.info)) console.log(`info column '${c}': ${n} prints (not a matrix column)`);
-    // V2.3 (EP-C, review 1): the stopgap alias is never used in silence (C37 item 6 renames the printer at integration)
-    for (const [c, n] of Object.entries(M.aliased)) console.log(`alias used: ${n} prints of '${c}' read as '${ALIASES[c]}' (a stopgap: rename the printer, C37 item 6, and delete the alias)`);
     // per column: cells printed (or reviewed) and green
     COLUMNS.forEach((c, j) => {
         const have = grid.filter((r) => r.cells[j].printed || r.cells[j].reviewed), green = grid.filter((r) => r.cells[j].green);
@@ -280,7 +275,7 @@ function main(argv) {
     return allGreen.length === grid.length ? 0 : 1;
 }
 
-module.exports = { COLUMNS, REVIEW_COLUMNS, INFO_COLUMNS, ALIASES, parseArgs, readRoster, readLog, runStatus, readReview, build, main, UsageError };
+module.exports = { COLUMNS, REVIEW_COLUMNS, INFO_COLUMNS, parseArgs, readRoster, readLog, runStatus, readReview, build, main, UsageError };
 if (require.main === module) {
     let code;
     try { code = main(process.argv.slice(2)); } catch (e) {
