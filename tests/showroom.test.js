@@ -39,13 +39,20 @@
 // 10. a double-tap on a card locks it in, also handled across a slow frame; Lock In through lockInPickerAgent (selectAgent,
 //     onAgentLocked, toggleAgentPicker(false), synchronous, in that order), the DOM ids unchanged; a lock in play leaves for play at once: the stage closed in the same call and no
 //     stage draw over play after it; when the picker stays open after onAgentLocked (ranked.test's call), the lock-in
-//     flourish (at most 400 ms) plays in place and gives way to the idle;
+//     flourish (at most 400 ms) plays in place and gives way to the idle; V2.3 (EP-C, coordinator item C37): then every
+//     agent (AGENT_ORDER; ROLE=<role> filters) locked in through the LOCK IN button in play, each printing its coverage-matrix
+//     cell 'Lock In through lockInPickerAgent' (the V2.2 order, the agent active, the picker and the stage closed, no stage
+//     draw on the next frame), Sage locked in again after them, programs == watermark with no stalls;
 // 11. programs == watermark with no stalls in Medium and in Cinematic (previews included).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
+
+// V2.3 (EP-C): a coverage-matrix cell (tests/tools/matrix.js reads them); ROLE=<role> narrows test 10's every-agent loop
+const matrix = (agent, column, ok, detail) => console.log('V23MATRIX ' + JSON.stringify({ agent, column, ok: !!ok, detail: detail === undefined ? '' : detail }));
+const ROLE = process.env.ROLE ? String(process.env.ROLE).toUpperCase() : null;
 
 // Before any game script: no real pointer lock (headless leaks), a wheel counter (capture phase), a Math.random counter
 // that counts only while a V23.stage function is on the stack (wrapStage raises the depth), and an idle standard pad the
@@ -840,6 +847,40 @@ test('10. Lock In through lockInPickerAgent, in the V2.2 order; nothing over pla
     await frames(3);
     const after = await evaluate((r0) => { const c0 = renderer.info.render.calls; V23.stage.render(performance.now()); return { renders: V23.stage._state().stats.renders - r0, calls: renderer.info.render.calls - c0, active: V23.stage.active() }; }, r.renders);
     assert.deepEqual(after, { renders: 0, calls: 0, active: false }, 'no stage draw over play after the lock');
+    // V2.3 (EP-C, C37): every agent through the same LOCK IN button in play, one coverage-matrix cell each (printed before
+    // the assertion, so a red cell shows), then Sage again; the lock-ins queue each agent's world and show builds and an
+    // fp reapply, so programs and stalls are checked after them
+    const lockIds = await evaluate((role) => AGENT_ORDER.filter((id) => !role || AGENT_DEFS[id].role === role), ROLE);
+    const LOCK_COL = 'Lock In through lockInPickerAgent', lockBad = [];
+    for (const id of lockIds) {
+        await evaluate((id) => { tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker(id); }, id);
+        await frames(1);
+        const L = await evaluate(() => {
+            const order = [];
+            const wrap = (o, k, tag) => { const f = o[k]; o[k] = function () { order.push(tag(arguments)); return f.apply(this, arguments); }; return () => { o[k] = f; }; };
+            const undo = [wrap(tacticalDirector, 'lockInPickerAgent', (a) => 'lockInPickerAgent:' + a[0]), wrap(agentSystem, 'selectAgent', (a) => 'selectAgent:' + a[0]),
+                wrap(mainMenu, 'onAgentLocked', () => 'onAgentLocked'), wrap(tacticalDirector, 'toggleAgentPicker', (a) => 'toggleAgentPicker:' + a[0])];
+            document.getElementById('agent-picker-lock-btn').click();
+            undo.forEach((u) => u());
+            const s = V23.stage._state();
+            return { order, agent: game.activeAgent, open: game.agentPickerOpen, active: s.active, renders: s.stats.renders };
+        });
+        await frames(1);
+        const drawn = await evaluate((r0) => V23.stage._state().stats.renders - r0, L.renders);
+        const want = ['lockInPickerAgent:' + id, 'selectAgent:' + id, 'onAgentLocked', 'toggleAgentPicker:false'];
+        const ok = JSON.stringify(L.order) === JSON.stringify(want) && L.agent === id && !L.open && !L.active && drawn === 0;
+        const detail = `${L.order.join(' > ')}; active ${L.agent}, picker ${L.open ? 'open' : 'closed'}, stage ${L.active ? 'active' : 'closed'}, ${drawn} stage renders on the next frame`;
+        matrix(id, LOCK_COL, ok, detail);
+        if (!ok) lockBad.push(id + ': ' + detail);
+    }
+    await evaluate(() => { tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker('sage'); });
+    await frames(1);
+    await evaluate(() => document.getElementById('agent-picker-lock-btn').click());
+    await frames(2);
+    assert.deepEqual(lockBad, [], `every agent locks in through lockInPickerAgent in the V2.2 order, the stage closed with it (${lockIds.length} agents${ROLE ? ', ROLE ' + ROLE : ''})`);
+    assert.deepEqual(await evaluate(() => [game.activeAgent, game.agentPickerOpen, V23.stage.active()]), ['sage', false, false], 'Sage locked in again');
+    const [lp, lw, ls] = await programState(page);
+    assert.deepEqual([lp, ls], [lw, 0], `after ${lockIds.length} lock-ins: programs ${lp} == watermark ${lw}, stalls ${ls}`);
     // the picker stays open after onAgentLocked (ranked.test's direct call): the stage is still on screen, so the look's
     // lock-in flourish plays in place on the next frame (at most 400 ms) and gives way to the idle; the lock is not delayed
     await evaluate(() => { tacticalDirector.toggleAgentPicker(true); tacticalDirector.inspectAgentInPicker('omen'); });
