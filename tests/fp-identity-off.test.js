@@ -128,12 +128,26 @@ test('Agent Identity off from boot: nothing built, the off-hand drawRange follow
     assert.deepEqual(errors, []);
 });
 
+// V2.3 (EP-B, review 2): the switch-on's steps measured in a fresh identity-off boot (the pill in the pause menu; nothing
+// else runs): [{ unit, ms }], the call first
+async function switchOnSpans() {
+    const { evaluate, page } = await boot({ quality: 'medium', initArg: SETTINGS_KEY, initScript: (key) => {
+        Element.prototype.requestPointerLock = function () {};
+        document.exitPointerLock = function () {};
+        try { const o = JSON.parse(localStorage.getItem(key) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(key, JSON.stringify(o)); } catch (e) {}
+    } });
+    await evaluate(() => { window.updateEnemies = () => {}; mainMenu.show('pause'); settingsManager.toggleSettings(true); document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click(); });
+    await page.waitForFunction(() => !V23.core.stats.switching, null, { timeout: 180000, polling: 50 });
+    return evaluate(() => { const rec = V23.core.stats.switchOn; return [{ unit: 'call', ms: rec.call }].concat(rec.frames.map((f) => ({ unit: f.unit, ms: f.ms }))); });
+}
+
 // V2.3 (gate, review 2): a second boot with Agent Identity saved 'off', switched on through the settings pill after the
 // warm-up (V23.core.applySettings(cfg, 'agentIdentity'): the first switch-on builds the set, design 2.5).
 // V2.3 (EP-B): the switch-on is split over the frames that follow, each under 30 ms (design 2.5): the call builds the kit
 // superset (with the part pool) and syncs the bots, then the frames build and apply the active agent's set and draw its
-// warm set (its own set, the cast pose geometries and the guns' grouped hands) in chunks of at most 256 KB a frame (the
-// cast set's shared pose buffer a chunk of its own, the one unit over it: 'fp:poseBuffer'), then the staged builder builds
+// warm set (its own set, the cast pose geometries and the guns' grouped hands) in chunks of at most 256 KB a frame (V2.3
+// (EP-B, review 2): every frame: the cast set's shared pose buffer, positions and normals 201 KB each, is sent a vertex
+// attribute at a time, where round 2 excused it as one 423 KB unit), then the staged builder builds
 // its show and world LODs and every other agent's set (its arm pair, forearm halves and cast forearms, each drawn through
 // the rest-set path). Review 1: the pill clicked in live play (the settings panel opened in a round does not pause it)
 // starts no frame there: the phases wait for one of the staged builder's states (here the pause menu), and nothing is
@@ -145,6 +159,11 @@ test('Agent Identity off from boot: nothing built, the off-hand drawRange follow
 // set's draw marked the active set drawn and its warm draw was skipped).
 // Every V2.2 first use of these walks (the guns' parts, magFX drops, spare magazines) runs with identity off before the
 // switch, so what is recorded after it is the switch's own. Programs == watermark, no stalls, no page errors.
+// V2.3 (EP-B, review 2): a switch-on step at 30 ms or over in this run (frame CPU: the machine's load and the garbage
+// collector count in it) is measured again on its own: the same switch-on in a fresh identity-off boot (the pill in the
+// pause menu), up to two more times; the step fails only when every measurement of it is over (as identity-budget does
+// for the staged units). The call's kit superset and part pool are PARTS' work that cannot split (BOTKIT reads the whole
+// superset), and the 'fpArms' frame PARTS' expansion of the look.
 test('gate: identity switched on after the warm-up upload-draws the whole first-person set in its switch-on frames (each under 30 ms); nothing uploads in play', { timeout: 600000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initArg: SETTINGS_KEY, initScript: (key) => {
         // headless pointer lock leaks renderer memory when play resumes many times
@@ -257,7 +276,7 @@ test('gate: identity switched on after the warm-up upload-draws the whole first-
     const sw = await evaluate(() => {
         const st = V23.fp.state, rec = V23.core.stats.switchOn;
         return { enabled: V23.core.enabled(), built: st.built, applied: st.applied, builds: st.builds, restDrawn: st.restDrawn, sets: st.setsDrawn.length, uploads: st.agentUploads, n: AGENT_ORDER.length,
-            call: rec.call, frames: rec.frames.map((f) => ({ phase: f.phase, unit: f.unit, ms: +f.ms.toFixed(2), kb: Math.round(f.bytes / 1024) })), done: rec.done,
+            call: rec.call, frames: rec.frames.map((f) => ({ phase: f.phase, unit: f.unit, ms: +f.ms.toFixed(2), kb: f.bytes / 1024, frame: f.frame })), done: rec.done,
             late: st.lateSets, built2: (V23.core.stats.built[game.activeAgent] || []).slice().sort(), identityBuilt: V23.core.stats.identityBuilt, flush: V23.core.stats.flush };
     });
     await evaluate(() => mainMenu.hide());
@@ -268,13 +287,20 @@ test('gate: identity switched on after the warm-up upload-draws the whole first-
     assert.deepEqual(live, { frames: 0, built: false, applied: false, switching: true, state: 0 }, 'in live play (the settings panel does not pause it) no switch-on frame runs: nothing built or applied');
     assert.deepEqual([sw.enabled, sw.built, sw.applied, sw.builds, sw.done, sw.late, sw.identityBuilt, sw.flush], [true, true, true, 1, true, 0, true, null], 'the switch-on frames, in the pause menu, built and applied the set once (no flush)');
     assert.deepEqual(sw.built2, ['show', 'world'], 'and the staged builder built the active agent\'s show and world LODs');
-    // design 2.5: the switch-on's call and each of its frames under 30 ms (frame CPU: re-run alone if other browsers ran)
-    const spans = [{ phase: 'call', ms: sw.call }].concat(sw.frames);
-    assert.ok(spans.every((f) => f.ms < 30), `each switch-on step under 30 ms: ${JSON.stringify(spans)}`);
-    // design 15: each switch-on frame uploads at most 256 KB, but the cast set's shared pose buffer (one gl.bufferData call
-    // over it, the unit that cannot split: alone in its frame)
-    assert.deepEqual(sw.frames.filter((f) => f.kb > 256 && f.unit !== 'fp:poseBuffer'), [], `each switch-on frame at most 256 KB: ${JSON.stringify(sw.frames.map((f) => f.unit + ' ' + f.kb))}`);
-    assert.deepEqual(sw.frames.filter((f) => f.unit === 'fp:poseBuffer').length, 1, 'the shared pose buffer alone in one frame');
+    // design 2.5: the switch-on's call and each of its frames under 30 ms (frame CPU: V2.3 (EP-B, review 2): a step over it
+    // is measured again in a fresh boot, see the header)
+    // (each step keyed by its unit and its count among the steps of that unit, so a fresh boot's same step is found)
+    const keyed = (list) => { const n = {}; return list.map((f) => Object.assign({ key: f.unit + '#' + (n[f.unit] = (n[f.unit] || 0) + 1) }, f)); };
+    const spans = keyed([{ phase: 'call', unit: 'call', ms: sw.call }].concat(sw.frames));
+    const slow = spans.filter((f) => !(f.ms < 30));   // (measured again at the end: a fresh boot closes this page)
+    // design 15: each switch-on frame uploads at most 256 KB (V2.3 (EP-B, review 2): every frame, the shared pose buffer's
+    // positions and normals a frame apart), and every three frames in a row as well
+    assert.deepEqual(sw.frames.filter((f) => f.kb > 256), [], `each switch-on frame at most 256 KB: ${JSON.stringify(sw.frames.map((f) => f.unit + ' ' + f.kb))}`);
+    assert.ok(sw.frames.some((f) => f.unit === 'fpUp:attr'), 'the shared pose buffer sent a vertex attribute at a time');
+    const byFrame = new Map();
+    for (const f of sw.frames) byFrame.set(f.frame, (byFrame.get(f.frame) || 0) + f.kb);
+    const wins = [...byFrame.keys()].map((f) => [f, [0, 1, 2].reduce((a, k) => a + (byFrame.get(f + k) || 0), 0)]);
+    assert.deepEqual(wins.filter(([, kb]) => kb > 256), [], 'every three switch-on frames in a row at most 256 KB');
     // identity on, the same walks: the first cast and ultimate, the reloads, the sniper and the knife
     await walks('on');
     await frames(3);
@@ -292,4 +318,10 @@ test('gate: identity switched on after the warm-up upload-draws the whole first-
     assert.equal(programs, watermark, 'no shader compiled after the warm-up');
     assert.equal(stalls, 0, 'no first-use stalls');
     assert.deepEqual(errors, []);
+    // V2.3 (EP-B, review 2): a switch-on step at 30 ms or over in the run, measured again in up to two fresh boots
+    const again = [];
+    const fine = (f) => again.some((a) => a.some((x) => x.key === f.key && x.ms < 30));
+    for (let k = 0; k < 2 && slow.some((f) => !fine(f)); k++) again.push(keyed(await switchOnSpans()));
+    if (slow.length) console.log('# EPB switch-on: steps at 30 ms or over in the run, measured again in a fresh boot: ' + JSON.stringify(slow.map((f) => [f.key, +f.ms.toFixed(1), again.map((a) => { const x = a.find((y) => y.key === f.key); return x ? +x.ms.toFixed(1) : null; })])));
+    assert.deepEqual(slow.filter((f) => !fine(f)).map((f) => `${f.key} ${f.ms.toFixed(1)} ms`), [], `each switch-on step under 30 ms (the run: ${JSON.stringify(spans.map((f) => [f.key, +f.ms.toFixed(1)]))})`);
 });

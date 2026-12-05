@@ -20829,10 +20829,12 @@
         //   Every other agent's set is built by CORE's staged builder as units (V23.fp._job: 'arm', 'half', a plan and a cast
         //   forearm a side, then one
         //   upload draw of the rest group pointed at its buffers), outside combat (the menu, the picker, a death, ...), and
-        //   whatever is left when play starts is built and drawn at once (CORE's flush: in the warm-up when the start
-        //   screen is skipped, else at play's first frame after a menu left early), so every agent's set is drawn
-        //   before play can start: no agent change (the picker, the menu, a round start or a Tab in play) and no first
-        //   reload, cast or view after it makes a gl.bufferData call. After an identity-off boot, CORE's switch-on frames
+        //   when the start screen is skipped they are built and drawn at once in the warm-up (CORE's flush), so every
+        //   agent's set is drawn before play can start: no agent change (the picker, the menu, a round start or a Tab in
+        //   play) and no first reload, cast or view after it makes a gl.bufferData call. V2.3 (EP-B, review 2): with the
+        //   start screen left before the builder came to them all, the rest wait for the next staged state (nothing is
+        //   built in live play), and an agent applied in play before then builds and draws its own set at once (the
+        //   fallback below). After an identity-off boot, CORE's switch-on frames
         //   build the shared part and the active agent's set a step a frame and draw its warm set in chunks (design 2.5:
         //   each frame under 30 ms; FP is held meanwhile: V23.fp._hold), and the staged builder the others. An agent
         //   applied before its units ran builds its set at once (the fallback, counted in state.lateSets) and is drawn
@@ -20903,9 +20905,11 @@
         //    visible flag reads false as soon as the clip that showed it is gone) and the cast hand is open with its
         //    forearm (checked once per viewmodel render, before three culls); V2.3 (gate): closed to the cup pose (the
         //    grip) instead while a gun's support hand is away through offHand (the reload hand holding the magazine);
-        //    V2.3 (EP-B, E10): chosen by that slot's class: a pistol-class magazine (held by its top end: VMANIM's
-        //    GRIP_PISTOL) takes the 'grip' pose, the fingers straight up its near face and curled deep over its top face,
-        //    no finger segment inside it; any other the cup (its edge hooked).
+        //    V2.3 (EP-B, E10): the 'grip' pose for a pistol-class magazine held by its top end (VMANIM's GRIP_PISTOL), the
+        //    fingers straight up its near face and curled deep over its top face, no finger segment inside it; the cup
+        //    otherwise (its edge hooked). V2.3 (EP-B, E10, review 2): asked for by VMANIM (V23.vm._gripPose), which holds a
+        //    pistol magazine that way only while it is clear of the frame and only when this block shows the pose
+        //    (_gripReady): the take and the insert keep the cup on GRIP, as before E10.
         //  - Ultimates (H18): the look's own gesture; at t0 #ult-cue (an edge vignette: the centre 55% of the short side
         //    clear, at most 0.35 opacity over 700 ms, half in Competitive, thin and dim under Reduce Flashes, below the
         //    crosshair, no pointer) and V23.audio.ultSting; the hands keep 0.3 NDC off the vertical centre line after p 0.2,
@@ -20923,7 +20927,8 @@
         //    wrist module is left without its hand); the side is fixed at the call and kept until offHand(model, false),
         //    which draws both hands and both forearms again. V2.3 (gate): while a model's support hand is away, castFX's
         //    hand (VMANIM's reloading hand) shows the cast set's cup pose, a grip, when no gesture plays (the signature
-        //    is unchanged; no new API); V2.3 (EP-B, E10): the 'grip' pose for that slot's pistol class. It works with Agent Identity on or off (V2.2's merged hands
+        //    is unchanged; no new API); V2.3 (EP-B, E10): the 'grip' pose while VMANIM holds a pistol-class magazine by
+        //    its top end (review 2: its _gripPose). It works with Agent Identity on or off (V2.2's merged hands
         //    keep hand A first too), returns false for a model V23.fp.attach never saw, and the state is kept per model:
         //    every hands geometry swap (tier changes, identity on or off, also while identity is off from boot) re-applies
         //    it on the new geometry and resets the old one. (Design 7.1's "the left hand is the first half,
@@ -20962,7 +20967,9 @@
                 // agent it is pointed at while that draw waits, the sets it drew, and the sets built at once (an agent applied
                 // before the staged builder came to it: the fallback)
                 restG: null, restFor: null, restDrawn: 0, lateSets: 0, csPre: null, sharedMs: 0,
-                hold: null   // V2.3 (EP-B): CORE's switch-on hold (_hold)
+                fillMs: 0,   // V2.3 (EP-B, review 2): the deferred pose vertices' time (_castFill: the warm-up, not H2)
+                hold: null,   // V2.3 (EP-B): CORE's switch-on hold (_hold)
+                preCast: null   // V2.3 (EP-B, review 2): the switch-on's cast-forearm units under way (_castStep)
             };
             let api = null;   // the object returned below (the per-render check reapplies through it)
             // ---- scratch (no allocation while a gesture plays) -------------------------------------------------------------
@@ -21223,11 +21230,12 @@
             }
 
             // ---- the cast set ----------------------------------------------------------------------------------------------
-            // V2.3: bake parts [spec, matrix, group, hand] into P/N from vertex vo on; each part's indices (global) go to
-            // runs[group]; returns the next free vertex
-            function _emit(list, P, N, vo, runs) {
+            // V2.3: bake parts [spec, matrix, group, hand] into P/N from vertex vo on; returns the next free vertex.
+            // V2.3 (EP-B, review 2): the vertices only (each part's indices are numbered by _castPosesBegin, so a pose's index
+            // runs exist before its vertices: the boot defers them, _castFill); e[4], when set, is the part's primitive
+            function _emit(list, P, N, vo) {
                 for (const e of list) {
-                    const d = V23.parts.prim(e[0]), m = e[1].elements;
+                    const d = e[4] || V23.parts.prim(e[0]), m = e[1].elements;
                     _m3.getNormalMatrix(e[1]);
                     const n3 = _m3.elements;
                     for (let k = 0; k < d.v; k++) {
@@ -21240,8 +21248,6 @@
                         const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
                         N[t] = nx / l; N[t + 1] = ny / l; N[t + 2] = nz / l;
                     }
-                    const r = runs[e[2]];
-                    for (let k = 0; k < d.i.length; k++) r.push(d.i[k] + vo);
                     vo += d.v;
                 }
                 return vo;
@@ -21310,40 +21316,76 @@
             // V2.3 (EP-B): in steps, so the switch-on's frames can take them apart: the poses' plan (_castPosesBegin: the parts,
             // the shared buffer with its skin room), each pose's vertices (_castPosesStep: one pose emitted a call; review 1
             // measured all 7 at once at up to 88 ms in a switch-on frame) and the geometries over them (_castSet)
+            // V2.3 (EP-B, review 2): the plan also numbers every pose's index runs (glove, tips) and vertex range, with each part's
+            // primitive looked up once (e[4]); the vertices are the steps' (one pose a call, with its sphere: Q.sph)
             function _castPosesBegin(roomV, roomI) {
                 const poses = _poseNames(), parts = poses.map((p) => _castHandParts(p));
-                const RV = roomV || _SKIN_V, RI = roomI || _SKIN_I;
+                const RV = roomV || _SKIN_V, RI = roomI || _SKIN_I, vr = [], pruns = [];
                 let pv = 0;
-                for (const list of parts) for (const e of list) pv += V23.parts.prim(e[0]).v;
+                for (const list of parts) {
+                    const r = [[], []], v0 = pv;
+                    for (const e of list) {
+                        const d = e[4] = V23.parts.prim(e[0]), run = r[e[2]];
+                        for (let k = 0; k < d.i.length; k++) run.push(d.i[k] + pv);
+                        pv += d.v;
+                    }
+                    vr.push([v0, pv]); pruns.push(r);
+                }
                 const nv = pv + 2 * RV;
-                return { poses: poses, parts: parts, RV: RV, RI: RI, pv: pv, nv: nv, P: new Float32Array(nv * 3), N: new Float32Array(nv * 3), vr: [], pruns: [], vo: 0, k: 0 };
+                return { poses: poses, parts: parts, RV: RV, RI: RI, pv: pv, nv: nv, P: new Float32Array(nv * 3), N: new Float32Array(nv * 3), vr: vr, pruns: pruns, sph: [], k: 0 };
             }
-            // (one pose emitted; true once every pose is)
+            // V2.3 (EP-B, review 2): the smallest box-centred sphere over vertices [a, b) of P
+            function _rangeSphere(P, a, b) {
+                let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+                for (let t = a * 3; t < b * 3; t += 3) { const x = P[t], y = P[t + 1], z = P[t + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+                const sp = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), 0);
+                let r2 = 0;
+                for (let t = a * 3; t < b * 3; t += 3) { const dx = P[t] - sp.center.x, dy = P[t + 1] - sp.center.y, dz = P[t + 2] - sp.center.z, d = dx * dx + dy * dy + dz * dz; if (d > r2) r2 = d; }
+                sp.radius = Math.sqrt(r2);
+                return sp;
+            }
+            // (one pose's vertices emitted, and its sphere; true once every pose is)
             function _castPosesStep(Q) {
-                if (Q.k < Q.poses.length) { const r = [[], []], v0 = Q.vo; Q.vo = _emit(Q.parts[Q.k], Q.P, Q.N, Q.vo, r); Q.vr.push([v0, Q.vo]); Q.pruns.push(r); Q.k++; }
+                if (Q.k < Q.poses.length) { const v = Q.vr[Q.k]; _emit(Q.parts[Q.k], Q.P, Q.N, v[0]); Q.sph.push(_rangeSphere(Q.P, v[0], v[1])); Q.k++; }
                 return Q.k >= Q.poses.length;
             }
             function _castPoses(roomV, roomI) { const Q = _castPosesBegin(roomV, roomI); while (!_castPosesStep(Q)); return Q; }
-            function _castSet(roomV, roomI, pre) {
+            // V2.3 (EP-B, review 2): a deferred cast set's vertices emitted now (every pose, with its sphere), the pose geometries'
+            // spheres widened again by the skin in their slot, and the buffer marked for a whole upload (none was made before:
+            // every draw of the cast set comes after this; idempotent)
+            function _castFill() {
+                const cs = S.cs, Q = cs && cs.fill;
+                if (!Q) return false;
+                const t0 = performance.now();
+                while (!_castPosesStep(Q));
+                cs.fill = null;
+                for (const pose of cs.poses) {
+                    cs.sph0[pose].copy(Q.sph[cs.poses.indexOf(pose)]);
+                    for (const side of ['L', 'R']) { const ag = S.castA && S.fsk[side] === S.castA.fskin[side] ? S.castA : null; _union(cs.pg[side][pose].boundingSphere, cs.sph0[pose], ag ? ag.sph[side] : null); }
+                }
+                for (const a of cs.attrs) { a.updateRange.offset = 0; a.updateRange.count = -1; a.needsUpdate = true; }
+                S.fillMs = performance.now() - t0;
+                return true;
+            }
+            // V2.3 (EP-B, review 2): defer true (the boot build at H2, before the warm-up): the geometries are made over a plan
+            // whose vertices are not emitted yet (cs.fill holds it; each pose's sphere empty), and _castFill emits them before
+            // anything draws the cast set (CORE's warm-up viewmodel step, H3b: design 2.5's H2 without them, review 2
+            // measured them at 10-13 ms of FP's share there)
+            function _castSet(roomV, roomI, pre, defer) {
                 const Q = pre && (!roomV || pre.RV === roomV) && (!roomI || pre.RI === roomI) ? pre : _castPoses(roomV, roomI);
                 const poses = Q.poses, RV = Q.RV, RI = Q.RI, pv = Q.pv, nv = Q.nv, P = Q.P, N = Q.N, vr = Q.vr, pruns = Q.pruns;
                 const Ix = nv > 65535 ? Uint32Array : Uint16Array;
                 const gc = pruns[0][0].length, tc = pruns[0][1].length;
                 const pa = new THREE.BufferAttribute(P, 3), na = new THREE.BufferAttribute(N, 3);
                 const prev = S.cs;
+                if (!defer) while (!_castPosesStep(Q));
                 const cs = { pg: { L: {}, R: {} }, agents: prev ? prev.agents : {}, poses: poses, gc: gc, tc: tc, maxF: RI, nv: nv, pv: pv, base: { L: pv, R: pv + RV },
-                    roomV: RV, roomI: RI, attrs: [pa, na], Ix: Ix, sph0: {}, grows: prev ? prev.grows : 0 };
+                    roomV: RV, roomI: RI, attrs: [pa, na], Ix: Ix, sph0: {}, grows: prev ? prev.grows : 0, fill: Q.k < poses.length ? Q : null };
                 // V2.3 (EP-B): each pose's sphere over its own vertices (a pose's parts are emitted in one run, and its index
-                // runs use every one of them); its glove and tips runs as one typed array, shared by both sides' geometries
+                // runs use every one of them; V2.3 (EP-B, review 2): from the step that emitted them, or empty until _castFill);
+                // its glove and tips runs as one typed array, shared by both sides' geometries
                 const runs = poses.map((pose, k) => {
-                    const a = vr[k][0], b = vr[k][1];
-                    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
-                    for (let t = a * 3; t < b * 3; t += 3) { const x = P[t], y = P[t + 1], z = P[t + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-                    const s = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), 0);
-                    let r2 = 0;
-                    for (let t = a * 3; t < b * 3; t += 3) { const dx = P[t] - s.center.x, dy = P[t + 1] - s.center.y, dz = P[t + 2] - s.center.z, d = dx * dx + dy * dy + dz * dz; if (d > r2) r2 = d; }
-                    s.radius = Math.sqrt(r2);
-                    cs.sph0[pose] = s;
+                    cs.sph0[pose] = k < Q.sph.length ? Q.sph[k] : new THREE.Sphere(new THREE.Vector3(), 0);
                     const gt = new Ix(gc + tc);
                     gt.set(pruns[k][0], 0); gt.set(pruns[k][1], gc);
                     return gt;
@@ -21566,8 +21608,9 @@
                     if (!S.csPre) S.csPre = _castPosesBegin();
                     if (mode === 'plan') { done = true; return; }
                     if (mode === 'pose') { done = _castPosesStep(S.csPre); return; }
-                    while (!_castPosesStep(S.csPre));
-                    _castSet(0, 0, S.csPre);
+                    // V2.3 (EP-B, review 2): before the warm-up (the boot build at H2) the poses' vertices wait for it (_castFill)
+                    const defer = !(typeof perfTelemetry !== 'undefined' && perfTelemetry.programWatermark > 0);
+                    _castSet(0, 0, S.csPre, defer);
                     S.csPre = null;
                     done = true;
                 });
@@ -21631,7 +21674,7 @@
                     S.warmSet = W;
                     // V2.3 (EP-B): the rest group: 8 meshes (an agent's arm pair, both forearm halves, both cast forearms) that the
                     // staged builder points at each other agent's buffers in turn and CORE upload-draws once (the rest-set
-                    // path): every agent's set is drawn outside combat, before play can start (CORE's flush), so no agent change
+                    // path): every agent's set is drawn outside combat (the start screen, or CORE's boot flush in the warm-up), so no agent change
                     // in play (a Tab) and no first reload, cast or view after it makes a gl.bufferData call. Never in a scene
                     const R = new THREE.Group();
                     R.name = 'v23FpRest';
@@ -21678,6 +21721,7 @@
             }
             // V2.3: the warm set drawn once into CORE's 4x4 target (the gun program)
             function _upload() {
+                _castFill();   // V2.3 (EP-B, review 2): a deferred cast set's vertices first
                 if (S.warmSet && V23.core && V23.core.uploadDraw) V23.core.uploadDraw(S.warmSet);
             }
             // V2.3 (gate): the active agent's whole first-person set upload-drawn once, at the agent change (design 2.5 and
@@ -21749,6 +21793,23 @@
                 };
                 J.abort = function () { if (S.restFor === id) S.restFor = null; };
                 return J;
+            }
+            // V2.3 (EP-B, review 2): the switch-on's 'fpCast' frames: the active agent's part of the cast set a unit a call (see
+            // _prebuild); an agent changed part way is built whole by the build's own fallback (_build)
+            function _castStep() {
+                const C = S.preCast || (S.preCast = { unit: 'half', A: null, plan: null, st: null }), u = C.unit;
+                if (u === 'half') {
+                    const A = _armOf(game.activeAgent) || _armOf('jett'), ag = A && S.cs.agents[A.id];
+                    C.A = A;
+                    if (A && !(ag && ag.res === A.res)) { C.plan = { res: A.res, L: null, R: null }; C.unit = 'planL'; } else C.unit = 'done';
+                } else if (u === 'planL') { C.plan.L = _forePlan(C.A.res, 'L'); C.unit = 'planR'; }
+                else if (u === 'planR') { C.plan.R = _forePlan(C.A.res, 'R'); C.unit = 'castL'; }
+                else if (u === 'castL') { C.st = _castAgentBegin(C.A.id, C.plan); if (C.st) _castAgentSide(C.st, 'L'); C.unit = C.st ? 'castR' : 'done'; }
+                else if (u === 'castR') { _castAgentSide(C.st, 'R'); _castAgentEnd(C.st); C.unit = 'done'; }
+                else C.unit = 'done';
+                const done = C.unit === 'done';
+                if (done) S.preCast = null;
+                return { unit: u, done: done };
             }
             // V2.3: the first application queued for the end of the current task (after initGame at boot; after the frame
             // whose cast found the set unbuilt): built and applied there if identity is still on and nothing built it since
@@ -21925,14 +21986,17 @@
             // V2.3: once per viewmodel render, before three culls (hand2's updateMatrixWorld): with no gesture playing,
             // hand2 hides and the cast hand opens; then the draw budget (design 15; see the header): what is in view, over
             // the V2.2 objects it stands for, lowered step by step while it is over the cap. Allocation-free
-            // V2.3 (EP-B, E10): the reload hand's grip, chosen by the slot's class (VMANIM's: def.cls, the pistol slot's own
-            // otherwise): the pistol class closes around its magazine ('grip'); every other magazine is hooked by its edge (cup)
+            // V2.3 (EP-B, E10): the reload hand's grip: the pistol class closes around its magazine ('grip'); every other
+            // magazine is hooked by its edge (cup). V2.3 (EP-B, E10, review 2): VMANIM decides, by its hold this frame (its
+            // _gripPose: the pistol hold's weight at least 0.5, which it uses only while _gripReady below holds and the
+            // magazine is clear of the frame), so the pose and the hold always agree (round 2 chose by the class alone,
+            // and VMANIM's pistol hold then met the cup, or V2.2's flat hand with identity off, and the take's seated
+            // magazine put the grip's fingers through the frame)
             function _gripPose(E) {
-                const w = game.weapons && game.weapons[E.slot];
-                const cls = (w && w.isMelee) ? 'knife' : ((w && w.def && w.def.cls) || (E.slot === 'pistol' ? 'pistol' : null));
-                return cls === 'pistol' && S.cs && S.cs.pg.L.grip ? 'grip' : 'cup';
+                return S.cs && S.cs.pg.L.grip && V23.vm && V23.vm._gripPose && V23.vm._gripPose(E.model) ? 'grip' : 'cup';
             }
             function _frame() {
+                if (S.cs && S.cs.fill) _castFill();   // V2.3 (EP-B, review 2): never drawn before its vertices (the warm-up fills them first)
                 const fx = S.cast, C = S.cur;
                 if (!S.applied || !fx || !fx.hand || !S.cs) { if (S.hand2) S.hand2.visible = false; return; }
                 // V2.3: the active look redefined since it was applied (V23.core.define): re-indexed and re-pointed now
@@ -22383,7 +22447,10 @@
                     // V2.3 (EP-B): the rest group while it waits for an agent's draw (null otherwise), the sets it drew, the
                     // agents whose current set has been drawn by either path, the sets built at once (the fallback)
                     get rest() { return S.restFor ? S.restG : null; }, get restDrawn() { return S.restDrawn; },
-                    get setsDrawn() { return S.cs ? AGENT_ORDER.filter((id) => _setDrawn(id)) : []; }, get lateSets() { return S.lateSets; }
+                    get setsDrawn() { return S.cs ? AGENT_ORDER.filter((id) => _setDrawn(id)) : []; }, get lateSets() { return S.lateSets; },
+                    // V2.3 (EP-B, review 2): the boot build's shared-part time at H2 and its deferred pose vertices' time (the warm-up),
+                    // and whether they are still to emit
+                    get sharedMs() { return S.sharedMs; }, get fillMs() { return S.fillMs; }, get fillPending() { return !!(S.cs && S.cs.fill); }
                 },
                 // V2.3 (private, the tests): a grouped hands geometry built apart (kind 'simple' | 'detailed' | 'ultra'), an
                 // agent's arm set
@@ -22407,13 +22474,12 @@
                     if (!_enabled()) return false;
                     if (step === 'build') { if (!S.built) _build(); return S.built; }
                     if (step === 'cast') {
-                        // 'cast': the active agent's arm halves and cast forearms (its part of the cast set), a frame before the rest;
-                        // V2.3: inside _quiet (the halves' and forearms' geometries take no draw from the game's stream)
-                        return !!S.cs && V23.core._quiet(() => {
-                            const A = _armOf(game.activeAgent) || _armOf('jett'), ag = A && S.cs.agents[A.id];
-                            if (A && !(ag && ag.res === A.res)) _castAgent(A.id);
-                            return !!A;
-                        });
+                        // 'cast': the active agent's arm halves and cast forearms (its part of the cast set), before the rest;
+                        // V2.3: inside _quiet (the halves' and forearms' geometries take no draw from the game's stream).
+                        // V2.3 (EP-B, review 2): one unit a call, the staged job's ('half', 'planL', 'planR', 'castL', 'castR'),
+                        // returned as { unit, done } (round 2 ran them in one frame: up to 33.7 ms)
+                        if (!S.cs) return { unit: 'none', done: true };
+                        return V23.core._quiet(_castStep);
                     }
                     return _buildShared(step === 'shared' ? null : step);
                 },
@@ -22424,6 +22490,13 @@
                 _warm: function () { const A = S.armA, ca = S.castA; return S.applied && S.warmSet && A && ca && A.up !== ca ? S.warmSet : null; },
                 _activeDrawn: function () { const A = S.armA, ca = S.castA; if (S.applied && A && ca && A.up !== ca) { A.up = ca; S.agentUploads++; } return null; },
                 _unbuilt: function () { return S.built ? AGENT_ORDER.filter((id) => !_setDrawn(id)) : []; },
+                // V2.3 (EP-B, review 2) (private: CORE's warmVm, H3b): the boot build's deferred cast-set vertices emitted, before
+                // the warm-up's viewmodel draws (true when there were any)
+                _warmFill: function () { return _castFill(); },
+                // V2.3 (EP-B, E10, review 2) (private: VMANIM's pistol hold): whether the cast hand shows FP's poses now, so a
+                // 'grip' asked for is the one drawn (identity on, the set applied, castFX recorded, the cast set's grip pose
+                // made); false with identity off, before the switch-on's application, or held by it ('build')
+                _gripReady: function () { return !!(S.applied && S.hold !== 'build' && S.cast && S.cast.hand && S.cs && S.cs.pg.L.grip && _enabled()); },
                 // V2.3 (EP-B) (private, the tests): a cast-hand pose's five fingertips in castFX.group space (each distal part's
                 // far end: the four fingers, index to little, then the thumb): fp-identity checks the grip closes around a
                 // magazine
@@ -22477,8 +22550,10 @@
         //    geometry and material at its kit scale, taken by its front face (GRIP: the cast hand's palm side toward the
         //    camera, the fingertips over its top edge; V2.3 (gate): WP4 closes the hand to the cast set's cup pose while
         //    the support hand is away, so the fingers hook over that edge; V2.3 (EP-B, E10): a pistol-class magazine is
-        //    held by its top end instead (GRIP_PISTOL: placed by its top and near faces, the release and the slap still on
-        //    GRIP's place), which WP4's 'grip' pose closes over with no finger inside it); shell guns carry shells (the
+        //    held by its top end instead while it is clear of the frame (GRIP_PISTOL: placed by its top and near faces; the
+        //    script's hold keys blend it in from GRIP after the take and back before the insert; the release and the slap
+        //    stay on GRIP's place), which WP4's 'grip' pose closes over with no finger inside it (review 2: only when WP4
+        //    shows that pose, V23.fp._gripReady; with identity off the hold is GRIP throughout); shell guns carry shells (the
         //    slot's accent material). The hand and the magazine move on smoothstep keys timed for the shortest clip (the Ghost's 1.5 s), and the slap is a strike
         //    up into the magazine at the seat with the release 0.095 of the clip after it, so the hand never moves more than
         //    0.08 m nor turns more than 0.35 rad per 16 ms frame (the weapon-anims test checks every gun). A cast or Enhanced
@@ -22636,7 +22711,7 @@
                 pool: null,           // magFX: { meshes: { cls: InstancedMesh }, mats, recs: [8], next }
                 st: { clip: null, kind: null, slot: null, w: null, gun: null, cls: null, empty: false, missing: 0, scr: null, R: null,
                     look: null, dropDone: false, dropPending: null, phase: 'G' },
-                hand: { on: false, model: null, p: new THREE.Vector3(), q: new THREE.Quaternion(), h: 1, spare: false, shells: 0, R: null },
+                hand: { on: false, model: null, p: new THREE.Vector3(), q: new THREE.Quaternion(), h: 1, spare: false, shells: 0, R: null, w: 0, grip: false },   // (V2.3 (EP-B, E10, review 2): w the pistol-hold weight, grip FP's 'grip' pose)
                 off: { model: null, h: 1 },   // the model whose support hand V23.fp.offHand took away, and on which side
                 owned: false,                 // castFX.group was posed by the reload hand last frame
                 ghost: { model: null, start: 0, dur: 0, cls: null, h: 1, p0: new THREE.Vector3(), r0: new THREE.Euler() },
@@ -22762,7 +22837,7 @@
                 // V2.2's eject at 0.78
                 const P = post ? (post === 'bolt' ? [0.78, 0.86] : [slap + 0.095, slap + 0.165]) : null;
                 const back = post ? P[1] + (post === 'bolt' ? 0.04 : 0.05) : seat + 0.12;
-                const sc = { gun: null, bumps: [], ea: [], mag: null, ph: null, drop: null, hand: null, hOn: [out, back], slide: null, shells: null, release: -1 };
+                const sc = { gun: null, bumps: [], ea: [], mag: null, ph: null, drop: null, hand: null, hOn: [out, back], slide: null, shells: null, release: -1, hold: null };
                 const deep = pistol ? -0.075 : -0.09;                // how far down the magazine comes out (still in view)
                 const meet = [0, 0, 0, 0.02, -0.06, 0.05];           // the gun turns to meet the fresh magazine
                 sc.gun = _stanceKeys(box ? 'heavy' : cls, 0.14, Math.max(back - 0.02, 0.86), align + 0.04, meet);
@@ -22796,6 +22871,13 @@
                 else if (post === 'slideRel') H.push([P[0], 'SL'], [P[0] + 0.04, 'SL2'], [P[1], 'SL']);
                 H.push([back, 'G']);
                 sc.hand = H;
+                // V2.3 (EP-B, E10, review 2): the pistol class's hold keys (GRIP_PISTOL's weight, see GRIP_PISTOL): GRIP at the
+                // take (the tactical's 'M' at 0.18 on the seated magazine, the empty's release) and from the insert on (the
+                // magazine entering the well at ins); the pistol hold while the magazine is held clear of the frame: the
+                // tactical's from 0.25 (its top end 4-5 cm out of the frame; blended from 0.21, 3.5 cm out), the empty's from
+                // the fetch, both until 0.56 (the magazine 10 cm below the well), blended back to GRIP by 0.6
+                if (cls === 'pistol') sc.hold = empty ? [[0, 0], [fetch - 0.05, 0], [fetch, 1], [align - 0.02, 1], [align + 0.02, 0], [1, 0]]
+                    : [[0, 0], [0.21, 0], [0.25, 1], [align - 0.02, 1], [align + 0.02, 0], [1, 0]];
                 if (post === 'charge') sc.bumps.push([P[0] + 0.045, 0.03, 0, 0, 0.035, -0.06, 0, 0]);
                 if (post === 'boltRel') sc.bumps.push([P[0] + 0.03, 0.025, 0.006, 0.01, 0, -0.03, 0, 0.06]);
                 if (post === 'boltSlap') sc.bumps.push([P[0] + 0.03, 0.025, 0, 0.012, 0.03, -0.05, 0, 0.08]);
@@ -23046,6 +23128,7 @@
                 }
                 _offHand(null, 1);
                 S.hand.on = false;
+                S.hand.grip = false;   // V2.3 (EP-B, E10, review 2)
                 if (S.owned) _release();
                 st.clip = null; st.scr = null; st.R = null; st.w = null; st.dropPending = null; st.dropDone = false;
             }
@@ -23082,47 +23165,68 @@
             // the curled fingertips hooked over its top edge and the thumb along its side (turned half a turn about the
             // hand's long axis)
             const GRIP = { A: [[0, 0, 0], [0, 0.18, 0], [0, 0, -0.5]], B: [0, 0, -0.012], r: [0, Math.PI, 0] };
-            // V2.3 (EP-B, E10): the pistol class's hold (FP shows its 'grip' pose for that class: see FP's _gripPose): the
-            // magazine's top end in the hand, placed by its top face and its near face rather than its centre (A's -0.5
-            // columns): the top face 51 mm up castFX's hand space (13 mm under the fingers' middle joints, at 65 mm) and the
-            // near face 11.5 mm in front of the palm's centre, on the palm, so the grip's straight first segments run up
-            // that face and its deep-curled second segments over the top one, every segment outside the magazine for every
-            // pistol-class magazine (they differ in height only, and the hold is by the top). The release ('MR') and the
-            // slap ('SLAP', 'SLAPU') keep GRIP's place on the magazine (_Gb), so the strike still meets its base
+            // V2.3 (EP-B, E10): the pistol class's hold, for FP's 'grip' pose: the magazine's top end in the hand, placed by
+            // its top face and its near face rather than its centre (A's -0.5 columns): the top face 51 mm up castFX's hand
+            // space (13 mm under the fingers' middle joints, at 65 mm) and the near face 11.5 mm in front of the palm's
+            // centre, on the palm, so the grip's straight first segments run up that face and its deep-curled second segments
+            // over the top one, every segment outside the magazine for every pistol-class magazine (they differ in height
+            // only, and the hold is by the top). The release ('MR') and the slap ('SLAP', 'SLAPU') keep GRIP's place on the
+            // magazine (_Gb), so the strike still meets its base.
+            // V2.3 (EP-B, E10, review 2): used only where FP really shows its 'grip' pose, and only while the magazine is
+            // clear of the gun: the script's hold keys (_magScript's sc.hold, the pistol class: 0 GRIP, 1 GRIP_PISTOL) are 0 at
+            // the take (the seated magazine, its top end 11.5 mm inside the frame, where the grip's fingers over its top face
+            // went through the frame and stood out above the slide) and at the insert (the magazine entering the well), and 1
+            // while it is held clear of the frame; between, the two places are blended (the hand slides along the magazine,
+            // the magazine's top end inside the gun's grip there) and FP's pose turns from the cup to the grip at the blend's
+            // middle (_gripPose). With Agent Identity off, or FP not applied (a switch-on's held frames), or held by CORE's
+            // switch-on before its application, the cast hand is V2.2's flat hand or the cup and the hold stays GRIP
+            // (_pistolReady: FP's _gripReady), as before E10
             const GRIP_PISTOL = { A: [[0, 0, 0], [0, -0.5, 0], [0, 0, -0.5]], B: [0, 0.051 * 1.3, -0.0115 * 1.3], r: [0, Math.PI, 0] };
-            const _gp = new THREE.Vector3(), _gq = new THREE.Quaternion(), _Gb = new THREE.Matrix4();
-            // V2.3 (EP-B, E10): a slot's hold by its gun's class, the rule FP's _gripPose uses (def.cls; the pistol slot's own
-            // without one)
-            function _holdOf(R) {
-                const w = game.weapons && game.weapons[R.slot];
-                const cls = (w && w.def && w.def.cls) || (R.slot === 'pistol' ? 'pistol' : null);
-                return cls === 'pistol' ? GRIP_PISTOL : GRIP;
-            }
+            const _gp = new THREE.Vector3(), _gq = new THREE.Quaternion(), _Gb = new THREE.Matrix4(), _gp0 = new THREE.Vector3(), _Gt = new THREE.Matrix4();
             function _gripOf(R, h, G) {
-                const s = R.mag.scale, dx = R.w * s.x, dy = R.h * s.y, dz = R.d * s.z, g = G || _holdOf(R), A = g.A, B = g.B;
+                const s = R.mag.scale, dx = R.w * s.x, dy = R.h * s.y, dz = R.d * s.z, g = G || GRIP, A = g.A, B = g.B;
                 _gp.set((A[0][0] * dx + A[0][1] * dy + A[0][2] * dz + B[0]) * h, A[1][0] * dx + A[1][1] * dy + A[1][2] * dz + B[1],
                     A[2][0] * dx + A[2][1] * dy + A[2][2] * dz + B[2]);
                 _gq.setFromEuler(_e.set(g.r[0], g.r[1] * h, g.r[2] * h));
             }
-            // V2.3: the hold's inverse (_Gi: the hand on the magazine it holds); V2.3 (EP-B, E10): and GRIP's (_Gb: the release
-            // and the slap, the same for every class)
-            function _grip(st, h) {
-                const G = _holdOf(st.R);
-                if (G !== GRIP) { _gripOf(st.R, h, GRIP); _T.compose(_gp, _gq, _one); _Gb.copy(_T).invert(); }
-                _gripOf(st.R, h, G);
+            // V2.3 (EP-B, E10, review 2): the hold at weight w into (_gp, _gq): GRIP's place (w 0), GRIP_PISTOL's (w 1), or the
+            // two places blended (their turn is the same)
+            function _gripW(R, h, w) {
+                _gripOf(R, h, GRIP);
+                if (!(w > 0)) return;
+                _gp0.copy(_gp);
+                _gripOf(R, h, GRIP_PISTOL);
+                if (w < 1) _gp.lerpVectors(_gp0, _gp, w);
+            }
+            // V2.3 (EP-B, E10, review 2): whether the cast hand will show FP's 'grip' pose when VMANIM asks for it (identity
+            // on, FP applied with its cast set's grip pose; FP's own check), once per reload frame
+            const _pistolReady = () => !!(V23.fp && V23.fp._gripReady && V23.fp._gripReady());
+            // V2.3 (EP-B, E10, review 2): the script's pistol-hold weight at t (0 without hold keys or when FP cannot show the grip)
+            const _holdW = (sc, t, ready) => (ready && sc.hold ? _tk(sc.hold, t, _v1, _smooth)[0] : 0);
+            // V2.3 (EP-B, E10, review 2): a hold's inverse at weight w into out (the hand on the magazine it holds)
+            function _holdInv(R, h, w, out) {
+                _gripW(R, h, w);
                 _T.compose(_gp, _gq, _one);
-                _Gi.copy(_T).invert();
-                if (G === GRIP) _Gb.copy(_Gi);
+                return out.copy(_T).invert();
+            }
+            // V2.3: the hold's inverse (_Gi: the hand on the magazine it holds, at this frame's hold weight w); V2.3 (EP-B, E10):
+            // and GRIP's (_Gb: the release and the slap, the same for every class)
+            function _grip(st, h, w) {
+                _holdInv(st.R, h, 0, _Gb);
+                if (w > 0) _holdInv(st.R, h, w, _Gi); else _Gi.copy(_Gb);
             }
             // V2.3: an anchor's hand pose at key time t into (pos, quat): 'M' the grip on the magazine then, 'MR' the grip at
             // the magazine's rest a little up (the release), a named anchor, 'SLAP' (the strike's end: 5 cm down the seated
             // magazine's front from the grip, the palm turned 0.9 rad up toward it, the heel of the hand against it) or
             // 'SLAPU' (the strike's start: 5.4 cm lower again, 3 cm clear of the magazine left 2.4 cm short, turned the
             // first 0.55 rad)
-            function _anchor(st, a, t, h, pos, quat) {
+            function _anchor(st, a, t, h, pos, quat, ready) {
                 if (a === 'M' || a === 'MR' || a === 'SLAP' || a === 'SLAPU') {
                     _magPose(st, a === 'M' ? t : 0, h, _pc, _qc);
-                    _M.compose(_pc, _qc, _one).multiply(a === 'M' ? _Gi : _Gb);   // (V2.3 (EP-B, E10): the class's hold for 'M' only)
+                    // (V2.3 (EP-B, E10): the script's hold for 'M' only; review 2: its weight at the key's own time t, so a key
+                    // between the take's GRIP and a held magazine's blend lands where the hand will be at t)
+                    const wt = a === 'M' ? _holdW(st.scr, t, ready) : 0;
+                    _M.compose(_pc, _qc, _one).multiply(a !== 'M' ? _Gb : wt > 0 ? _holdInv(st.R, h, wt, _Gt) : _Gb);
                     _M.decompose(pos, quat, _sc);
                     if (a === 'MR') pos.y += 0.035;
                     if (a === 'SLAP') { pos.y -= 0.05; quat.multiply(_q2.setFromEuler(_e.set(0.9, 0, 0))); }
@@ -23173,12 +23277,18 @@
                 _offHand(hand ? R.model : null, h);
                 const H = S.hand;
                 H.on = !!hand;
+                H.grip = false;
                 if (!hand) return;
                 H.model = R.model; H.h = h; H.R = R;
                 H.spare = phase === 'H';
                 H.shells = 0;
                 if (sc.shells) { _tk(sc.shells, p, _v1); H.shells = _v1[0] > 0.5 ? Math.round(_v1[0]) : 0; }
-                if (sc.mag) _grip(st, h);
+                // V2.3 (EP-B, E10, review 2): this frame's pistol-hold weight (0: GRIP), and FP's pose for it (_gripPose: the
+                // 'grip' from the blend's middle on, else the cup); the spare magazine is placed with the same weight (_handStep)
+                const ready = !!sc.hold && _pistolReady();
+                H.w = _holdW(sc, p, ready);
+                H.grip = H.w >= 0.5;
+                if (sc.mag) _grip(st, h, H.w);
                 if (phase === 'H' && sc.mag) {
                     // the hand rides the magazine it holds
                     _magPose(st, p, h, _pa, _qa);
@@ -23190,8 +23300,8 @@
                 while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
                 const a = keys[i], b = keys[i + 1] || a, span = b[0] - a[0];
                 const t = span > 0 ? _smooth(Math.min(1, Math.max(0, (p - a[0]) / span))) : 1;
-                _anchor(st, a[1], a[0], h, _pa, _qa);
-                _anchor(st, b[1], b[0], h, _pb, _qb);
+                _anchor(st, a[1], a[0], h, _pa, _qa, ready);
+                _anchor(st, b[1], b[0], h, _pb, _qb, ready);
                 H.p.lerpVectors(_pa, _pb, t);
                 H.q.copy(_qa).slerp(_qb, t);
             }
@@ -23235,7 +23345,7 @@
                             const mg = Q.mag, s = mg.scale;
                             if (Q.spare.geometry !== mg.geometry) Q.spare.geometry = mg.geometry;
                             if (Q.spare.material !== mg.material) Q.spare.material = mg.material;
-                            _gripOf(Q, 1);
+                            _gripW(Q, 1, H.w);   // (V2.3 (EP-B, E10, review 2): the hand's own hold this frame)
                             Q.spare.position.copy(_gp).multiplyScalar(1 / 1.3);
                             Q.spare.quaternion.copy(_gq);
                             Q.spare.scale.set(s.x / 1.3, s.y / 1.3, s.z / 1.3);
@@ -23478,6 +23588,9 @@
                     get built() { return S.built; }, get clip() { return S.st.clip; }, get kind() { return S.st.kind; }, get gun() { return S.st.gun; },
                     get cls() { return S.st.cls; }, get empty() { return S.st.empty; }, get phase() { return S.st.phase; },
                     get handOn() { return S.owned; }, get offModel() { return S.off.model; }, get ghost() { return S.ghost.model; },
+                    // V2.3 (EP-B, E10, review 2): the reload hand's pistol-hold weight this frame (0 GRIP, 1 GRIP_PISTOL; 0 when the
+                    // hand is not posed) and whether it asks FP for the 'grip' pose
+                    get hold() { return S.owned ? S.hand.w : 0; }, get gripPose() { return S.owned && S.hand.grip; },
                     get alive() { return S.pool ? S.pool.recs.filter((r) => r.alive).length : 0; }, get cap() { return _cap(); },
                     get meshes() { return S.pool ? S.pool.meshes : null; }, get slots() { return S.slots; }, get stats() { return Object.assign({}, S.stats); },
                     get scripts() { return S.scripts.size; }, get locked() { const w = game.weapons.pistol; return !!(w && w.slide && w.slideRestZ !== undefined && w.slide.position.z > w.slideRestZ + 0.04); }
@@ -23486,8 +23599,11 @@
                 _PRESET: _PRESET, _GUNS: _GUNS, _def: function (gun) { const d = GUN_DEFS[gun]; return _def(gun, gun === 'knife' ? 'knife' : (d && d.cls) || 'rifle'); },
                 // V2.3 (private, the tests and tests/tools/vm-shots.js): the holster ghost's record (its timer can be stretched to freeze it)
                 _ghost: S.ghost,
+                // V2.3 (EP-B, E10, review 2) (private: FP's _gripPose): whether the reload hand on model asks for FP's 'grip' pose
+                // this frame (its pistol-hold weight at least 0.5; see GRIP_PISTOL)
+                _gripPose: function (model) { return !!(S.owned && S.hand.grip && S.hand.model === model); },
                 // V2.3 (private, the tools): the tables the clips are built from (clearing _scripts rebuilds them)
-                _tables: { STANCE: STANCE, ANCHOR: ANCHOR, INSPECT: INSPECT, DRAW: DRAW, GHOST: GHOST, ACCENT: ACCENT, GRIP: GRIP }, _scripts: S.scripts
+                _tables: { STANCE: STANCE, ANCHOR: ANCHOR, INSPECT: INSPECT, DRAW: DRAW, GHOST: GHOST, ACCENT: ACCENT, GRIP: GRIP, GRIP_PISTOL: GRIP_PISTOL }, _scripts: S.scripts
             };
             return api;
         })();
@@ -28641,20 +28757,25 @@
         //    V2.3 (EP-B): its jobs are figures and agents' first-person sets (V23.fp._job: 'arm', 'half', 'planL', 'planR',
         //    'castL', 'castR', 'point', one upload draw of
         //    the agent's 8 buffers); a figure's upload draw is split into chunks of meshes and its hand key's poses, and an
-        //    upload that would take a frame past 256 KB waits for the next (design 15); a figure is registered (build()
+        //    upload that would take a frame past 256 KB waits for the next (design 15); V2.3 (EP-B, review 2): and past
+        //    256 KB over any three frames in a row (an event's frames, its own and the two after, as the hitch tool reads
+        //    them), a mesh over 256 KB sent a vertex attribute at a time; a figure is registered (build()
         //    returns it) only once its upload draws are done. The frame a window opens (a round's end, a death, the picker's
         //    or the menu's open, a buy phase) is that event's frame: the builder yields it. The boot (H2) builds only the kit
         //    superset and the active agent's first-person set, and draws nothing (the warm-up's tagged draws compile and
         //    upload them); the active agent's show and world LODs are the boot tail, built whole by the first staged step
         //    (frame 1, before mainMenu.boot opens the menu); the other agents' first-person sets are staged units in the
         //    menu; a boot that skips the start screen builds and draws them in the warm-up (H3d, behind the loading screen:
-        //    the flush 'boot'), and play's first frame builds whatever is left after a menu left early (the flush 'play',
-        //    the fallback, counted), so every agent's set is drawn before play can start. The first switch-on after an
+        //    the flush 'boot'). V2.3 (EP-B, review 2): sets still queued when play starts (the start screen left early, a
+        //    switch-on's staged state ended first) are not built in live play: they wait for the next staged state, and
+        //    an agent applied in play before its set was built has that set built and drawn at its application (FP's
+        //    fallback, V23.fp.state.lateSets; about 22 KB). The first switch-on after an
         //    identity-off boot is split over the frames that follow, each under 30 ms and only in these states: the kit
         //    superset with the part pool and the bots' sync in the call, then one phase a frame for the active agent's
-        //    first-person set (its arm pair, the poses' plan, a pose's vertices a frame, the pose geometries, the rest of
-        //    the build, its application, its warm set drawn in chunks of at most 256 KB, the shared pose buffer a chunk of
-        //    its own); its show and world LODs and the other agents' sets follow as ordinary units (see switchStep).
+        //    first-person set (its arm pair, the poses' plan, a pose's vertices a frame, the pose geometries, its cast
+        //    forearms a unit a frame, the rest of the build, its application, its warm set drawn in chunks within the
+        //    three-frame window's 256 KB, the shared pose buffer's positions and normals a frame each); its show and world
+        //    LODs and the other agents' sets follow as ordinary units (see switchStep).
         //  - uploadDraw(obj) draws obj once into a 4x4 sRGB target through viewmodelScene (exactly the stage's light set)
         //    with overrideMaterial = one V23.mat.vm material, so its buffers upload and no program is made (the gun's); a
         //    show figure's hand key draws its eight pose geometries once as well. The target and that material are made
@@ -29124,7 +29245,10 @@
                 // uses, the staged states' bits at the last step (a step yields the frame a window opens), the first-person
                 // sets still queued, and the records the tests and tools read (boot tail, switch-on, flush, yields, waits)
                 tail: null, sw: null, upSeen: new WeakSet(), upLayer: [], sig: -1, fpLeft: 0,
-                tailRec: null, swRec: null, flushRec: null, yields: 0, waits: 0 };
+                tailRec: null, swRec: null, flushRec: null, yields: 0, waits: 0,
+                // V2.3 (EP-B, review 2): the last two frames the builder sent in ([frame, bytes, frame, bytes]: the three-frame
+                // window) and the scratch mesh a lone vertex attribute is drawn with (drawAttr)
+                upLog: [-9, 0, -9, 0], upAttr: null };
             // V2.3: the 4x4 sRGB upload target and the base vm material, made when first needed (an upload, or the warm-up's
             // stage draw): with Agent Identity off and no stage scene nothing is made at boot, so no THREE uuid draws from
             // Math.random there and the boot stream is V2.2's
@@ -29252,6 +29376,7 @@
                     if (ghost && id === ghost && tier === 'world') sc = -1;
                     else if (id === hi && tier === 'show') sc = 0;
                     else if (id === S.active && tier === 'world') sc = 1;
+                    else if (tier === 'fp' && id === hi) sc = 0.5;   // V2.3 (EP-B, review 2): the highlight's set, before a Lock In needs it
                     else if (tier === 'fp') sc = 1.5 + AGENT_ORDER.indexOf(id) / 1000;
                     else if (roleF && AGENT_DEFS[id] && AGENT_DEFS[id].role === roleF && tier === 'show') sc = 2 + (hiIdx >= 0 ? Math.abs(AGENT_ORDER.indexOf(id) - hiIdx) / 100 : qi / 1000);
                     if (sc < bs) { bs = sc; best = key; }
@@ -29262,24 +29387,52 @@
             // design 15: the staged builder sends at most 256 KB a frame. The bytes an upload draw sends are counted from the
             // buffers it draws that no upload draw drew before (S.upSeen: attributes and indices); a figure's upload is split
             // into chunks of meshes that fit what is left of the frame's 256 KB (each chunk drawn alone: the others on an
-            // unused layer for the draw), its hand key's pose geometries a unit of their own
-            const UP_CAP = 256 * 1024, UP_LAYER = 31;
-            function geomBytes(g, seen) {
+            // unused layer for the draw), its hand key's pose geometries a unit of their own.
+            // V2.3 (EP-B, review 2): and at most 256 KB over any three frames in a row (this one and the two before: S.upLog),
+            // so an event's frames as the hitch tool reads them (its frame and the two after) hold at most 256 KB of the
+            // builder's sends, whatever frame the event comes in (design 15's 'per event'). A mesh whose new buffers are
+            // over 256 KB together is sent a vertex attribute at a time (drawAttr: the cast set's shared pose buffer, its
+            // positions and normals 201 KB each, was one 423 KB frame), then drawn with what is left (its index); only a
+            // single buffer over 256 KB, one gl.bufferData call, cannot split (none today)
+            const UP_CAP = 256 * 1024, UP_LAYER = 31, UP_WIN = 3;
+            function geomBytes(g, seen, peek) {
                 let b = 0;
                 if (!g) return 0;
-                for (const k in g.attributes) { const a = g.attributes[k]; if (!S.upSeen.has(a) && !seen.has(a)) { seen.add(a); b += a.array.byteLength; } }
-                if (g.index && !S.upSeen.has(g.index) && !seen.has(g.index)) { seen.add(g.index); b += g.index.array.byteLength; }
+                for (const k in g.attributes) { const a = g.attributes[k]; if (!S.upSeen.has(a) && !seen.has(a)) { if (!peek) seen.add(a); b += a.array.byteLength; } }
+                if (g.index && !S.upSeen.has(g.index) && !seen.has(g.index)) { if (!peek) seen.add(g.index); b += g.index.array.byteLength; }
                 return b;
+            }
+            // V2.3 (EP-B, review 2): the builder's sends in the window's two frames before this one (S.upLog: the last two
+            // frames that sent, [frame, bytes] each), and a send recorded for this frame
+            const curFrame = () => (typeof frameIndex !== 'undefined' ? frameIndex : 0);
+            function winUsed() {
+                const f = curFrame(), L = S.upLog;
+                let b = 0;
+                for (let i = 0; i < 4; i += 2) if (L[i] < f && f - L[i] < UP_WIN) b += L[i + 1];
+                return b;
+            }
+            function winAdd(bytes) {
+                if (!(bytes > 0)) return;
+                const f = curFrame(), L = S.upLog;
+                if (L[2] === f) { L[3] += bytes; return; }
+                L[0] = L[2]; L[1] = L[3]; L[2] = f; L[3] = bytes;
             }
             function markGeom(g) {
                 if (!g) return;
                 for (const k in g.attributes) S.upSeen.add(g.attributes[k]);
                 if (g.index) S.upSeen.add(g.index);
             }
-            // the meshes of obj with the bytes each would send now (in draw order)
+            // the meshes of obj with the bytes each would send now (in draw order), as items [mesh, bytes, attribute]: a mesh
+            // whose new buffers are over 256 KB together is its new vertex attributes first, an item each (drawAttr), then
+            // the mesh with what is left (V2.3 (EP-B, review 2))
             function meshBytes(obj) {
                 const out = [], seen = new Set();
-                obj.traverse((o) => { if (o.isMesh && o.geometry) out.push([o, geomBytes(o.geometry, seen)]); });
+                obj.traverse((o) => {
+                    if (!o.isMesh || !o.geometry) return;
+                    const g = o.geometry;
+                    if (geomBytes(g, seen, true) > UP_CAP) for (const k in g.attributes) { const a = g.attributes[k]; if (!S.upSeen.has(a) && !seen.has(a)) { seen.add(a); out.push([o, a.array.byteLength, a]); } }
+                    out.push([o, geomBytes(g, seen), null]);
+                });
                 return out;
             }
             function handSetOf(obj) { const info = obj && obj.userData && obj.userData.v23, H = info && info.hands; return H && H.set && !H.set.uploaded && H.R ? H : null; }
@@ -29289,17 +29442,35 @@
                 for (const pose of V23.motion.HAND_POSES) b += geomBytes(H.set.geoms[pose], seen);
                 return b;
             }
-            // chunks of an object's meshes, each within cap (a mesh over cap alone: a chunk of its own, the one unit that
-            // cannot split: one buffer is one gl.bufferData call)
+            // chunks of an object's items, each within cap (an item over cap alone: a chunk of its own; only a single buffer
+            // can be over it, one gl.bufferData call). A chunk: { meshes, attrs, bytes }
             function planChunks(obj, firstCap) {
                 const chunks = [];
-                let cur = [], b = 0, cap = Math.max(1, firstCap);
-                for (const [m, mb] of meshBytes(obj)) {
-                    if (cur.length && b + mb > cap) { chunks.push({ meshes: cur, bytes: b }); cur = []; b = 0; cap = UP_CAP; }
-                    cur.push(m); b += mb;
+                let cur = { meshes: [], attrs: [], bytes: 0 }, n = 0, cap = Math.max(1, firstCap);
+                for (const [m, mb, a] of meshBytes(obj)) {
+                    if (n && cur.bytes + mb > cap) { chunks.push(cur); cur = { meshes: [], attrs: [], bytes: 0 }; n = 0; cap = UP_CAP; }
+                    if (a) cur.attrs.push(a); else cur.meshes.push(m);
+                    cur.bytes += mb; n++;
                 }
-                if (cur.length) chunks.push({ meshes: cur, bytes: b });
+                if (n) chunks.push(cur);
                 return chunks;
+            }
+            // V2.3 (EP-B, review 2): one vertex attribute sent alone: drawn as the position of a scratch mesh (made once, inside
+            // quiet; never in a scene) whose draw range is its first triangle, into the 4x4 target with the base material (the
+            // gun's program: the attributes a draw binds do not choose the program). Index buffers are never sent this way
+            // (WebGL keeps a buffer's first target), so a mesh's index goes with its own draw
+            function drawAttr(a) {
+                ensureUpload();
+                if (!S.upAttr) quiet(() => { S.upAttr = new THREE.Mesh(new THREE.BufferGeometry(), S.base); S.upAttr.name = 'v23UpAttr'; S.upAttr.frustumCulled = false; });
+                const g = S.upAttr.geometry;
+                g.setAttribute('position', a);
+                g.setDrawRange(0, Math.min(3, a.count));
+                try { drawUp(S.upAttr, null, false, false); } finally { g.deleteAttribute('position'); }
+            }
+            // V2.3 (EP-B, review 2): a chunk drawn: its attributes alone, then its meshes (all of obj when whole)
+            function drawChunk(obj, c, whole) {
+                for (const a of c.attrs) drawAttr(a);
+                if (c.meshes.length) drawUp(obj, whole && !c.attrs.length ? null : c.meshes, false, false);
             }
             // draw object3d once into the 4x4 target (see uploadDraw); only: the meshes to draw (the others are moved to an
             // unused layer for the draw, so their children still draw), null for all; hands: the hand key's pose geometries
@@ -29399,7 +29570,7 @@
                     if (!J.chunks) J.chunks = planChunks(J.root, UP_CAP);
                     if (J.nChunks === undefined) J.nChunks = J.chunks.length;
                     const c = J.chunks.shift();
-                    if (c) { drawUp(J.root, J.nChunks > 1 ? c.meshes : null, false, false); out.bytes += c.bytes; }
+                    if (c) { drawChunk(J.root, c, J.nChunks <= 1); out.bytes += c.bytes; }
                     if (!J.chunks.length) J.phase = J.hands ? 'hands' : 'done';
                 } else if (J.phase === 'hands') {
                     out.bytes += handBytes(J.hands);
@@ -29422,18 +29593,23 @@
                 let bytes = 0;
                 for (const k of keys) { const J = makeJob(k); if (J) bytes += finishJob(J); }
                 S.tailRec = { ms: performance.now() - t0, bytes: bytes, frame: typeof frameIndex !== 'undefined' ? frameIndex : -1 };
+                winAdd(bytes);   // (V2.3 (EP-B, review 2): the window's first frame)
                 return true;
             }
             // V2.3 (EP-B): the first switch-on after an identity-off boot (applySettings: the settings pill) is split over frames,
-            // each under 30 ms (design 2.5). The call itself builds the kit superset (with the part pool) and syncs the bots
-            // (BOTKIT would build the kit on its own at the next page write), queues the active agent's world (first) and show
-            // LODs, and holds FP (V23.fp._hold: nothing it builds is applied before its phase). Then one phase a frame: the
-            // active agent's arm pair (V23.parts.fpArms, PARTS' expansion of the look: 'fpArms', the one unit that cannot
-            // split), the cast set's materials and the poses' plan ('fpPlan'), the poses' vertices one pose a frame
-            // ('fpPose', 7 frames), the pose geometries ('fpShared'), the active agent's cast forearms ('fpCast'), the rest of
-            // the first-person build with its arms ('fpBuild'), its application with no draw ('fpApply'), then its warm set upload-drawn in chunks
-            // of at most 256 KB a frame ('fpUp'; the cast set's shared pose buffer, one gl.bufferData call over 256 KB,
-            // is a chunk of its own: the unit 'fp:poseBuffer'). Its show and world LODs and every other agent's first-person
+            // each under 30 ms (design 2.5). The call itself builds the kit superset (with the part pool: PARTS' work, which
+            // cannot split: BOTKIT's pages read the whole superset) and syncs the bots (BOTKIT would build the kit on its own
+            // at the next page write), queues the active agent's world (first) and show LODs, and holds FP (V23.fp._hold:
+            // nothing it builds is applied before its phase). Then one phase a frame: the active agent's arm pair
+            // (V23.parts.fpArms, PARTS' expansion of the look: 'fpArms', the one unit that cannot split), the cast set's
+            // materials and the poses' plan ('fpPlan'), the poses' vertices one pose a frame ('fpPose', 7 frames), the pose
+            // geometries ('fpShared'), the active agent's cast forearms ('fpCast', 5 frames: its arm halves, each forearm's
+            // plan, each side's cast forearm: V2.3 (EP-B, review 2), as the staged job's units; review 2 measured them as one
+            // frame at up to 33.7 ms), the rest of the first-person build with its arms ('fpBuild'), its application with
+            // no draw ('fpApply'), then its warm set upload-drawn in chunks within what the three-frame window leaves of
+            // 256 KB ('fpUp'; V2.3 (EP-B, review 2): the cast set's shared pose buffer, positions and normals 201 KB each,
+            // a vertex attribute a frame: drawAttr; round 2 sent both with the index in one 423 KB frame; 'fpUp:wait' a frame
+            // the window has no room for the next chunk). Its show and world LODs and every other agent's first-person
             // set follow as ordinary staged units (3 ms a frame, 256 KB). The phases run only in the staged builder's states
             // (the menu, the picker, post-round, dead, a killcam, a buy phase: never in live play; a pill clicked in a
             // round's settings panel waits for the next of them) and yield the frame such a window opens. Identity turned
@@ -29442,16 +29618,18 @@
             // kit superset). Until a phase runs, each part stays as identity off
             // draws it (FP not applied: V2.2's hands; no LOD: no stage figure, V2.2's ghost)
             const SW_PHASES = ['fpArms', 'fpPlan', 'fpPose', 'fpShared', 'fpCast', 'fpBuild', 'fpApply', 'fpUp'];
-            // the next chunk of a group's meshes still to upload (S.upSeen), within cap (a mesh over cap alone); null: none
+            // the next chunk of a group's items still to upload (S.upSeen), within cap (an item over cap alone); null: none
             function nextChunk(obj, cap) {
-                const out = { meshes: [], bytes: 0 };
-                for (const [m, mb] of meshBytes(obj)) {
+                const out = { meshes: [], attrs: [], bytes: 0 };
+                let n = 0;
+                for (const [m, mb, a] of meshBytes(obj)) {
                     if (mb <= 0) continue;
-                    if (out.meshes.length && out.bytes + mb > cap) break;
-                    out.meshes.push(m); out.bytes += mb;
+                    if (n && out.bytes + mb > cap) break;
+                    if (a) out.attrs.push(a); else out.meshes.push(m);
+                    out.bytes += mb; n++;
                     if (out.bytes > cap) break;
                 }
-                return out.meshes.length ? out : null;
+                return n ? out : null;
             }
             function switchStep() {
                 const W = S.sw, t0 = performance.now(), ph = SW_PHASES[W.i], fp = V23.fp;
@@ -29460,22 +29638,24 @@
                 else if (ph === 'fpPlan') fp._prebuild('plan');
                 else if (ph === 'fpPose') more = !fp._prebuild('pose');
                 else if (ph === 'fpShared') fp._prebuild('shared');
-                else if (ph === 'fpCast') fp._prebuild('cast');
+                else if (ph === 'fpCast') { const r = fp._prebuild('cast'); unit = 'fpCast:' + (r && r.unit); more = !(r && r.done); }   // (V2.3 (EP-B, review 2): a unit a frame)
                 else if (ph === 'fpBuild') fp._prebuild('build');
                 else if (ph === 'fpApply') { fp._hold('up'); fp.reapply(); }
                 else if (ph === 'fpUp') {
-                    // the active agent's warm set (FP re-points it at each agent change), a chunk a frame, planned again each
-                    // frame over what no upload draw has drawn yet
-                    const G = fp._warm(), c = G ? nextChunk(G, UP_CAP) : null;
-                    if (c) {
-                        if (c.bytes > UP_CAP) unit = 'fp:poseBuffer';
-                        drawUp(G, c.meshes, false, false);
+                    // the active agent's warm set (FP re-points it at each agent change), a chunk a frame within what the
+                    // three-frame window leaves, planned again each frame over what no upload draw has drawn yet
+                    const G = fp._warm(), used = winUsed(), c = G ? nextChunk(G, UP_CAP - used) : null;
+                    if (c && used > 0 && used + c.bytes > UP_CAP) { unit = 'fpUp:wait'; more = true; }
+                    else if (c) {
+                        if (c.attrs.length) unit = 'fpUp:attr';
+                        drawChunk(G, c, false);
                         bytes = c.bytes;
                         more = !!nextChunk(G, UP_CAP);
                     }
                 }
+                winAdd(bytes);
                 const ms = performance.now() - t0;
-                S.swRec.frames.push({ phase: ph, unit: unit, ms: ms, bytes: bytes });
+                S.swRec.frames.push({ phase: ph, unit: unit, ms: ms, bytes: bytes, frame: curFrame() });   // (V2.3 (EP-B, review 2): frame, for the window)
                 if (!more) W.i++;
                 if (W.i >= SW_PHASES.length) {
                     // complete: the active set marked drawn, FP released, the other agents' sets queued (staged units)
@@ -29501,9 +29681,12 @@
             // V2.3 (EP-B): every first-person set still queued, built and drawn at once (counted in S.flushRec). why 'boot':
             // a boot that skips the start screen (Skip Menu On Start, or the tests' boot: the rule mainMenu.boot uses) has no
             // staged frames before play, so warmPost runs it in the warm-up, behind the loading screen, and play's first
-            // frames have nothing to flush. why 'play' (the fallback): play started with sets still queued (the menu left
-            // before the builder came to them), at play's first frame, so no agent change in play and no first use after it
-            // uploads (the warm-up guarantee, design 2.5)
+            // frames have nothing to flush. V2.3 (EP-B, review 2): the only flush. Play started with sets still queued (the
+            // start screen left before the builder came to them, or a switch-on's staged state ended first) builds nothing
+            // in live play: the queue waits for the next staged state (a buy phase, a death, a killcam, post-round, the
+            // picker, a menu: round 2's flush at play's first frame was 40-356 ms and about 620 KB there), and an agent
+            // applied in play before its set was built (a Tab, a Lock In) has its own set built and drawn at that
+            // application, about 22 KB (FP's fallback, counted in V23.fp.state.lateSets)
             const skipsMenu = () => !!((typeof window !== 'undefined' && window.__skipMainMenu) || (typeof game !== 'undefined' && game.userSettings && game.userSettings.skipMenu));
             function flushFp(why) {
                 const t0 = performance.now();
@@ -29553,6 +29736,8 @@
                 // the active agent's show LOD (the stage's program is the gun's)
                 warmVm: function () {
                     if (!S.warm) S.warm = { shown: [], moved: [], added: [] };
+                    // V2.3 (EP-B, review 2): the boot build's cast-set vertices, deferred from H2, before this step's draws
+                    if (V23.fp && V23.fp._warmFill) V23.fp._warmFill();
                     const list = tagged(viewmodelScene, 'vm');
                     for (const o of list) S.warm.shown.push([o, o.visible]);
                     const b = enabledNow() && S.built[S.active];
@@ -29731,8 +29916,9 @@
                 // of its 8 buffers); a figure's upload draw is split into chunks of meshes and its hand key's poses, and an
                 // upload that would take the frame past 256 KB waits for the next frame (design 15). The boot tail and the
                 // switch-on's frames run first (runTail, switchStep); the frame a window opens (the round's end, a death, the
-                // picker's or the menu's open, a buy phase) is that event's frame, and the builder yields it; play's first frame
-                // with first-person sets still queued builds them all at once (flushFp)
+                // picker's or the menu's open, a buy phase) is that event's frame, and the builder yields it. V2.3 (EP-B, review 2):
+                // the uploads stay within 256 KB over any three frames in a row (winUsed), and nothing runs in live play (sets
+                // still queued wait for the next staged state; see flushFp)
                 stagedStep: function (budgetMs) {
                     if (!S.booted) return false;
                     if (S.tail) return runTail();
@@ -29744,28 +29930,28 @@
                     }
                     // V2.3 (EP-B): a switch-on's phases, only in these states (never in live play) and while identity is on
                     if (S.sw && enabledNow()) return st ? switchStep() : false;
-                    if (!st) {
-                        if (S.fpLeft > 0 && enabledNow() && !S.sw) flushFp('play');
-                        return false;
-                    }
+                    // V2.3 (EP-B, review 2): nothing in live play, first-person sets still queued or not (see flushFp)
+                    if (!st) return false;
                     if (S.retired.length) sweepRetired();
                     if (!S.job && !S.queue.length) return false;
                     const budget = typeof budgetMs === 'number' && budgetMs > 0 ? budgetMs : Math.min(3, 0.15 * medianFrame());
-                    const t0 = performance.now(), io = { bytes: 0 };
+                    const t0 = performance.now(), io = { bytes: 0 }, used = winUsed();
                     let units = 0, spent = 0, before = 0, maxU = 0, key = null, longest = null, waited = false;
                     while (spent < budget) {
                         if (!S.job) {
                             const k = nextKey();
                             if (!k) break;
                             const J = makeJob(k);
-                            if (!J) { dequeue(k); continue; }
+                            // (V2.3 (EP-B, review 2): a set built since it was queued, by FP's fallback, leaves the count too)
+                            if (!J) { dequeue(k); if (k.endsWith('|fp')) S.fpLeft = fpQueued(); continue; }
                             S.job = J;
                         }
                         const J = S.job;
                         // V2.3 (EP-B): an upload that would take this frame past 256 KB waits for the next frame (one that alone is
-                        // over the bound goes first in a frame of its own)
-                        const ub = unitBytes(J, UP_CAP - io.bytes);
-                        if (ub > 0 && io.bytes > 0 && io.bytes + ub > UP_CAP) { waited = true; S.waits++; break; }
+                        // over the bound goes first in a frame of its own). V2.3 (EP-B, review 2): 256 KB over the three-frame window
+                        // (used: the two frames before this one)
+                        const ub = unitBytes(J, UP_CAP - used - io.bytes);
+                        if (ub > 0 && used + io.bytes > 0 && used + io.bytes + ub > UP_CAP) { waited = true; S.waits++; break; }
                         const kind = nextUnit(J), u0 = performance.now();
                         before = spent;   // V2.3 (gate): the spend this unit's start was decided on (the loop's check), not re-read from the clock after it (a preempted thread read past the budget: review 2)
                         key = J.key;
@@ -29776,10 +29962,12 @@
                         spent = u1 - t0;
                     }
                     S.units += units;
+                    winAdd(io.bytes);
                     if (maxU > S.maxUnitMs) S.maxUnitMs = maxU;
                     // the last step's record (tests): its spend, units, budget, its longest unit (and its kind), the spend its
                     // last unit was started on, the bytes its upload draws sent, and whether an upload waited for the next frame
-                    S.lastStep = { ms: spent, units: units, budget: budget, maxUnitMs: maxU, beforeLast: before, key: key, longest: longest, bytes: io.bytes, waited: waited };
+                    // (V2.3 (EP-B, review 2): win, the builder's sends in the window's two frames before this step)
+                    S.lastStep = { ms: spent, units: units, budget: budget, maxUnitMs: maxU, beforeLast: before, key: key, longest: longest, bytes: io.bytes, waited: waited, win: used };
                     return units > 0;
                 },
                 // V2.3: draw an object once into the 4x4 sRGB target through viewmodelScene (the stage's light set; the design's
@@ -29816,8 +30004,8 @@
                     get allowed() { return stagedAllowed(); }, get active() { return S.active; }, get settings() { return S.settings; }, get uploadTarget() { return !!S.rt; },
                     // V2.3 (EP-B): the staged states' bits now (1 menu, 2 picker, 4 post-round, 8 dead, 16 killcam, 32 buy phase),
                     // the boot tail still to run and its record ({ ms, bytes, frame }), the switch-on's record ({ call, frames:
-                    // [{ phase, unit, ms, bytes }], done, cancelled, resumed: the times identity went off and on again before
-                    // its end }) and whether its frames are pending, the flush's record ({ why: 'boot' | 'play', sets, ms,
+                    // [{ phase, unit, ms, bytes, frame }], done, cancelled, resumed: the times identity went off and on again before
+                    // its end }) and whether its frames are pending, the flush's record ({ why: 'boot', sets, ms,
                     // bytes, frame }), the first-person sets still queued, the frames yielded to an event and the uploads that
                     // waited a frame (256 KB)
                     get state() { return stagedState(); }, get tailPending() { return !!S.tail; }, get tail() { return S.tailRec; }, get switchOn() { return S.swRec; },
@@ -70708,7 +70896,8 @@
         //    animate in the open's frame, which draws no stage; the picker's cell shows a slate placeholder,
         //    body.v23-stage-wait, until the pass first draws there): the ResizeObserver makes it once the browser has laid
         //    that frame out, before it is painted (the cell, the HUD walk and the header's first hit tests read, then one
-        //    batch of writes), else the next frame does; the picker's top inset is written at the open from the top bar's
+        //    batch of writes, then (review 2) the stage pass itself, so that first painted frame has the figure in its
+        //    rect), else the next frame does; the picker's top inset is written at the open from the top bar's
         //    bottom as last measured; the canvas rect is kept until a resize; the header's later hit-test rounds follow a
         //    round a frame; an MVP pose's box reads no layout. The camera (fov 30) is fitted to the
         //    rect's aspect so a 2.15 m figure box plus margins is always framed.
@@ -70971,7 +71160,7 @@
                         // here) has just been laid out by the browser for the open's frame, so the cell, the HUD walk and the
                         // header's first hit tests read that layout (no forced one) and their writes land before that frame
                         // is painted: its first visible frame has the HUD over the cell and the header hidden
-                        if (S.roMeasure) { S.roMeasure = false; if (S.active && (S.ctx.picker || S.ctx.menu)) openMeasure(); }
+                        if (S.roMeasure) { S.roMeasure = false; if (S.active && (S.ctx.picker || S.ctx.menu)) { openMeasure(); openPass(); } }
                     });
                     for (const el of stageEls()) S.ro.observe(el);
                     // V2.3: the HUD's top bar too: in play the picker starts below it (pickerTop), so a change of its height
@@ -71217,6 +71406,16 @@
                 measure(pend);
                 if (S.header) headerClear(pend);
                 for (const el of pend) { el.classList.add('v23-under-stage'); S.hud.push(el); }
+            }
+            // V2.3 (EP-B, review 2): the open's stage pass, right after the observer's measure: the observer runs after the
+            // browser has laid the open's frame out and before it is painted, and the canvas's drawing buffer is not
+            // presented before that paint, so the first painted frame shows the figure in the measured rect (the camera
+            // fitted to it first). Round 2 drew nothing in that frame (the picker's slate placeholder, the menu's cell
+            // empty); the placeholder now stays only for an open the observer does not measure (the frame after draws)
+            function openPass() {
+                if (!S.rect.ok || !S.scene) return;
+                cameraStep();
+                A.render(typeof performance !== 'undefined' ? performance.now() : 0);
             }
             // V2.3: in play, the picker's stage cell is see-through and the stage pass draws into the canvas, under every DOM
             // layer: a HUD piece over the cell would sit on top of the figure. Only those pieces are hidden while the in-game
@@ -72149,8 +72348,9 @@
                 // V2.3 (EP-B): no forced style or layout in the frame an open made the rect dirty: the open's DOM is not laid out
                 // yet, so a read here would force that layout inside animate (the gate measured 17-30 ms there); the observer
                 // reads it once the browser has laid that frame out (openMeasure: the cell, the HUD walk and the header's
-                // first hit tests, then their writes, all before that frame is painted), or else the frame after does, and
-                // until then the pass draws nothing (no stage in a wrong rect; the picker's cell shows its slate placeholder).
+                // first hit tests, then their writes, and the stage pass (openPass), all before that frame is painted), or else
+                // the frame after does, and until then the pass draws nothing (no stage in a wrong rect; the picker's cell
+                // shows its slate placeholder).
                 // The header's later hit-test rounds follow a frame apart, each reading first and writing after (measure,
                 // hudUnderStage, headerClear)
                 if (S.rectDirty) { if (S.measureWait) { S.measureWait = false; S.rect.ok = false; } else { S.roMeasure = false; measure(); } }
@@ -72233,8 +72433,9 @@
                     S.rectDirty = true;
                     // V2.3 (EP-B): a menu or picker open is not measured in the open's frame (frame): the observer measures it
                     // once the browser has laid that frame out (openMeasure; without an observer, or if it does not fire, the
-                    // next frame does); the picker's cell shows a slate placeholder (CSS SHOWROOM) until the pass draws there,
-                    // so its first visible frame never shows the world through it nor a stage in another rect
+                    // next frame does) and draws the stage pass there (openPass: review 2); the picker's cell shows a slate
+                    // placeholder (CSS SHOWROOM) until the pass draws there, so its first visible frame never shows the world
+                    // through it nor a stage in another rect
                     if (ctx === 'menu' || ctx === 'picker') { S.measureWait = true; S.roMeasure = !!S.ro; }
                     if (ctx === 'picker' && hasDom() && !S.waitCls) { S.waitCls = true; document.body.classList.add('v23-stage-wait'); }
                     if (!S.active) activate();

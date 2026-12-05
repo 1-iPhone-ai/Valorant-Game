@@ -846,11 +846,17 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
 //    hands to one material) so the pass stays within +6 (the review measured +3 over the cap there before);
 //  - the reload hand: while the support hand is away (V23.fp.offHand), castFX's hand shows the cast set's grip on the
 //    magazine (the cup pose; V2.3 (EP-B, E10): the deeper 'grip' pose on a pistol-class magazine, which VMANIM holds by its
-//    top end: at the take (the hand at the gun's magazine: the tactical's grip, the empty's release) and while it is held,
-//    no point of either segment of the four fingers (both ends and the middle of each segment's axis) is more than 2 mm
-//    inside the magazine's box, and the hand closes over its end (each finger's first segment touching it, its second
-//    lying over the top face), where the cup's fingers and round 1's deep curl ran through it), and opens again when the
-//    reload ends;
+//    top end while it is held clear of the frame (V23.vm.state.hold 1): no point of either segment of the four fingers
+//    (both ends and the middle of each segment's axis) is more than 2 mm inside the magazine's box, and the hand closes
+//    over its end (each finger's first segment touching it, its second lying over the top face), where the cup's fingers
+//    and round 1's deep curl ran through it), and opens again when the reload ends. V2.3 (EP-B, E10, review 2): the pose
+//    is the one VMANIM's hold asks for (the grip from the hold's blend middle on, else the cup): the take (the tactical's
+//    'M' on the seated magazine, the empty's release) and the insert keep the cup on GRIP, as before E10 (round 2's grip
+//    there put the fingers through the frame and above the slide); at every pistol point from the take to the insert
+//    (the hand on the magazine: the take, the blends, the hold, the insert) no finger point is more than 2 mm inside the
+//    box of any of the gun's meshes but the one that holds the magazine's well (the grip housing, which a pistol magazine
+//    sits in whole: the hand at the magazine's top end is in it wherever the magazine is in the well, as before E10; the
+//    hand's way to the take and the empty reload's release are WP5's, unchanged since before E10);
 //  - programs == watermark, no stalls, no page errors.
 test('gate: every agent\'s first-person set is drawn outside combat; the holster ghost is in the cap; the reload hand grips', { timeout: 600000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: () => {
@@ -909,7 +915,8 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
     const R_PTS = [0.05, 0.1, 0.18, 0.25, 0.35, 0.5, 0.62, 0.7, 0.8, 0.9];
     // V2.3 (EP-B, E10): the pistol walks add the take: the empty reload's release at 0.13 (the hand at the gun's magazine,
     // 'MR') and the tactical's grip at 0.175 (the hand all but at the gun's magazine, 'M' at 0.18)
-    const P_PTS = [0.05, 0.1, 0.13, 0.175, 0.18, 0.25, 0.35, 0.5, 0.62, 0.7, 0.8, 0.9];
+    // V2.3 (EP-B, E10, review 2): and the hold's blends (0.22, 0.23 after the take; 0.58 before the insert) and the insert (0.645)
+    const P_PTS = [0.05, 0.1, 0.13, 0.175, 0.18, 0.22, 0.23, 0.25, 0.35, 0.5, 0.58, 0.62, 0.645, 0.7, 0.8, 0.9];
     const C_PTS = [0.05, 0.12, 0.2, 0.3, 0.5, 0.7, 0.85];
     const grips = [];
     // one walked clip: each point rendered, then the hand's pose read from that frame
@@ -920,7 +927,8 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
             await frames(1);
             if (setup === '__reload') grips.push(await evaluate(([l, p]) => {
                 const Q = V23.vm.state.slots[game.activeWeapon], spare = !!(Q && Q.spare.visible);
-                const out = { at: l + '@' + p, hand: V23.vm.state.handOn, spare: spare, off: !!V23.vm.state.offModel, pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose, cls: game.weapons[game.activeWeapon].def.cls };
+                const out = { at: l + '@' + p, hand: V23.vm.state.handOn, spare: spare, off: !!V23.vm.state.offModel, pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose, cls: game.weapons[game.activeWeapon].def.cls,
+                    hold: V23.vm.state.hold, gripAsked: V23.vm.state.gripPose };
                 // V2.3 (EP-B, E10): the magazine in the hand (its box in castFX.group's space) and the pose's fingertips there
                 if (spare) {
                     castFX.group.updateMatrixWorld(true);
@@ -961,6 +969,30 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
                     };
                     out.fit = Object.assign({ which: spare ? 'held' : 'gun' }, judge(out.pose));
                     out.cupFit = judge('cup');
+                }
+                // V2.3 (EP-B, E10, review 2): the shown pose's finger points against each of the gun's own meshes (its local box;
+                // not the hands, the arms, the magazine or the spare): the deepest point inside, per mesh (mm, > 0 inside),
+                // the mesh that holds the magazine's rest centre (the well's housing) apart
+                if (V23.vm.state.handOn && out.pose !== 'open') {
+                    const w = game.weapons[game.activeWeapon];
+                    castFX.group.updateMatrixWorld(true); w.model.updateMatrixWorld(true);
+                    const pts = [];
+                    for (const f of V23.fp._fingers(out.pose)) for (const pt of f.prox.concat(f.dist)) pts.push(new THREE.Vector3().fromArray(pt).applyMatrix4(castFX.hand.matrixWorld));
+                    const toModel = new THREE.Matrix4().copy(w.model.matrixWorld).invert();
+                    out.gun = {}; out.well = -1;
+                    w.model.traverse((o) => {
+                        if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position || (Q && (o === Q.mag || o === Q.spare))) return;
+                        for (let e = o; e; e = e.parent) if (e.userData && (e.userData.isHands || e.userData.isAgentArm)) return;
+                        const g = o.geometry;
+                        if (!g.boundingBox) g.computeBoundingBox();
+                        const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(), sc = new THREE.Vector3().setFromMatrixScale(o.matrixWorld);
+                        const c = g.boundingBox.getCenter(new THREE.Vector3()), h = g.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+                        let d = -1;
+                        for (const p of pts) { const v = p.clone().applyMatrix4(inv).sub(c); d = Math.max(d, Math.min((h.x - Math.abs(v.x)) * sc.x, (h.y - Math.abs(v.y)) * sc.y, (h.z - Math.abs(v.z)) * sc.z)); }
+                        const well = !!(Q && Q.restP && g.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toModel, o.matrixWorld)).containsPoint(Q.restP));
+                        if (well) out.well = Math.max(out.well, +(d * 1000).toFixed(1));
+                        else if (d > -0.004) out.gun[(o.name || 'mesh') + '#' + w.model.children.indexOf(o)] = +(d * 1000).toFixed(1);
+                    });
                 }
                 return out;
             }, [label, p]));
@@ -1031,38 +1063,56 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
     assert.ok(held.length >= 8, `the walks drew the reload hand holding a magazine (${held.length} frames)`);
     assert.ok(held.some((g) => g.cls === 'pistol') && held.some((g) => g.cls === 'rifle'), 'pistol and rifle magazines held');
     for (const g of held) {
-        const want = g.cls === 'pistol' ? 'grip' : 'cup';
-        assert.deepEqual([g.off, g.pose, g.geo], [true, want, want], `${g.at}: the support hand away and castFX's hand gripping the magazine (${want} pose, ${g.cls} class)`);
+        // (V2.3 (EP-B, E10, review 2): the pose VMANIM's hold asks for: the grip from the pistol hold's blend middle on)
+        const want = g.cls === 'pistol' && g.hold >= 0.5 ? 'grip' : 'cup';
+        assert.deepEqual([g.off, g.pose, g.geo, g.gripAsked], [true, want, want, want === 'grip'], `${g.at}: the support hand away and castFX's hand gripping the magazine (${want} pose, ${g.cls} class, hold ${g.hold})`);
     }
+    // V2.3 (EP-B, E10, review 2): the rifle never takes the pistol hold
+    assert.ok(grips.filter((g) => g.cls !== 'pistol').every((g) => g.hold === 0), 'no pistol hold on a rifle magazine');
     for (const g of grips.filter((x) => !x.off)) assert.ok(g.pose !== 'cup' && g.pose !== 'grip', `${g.at}: no grip without the reload hand`);
     // the rifle's cup: each of the four fingertips (the distal part's far end, castFX.group space) past the magazine's far
     // face (min z: the palm faces -z), within its height and at most a finger's half width (8 mm) beside its sides
     const FW = 0.008;
     const around = (tips, mag) => tips.slice(0, 4).map((t) => t[2] <= mag.min[2] && t[1] >= mag.min[1] && t[1] <= mag.max[1] && t[0] >= mag.min[0] - FW && t[0] <= mag.max[0] + FW);
     for (const g of held.filter((x) => x.cls !== 'pistol')) assert.deepEqual(around(g.tips, g.mag), [true, true, true, true], `${g.at}: every fingertip around the ${g.cls} magazine (tips ${JSON.stringify(g.tips.slice(0, 4).map((t) => t.map((v) => +v.toFixed(4))))}, magazine ${JSON.stringify(g.mag)})`);
-    // V2.3 (EP-B, E10): the pistol class's grip on its magazine (held by its top end): at the take (the empty reload's release
-    // at 0.13 and the tactical's grip at 0.175, the gun's own magazine) and every frame it is held, no sample point of either
-    // segment of the four fingers is more than 2 mm inside the magazine's box (a finger's half thickness is 7.5-8.5 mm, so
-    // the axes at 2 mm inside would already show the finger in it); at the tactical's take and while it is held each
-    // finger's second segment lies over the top face, and while it is held its first touches the magazine (the hand closes
-    // over its end; at the empty reload's release the hand sits higher, on the release). Round 1's deep curl ran 8-14 mm
-    // into it and only tested the fingertips, which a finger through the magazine passes
+    // V2.3 (EP-B, E10): the pistol class's grip on its magazine (held by its top end, VMANIM's hold 1): every frame it is
+    // held that way, no sample point of either segment of the four fingers is more than 2 mm inside the magazine's box (a
+    // finger's half thickness is 7.5-8.5 mm, so the axes at 2 mm inside would already show the finger in it), each finger's
+    // second segment lies over the top face and its first touches the magazine (the hand closes over its end). Round 1's
+    // deep curl ran 8-14 mm into it and only tested the fingertips, which a finger through the magazine passes.
+    // V2.3 (EP-B, E10, review 2): the take (the empty reload's release at 0.13 and the tactical's grip at 0.175 and 0.18,
+    // the gun's own magazine seated) and the insert (0.62 and 0.645, the magazine in the well) hold it on GRIP with the
+    // cup, as before E10 (round 2's grip there put the fingers through the frame and stood one out above the slide)
     const pistol = grips.filter((g) => g.cls === 'pistol' && g.fit);
-    const takes = pistol.filter((g) => g.fit.which === 'gun' && (/pistol-empty@0\.13$/.test(g.at) || /pistol-tactical@0\.175$/.test(g.at)));
-    const holds = pistol.filter((g) => g.fit.which === 'held');
-    assert.ok(takes.length >= 4 && holds.length >= 8, `the pistol walks drew the take and the hold (${takes.length} takes, ${holds.length} held frames)`);
-    for (const g of takes.concat(holds)) {
+    const takes = pistol.filter((g) => /pistol-empty@0\.13$/.test(g.at) || /pistol-tactical@0\.1(75|8)$/.test(g.at));
+    const inserts = pistol.filter((g) => /pistol-(tactical|empty)@0\.6(2|45)$/.test(g.at));
+    const holds = pistol.filter((g) => g.fit.which === 'held' && g.hold === 1);
+    assert.ok(takes.length >= 6 && inserts.length >= 8 && holds.length >= 8, `the pistol walks drew the take, the insert and the hold (${takes.length} takes, ${inserts.length} inserts, ${holds.length} held frames)`);
+    for (const g of takes.concat(inserts)) assert.deepEqual([g.hold, g.pose], [0, 'cup'], `${g.at} (${g.fit.which}): GRIP's place and the cup at the take and the insert`);
+    for (const g of holds) {
         assert.equal(g.pose, 'grip', `${g.at}: the pistol class's grip`);
         assert.ok(g.fit.deep <= 0.002, `${g.at} (${g.fit.which}): no finger point more than 2 mm inside the magazine (deepest ${(g.fit.deep * 1000).toFixed(1)} mm)`);
-        if (g.fit.which === 'held' || /tactical/.test(g.at)) assert.deepEqual(g.fit.over, [true, true, true, true], `${g.at} (${g.fit.which}): every finger's second segment over the magazine's top face (${JSON.stringify(g.fit)})`);
+        assert.deepEqual(g.fit.over, [true, true, true, true], `${g.at} (${g.fit.which}): every finger's second segment over the magazine's top face (${JSON.stringify(g.fit)})`);
+        assert.ok(g.fit.touch.every((d) => d <= 0.010), `${g.at}: every finger's first segment touching the held magazine (axis to its face ${JSON.stringify(g.fit.touch)})`);
     }
-    for (const g of holds) assert.ok(g.fit.touch.every((d) => d <= 0.010), `${g.at}: every finger's first segment touching the held magazine (axis to its face ${JSON.stringify(g.fit.touch)})`);
+    // V2.3 (EP-B, E10, review 2): the blends sampled (a weight between 0 and 1 on each side of the hold), and every pistol
+    // point from the take to the insert (the hand on the magazine) keeps the fingers out of the gun's meshes (no finger
+    // point more than 2 mm inside any but the well's housing: round 2 had the grip's fingers 10-30 mm into the frame at the
+    // take and the insert). (The hand's way in to the take, 0.05-0.14, and the empty reload's release at 0.13 are WP5's
+    // keys with the cup, unchanged since before E10: not judged here)
+    const blends = grips.filter((g) => g.cls === 'pistol' && g.hold > 0 && g.hold < 1);
+    assert.ok(blends.some((g) => g.hold < 0.5) && blends.some((g) => g.hold >= 0.5), `the hold's blends sampled on both sides of the pose's turn (${JSON.stringify(blends.map((g) => [g.at, +g.hold.toFixed(2), g.pose]))})`);
+    const onMag = (g) => { const m = /pistol-(tactical|empty)@([\d.]+)$/.exec(g.at), p = m ? +m[2] : -1; return !!m && p <= 0.645 && p >= (m[1] === 'tactical' ? 0.175 : 0.35); };
+    const judged = grips.filter((g) => g.cls === 'pistol' && g.gun && onMag(g));
+    const inGun = judged.map((g) => [g.at, g.pose, +g.hold.toFixed(2), Object.entries(g.gun).filter(([, d]) => d > 2)]).filter((x) => x[3].length);
+    assert.ok(judged.length >= 40, `the pistol points from the take to the insert measured against the gun (${judged.length})`);
+    assert.deepEqual(inGun, [], 'no finger point more than 2 mm inside the gun\'s meshes (but the well\'s housing) from the take to the insert');
     // the cup on the same hold runs into the magazine (a finger's axis inside it, where every grip axis stays outside: why
     // the pistol class has its own pose)
     assert.ok(holds.every((g) => g.cupFit.deep > 0 && g.fit.deep < 0), `the cup pose on a pistol magazine has a finger's axis inside it, the grip none (cup ${JSON.stringify(holds.map((g) => g.cupFit.deep))}, grip ${JSON.stringify(holds.map((g) => g.fit.deep))})`);
     const rest = await evaluate(() => ({ pose: V23.fp.state.pose[0], geo: castFX.hand.geometry.userData.v23Pose, off: V23.vm.state.offModel }));
     assert.deepEqual(rest, { pose: 'open', geo: 'open', off: null }, 'after the reload: the support hand back and the cast hand open');
-    console.log('V23GRIP ' + JSON.stringify(takes.concat(holds.filter((g, i) => i % 4 === 0)).map((g) => ({ at: g.at, pose: g.pose, fit: g.fit, cup: g.cupFit.deep }))));
+    console.log('V23GRIP ' + JSON.stringify(takes.concat(inserts, blends, holds.filter((g, i) => i % 4 === 0)).map((g) => ({ at: g.at, pose: g.pose, hold: +g.hold.toFixed(3), fit: g.fit, cup: g.cupFit.deep, gun: g.gun, well: g.well }))));
 
     // the holster ghost and the draw budget: the rifle put away for the pistol, the draw and the ghost frozen mid-sink (the
     // rifle comes first in attach order, so a first-shown pick measured the ghost in the gun's place); then the ghost
