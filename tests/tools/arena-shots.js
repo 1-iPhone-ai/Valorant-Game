@@ -8,7 +8,7 @@
 //
 // Usage (from the repository root): NODE_PATH=tests/node_modules node tests/tools/arena-shots.js --out <dir>
 //   [--file '(V2.3) valorant-fps.html'] [--dpr 2] [--size 640x360] [--tiers medium,high,competitive] [--views aMain,mid]
-// Without --views a last pair shows a frost and a scorch mark placed through V23.arena.mark in A main (from above).
+// A last pair ('marks', kept unless --views leaves it out) shows a frost and a scorch mark placed through V23.arena.mark in A main.
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
@@ -100,7 +100,7 @@ const VIEWS = [
             state.canvas = [renderer.domElement.width, renderer.domElement.height];
             state.programs = [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls];
             return { out, state };
-        }, [tier, VIEWS, !!args.views]);
+        }, [tier, VIEWS, !!args.views && !String(args.views).split(',').includes('marks')]);
         const dir = path.join(OUT, tier);
         fs.mkdirSync(dir, { recursive: true });
         for (const [name, off, on] of shots.out) {

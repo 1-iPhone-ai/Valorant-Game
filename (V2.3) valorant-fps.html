@@ -12776,9 +12776,11 @@
                 }
                 return top;
             }
+            // V2.3: the layers of a mark: the first two nearly the same size and turned 22.5 degrees apart (with a seeded
+            // jitter), so the two 8-sided discs make a 16-sided edge that reads round; the third (High) a denser core
             const LAYERS = {
-                frost: { scale: [1, 0.72, 0.46], alpha: [0.36, 0.32, 0.42], lift: [0, 0.18, 0.32] },
-                scorch: { scale: [1, 0.7, 0.42], alpha: [0.42, 0.5, 0.56], lift: [0, -0.25, -0.45] }
+                frost: { scale: [1, 0.94, 0.55], alpha: [0.2, 0.2, 0.3], lift: [0, 0.12, 0.35] },
+                scorch: { scale: [1, 0.93, 0.5], alpha: [0.34, 0.34, 0.5], lift: [0, -0.15, -0.45] }
             };
             // V2.3: a mark of `kind` ('frost' | 'scorch') and radius R on the ground at (x, gy, z), tinted from tint; held while
             // its source (an ability item of abilityLook source kind skind, or a bot 'hazard', with its stamp) is out, then
@@ -12791,9 +12793,10 @@
                 const spec = LAYERS[kind], layers = S.tier >= 2 ? 3 : 2, now = performance.now();
                 const m = { kind: kind, x: x, z: z, items: [], seqs: [], it: src || null, skind: skind || null, stamp: stamp, tail: tailMs };
                 const r = S.rng || (S.rng = V23.rand(0x41524e41));
+                const ang0 = r() * Math.PI * 2;
                 for (let l = 0; l < layers; l++) {
                     const it = getFromPool('bulletImpacts');
-                    const ang = r() * Math.PI * 2, sc = (R * spec.scale[l] * (0.92 + 0.16 * r())) / 0.1;   // the disc is 0.1 m
+                    const ang = ang0 + l * Math.PI / 8 + (r() - 0.5) * 0.1, sc = (R * spec.scale[l] * (0.96 + 0.08 * r())) / 0.1;   // the disc is 0.1 m
                     _q.setFromAxisAngle(_yAxis, ang).multiply(_qf);
                     it.matrix.compose(_p.set(x + (r() - 0.5) * 0.12 * R, gy + 0.012 + l * 0.003, z + (r() - 0.5) * 0.12 * R), _q, _s.set(sc, sc, 1));
                     it.object.position.set(x, gy, z);
