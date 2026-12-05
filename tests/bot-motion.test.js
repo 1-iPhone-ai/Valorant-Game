@@ -59,6 +59,9 @@ const HELPERS = () => {
         }
         for (const h of tacticalDirector.botHazardsPool) { h.inUse = false; h.detonated = false; h.group.visible = false; }
         tacticalDirector.lastBotAbilityCastAt = 0;
+        // V2.3 (round 3): the round's kill streak too: every 5th kill spawns V2.2's ace finisher (THREE objects, whose
+        // uuids draw Math.random), so a run's draws must not depend on how many bots earlier tests killed
+        game.roundKillStreak = 0;
         game.userSettings.botDifficulty = 'gold';
         const cc = characterController;
         cc.position.set(-11, cc.standHeight, 14); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
@@ -124,7 +127,7 @@ async function page() {
     return G;
 }
 
-test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, the wingmen\'s) follows the shader for each; the mirror matches the shader for every idle style (head, rifle, both arm bones)', { timeout: 600000 }, async (t) => {
+test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, the wingmen\'s) follows the shader for each; the mirror matches the shader for every idle style and gesture (head, rifle, both arms\' bones)', { timeout: 900000 }, async (t) => {
     const { evaluate, errors } = await page();
     const r = await evaluate(() => {
         __setup(4);
@@ -218,27 +221,47 @@ test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, 
             const a = draw(v, gpart, 7, null), b = draw(v, gpart, 7, w0);
             rifle.push({ style, aimP, aimY, iou: +iou(a, b).toFixed(3), px: count(a) });
         }
-        // the left arm (bones 5 and 6: the free hand's terms): each bone's runs of the torso's index buffer, for every
-        // idle style at rest (the floaty style's drifting hand) and for each gesture's windup and release
+        // V2.3 (review round 2): the rifle through the gestures that carry it next to the head (the throwing arm's wrist
+        // and shoulder: codes 7-10 at their windup (load) and release, each variant), from further back and from the
+        // figure's right (the rifle rises beside the head)
+        const GESTURES = [[7, 0, 0.45], [7, 0, 0.62], [7, 1, 0.45], [7, 1, 0.62], [8, 0, 0.45], [8, 0, 0.62], [9, 0, 0.45], [9, 1, 0.45], [9, 1, 0.56], [10, 0, 0.45], [10, 0, 0.62]];
+        cam.position.set(p.x - 2.6, 1.7, p.z + 3.4); cam.lookAt(p.x, 1.45, p.z); cam.updateMatrixWorld();
+        bg = mask(-1);
+        for (const [code, variant, ph] of GESTURES) {
+            const v = vals(2, 4.4, code, ph + 2 * variant, 0.05, 0.2), w0 = vals(2, 4.4, 0, 0);
+            const a = draw(v, gpart, 7, null), b = draw(v, gpart, 7, w0);
+            rifle.push({ code, variant, ph, iou: +iou(a, b).toFixed(3), px: count(a) });
+        }
+        // the arms: each bone's runs of the torso's index buffer. The left arm (bones 5 and 6: the free hand's terms) for
+        // every idle style at rest (the floaty style's drifting hand) and for each gesture's windup and release; V2.3
+        // (review round 2): the right arm too (bones 3 and 4: the throwing arm, where the windup orb rides) through the
+        // same gestures (each variant's windup and release), seen from the figure's right
         const tp = 0, tg = pg.meshes[tp].geometry, tidx = tg.index.array, tb = tg.attributes.aBone.array, runs = [];
         for (let i = 0; i < tidx.length; i += 3) {
             const b = tb[tidx[i]];
-            if (b < 4.5 || b > 6.5) continue;
+            if (b < 2.5 || b > 6.5) continue;
             const last = runs[runs.length - 1];
             if (last && last.bone === b && last.end === i) last.end = i + 3; else runs.push({ bone: b, start: i, end: i + 3 });
         }
         const arms = [];
-        cam.position.set(p.x + 2.2, 1.6, p.z + 3.0); cam.lookAt(p.x + 0.2, 1.4, p.z); cam.updateMatrixWorld();
-        bg = mask(-1);
         const armCases = [];
         for (let style = 1; style <= 8; style++) armCases.push({ style, code: 0, ph: 0 });
         for (const [code, variant, ph] of [[7, 0, 0.45], [7, 0, 0.7], [7, 1, 0.45], [8, 0, 0.45], [8, 0, 0.7], [9, 0, 0.45], [9, 1, 0.45], [10, 0, 0.45]]) armCases.push({ style: 5, code, variant, ph });
-        for (const c of armCases) {
-            const v = vals(c.style, 5.2, c.code, c.ph + 2 * (c.variant || 0), 0.05, 0.2), w0 = vals(c.style, 5.2, 0, 0);
-            for (const run of runs) {
-                tg.setDrawRange(run.start, run.end - run.start);
-                const a = draw(v, tp, run.bone, null), b = draw(v, tp, run.bone, w0);
-                arms.push(Object.assign({ bone: run.bone, start: run.start, iou: +iou(a, b).toFixed(3), px: count(a) }, c));
+        const rightCases = [{ style: 2, code: 0, ph: 0 }, { style: 6, code: 0, ph: 0 }];
+        for (const [code, variant, ph] of GESTURES) rightCases.push({ style: 2, code, variant, ph });
+        for (const [side, cases] of [['left', armCases], ['right', rightCases]]) {
+            if (side === 'left') { cam.position.set(p.x + 2.2, 1.6, p.z + 3.0); cam.lookAt(p.x + 0.2, 1.4, p.z); }
+            else { cam.position.set(p.x - 2.6, 1.7, p.z + 3.4); cam.lookAt(p.x - 0.2, 1.5, p.z); }
+            cam.updateMatrixWorld();
+            bg = mask(-1);
+            for (const c of cases) {
+                const v = vals(c.style, 5.2, c.code, c.ph + 2 * (c.variant || 0), 0.05, 0.2), w0 = vals(c.style, 5.2, 0, 0);
+                for (const run of runs) {
+                    if ((side === 'left') !== (run.bone > 4.5)) continue;
+                    tg.setDrawRange(run.start, run.end - run.start);
+                    const a = draw(v, tp, run.bone, null), b = draw(v, tp, run.bone, w0);
+                    arms.push(Object.assign({ side, bone: run.bone, start: run.start, iou: +iou(a, b).toFixed(3), px: count(a) }, c));
+                }
             }
         }
         tg.setDrawRange(0, Infinity);
@@ -257,9 +280,13 @@ test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, 
     for (const code of [7, 8, 9, 10, 11]) assert.ok(r.res.filter((c) => c.code === code).some((c) => c.moved > 0.08), `code ${code} moves the head`);
     assert.ok(r.wb.length && r.wb.every((b) => b >= 6.5), `the rifle range holds rifle and magazine bones only (${r.wb})`);
     for (const c of r.rifle) assert.ok(c.iou >= 0.9 && c.px > 150, `the rifle mirror matches the shader (${JSON.stringify(c)})`);
-    assert.ok(r.runs.some((x) => x[0] === 5) && r.runs.some((x) => x[0] === 6), `runs of both left arm bones (${JSON.stringify(r.runs)})`);
-    for (const c of r.arms) assert.ok(c.iou >= 0.88 && c.px > 40, `the left arm mirror matches the shader (${JSON.stringify(c)})`);
-    t.diagnostic(`worst IoU: head ${Math.min(...r.res.map((c) => c.head))}, rifle ${Math.min(...r.rifle.map((c) => c.iou))}, arms ${Math.min(...r.arms.map((c) => c.iou))}`);
+    assert.ok(r.rifle.filter((c) => c.code).length === 11, 'the rifle through every gesture case');
+    for (const b of [3, 4, 5, 6]) assert.ok(r.runs.some((x) => x[0] === b), `runs of arm bone ${b} (${JSON.stringify(r.runs)})`);
+    for (const side of ['left', 'right']) for (const b of side === 'left' ? [5, 6] : [3, 4]) {
+        assert.ok(r.arms.some((c) => c.side === side && c.bone === b && c.code === 7), `the ${side} arm's bone ${b} through the gestures`);
+    }
+    for (const c of r.arms) assert.ok(c.iou >= 0.88 && c.px > 40, `the ${c.side} arm mirror matches the shader (${JSON.stringify(c)})`);
+    t.diagnostic(`worst IoU: head ${Math.min(...r.res.map((c) => c.head))}, rifle ${Math.min(...r.rifle.map((c) => c.iou))}, left arm ${Math.min(...r.arms.filter((c) => c.side === 'left').map((c) => c.iou))}, right arm ${Math.min(...r.arms.filter((c) => c.side === 'right').map((c) => c.iou))}`);
     await programsNote(t);
     assert.deepEqual(errors, []);
 });
@@ -333,7 +360,7 @@ test('aim spring: the rifle line within 3 degrees of the shot while firing, led 
     assert.deepEqual(errors, []);
 });
 
-test('the ready dip: only in cover, a stopped peek or after a strafe reversal, pelvis at most 0.08 m down, the drawn head inside its hit box for every archetype and idle style; strafe lean and a planted step; mass-scaled hits that stack', { timeout: 300000 }, async (t) => {
+test('the ready dip: only in cover, a stopped peek or after a strafe reversal, pelvis at most 0.08 m down, the drawn head inside its hit box wherever V2.2\'s is (aim pitch -0.3..0.3, the peek lean), dipped and at rest, for every archetype and idle style; strafe lean and a planted step; mass-scaled hits that stack', { timeout: 300000 }, async (t) => {
     const { evaluate, errors } = await page();
     const r = await evaluate(() => {
         __setup(4);
@@ -361,13 +388,16 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
         const rb = hg.boundingBox;
         out.headRest = [rb.min.y, (rb.min.y + rb.max.y) / 2, rb.max.y, (rb.min.x + rb.max.x) / 2, (rb.min.z + rb.max.z) / 2].map((x) => +x.toFixed(3));
         // the drawn head's geometry, posed by the mirror and drawn as the page draws it (the group's world matrix turned
-        // half round), against the head proxy (leaves[1]) in the world, at full dip: for every archetype's scale, every
-        // idle style, idle phases over the 3 tau cycle and the aims a fight gives (pitch 0 and +-0.06, yaw 0 and +-0.45):
-        // its lowest point stays above the proxy's floor, and it reaches no further out of the proxy's sides than the same
-        // pose undipped does, or V2.2's own head at that aim over its idle cycle (the drawn head is 0.62 m wide against
-        // the 0.6 m proxy, and an aim yaw turns its corners out: V2.2's head already reaches past the sides; the dip,
-        // upright and steadied, may stand where an idle style's lean or V2.2's sway had moved the head); the pelvis drops
-        // at most 0.08 m
+        // half round), against the head proxy (leaves[1]) in the world, at full dip and at rest: for every archetype's
+        // scale, every idle style, idle phases over the 3 tau cycle and the aims a fight gives (V2.3, review round 2:
+        // pitch -0.3..0.3, the range test 9 uses: a crouched or standing you at 3 m is -0.126 / +0.106, a level apart
+        // -0.2..-0.26; yaw 0 and +-0.45; and the peek's lean, 0.13): its lowest point stays inside the proxy wherever
+        // V2.2's own head at that aim and lean does (over V2.2's idle cycle), and no lower than V2.2's where V2.2's does
+        // not, both dipped and in the idle style's rest pose; and it reaches no further out of the proxy's sides than the
+        // same pose undipped does, or V2.2's own head at that aim over its idle cycle (the drawn head is 0.62 m wide
+        // against the 0.6 m proxy, and an aim yaw turns its corners out: V2.2's head already reaches past the sides; the
+        // dip, upright and steadied, may stand where an idle style's lean or V2.2's sway had moved the head); the pelvis
+        // drops at most 0.08 m, and more than 0.025 m for the aims a level fight gives (pitch within +-0.06, no lean)
         const turn = new THREE.Matrix4().makeRotationY(Math.PI), HM = new THREE.Matrix4(), PM = new THREE.Matrix4(), W = new THREE.Matrix4(), pv = new THREE.Vector3();
         const hp = hg.attributes.position;
         const head = (mesh, v) => {
@@ -381,7 +411,7 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
             }
             return o;
         };
-        const dipBox = { cases: 0, worstFloor: Infinity, worstAt: null, worstSide: -Infinity, sideAt: null, pelvis: 0, pelvisMin: Infinity, restFloor: Infinity };
+        const dipBox = { cases: 0, worstFloor: Infinity, worstAt: null, worstSide: -Infinity, sideAt: null, pelvis: 0, pelvisMin: Infinity, restFloor: Infinity, restAt: null, dipLow: Infinity, restLow: Infinity, v22Low: Infinity };
         const d = enemyObjects[3];
         for (const arch of ['standard', 'rusher', 'armored', 'sniper']) {
             activateEnemy(d, 6, 0, -8, arch);
@@ -392,17 +422,22 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
             if (!leaf.geometry.boundingBox) leaf.geometry.computeBoundingBox();
             const pb = leaf.geometry.boundingBox.clone().applyMatrix4(leaf.matrixWorld);
             const out1 = (q) => [q[1] - pb.max.x, pb.min.x - q[2], q[3] - pb.max.z, pb.min.z - q[4]];
-            for (const aimP of [0, 0.06, -0.06]) for (const aimY of [0, 0.45, -0.45]) {
-                // V2.2's own head at this aim, over its idle cycle (its sway carries it side to side): how far out of each
-                // side it reaches at most
+            for (const aimP of [-0.3, -0.25, -0.2, -0.126, -0.06, 0, 0.06, 0.106, 0.2, 0.3]) for (const aimY of [0, 0.45, -0.45]) for (const lean of [0, 0.13]) {
+                // V2.2's own head at this aim and lean, over its idle cycle (its sway carries it side to side): its lowest
+                // point (the floor the V2.3 head keeps to: the proxy's, or V2.2's own where V2.2's head is below it) and
+                // how far out of each side it reaches at most
                 const env = [-Infinity, -Infinity, -Infinity, -Infinity];
                 const v = new Float32Array(12);
-                v[3] = aimP; v[4] = aimY;
+                v[3] = aimP; v[4] = aimY; v[8] = lean;
+                let v22low = Infinity;
                 for (let k = 0; k < 12; k++) {
                     v[9] = k * 3 * 2 * Math.PI / 12; v[6] = 0;
-                    const c = out1(head(d.mesh, v));
+                    const h = head(d.mesh, v), c = out1(h);
+                    v22low = Math.min(v22low, h[0]);
                     for (let j = 0; j < 4; j++) env[j] = Math.max(env[j], c[j]);
                 }
+                const need = Math.min(0, v22low - pb.min.y);
+                dipBox.v22Low = Math.min(dipBox.v22Low, v22low - pb.min.y);
                 for (let style = 1; style <= 8; style++) for (let k = 0; k < 12; k++) {
                     v[9] = 20 * style + k * 3 * 2 * Math.PI / 12; v[6] = 0;
                     const rest = head(d.mesh, v);
@@ -411,15 +446,17 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
                     V23.bots._boneMatrix(v, 0, PM);
                     const drop = -PM.elements[13];
                     dipBox.cases++;
-                    dipBox.pelvis = Math.max(dipBox.pelvis, drop); dipBox.pelvisMin = Math.min(dipBox.pelvisMin, drop);
-                    dipBox.restFloor = Math.min(dipBox.restFloor, rest[0] - pb.min.y);
-                    if (dip[0] - pb.min.y < dipBox.worstFloor) { dipBox.worstFloor = dip[0] - pb.min.y; dipBox.worstAt = [arch, style, k, aimP, aimY]; }
+                    dipBox.pelvis = Math.max(dipBox.pelvis, drop);
+                    if (Math.abs(aimP) <= 0.06 && !lean) dipBox.pelvisMin = Math.min(dipBox.pelvisMin, drop);
+                    dipBox.dipLow = Math.min(dipBox.dipLow, dip[0] - pb.min.y); dipBox.restLow = Math.min(dipBox.restLow, rest[0] - pb.min.y);
+                    if (rest[0] - pb.min.y - need < dipBox.restFloor) { dipBox.restFloor = rest[0] - pb.min.y - need; dipBox.restAt = [arch, style, k, aimP, aimY, lean, +need.toFixed(4)]; }
+                    if (dip[0] - pb.min.y - need < dipBox.worstFloor) { dipBox.worstFloor = dip[0] - pb.min.y - need; dipBox.worstAt = [arch, style, k, aimP, aimY, lean, +need.toFixed(4)]; }
                     // how far the head reaches out of each side of the proxy, dipped, past the same pose undipped and
                     // past V2.2's head at this aim
                     const a = out1(dip), b = out1(rest);
                     for (let j = 0; j < 4; j++) {
                         const over = a[j] - Math.max(0, b[j], env[j]);
-                        if (a[j] > 0 && over > dipBox.worstSide) { dipBox.worstSide = over; dipBox.sideAt = [arch, style, k, aimP, aimY, j]; }
+                        if (a[j] > 0 && over > dipBox.worstSide) { dipBox.worstSide = over; dipBox.sideAt = [arch, style, k, aimP, aimY, lean, j]; }
                     }
                 }
             }
@@ -478,11 +515,14 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
     // V2.3 (review round 1): the dip is 0.036 m (0.08 m is a maximum): a deeper one took the drawn head out of its box
     assert.ok(r.pelvisDrop > 0.025 && r.pelvisDrop <= 0.081, `the pelvis drops at most 0.08 m (${r.pelvisDrop})`);
     const db = r.dipBox;
-    t.diagnostic(`dip: ${db.cases} cases, the head's lowest point ${(db.worstFloor * 100).toFixed(2)} cm above the proxy floor (at rest ${(db.restFloor * 100).toFixed(2)} cm), pelvis ${db.pelvisMin.toFixed(4)}-${db.pelvis.toFixed(4)} m`);
-    assert.ok(db.cases === 4 * 8 * 12 * 9, `every archetype, style, phase and aim (${db.cases})`);
-    assert.ok(db.worstFloor >= 0, `the dipped head stays above its hit box's floor (${JSON.stringify(db)})`);
+    t.diagnostic(`dip: ${db.cases} cases; the head's lowest point over its floor (cm; the proxy's floor, or V2.2's head's where that is lower): dipped ${(db.worstFloor * 100).toFixed(2)}, at rest ${(db.restFloor * 100).toFixed(2)}; lowest over the proxy floor: dipped ${(db.dipLow * 100).toFixed(2)}, at rest ${(db.restLow * 100).toFixed(2)}, V2.2 ${(db.v22Low * 100).toFixed(2)}; pelvis ${db.pelvisMin.toFixed(4)}-${db.pelvis.toFixed(4)} m`);
+    assert.ok(db.cases === 4 * 10 * 3 * 2 * 8 * 12, `every archetype, aim, lean, style and phase (${db.cases})`);
+    // (1e-5 m: where the guard has taken every idle term away the pose is V2.2's own, up to the Float32 rounding of the
+    // idle phase stored above its style, 20 x style + phase: a few nanometres)
+    assert.ok(db.worstFloor >= -1e-5, `the dipped head stays inside its hit box wherever V2.2's does, and no lower than V2.2's where it does not (${JSON.stringify(db)})`);
+    assert.ok(db.restFloor >= -1e-5, `so does every idle style's rest head (${JSON.stringify(db)})`);
     assert.ok(db.worstSide <= 0.005, `the dipped head reaches no further out of its hit box's sides than undipped or V2.2's own head (${JSON.stringify(db)})`);
-    assert.ok(db.pelvis <= 0.08 && db.pelvisMin > 0.025, `the dip: the pelvis down 0.025-0.08 m (${db.pelvisMin}, ${db.pelvis})`);
+    assert.ok(db.pelvis <= 0.08 && db.pelvisMin > 0.025, `the dip: the pelvis down at most 0.08 m, and more than 0.025 m in a level fight (${db.pelvisMin}, ${db.pelvis})`);
     // the drawn head (its geometry's box, posed by the mirror) keeps its centre inside the head hit box (0.6 m about
     // (0, 1.9, 0)) and moves at most 0.1 m down and 0.06 m sideways or forward from where it stands at rest
     const [x0, y0, z0, x1, y1, z1] = r.headBox, rest = r.headRest;
@@ -595,18 +635,27 @@ const DEATH = ({ style, ea, zone, slot, gen }) => {
     };
 };
 
-test('death styles: five, deterministic, 90-300 ticks, lying on the floor, V2.2\'s end conditions, in both looks; the dissolve ends before the sink does', { timeout: 600000 }, async (t) => {
+test('death styles: five, deterministic, 90-300 ticks, lying on the floor, V2.2\'s end conditions, in both looks, for head, torso and legs kills; the dissolve ends before the sink does', { timeout: 900000 }, async (t) => {
     const { page: pg, evaluate, errors } = await page();
     await pg.evaluate((src) => { window.__death = eval('(' + src + ')'); }, DEATH.toString());
     await evaluate(() => { __setup(4); __idSet('on'); });
     const names = await evaluate(() => V23.bots._styles);
     assert.deepEqual(names, ['fallAway', 'kneeCrumple', 'backSnap', 'spinDrop', 'sideSlump']);
-    const results = {};
-    for (const ea of [false, true]) {
+    // V2.3 (review round 2): V2.2's own Enhanced Animations topple (identity off) for each zone: EA fallAway is that
+    // topple, so its drawn body goes no lower than V2.2's (a legs kill's buckled knees dip a boot's toe in V2.2 too)
+    await evaluate(() => __idSet('off'));
+    const v22 = {};
+    for (const zone of [0, 1, 2]) v22[zone] = await evaluate((o) => __death(o), { style: 0, ea: true, zone, slot: 0 });
+    await evaluate(() => __idSet('on'));
+    const results = {}, lows = [];
+    // V2.3 (review round 2): every zone (head 0, torso 1, legs 2): the kill's own reaction (a snap, a buckle) and the
+    // zone's place in the style hash
+    for (const zone of [0, 1, 2]) for (const ea of [false, true]) {
         for (let style = 0; style < 5; style++) {
-            const r = await evaluate((o) => __death(o), { style, ea, zone: 1, slot: 0 });
-            results[(ea ? 'ea-' : 'classic-') + style] = r;
-            const tag = `${ea ? 'EA' : 'classic'} ${names[style]}`;
+            const r = await evaluate((o) => __death(o), { style, ea, zone, slot: 0 });
+            results[(ea ? 'ea-' : 'classic-') + style + (zone === 1 ? '' : '-z' + zone)] = r;
+            const tag = `${ea ? 'EA' : 'classic'} ${names[style]} (zone ${zone})`;
+            lows.push(`${ea ? 'EA' : 'cl'}${style}z${zone} ${r.minLie.toFixed(3)}/${r.minAll.toFixed(3)}`);
             assert.equal(r.name, names[style], `${tag}: the style chosen by the hash`);
             assert.ok(r.ticks > 90 && r.ticks < 300, `${tag}: down and cleared in 90-300 ticks (${r.ticks}; ${JSON.stringify({ t: r.t, lieT: r.lieT, baseY: r.baseY, done: r.done, gen: r.gen, ra: r.renderActive, last: r.trace[r.trace.length - 1] })})`);
             assert.ok(r.done && !r.renderActive, `${tag}: ends (done, renderActive false)`);
@@ -616,9 +665,15 @@ test('death styles: five, deterministic, 90-300 ticks, lying on the floor, V2.2\
                 // V2.2's: the rifle, held out in front, goes through the floor as the body tips onto it. Its origin rests
                 // on the floor (design 9.8's lyingY, bot-anim's number)
                 assert.ok(r.minLieY >= 0, `${tag}: lies on the floor (lying y ${r.minLieY})`);
+            } else if (style === 0) {
+                // EA fallAway: V2.2's own topple and limbs (the V2.3 stagger fades out in 0.12 s): no lower than V2.2's
+                assert.ok(r.minLieY >= 0, `${tag}: lies on the floor (lying y ${r.minLieY})`);
+                assert.ok(r.minLie >= Math.min(-0.02, v22[zone].minLie - 0.002) && r.minAll >= Math.min(-0.03, v22[zone].minAll - 0.002),
+                    `${tag}: no lower than V2.2's own topple (${r.minLie}/${r.minAll} vs V2.2 ${v22[zone].minLie}/${v22[zone].minAll})`);
             } else {
-                assert.ok(r.minLie >= -0.02, `${tag}: lies on the floor, not through it (lowest drawn point ${r.minLie})`);
-                assert.ok(r.minAll >= -0.03, `${tag}: never through the floor while falling (lowest drawn point ${r.minAll})`);
+                // styles 1-4: exact support tables of the pose drawn (V2.3, review round 2: the kill's reaction included)
+                assert.ok(r.minLie >= -0.005, `${tag}: lies on the floor, not through it (lowest drawn point ${r.minLie})`);
+                assert.ok(r.minAll >= -0.005, `${tag}: never through the floor while falling (lowest drawn point ${r.minAll})`);
             }
             assert.ok(r.uprightEnd < 0.35, `${tag}: lying down at the end (up.y ${r.uprightEnd})`);
             assert.ok(r.respawnIn > 9000 && r.respawnIn <= 10000, `${tag}: the 10 s respawn is scheduled (${r.respawnIn} ms left)`);
@@ -628,25 +683,33 @@ test('death styles: five, deterministic, 90-300 ticks, lying on the floor, V2.2\
             assert.ok(r.dissolveDone > 0 && r.dissolveDone < r.ticks, `${tag}: the dissolve finishes (tick ${r.dissolveDone}) before the sink ends (tick ${r.ticks})`);
         }
     }
+    t.diagnostic(`lowest drawn point lying/falling (m): ${lows.join(', ')}; V2.2's EA topple by zone: ${[0, 1, 2].map((z) => v22[z].minLie.toFixed(3) + '/' + v22[z].minAll.toFixed(3)).join(', ')}`);
     // the same slot, generation, zone and side: the same death, tick for tick
-    for (const ea of [false, true]) for (const style of [1, 3]) {
-        const a = results[(ea ? 'ea-' : 'classic-') + style];
-        const b = await evaluate((o) => __death(o), { style, ea, zone: 1, slot: 0, gen: a.gen });
+    for (const ea of [false, true]) for (const [style, zone] of [[1, 1], [3, 1], [2, 2], [4, 0]]) {
+        const a = results[(ea ? 'ea-' : 'classic-') + style + (zone === 1 ? '' : '-z' + zone)];
+        const b = await evaluate((o) => __death(o), { style, ea, zone, slot: 0, gen: a.gen });
         assert.equal(b.name, a.name);
-        assert.deepEqual(b.trace, a.trace, `${ea ? 'EA' : 'classic'} ${a.name}: deterministic`);
+        assert.deepEqual(b.trace, a.trace, `${ea ? 'EA' : 'classic'} ${a.name} (zone ${zone}): deterministic`);
     }
+    // the zone takes part in the style's hash: the same slot and side give other styles' generations for other zones
+    const gens = [0, 1, 2].map((z) => results['classic-3' + (z === 1 ? '' : '-z' + z)].gen);
+    t.diagnostic(`spinDrop's generations by zone: ${gens}`);
+    const zoneHash = await evaluate(() => { let n = 0; for (let g = 0; g < 200; g++) if (V23.bots._styleOf(0, g, 0, 1) !== V23.bots._styleOf(0, g, 2, 1)) n++; return n; });
+    assert.ok(zoneHash > 100, `a head kill and a legs kill of the same life mostly fall differently (${zoneHash} of 200)`);
     // the five styles move differently
     const sig = (r) => JSON.stringify(r.trace[40].slice(3));
     assert.equal(new Set([0, 1, 2, 3, 4].map((s) => sig(results['classic-' + s]))).size, 5, 'five different motions (classic)');
     // fallAway is V2.2's own topple, run by V2.2's code: classic, rotation.x tips to LIE with the random spin roll and
     // the 0.3 sin lift (bot-anim's numbers); Enhanced Animations, the fall away from the shot (eaAX / eaAZ, eaLift)
-    for (const ea of [false, true]) {
-        const fa = results[(ea ? 'ea-' : 'classic-') + 0];
-        assert.ok(fa.v22dev < 1e-9, `${ea ? 'EA' : 'classic'} fallAway: V2.2's topple pose every tick (largest difference ${fa.v22dev})`);
+    for (const zone of [0, 1, 2]) for (const ea of [false, true]) {
+        const fa = results[(ea ? 'ea-' : 'classic-') + 0 + (zone === 1 ? '' : '-z' + zone)];
+        assert.ok(fa.v22dev < 1e-9, `${ea ? 'EA' : 'classic'} fallAway (zone ${zone}): V2.2's topple pose every tick (largest difference ${fa.v22dev})`);
         assert.ok(ea || fa.roll > 0, `classic fallAway: with V2.2's spin roll (${fa.roll})`);
     }
     // the other styles are not V2.2's topple
-    for (const ea of [false, true]) for (let style = 1; style < 5; style++) assert.ok(results[(ea ? 'ea-' : 'classic-') + style].v22dev > 1e-3, `${ea ? 'EA' : 'classic'} ${names[style]}: its own motion`);
+    for (const zone of [0, 1, 2]) for (const ea of [false, true]) for (let style = 1; style < 5; style++) {
+        assert.ok(results[(ea ? 'ea-' : 'classic-') + style + (zone === 1 ? '' : '-z' + zone)].v22dev > 1e-3, `${ea ? 'EA' : 'classic'} ${names[style]} (zone ${zone}): its own motion`);
+    }
     const stats = await evaluate(() => V23.bots._motion);
     assert.ok(stats.embers > 50, `embers rose from the dissolving bodies (${stats.embers})`);
     await programsNote(t);
