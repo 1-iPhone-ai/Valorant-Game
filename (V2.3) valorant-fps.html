@@ -3587,6 +3587,10 @@
         .agent-picker-header { padding: 10px 14px; }
         .agent-picker-body { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(220px, 30%) minmax(0, 1fr) 320px; gap: 12px; overflow: hidden; }
         #agent-stage { border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); box-sizing: border-box; }
+        /* V2.3 (EP-B): the picker's cell until the stage pass first draws in it (the open's own frame: the pass measures the
+           cell a frame later, from the layout the browser made): the slate the pass clears it to, so that first frame never
+           shows the world through the cell and no stage is drawn in another rect */
+        body.v23-stage-wait #agent-stage { background: #0a0f17; }
         .agent-picker-grid { max-height: none; min-height: 0; height: 100%; box-sizing: border-box; align-content: start; padding: 8px; overflow-y: auto; overflow-x: hidden; }
         /* V2.3: the inspector is a column: the agent's name, role and passive, then the 4 preview rows, which scroll on their
            own when the panel is short, then LOCK IN, always in view below them and never over a row */
@@ -70613,8 +70617,13 @@
                 // in play, the HUD pieces hidden because they sit under the see-through stage cell (hudKey: the cell and view
                 // they were measured for)
                 hud: [], hudKey: '',
-                // in play, the picker's top inset under the HUD's top bar (CSS px; see pickerTop)
-                picTop: -1,
+                // in play, the picker's top inset under the HUD's top bar (CSS px; see pickerTop); V2.3 (EP-B): the bar's bottom as
+                // last measured (-1 not yet), so the open writes the inset before the browser lays the picker out
+                picTop: -1, barBottom: -1,
+                // V2.3 (EP-B): the open's measure waits a frame (measureWait); the header's hit-test rounds follow the HUD walk,
+                // a frame apart (header); the canvas rect kept until a resize (cr, crDirty); the picker cell's placeholder class
+                // on until the pass first draws (waitCls)
+                measureWait: false, header: null, cr: null, crDirty: true, waitCls: false,
                 // the rect (CSS px, relative to the canvas) and the elements it comes from
                 rect: { x: 0, y: 0, w: 0, h: 0, ok: false }, canvas: { w: 1, h: 1 }, rectDirty: true, ro: null, el: null,
                 // preview and MVP pose
@@ -70798,9 +70807,15 @@
             function stageEls() { return hasDom() ? [document.getElementById('agent-stage'), document.getElementById('mm-stage')].filter(Boolean) : []; }
             function bindDom() {
                 if (!hasDom()) return;
-                const dirty = () => { S.rectDirty = true; };
+                // V2.3 (EP-B): the canvas rect is read again after any of these too (canvasRect)
+                const dirty = () => { S.rectDirty = true; S.crDirty = true; };
                 if (typeof ResizeObserver === 'function') {
-                    S.ro = new ResizeObserver(dirty);
+                    // V2.3 (EP-B): the observer runs after the browser's layout, so the top bar's bottom is read here for free
+                    // (S.barBottom: the picker's open writes its inset from it, pickerTopAtOpen)
+                    S.ro = new ResizeObserver((entries) => {
+                        dirty();
+                        for (const e of entries) if (e.target && e.target.id === 'tactical-top-bar') { const r = e.target.getBoundingClientRect(); S.barBottom = r.width > 0 && r.height > 0 ? r.bottom : 0; }
+                    });
                     for (const el of stageEls()) S.ro.observe(el);
                     // V2.3: the HUD's top bar too: in play the picker starts below it (pickerTop), so a change of its height
                     // (a second line, HUD Size) moves the cell
@@ -70980,9 +70995,26 @@
                 if (S.ctx.picker && !(typeof mainMenu !== 'undefined' && mainMenu.open)) {
                     const bar = document.getElementById('tactical-top-bar');
                     const r = bar && bar.getClientRects().length ? bar.getBoundingClientRect() : null;
+                    S.barBottom = r && r.width > 0 && r.height > 0 ? r.bottom : 0;
                     if (r && r.width > 0 && r.height > 0 && r.bottom > 0) top = Math.min(Math.ceil(r.bottom) + 4, Math.floor(window.innerHeight * 0.4));
                 }
                 if (top !== S.picTop) { S.picTop = top; ov.style.setProperty('--v23-picker-top', top + 'px'); }
+            }
+            // V2.3 (EP-B): the picker's top inset written at the open, before the browser lays the picker out, from the bar's
+            // bottom as last measured (S.barBottom: the previous measure, or the observer's note of the bar's size): a write
+            // only, no read, so the open forces no layout (the first measure, a frame later, reads the bar again and corrects
+            // it if it moved)
+            function pickerTopAtOpen() {
+                const ov = document.getElementById('agent-picker-overlay');
+                if (!ov || S.barBottom < 0) return;
+                const top = S.barBottom > 0 && !(typeof mainMenu !== 'undefined' && mainMenu.open) ? Math.min(Math.ceil(S.barBottom) + 4, Math.floor(window.innerHeight * 0.4)) : 0;
+                if (top !== S.picTop) { S.picTop = top; ov.style.setProperty('--v23-picker-top', top + 'px'); }
+            }
+            // V2.3 (EP-B): the canvas's client rect, kept until a resize (or the observer) marks it stale: the canvas is laid
+            // out once, so measure() reads it only after a change
+            function canvasRect() {
+                if (S.crDirty || !S.cr) { const cr = renderer.domElement.getBoundingClientRect(); S.cr = { left: cr.left, top: cr.top, width: cr.width, height: cr.height }; S.crDirty = false; }
+                return S.cr;
             }
             function measure() {
                 S.rectDirty = false;
@@ -71005,7 +71037,7 @@
                         if (sr.height > 0 && sr.left <= mid && sr.right >= mid && sr.top > r.top + 40 && sr.top - 6 < r.bottom) R.h = Math.max(0, sr.top - 6 - r.top);
                     }
                 }
-                const cr = renderer.domElement.getBoundingClientRect();
+                const cr = canvasRect();
                 S.canvas.w = cr.width || window.innerWidth; S.canvas.h = cr.height || window.innerHeight;
                 R.x -= cr.left; R.y -= cr.top;
                 // clipped to the canvas
@@ -71014,6 +71046,9 @@
                 // V2.3: a rect too small to frame a 2.15 m figure is not drawn (the menu's cell cut to nothing on a short
                 // portrait screen, where the menu column fills the view)
                 R.ok = R.w >= 40 && R.h >= 60;
+                // V2.3 (EP-B): the HUD over the cell judged with the rect (its reads follow these, before any write, then one
+                // batch of writes), so the first frame that draws the stage has it hidden; the tabs-and-CLOSE hit tests on
+                // the frames after (headerClear)
                 hudUnderStage();
             }
             // V2.3: in play, the picker's stage cell is see-through and the stage pass draws into the canvas, under every DOM
@@ -71030,7 +71065,8 @@
             // slot of the bar at the cell's edge, the crosshair's top line on a portrait screen). The picker's own controls come
             // first too: the picker starts below the HUD's top bar (pickerTop), and a HUD piece that still takes the clicks
             // over the role tabs or CLOSE (the minimap over the tabs' second line at 960x540 and 1024x600, as in V2.2) is
-            // hidden whole as well (see headerClear).
+            // hidden whole as well (see headerClear). V2.3 (EP-B): the walk only reads; the pieces it finds are hidden in one
+            // batch after it, and the header's hit tests come on the next frame
             function hudUnderStage() {
                 if (!hasDom() || !S.ctx.picker || !S.rect.ok || (typeof mainMenu !== 'undefined' && mainMenu.open)) { clearHud(); return; }
                 const root = document.getElementById('ui-root'), cell = S.el;
@@ -71039,34 +71075,46 @@
                 // V2.3: the same cell in the same view (a scroll of the roster marks the rect dirty too): nothing to redo
                 const key = Math.round(c.left) + ',' + Math.round(c.top) + ',' + Math.round(c.width) + ',' + Math.round(c.height) + ',' + vw + ',' + vh;
                 if (key === S.hudKey) return;
-                clearHud();
-                S.hudKey = key;
+                const hide = [];
                 const walk = (el, depth) => {
                     if (el.id === 'agent-picker-overlay' || el.id === 'settings-panel' || el.id === 'main-menu') return;
                     const r = el.getBoundingClientRect();
                     const ox = Math.min(r.right, c.right) - Math.max(r.left, c.left), oy = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top);
                     const area = r.width * r.height, part = ox > 0 && oy > 0 && area > 0 ? ox * oy / area : 0, full = r.width >= vw * 0.9 && r.height >= vh * 0.9;
-                    if (full ? el.children.length > 0 : (part >= 0.25 && !(part < 0.5 && r.width >= vw * 0.6))) { el.classList.add('v23-under-stage'); S.hud.push(el); return; }
+                    if (full ? el.children.length > 0 : (part >= 0.25 && !(part < 0.5 && r.width >= vw * 0.6))) { hide.push(el); return; }
                     if (!full && depth < 3) for (const k of el.children) walk(k, depth + 1);
                 };
+                // (the walk reads the layout with the pieces hidden at the last measure shown again: their boxes are the same,
+                // visibility does not move them)
                 for (const el of root.children) walk(el, 0);
-                headerClear(root, vw, vh);
+                clearHud();
+                S.hudKey = key;
+                for (const el of hide) { el.classList.add('v23-under-stage'); S.hud.push(el); }
+                S.header = { root: root, vw: vw, vh: vh, pts: null, round: 0 };
             }
             // V2.3: the role tabs' row (every point along each line of it, whatever its scroll) and CLOSE are hit-tested
             // (elementFromPoint, which honours pointer-events): a HUD piece that takes a click there is hidden whole (the
             // hit's ancestor just under #ui-root, one level deeper while that is a full-screen layer or a row wider than
             // 60% of the view), then the point is tested again. The full-screen washes are never hidden; the settings panel
-            // and the main menu are not HUD
-            function headerClear(root, vw, vh) {
+            // and the main menu are not HUD. V2.3 (EP-B): one round a frame, from the frame after the walk: every point
+            // tested (reads), then the pieces found hidden in one batch; the points that found one are tested again the next
+            // frame, up to 4 rounds (V2.2's up to 4 tests a point)
+            function headerClear() {
+                const H = S.header;
+                if (!H) return;
+                const root = H.root, vw = H.vw, vh = H.vh;
                 const ov = document.getElementById('agent-picker-overlay'), row = ov && ov.querySelector('.agent-role-tabs'), close = document.getElementById('agent-picker-close-btn');
-                if (!row) return;
-                const pts = [], rr = row.getBoundingClientRect(), x0 = Math.max(0, rr.left + 4), x1 = Math.min(vw, rr.right - 4), ys = [];
-                for (const t of row.children) {
-                    const q = t.getBoundingClientRect(), y = Math.round(q.top + q.height / 2);
-                    if (q.height > 0 && y >= Math.max(0, rr.top) && y <= Math.min(vh, rr.bottom) && ys.indexOf(y) < 0) ys.push(y);
+                if (!row || !S.ctx.picker) { S.header = null; return; }
+                if (!H.pts) {
+                    const pts = [], rr = row.getBoundingClientRect(), x0 = Math.max(0, rr.left + 4), x1 = Math.min(vw, rr.right - 4), ys = [];
+                    for (const t of row.children) {
+                        const q = t.getBoundingClientRect(), y = Math.round(q.top + q.height / 2);
+                        if (q.height > 0 && y >= Math.max(0, rr.top) && y <= Math.min(vh, rr.bottom) && ys.indexOf(y) < 0) ys.push(y);
+                    }
+                    for (const y of ys) for (let x = x0; x <= x1; x += 12) pts.push(x, y);
+                    if (close) { const q = close.getBoundingClientRect(); if (q.width > 0 && q.height > 0) pts.push(q.left + q.width / 2, q.top + q.height / 2); }
+                    H.pts = pts;
                 }
-                for (const y of ys) for (let x = x0; x <= x1; x += 12) pts.push(x, y);
-                if (close) { const q = close.getBoundingClientRect(); if (q.width > 0 && q.height > 0) pts.push(q.left + q.width / 2, q.top + q.height / 2); }
                 const pieceOf = (t) => {
                     const chain = [];
                     for (let e = t; e && e !== root; e = e.parentElement) chain.push(e);
@@ -71081,16 +71129,18 @@
                     }
                     return null;
                 };
-                for (let i = 0; i < pts.length; i += 2) {
-                    for (let k = 0; k < 4; k++) {
-                        const t = document.elementFromPoint(pts[i], pts[i + 1]);
-                        if (!t || (ov && ov.contains(t))) break;
-                        const e = pieceOf(t);
-                        if (!e || e.classList.contains('v23-under-stage')) break;
-                        e.classList.add('v23-under-stage');
-                        S.hud.push(e);
-                    }
+                const found = [], again = [];
+                for (let i = 0; i < H.pts.length; i += 2) {
+                    const t = document.elementFromPoint(H.pts[i], H.pts[i + 1]);
+                    if (!t || (ov && ov.contains(t))) continue;
+                    const e = pieceOf(t);
+                    if (!e || e.classList.contains('v23-under-stage')) continue;
+                    if (found.indexOf(e) < 0) found.push(e);
+                    again.push(H.pts[i], H.pts[i + 1]);
                 }
+                for (const e of found) { e.classList.add('v23-under-stage'); S.hud.push(e); }
+                H.round++;
+                if (found.length && H.round < 4) H.pts = again; else S.header = null;
             }
             function clearHud() {
                 for (const el of S.hud) el.classList.remove('v23-under-stage');
@@ -71780,7 +71830,8 @@
                 restoreLights();
                 clearHud();
                 S.beatT0 = -1; S.beatW = 0; S.padRX = 0; S.padRY = 0; S.spin = 0; S.reset = null; S.ws = false; S.lockFl = false; S.riftYaw = 0;
-                if (hasDom()) document.body.classList.remove('v23-stage-on', 'v23-picker');
+                if (hasDom()) document.body.classList.remove('v23-stage-on', 'v23-picker', 'v23-stage-wait');
+                S.waitCls = false; S.measureWait = false; S.header = null;
                 S.active = false;
                 S.stats.closes++;
                 S.root.visible = false;
@@ -71796,6 +71847,7 @@
                 if (!anyCtx() && S.active) deactivate();
             }
             function pickerOpened() {
+                if (hasDom()) pickerTopAtOpen();   // V2.3 (EP-B): a write, before the browser lays the picker out
                 hideGun();
                 // V2.3: no jump queued behind the picker: Space held when it opened is let go (design 6.5)
                 if (game.keys) game.keys.space = false;
@@ -71922,7 +71974,13 @@
                 S.stats.frames++;
                 guard();
                 if (!S.active) return;
-                if (S.rectDirty) measure();
+                // V2.3 (EP-B): no forced style or layout in the frame an open made the rect dirty: the open's DOM is not laid out
+                // yet, so a read here would force that layout inside animate (the gate measured 17-30 ms there); the frame
+                // after reads it from the layout the browser made, and until then the pass draws nothing (no stage in a wrong
+                // rect; the picker's cell shows its slate placeholder). The HUD walk comes with the measure, the header's hit
+                // tests on the frames after, each reading first and writing after (measure, hudUnderStage, headerClear)
+                if (S.rectDirty) { if (S.measureWait) { S.measureWait = false; S.rect.ok = false; } else measure(); }
+                else if (S.header) headerClear();
                 // V2.3: a lock-in flourish only where the stage is still on screen after the lock (see close('locked'))
                 if (S.lockFl) { S.lockFl = false; if (S.ctx.picker || S.ctx.menu) playLockIn(); }
                 if (S.pose) S.pose.t += dt;
@@ -71960,6 +72018,8 @@
                             R.setClearColor(_cc0, a0);
                         } else R.clearDepth();
                         R.render(S.scene, S.cam);
+                        // V2.3 (EP-B): the pass is in its rect: the picker cell's placeholder goes
+                        if (S.waitCls) { S.waitCls = false; document.body.classList.remove('v23-stage-wait'); }
                     } finally {
                         R.setScissorTest(st0);
                         R.setScissor(_sc0);
@@ -71997,6 +72057,11 @@
                     else return null;
                     if ((ctx === 'menu' || ctx === 'picker') && S.pose) { S.pose = null; S.ctx.mvp = false; }
                     S.rectDirty = true;
+                    // V2.3 (EP-B): a menu or picker open is measured on the next frame (frame); the picker's cell shows a slate
+                    // placeholder (CSS SHOWROOM) until the pass draws there, so its first visible frame never shows the world
+                    // through it nor a stage in another rect
+                    if (ctx === 'menu' || ctx === 'picker') S.measureWait = true;
+                    if (ctx === 'picker' && hasDom() && !S.waitCls) { S.waitCls = true; document.body.classList.add('v23-stage-wait'); }
                     if (!S.active) activate();
                     else if (ctx === 'picker' || ctx === 'menu') showAgent(idFor(), ctx === 'picker');
                     return null;
