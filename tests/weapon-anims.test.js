@@ -208,6 +208,11 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             const partId = { bucky: 'pump', operator: 'bolt', marshal: 'bolt', vandal: 'charge', judge: 'charge', ares: 'charge', odin: 'charge', outlaw: 'barrel' }[gun];
             const part = partId ? (V23.vm._parts(partId) || [])[0] : null;
             const partAt = part ? new THREE.Vector3(part.rest[0], part.rest[1], part.rest[2]) : null;
+            // (the hand on the part: the Bucky's pump stroke, the Vandal's charging handle; their gap along the gun, in the
+            // gun's own space, over the stroke)
+            const withHand = ammo === 0 ? { bucky: [0.765, 0.845], vandal: [0.82, 0.88] }[gun] : null;
+            const inv = new THREE.Matrix4(), hl = new THREE.Vector3();
+            res.gap = withHand ? [Infinity, -Infinity, 0] : null;
             let shells0 = 0;
             const path = __path((t) => { const p = (t - T) / c.dur; return p > 0 && p < 1 && Math.round(p * 100) % 10 === 0 ? 1 : null; });
             let last = '', hp = null, hq = null;
@@ -231,6 +236,12 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 if (ns < shells0) res.pushes++;
                 shells0 = ns; res.shellsMax = Math.max(res.shellsMax, ns);
                 if (R && R.mag && R.mag.visible && V23.vm.state.phase === 'G') res.magMoved = Math.max(res.magMoved, +R.mag.position.distanceTo(R.restP).toFixed(4));
+                const pp = (t - T) / c.dur;
+                if (withHand && part && pp >= withHand[0] && pp <= withHand[1] && V23.vm.state.handOn) {
+                    hl.copy(castFX.group.position).applyMatrix4(inv.compose(m.position, m.quaternion, m.scale).invert());
+                    const gz = hl.z - part.m.position.z;
+                    res.gap[0] = Math.min(res.gap[0], gz); res.gap[1] = Math.max(res.gap[1], gz); res.gap[2]++;
+                }
                 if (part) res.part = Math.max(res.part, +Math.max(part.m.position.distanceTo(partAt), Math.abs(part.m.rotation.x - part.rest[3]), Math.abs(part.m.rotation.z - part.rest[5])).toFixed(4));
             });
             res.partRest = part ? (part.m.position.x === part.rest[0] && part.m.position.y === part.rest[1] && part.m.position.z === part.rest[2] && part.m.rotation.x === part.rest[3] && part.m.rotation.z === part.rest[5]) : null;
@@ -713,6 +724,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             // test): out with the hand and back exactly
             if (g.tac.partRest !== null) for (const k of ['tac', 'tac2', 'empty']) assert.equal(g[k].partRest, true, `${gun} ${k}: its moving part back at rest exactly`);
             if (gun === 'bucky') assert.ok(g.empty.part > 0.07 && g.tac.part === 0, `Bucky: the pump racks on the empty reload only (${g.tac.part}, ${g.empty.part})`);
+            if (gun === 'bucky' || gun === 'vandal') assert.ok(g.empty.gap[2] >= 3 && g.empty.gap[1] - g.empty.gap[0] < 1e-6, `${gun}: the hand and its part move together over the stroke (their gap along the gun ${JSON.stringify(g.empty.gap)})`);
             if (gun === 'operator' || gun === 'marshal') assert.ok(g.tac.part > 1 && g.empty.part > 1, `${gun}: the bolt lifts on both reloads (${g.tac.part}, ${g.empty.part})`);
             if (['vandal', 'judge', 'ares', 'odin'].includes(gun)) assert.ok(g.empty.part > 0.07 && g.tac.part === 0, `${gun}: the charging handle comes back on the empty reload only (${g.tac.part}, ${g.empty.part})`);
             if (gun === 'outlaw') assert.ok(g.tac.part > 0.2 && g.empty.part > g.tac.part, `Outlaw: its barrels drop open, wider after both (${g.tac.part}, ${g.empty.part})`);
