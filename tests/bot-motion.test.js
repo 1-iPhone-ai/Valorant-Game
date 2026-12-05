@@ -1016,3 +1016,61 @@ test('the arms and the rifle stay clear of the drawn head through every code 7-1
     for (const key in r.worst) assert.ok(r.worst[key].hand <= 0, `code ${key}: the left forearm and hand stay outside the head's hit box (${r.worst[key].hand.toFixed(3)} m at ${JSON.stringify(r.at[key + 'hand'])})`);
     assert.deepEqual(errors, []);
 });
+
+// V2.3 (lane, L5): BOTMOTION reaches the other blocks only through contract v1's two M2 additive entries: a windup's kind
+// through V23.util.windupOf(slot) (a copy of BOTUTIL's record; BOTMOTION never reads V23.util._w), and a kill through
+// V23.bots.motionKilled, which BOTKIT's own onKilled calls last (nothing wraps onKilled)
+test('contract hooks (lane, L5): a windup\'s kind only through V23.util.windupOf, a kill only through V23.bots.motionKilled (BOTKIT\'s onKilled, unwrapped)', { timeout: 300000 }, async () => {
+    const { evaluate, errors } = await page();
+    const r = await evaluate(() => {
+        __setup(4);
+        __idSet('on');
+        enhancedAnim.set(true);
+        const U = V23.util, B = V23.bots, sp = __spots([12])[0];
+        const e = enemyObjects[0];
+        activateEnemy(e, sp[0], 0, sp[1], 'armored');
+        const out = { copy: null, none: null, variants: {}, decoy: null, killed: null, zone: null, own: null };
+        // windupOf: null for a slot that never had a windup, else a copy of the record's four fields
+        out.none = U.windupOf(999);
+        const w = U._w[e.slot] || null;
+        const got = U.windupOf(e.slot);
+        out.copy = w ? (got !== w && JSON.stringify(Object.keys(got)) === JSON.stringify(['on', 'gen', 'code', 'kind'])) : got === null;
+        // the variant a code-7 windup shows, by the kind windupOf reports (BOTMOTION reads nothing else): BOTUTIL's record
+        // says 'flash' meanwhile, so a read of _w would show the throw for every kind
+        const realOf = U.windupOf, saved = U._w[e.slot];
+        U._w[e.slot] = { on: true, enemy: e, gen: e.generation, code: 7, kind: 'flash' };
+        try {
+            for (const kind of ['slow', 'smoke', 'peekFlash', 'flash']) {
+                U.windupOf = (slot) => slot === e.slot ? { on: true, gen: e.generation, code: 7, kind } : realOf.call(U, slot);
+                B.windup(e, 7, 0);
+                out.variants[kind] = e.v23m ? e.v23m.wv : null;
+                B.windup(e, 0, 0);
+            }
+            // a record of an earlier life is not this windup's: the archetype's fallback (an armored bot throws)
+            U.windupOf = (slot) => ({ on: true, gen: e.generation - 1, code: 7, kind: 'smoke' });
+            B.windup(e, 7, 0);
+            out.decoy = e.v23m ? e.v23m.wv : null;
+            B.windup(e, 0, 0);
+        } finally {
+            U.windupOf = realOf;
+            if (saved === undefined) delete U._w[e.slot]; else U._w[e.slot] = saved;
+        }
+        // a kill: BOTKIT's onKilled is BOTKIT's own and calls motionKilled once, last, with the same arguments
+        const realKilled = B.motionKilled, calls = [];
+        B.motionKilled = function (en, zone, src) { calls.push([en === e, zone, src]); return realKilled.apply(this, arguments); };
+        try { B.onKilled(e, 'legs', 'Vandal'); } finally { B.motionKilled = realKilled; }
+        out.killed = calls;
+        out.zone = e.v23m ? [e.v23m.kZone, e.v23m.kGen === e.generation] : null;
+        out.own = !/kitKilled/.test(String(B.onKilled)) && /motionKilled\(/.test(String(B.onKilled));
+        e.isActive = false; e.hit = true; e.renderActive = false; e.mesh.visible = false;
+        return out;
+    });
+    assert.equal(r.none, null, 'windupOf: null for a slot with no record');
+    assert.equal(r.copy, true, 'windupOf: a copy with { on, gen, code, kind } (never the record itself)');
+    assert.deepEqual(r.variants, { slow: 1, smoke: 1, peekFlash: 0, flash: 0 }, 'the variant follows windupOf\'s kind: slow and smoke lob, peekFlash and flash throw (BOTUTIL\'s _GEST_AGENT / _GEST names)');
+    assert.equal(r.decoy, 0, 'a record of another life is ignored (the armored bot\'s fallback, the throw)');
+    assert.deepEqual(r.killed, [[true, 'legs', 'Vandal']], 'BOTKIT\'s onKilled calls motionKilled once with its arguments');
+    assert.deepEqual(r.zone, [2, true], 'BOTMOTION\'s motionKilled records the kill\'s zone (legs 2) for this life');
+    assert.equal(r.own, true, 'onKilled is BOTKIT\'s own (no wrapper)');
+    assert.deepEqual(errors, []);
+});

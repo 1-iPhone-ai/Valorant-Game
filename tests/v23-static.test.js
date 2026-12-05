@@ -925,3 +925,29 @@ test('lane L1: the minimap\'s slow ring; only BOTUTIL writes a bot hazard\'s typ
     assert.ok(SRC.includes("ctx.strokeStyle = hz.type === 'flash' ? '#fbbf24' : (hz.type === 'sonar' ? '#38bdf8' : (hz.type === 'slow' ? '#7dd3fc' : '#ff4655'));"), 'the minimap\'s ring stroke: V2.2\'s, slow cold');
     assert.ok(SRC.includes("ctx.fillStyle = hz.type === 'mortar' ? 'rgba(255, 70, 85, 0.24)' : (hz.type === 'smoke' ? 'rgba(153, 27, 27, 0.36)' : (hz.type === 'slow' ? 'rgba(14, 165, 233, 0.22)' : 'rgba(251, 191, 36, 0.22)'));"), 'the minimap\'s ring fill: V2.2\'s, slow cold');
 });
+
+// V2.3 (lane, L5): contract v1's M2 additive entries for BOTMOTION's two reaches into other blocks (still version 1):
+// V23.util.windupOf and V23.bots.motionKilled, in api and in v1; BOTMOTION never reads V23.util._w and never wraps
+// onKilled; BOTKIT's onKilled calls motionKilled last and defines it as a no-op
+test('lane L5: V23.util.windupOf and V23.bots.motionKilled recorded (M2 additive) and BOTMOTION\'s only reaches', () => {
+    const c = loadContract();
+    assert.equal(c.version, 1, 'additive entries keep contract v1');
+    const code = (bn) => { const b = JS.blocks.find((x) => x.name === bn); assert.ok(b, bn); return SCAN.codeOnly.slice(b.start, b.end); };
+    assert.equal(c.api.util.windupOf, 'windupOf(slot) -> obj', 'api.util.windupOf');
+    assert.equal(c.api.bots.motionKilled, 'motionKilled(enemy, hitZone, source) -> void', 'api.bots.motionKilled');
+    for (const k of ['windupOf', 'motionKilled']) assert.ok(typeof c.v1[k] === 'string' && c.v1[k].startsWith('(M2 additive) '), `v1.${k} is an M2 additive entry`);
+    assert.ok(c.v1.windupOf.includes('V23.util.windupOf(slot) -> { on, gen, code, kind } | null'), 'v1.windupOf names its signature');
+    assert.ok(c.v1.motionKilled.includes('V23.bots.motionKilled(enemy, hitZone, source) -> void'), 'v1.motionKilled names its signature');
+    const of = findDef(['BOTUTIL'], 'windupOf');
+    assert.equal(of.length, 1, 'BOTUTIL defines windupOf once');
+    assert.ok(/return w \? \{ on: !!w\.on, gen: w\.gen, code: w\.code, kind: w\.kind \} : null;$/.test(of[0].body), 'windupOf returns a copy of the four fields, or null');
+    const kitKilled = findDef(['BOTKIT'], 'onKilled'), kitMotion = findDef(['BOTKIT'], 'motionKilled'), motionSet = findDef(['BOTMOTION'], 'motionKilled');
+    assert.equal(kitKilled.length, 1, 'BOTKIT defines onKilled once');
+    assert.ok(/V23\.bots\.motionKilled\(enemy, hitZone, source\);\s*return null;$/.test(kitKilled[0].body), 'BOTKIT\'s onKilled calls V23.bots.motionKilled(enemy, hitZone, source) last');
+    assert.deepEqual([kitMotion.length, kitMotion.length && kitMotion[0].body], [1, 'return null;'], 'BOTKIT\'s motionKilled is a no-op');
+    assert.equal(motionSet.length, 1, 'BOTMOTION sets motionKilled');
+    const motion = code('BOTMOTION');
+    assert.ok(!/\._w\b/.test(motion), 'BOTMOTION never reads V23.util._w');
+    assert.ok(/\.windupOf\(e\.slot\)/.test(motion), 'BOTMOTION reads a windup\'s kind through V23.util.windupOf');
+    assert.ok(!/\bonKilled\b/.test(motion), 'BOTMOTION neither wraps nor sets onKilled');
+});

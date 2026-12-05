@@ -18468,11 +18468,19 @@
                     for (const r of B.rigs) if (r.bot === bot) rigWrite(r);
                     return null;
                 },
-                // V2.3 (H25.2): a kill starts the dissolve's clock afresh (the topple record is found on the next death tick)
+                // V2.3 (H25.2): a kill starts the dissolve's clock afresh (the topple record is found on the next death tick);
+                // V2.3 (lane, L5): then BOTMOTION's hook (motionKilled), last
                 onKilled: function (enemy, hitZone, source) {
                     const st = slotOf(enemy);
                     st.anim = null;
                     st.d = 0;
+                    V23.bots.motionKilled(enemy, hitZone, source);   // V2.3 (lane, L5): BOTMOTION's death style (a no-op until it sets it)
+                    return null;
+                },
+                // V2.3 (lane, L5; contract v1, M2 additive): BOTMOTION's hook after a kill, which BOTKIT's onKilled calls last:
+                // a no-op here; BOTMOTION sets it (the kill's zone and shot direction for its death style), so nothing wraps
+                // or reassigns onKilled
+                motionKilled: function (enemy, hitZone, source) {
                     return null;
                 },
                 // V2.3 (replays, WP9): draw this bot as a recorded agent ({ agentId } or { lookIdx }); null ends it, with
@@ -18616,9 +18624,9 @@
         //    tests/bot-motion.test.js counts it through a whole dissolve).
         //  - Never per frame: THREE objects (scratch vectors only, made at load: no uuid), Math.random, materials. Each death
         //    allocates one record and its stream; the support tables are cached per body geometry.
-        //  - It wraps BOTKIT's onKilled (H25.2) and calls it first: its result is BOTKIT's. It reads V23.util's per-slot
-        //    windup record (_w: on, enemy, gen, code, kind) for the windup's kind (variantOf). Neither is in the contract
-        //    (v0): reported to the coordinator (a windup kind, and a BOTKIT hook point for BOTMOTION after onKilled).
+        //  - V2.3 (lane, L5): it sets V23.bots.motionKilled, which BOTKIT's onKilled (H25.2) calls last (BOTKIT's own
+        //    dissolve reset first), and reads a windup's kind through V23.util.windupOf(slot) (variantOf): both contract
+        //    v1 M2 additive entries. It never wraps onKilled and never reads V23.util._w.
         //  - Test data (never read by the game): V23.bots._motion (counters), _styleOf(slot, generation, zone, side),
         //    _boneMatrix(v, bone, out) (enhancedAnim.agentMotion.boneMatrix: the shader chain in JS, bones 0-8 and the
         //    legs 9-12); enhancedAnim.agentMotion.lead (the aim lead, seconds) is read each step, so a test can set it.
@@ -18684,15 +18692,16 @@
                 const c = V23.motion && V23.motion.botCode ? V23.motion.botCode(name) : null;
                 return (c >= 7 && c <= 10) ? c : fallback;
             }
-            // V2.3: the variant a windup of this code shows for this bot: the kind V23.util is winding up (its per-slot
-            // windup record, read only, while that windup of this life is on: a smoke is the underhand lob, a teleport the
-            // finger snap). The contract's windup(enemy, code, t) carries no kind, so a release with no windup before it
-            // (rare: the cast came as the bot entered range) falls back to the archetype's likely kind (the standard bot
-            // lobs; a hurt sniper snaps)
-            const KIND_VARIANT = { smoke: 1, teleport: 1 };
+            // V2.3: the variant a windup of this code shows for this bot: the kind V23.util is winding up (V2.3 (lane, L5):
+            // V23.util.windupOf(slot), a read-only copy of its per-slot windup record, while that windup of this life is on:
+            // a smoke is the underhand lob, a teleport the finger snap). The contract's windup(enemy, code, t) carries no
+            // kind, so a release with no windup before it (rare: the cast came as the bot entered range) falls back to the
+            // archetype's likely kind (the standard bot lobs; a hurt sniper snaps)
+            // V2.3 (lane): agent mode's slow zone is BOTUTIL's underhandLob (_GEST_AGENT), so it lobs too (peekFlash throws)
+            const KIND_VARIANT = { smoke: 1, teleport: 1, slow: 1 };
             function variantOf(e, code) {
-                const U = V23.util, w = U && U._w ? U._w[e.slot] : null;
-                if (w && w.on && w.enemy === e && w.gen === e.generation && w.code === code && w.kind) return KIND_VARIANT[w.kind] || 0;
+                const U = V23.util, w = U && U.windupOf ? U.windupOf(e.slot) : null;
+                if (w && w.on && w.gen === e.generation && w.code === code && w.kind) return Object.prototype.hasOwnProperty.call(KIND_VARIANT, w.kind) ? KIND_VARIANT[w.kind] : 0;
                 if (code === 7) return e.archetype === 'standard' ? 1 : 0;
                 if (code === 9) return (e.archetype === 'sniper' && e.health < e.maxHealth) ? 1 : 0;
                 return 0;
@@ -19448,7 +19457,6 @@
             };
             enhancedAnim.agentMotion = agentMotion;
 
-            const kitKilled = V23.bots && V23.bots.onKilled;
             V23.bots = Object.assign(V23.bots || {}, {
                 // V2.3 (H26): a topple tick: identity on picks the death style at its first tick and steps it (a death already
                 // under way, or one started with identity off, returns false: V2.2's topple runs)
@@ -19509,9 +19517,9 @@
                     stats.hits++;
                     return null;
                 },
-                // V2.3 (H25.2): BOTKIT's dissolve clock, then the kill's zone and shot direction for the death style
-                onKilled: function (enemy, hitZone, source) {
-                    if (kitKilled) kitKilled.call(this, enemy, hitZone, source);
+                // V2.3 (H25.2): the kill's zone and shot direction for the death style. V2.3 (lane, L5): BOTKIT's onKilled
+                // calls this hook last (after its dissolve clock); BOTMOTION no longer wraps onKilled
+                motionKilled: function (enemy, hitZone, source) {
                     const m = rec(enemy);
                     shotDir(enemy, source, m);
                     m.kZone = ZONE[hitZone] !== undefined ? ZONE[hitZone] : 1;
@@ -30754,7 +30762,8 @@
                 'R10.enemyStep': 'WP10',
                 'R11.floorShader': 'WP11', 'R11.mapShader': 'WP11', 'R11.decalColour': 'WP11', 'R11.autoFog': 'WP11'
             }),
-            // module -> the block(s) that define it (V23.bots: BOTKIT, and BOTMOTION adds deathStep, windup and hitFlash)
+            // module -> the block(s) that define it (V23.bots: BOTKIT, and BOTMOTION adds deathStep, windup and hitFlash;
+            // V2.3 (lane, L5): BOTKIT defines motionKilled as a no-op and BOTMOTION sets it)
             modules: Object.freeze({
                 core: ['CORE'], mat: ['CORE'], parts: ['PARTS'], motion: ['PARTS'], stage: ['SHOWROOM'], fp: ['FP'], vm: ['VMANIM'],
                 bots: ['BOTKIT', 'BOTMOTION'], util: ['BOTUTIL'], replay: ['SCREENS'], audio: ['AUDIO'], arena: ['ARENA'], proto: ['PROTO']
@@ -30804,14 +30813,18 @@
                     // kitRep (coordinator amendment): rec = { agentId | lookIdx, d?, orb? }: the recorded dissolve and windup orb
                     kitRep: 'kitRep(enemy, rec) -> bool', archOverride: 'archOverride(enemy, archIndex) -> bool',
                     // BOTMOTION (WP7) adds these to V23.bots
-                    deathStep: 'deathStep(actor, anim) -> bool', windup: 'windup(enemy, code, t) -> void', hitFlash: 'hitFlash(enemy, zone) -> void'
+                    deathStep: 'deathStep(actor, anim) -> bool', windup: 'windup(enemy, code, t) -> void', hitFlash: 'hitFlash(enemy, zone) -> void',
+                    // V2.3 (lane, L5): M2 additive (v1.motionKilled): BOTKIT's onKilled calls it last; BOTMOTION sets it
+                    motionKilled: 'motionKilled(enemy, hitZone, source) -> void'
                 }),
                 util: Object.freeze({
                     onActivate: 'onActivate(actor) -> void', step: 'step(enemy, gNow, dist, nx, nz, perpX, perpZ) -> void',
                     onCast: 'onCast(enemy, kind, hz, perfNow) -> void', onDetonate: 'onDetonate(hz, gNow) -> void',
                     poolLimit: 'poolLimit() -> size', poolSize: 'poolSize() -> size', peekHook: 'peekHook(enemy, peek, perfNow) -> bool',
                     blocksSight: 'blocksSight(a, b) -> bool', playerSpeedMult: 'playerSpeedMult(gNow) -> mult', rankedPin: 'rankedPin(on) -> void',
-                    cancelWindups: 'cancelWindups() -> void'
+                    cancelWindups: 'cancelWindups() -> void',
+                    // V2.3 (lane, L5): M2 additive (v1.windupOf): a read-only copy of a slot's windup record
+                    windupOf: 'windupOf(slot) -> obj'
                 }),
                 replay: Object.freeze({
                     alloc: 'alloc(rec, why) -> void', capture: 'capture(rec, i) -> void', ghostInit: 'ghostInit(director, ghost) -> void',
@@ -30974,6 +30987,16 @@
                     'sig.<verb> for an agent-mode signature cast (M2), verb a V23.CONTRACT.botVerbs key',
                     'the 300 ms warning sting answers windup.flash, arm.mortar and sig.<verb>; every call is made inside V23.seeded'
                 ]),
+                // V2.3 (lane, L5): the M2 additive entries for BOTMOTION's two reaches into other blocks (coordinator ruling L5;
+                // additive: the version stays 1)
+                windupOf: '(M2 additive) V23.util.windupOf(slot) -> { on, gen, code, kind } | null: a read-only copy of BOTUTIL\'s per-slot ' +
+                    'windup record (on: a windup or agent-mode cast of that slot is running; gen: the bot generation it belongs to; code: ' +
+                    'its gesture code 7-10; kind: flash, smoke, mortar, sonar, teleport, or agent mode\'s slow or peekFlash), null when the ' +
+                    'slot never had one; a new object each call (the record is never handed out); BOTMOTION reads it for a windup\'s ' +
+                    'gesture variant and never reads V23.util._w',
+                motionKilled: '(M2 additive) V23.bots.motionKilled(enemy, hitZone, source) -> void: BOTKIT\'s onKilled (H25.2) calls it ' +
+                    'last, after its own dissolve reset; BOTKIT defines it as a no-op and BOTMOTION sets it (the kill\'s zone and shot ' +
+                    'direction for the death style); nothing wraps or reassigns V23.bots.onKilled',
                 botUtilStream: 'tacticalDirector.botUtilStream() = V23.rand(0x51ED0006): the random source while the hazard pool builds entries 6-9 ' +
                     '(past V2.2\'s 6) at boot, so their uuids take no draw from the game\'s stream',
                 // V2.3 (contract v1): private members other blocks call, and the two sanctioned random sites (integration review: the
@@ -53319,6 +53342,14 @@
                     w.hold = false; w.holdHz = null; w.turns = 0;
                 }
                 return null;
+            },
+            // V2.3 (lane, L5; contract v1, M2 additive): a read-only view of a bot slot's windup record, for BOTMOTION's
+            // gesture variant: a copy { on, gen, code, kind } (on: a windup or agent cast of this slot is running; gen: the
+            // bot generation it belongs to; code: its gesture code; kind: its cast kind, agent mode's slow and peekFlash
+            // included), or null when the slot never had one. The record itself (_w) is never handed out
+            windupOf: function (slot) {
+                const w = this._w[slot];
+                return w ? { on: !!w.on, gen: w.gen, code: w.code, kind: w.kind } : null;
             },
 
             // ---- private -------------------------------------------------------------------------------------------
