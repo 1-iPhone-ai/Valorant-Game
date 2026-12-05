@@ -1,8 +1,10 @@
 'use strict';
 // V2.3 (WP11): Ascent as the V2.3 visual reference (design 11; the ARENA block). One V2.3 boot (plus a short V2.2 boot
-// for the reference counts): the polish batch, the floor bake, the uniforms that leave every other map untouched, frost
-// and scorch marks through the decal pool, the brief lights and seeded particles, the Competitive caps and the auto-fog
-// fix, the tiers, and programs == watermark with no stalls throughout.
+// for the reference counts): the polish batch, the floor bake (at load), what reaches the screen (frames, tone, floor
+// shading, pools, bulbs, the decal colour line), the uniforms that leave every other map untouched, frost and scorch
+// marks through the decal pool, the brief lights and the seeded particles that ride on the game's own (no upload of
+// their own), the Competitive caps and the auto-fog fix, the tiers, and programs == watermark with no stalls throughout.
+// The pixel proof that every other map draws as V2.2 does is same.js --parts views (it renders both builds).
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -37,6 +39,31 @@ const GAMEPLAY_FACTS = () => {
     };
 };
 
+// Still renders in one evaluate (nothing moves between them): the view drawn twice with one thing changed. A pixel counts
+// as changed when its RGB moves by more than 6 in sum; lum is the mean luminance of a (2r+1)^2 patch.
+const SCREEN = () => {
+    const gl = renderer.getContext();
+    const shot = () => {
+        if (renderer.shadowMap.enabled && !shadowManager.suspended) renderer.shadowMap.needsUpdate = true;
+        renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera);
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, p = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        return { w, h, p };
+    };
+    const look = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); };
+    const diff = (a, b) => { let n = 0; for (let i = 0; i < a.p.length; i += 4) if (Math.abs(a.p[i] - b.p[i]) + Math.abs(a.p[i + 1] - b.p[i + 1]) + Math.abs(a.p[i + 2] - b.p[i + 2]) > 6) n++; return n; };
+    const proj = (x, y, z, img) => { const v = new THREE.Vector3(x, y, z).project(camera); return [Math.round((v.x + 1) / 2 * img.w), Math.round((v.y + 1) / 2 * img.h), v.z]; };
+    const lum = (img, at, r) => {
+        let s = 0, n = 0;
+        for (let y = at[1] - r; y <= at[1] + r; y++) for (let x = at[0] - r; x <= at[0] + r; x++) {
+            if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
+            const i = (y * img.w + x) * 4; s += 0.2126 * img.p[i] + 0.7152 * img.p[i + 1] + 0.0722 * img.p[i + 2]; n++;
+        }
+        return n ? s / n : -1;
+    };
+    return { shot, look, diff, proj, lum };
+};
+
 let ref = null;   // V2.2's facts on Ascent
 let g = null;     // the V2.3 game (one boot for every test below)
 
@@ -69,6 +96,7 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     assert.equal(s.st.tier, 1);
     assert.ok(s.st.medN >= 50, `jambs and lintel bands: ${s.st.medN} instances`);
     assert.ok(s.st.medVisible && s.st.medCount === s.st.medN && s.st.watchVisible, 'the Medium polish shows (and the watch runs)');
+    assert.equal(s.st.watchHost, 'medium', 'the watch rides on the Medium batch (no draw of its own)');
     assert.equal(s.st.highVisible, false, 'the plinths and props wait for High');
     // every choke and doorway of design 11 has a frame on at least one face, both jambs on at least one
     const byId = {};
@@ -79,8 +107,10 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     for (const m of s.meshes) assert.deepEqual(m, { mat: true, cast: false, inst: true, surf: true, parent: true }, 'on mapMaterial with the map attributes, no shadows');
     assert.equal(s.leaked, false);
     assert.deepEqual(s.st.tone.slice(0, 2), [1, 0], 'tone on, no bulbs on Medium');
-    // design 15's fallback (the Medium A/B over 1%): the floor's contact shading and pools, and their bake, from High up
-    assert.deepEqual([s.st.floor[0], s.st.floor[1], s.st.bakedSerial], [0, 0, -1], 'no floor term or bake on Medium');
+    // design 15's fallback (the Medium A/B over 1%): the floor's contact shading and pools from High up; the bake itself
+    // is made at load (the map build), so a later step to High (an automatic one mid-combat too) only sets uniforms
+    assert.deepEqual([s.st.floor[0], s.st.floor[1]], [0, 0], 'no floor term on Medium');
+    assert.equal(s.st.bakedSerial, s.st.mapSerial, 'the floor bake made at load on Medium');
     assert.equal(s.programs[0], s.programs[1]);
     assert.equal(s.programs[2], 0);
     // the ARENA block never builds map pieces or colliders
@@ -93,7 +123,109 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     assert.deepEqual(g.errors, []);
 });
 
-test('the floor bake (High): contact shading in .r, pools in .g on Ascent; every other map draws the same with the arena on and off', { timeout: 600000 }, async () => {
+test('what reaches the screen: frames and tone on Medium; contact shading, pools and glowing bulbs on High; the decal colour line tints marks and greys a reused item', { timeout: 600000 }, async () => {
+    await kit.setLook(g, 'classic');
+    await kit.clear(g);
+    // Medium, A main's arch from the attackers' lane: the tone and the frames each change what is drawn
+    const med = await g.evaluate((src) => {
+        const { shot, look, diff } = (0, eval)('(' + src + ')')();
+        const T = mapMaterial.userData.v23Tone.value, t0 = T.clone();
+        const polish = V23.arena._meshes().slice(1), vis = polish.map((m) => m.visible);
+        look(-31, 1.7, -37, -Math.PI / 2, -0.04);
+        const full = shot();
+        T.x = 0; const toneOff = shot(); T.copy(t0);
+        polish.forEach((m) => { m.visible = false; }); const polishOff = shot(); polish.forEach((m, i) => { m.visible = vis[i]; });
+        V23.arena.enabled = false; V23.arena.applyTier(); const off = shot();
+        V23.arena.enabled = true; V23.arena.applyTier(); const back = shot();
+        return { n: full.p.length / 4, tone: diff(full, toneOff), polish: diff(full, polishOff), off: diff(full, off), back: diff(full, back), tier: V23.arena._state().tier };
+    }, SCREEN.toString());
+    assert.equal(med.tier, 1);
+    assert.ok(med.tone > med.n * 0.1, `the tone reaches the walls (${med.tone} of ${med.n} pixels change)`);
+    assert.ok(med.polish > med.n * 0.005, `the frames and lintel bands are drawn (${med.polish} pixels)`);
+    assert.ok(med.off > med.n * 0.1, `enabled false: the tone and the frames go (${med.off} pixels change)`);
+    assert.equal(med.back, 0, 'enabled true again: the same picture');
+
+    // the H32.4 colour line: a mark's layers in their tint while the item is still the mark's; a reused item grey
+    const dec = await g.evaluate(() => {
+        const lin = (hex) => linearColorFromHex(hex).toArray();
+        const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5);
+        const placed = V23.arena.mark(-30, 0, 'frost', 0x9fd8ff);
+        packDecalBatch();
+        const mesh = effectBatches.decals.mesh, col = mesh.instanceColor.array, pool = objectPools.bulletImpacts;
+        const slotOf = (item) => { let n = 0; for (const it of pool) { if (!it.inUse || !it.renderVisible) continue; if (it === item) return n; n++; } return -1; };
+        const tinted = pool.filter((it) => it.inUse && it.tint !== undefined && it.tintSeq === it.acquireSequence);
+        const drawn = tinted.map((it) => { const k = slotOf(it); return [k, near([col[k * 3], col[k * 3 + 1], col[k * 3 + 2]], lin(it.tint)), it.tint !== 0x333333]; });
+        // reuse: the first tinted item goes back to the pool and is taken again (by the game's own getFromPool) as a plain decal
+        const it = tinted[tinted.length - 1];
+        releaseToPool(it, 'bulletImpacts');
+        const taken = [];
+        let got = null;
+        while (taken.length < pool.length && got !== it) { got = getFromPool('bulletImpacts'); taken.push(got); }
+        got.renderVisible = true; got.fadeOpacity = 0.8;
+        for (const x of taken) if (x !== got) releaseToPool(x, 'bulletImpacts');
+        packDecalBatch();
+        const k = slotOf(got);
+        const reused = [got === it, got.tint !== undefined, k >= 0 && near([col[k * 3], col[k * 3 + 1], col[k * 3 + 2]], lin(0x333333))];
+        releaseToPool(got, 'bulletImpacts');
+        packDecalBatch();
+        return { placed, drawn, reused };
+    });
+    assert.equal(dec.placed, true);
+    assert.ok(dec.drawn.length >= 2, `the mark's layers are in the pool (${JSON.stringify(dec.drawn)})`);
+    for (const d of dec.drawn) assert.deepEqual(d.slice(1), [true, true], `a layer drawn in its tint (instanceColor slot ${d[0]})`);
+    assert.deepEqual(dec.reused, [true, true, true], 'a reused item (its old tint still on it) draws V2.2\'s grey 0x333333');
+
+    // High: the step only sets uniforms (the bake was made at load); then the floor's contact shading, the pools and the
+    // bulbs each change what is drawn
+    const b0 = await g.evaluate(() => V23.arena._state().bakes);
+    await g.evaluate(() => setQualitySettings('high'));
+    await g.frames(4);
+    const hi = await g.evaluate((src) => {
+        const { shot, look, diff, proj, lum } = (0, eval)('(' + src + ')')();
+        const st = V23.arena._state();
+        const T = mapMaterial.userData.v23Tone.value, Fl = floorMaterial.userData.v23Floor.value, t0 = T.clone(), f0 = Fl.clone();
+        const out = { tier: st.tier, bakes: st.bakes, floorHD: floorHDUniform.value, f0: f0.toArray() };
+        // the warm pool in front of A main's arch (-23.4, -37) seen from the lane, pools on and off (contact shading kept)
+        look(-30, 1.7, -37, -Math.PI / 2, -0.3);
+        Fl.set(f0.x, f0.y, 0, 0); const poolOn = shot();
+        Fl.set(f0.x, 0, 0, 0); const poolOff = shot();
+        const pp = proj(-23.4, 0, -37, poolOn);
+        out.pool = [lum(poolOn, pp, 3), lum(poolOff, pp, 3), diff(poolOn, poolOff)];
+        // the contact shading at the wall's foot (-22.3, -40), on and off (no pools)
+        Fl.set(0, 0, 0, 0); const aoOff = shot();
+        Fl.set(f0.x, 0, 0, 0); const aoOn = shot();
+        const pa = proj(-22.3, 0, -40, aoOn);
+        out.ao = [lum(aoOn, pa, 3), lum(aoOff, pa, 3), diff(aoOn, aoOff)];
+        Fl.copy(f0);
+        // a lamp's bulb from 2.5 m in front of its wall, glow on and off (the first lamps; the best of them)
+        out.bulb = [0, 0, 0];
+        const lamps = V23.arena._lamps();
+        for (let i = 0; i < Math.min(6, lamps.length); i++) {
+            const [x, y, z, nx, nz] = lamps[i];
+            camera.position.set(x + nx * 2.5, 1.7, z + nz * 2.5); camera.lookAt(x, y, z); camera.updateMatrixWorld();
+            const on = shot();
+            T.y = 0; const off = shot(); T.copy(t0);
+            const pb = proj(x, y, z, on), d = [lum(on, pb, 1), lum(off, pb, 1), diff(on, off)];
+            if (d[0] - d[1] > out.bulb[0] - out.bulb[1]) out.bulb = d;
+        }
+        return out;
+    }, SCREEN.toString());
+    assert.equal(hi.tier, 2);
+    assert.equal(hi.bakes, b0, 'the step to High baked nothing (the load-time bake serves it)');
+    assert.equal(hi.floorHD, 0, 'High Detail off: the arena\'s own contact shading applies');
+    assert.ok(hi.f0[0] > 0 && hi.f0[1] > 0, `the floor term on at High (${hi.f0})`);
+    assert.ok(hi.pool[0] > hi.pool[1] * 1.5 && hi.pool[0] - hi.pool[1] > 20, `the floor in front of A main's arch is brighter with the pools (${hi.pool})`);
+    assert.ok(hi.ao[0] < hi.ao[1] && hi.ao[2] > 1000, `the floor at the wall's foot is darker with the contact shading (${hi.ao})`);
+    assert.ok(hi.bulb[0] > 200 && hi.bulb[0] - hi.bulb[1] > 60, `a bulb glows (luminance ${hi.bulb[0].toFixed(1)} against ${hi.bulb[1].toFixed(1)} without)`);
+    await g.evaluate(() => setQualitySettings('medium'));
+    await g.frames(3);
+    const [programs, watermark, stalls] = await programState(g.page);
+    assert.equal(programs, watermark);
+    assert.equal(stalls, 0);
+    assert.deepEqual(g.errors, []);
+});
+
+test('the floor bake (High): contact shading in .r, pools in .g on Ascent; the arena leaves no state on other maps (their pixels against V2.2: same.js --parts views)', { timeout: 600000 }, async () => {
     await g.evaluate(() => setQualitySettings('high'));
     await g.frames(4);
     const bake = await g.evaluate(() => {
@@ -134,7 +266,9 @@ test('the floor bake (High): contact shading in .r, pools in .g on Ascent; every
         });
         assert.equal(r.map, map);
         assert.deepEqual([r.on, r.tone, r.floor, r.med, r.high], [false, [0, 0, 0, 0], [0, 0, 0, 0], false, false], `${map}: the arena is off`);
-        assert.equal(r.diff, 0, `${map}: pixels identical with the arena on and off`);
+        // (no arena state: the same picture with the arena on and off; that both equal V2.2's, the untaken shader branches
+        // included, is what same.js --parts views proves by rendering both builds)
+        assert.equal(r.diff, 0, `${map}: the arena leaves no state (pixels identical with it on and off)`);
     }
     await g.evaluate(() => tacticalDirector.cycleMapPreset('ascent'));
     await g.frames(3);
@@ -149,7 +283,8 @@ test('the floor bake (High): contact shading in .r, pools in .g on Ascent; every
 });
 
 test('frost and scorch marks in Classic: groundZone, blast and wall casts; within the cap; gone under High Fidelity; none on Low', { timeout: 900000 }, async () => {
-    const marks = () => g.evaluate(() => { const s = V23.arena._state(); return { marks: s.marks, made: s.marksMade, tinted: s.tinted, kinds: s.markKinds, cap: s.markCap, fx: s.fxBursts }; });
+    // fx: the signature particles tried (emitted, or none because nothing of the game's own was alive to ride on)
+    const marks = () => g.evaluate(() => { const s = V23.arena._state(); return { marks: s.marks, made: s.marksMade, tinted: s.tinted, kinds: s.markKinds, cap: s.markCap, fx: s.fxBursts + s.fxQuiet }; });
     const waitMade = (n) => g.page.waitForFunction((n) => V23.arena._state().marksMade >= n, n, { timeout: 300000, polling: 100 });
     await kit.clear(g);
     let m0 = await marks();
@@ -160,7 +295,7 @@ test('frost and scorch marks in Classic: groundZone, blast and wall casts; withi
         const m = await marks();
         assert.ok(m.kinds.indexOf(kind) >= 0, `${key}: a ${kind} mark (${JSON.stringify(m.kinds)})`);
         assert.ok(m.tinted >= 2 && m.tinted <= m.marks * 2, `${key}: 2 tinted pool items per mark on Medium (${m.tinted} for ${m.marks})`);
-        assert.ok(m.fx > m0.fx, `${key}: signature particles`);
+        assert.ok(m.fx > m0.fx, `${key}: signature particles tried`);
         m0 = m;
     }
     // the cap: at most min(4, maxDecals / 3) marks, also with a lower decal setting
@@ -232,14 +367,23 @@ test('brief lights at release keys without a light of their own and at bot pops;
             out.release = s1.lights - s0.lights;
             out.flash = abilityLights.flashes.length - lights0;
             out.flashLife = abilityLights.flashes.length ? abilityLights.flashes[abilityLights.flashes.length - 1].life : 0;
-            // a cast whose ability lit its own light first: no extra light
+            // a cast whose ability lit its own light first (at your hand): no extra light
             t += 1000;
             castFX.start('cast', 0x38f6ff, 'sage.c');
             watch();
-            abilityLights.flash(0, 1, 0, 0xffffff, 4, 1, 300);
+            const cp = camera.position;
+            abilityLights.flash(cp.x + 0.5, cp.y - 0.4, cp.z, 0xffffff, 4, 1, 300);
+            t += 120; watch();
+            const s1b = V23.arena._state();
+            out.ownLight = [s1b.lights - s1.lights, s1b.ownLight - s1.ownLight];
+            // a flash born meanwhile 20 m away (a bot's pop, a far impact) is not the cast's own: the release key lights
+            t += 1000;
+            castFX.start('cast', 0x38f6ff, 'sage.e');
+            watch();
+            abilityLights.flash(cp.x + 20, 1, cp.z, 0xffffff, 6, 2, 240);
             t += 120; watch();
             const s2 = V23.arena._state();
-            out.ownLight = [s2.lights - s1.lights, s2.ownLight - s1.ownLight];
+            out.farLight = [s2.lights - s1b.lights, s2.ownLight - s1b.ownLight];
             // an ultimate keeps its own release light
             t += 2000;
             castFX.start('ult', 0x38f6ff, 'sage.x');
@@ -248,7 +392,12 @@ test('brief lights at release keys without a light of their own and at bot pops;
             // a scripted mark (the API): seeded, tinted
             const s3 = V23.arena._state();
             out.mark = counted(() => V23.arena.mark(-30, 0, 'frost'));
-            out.markFx = V23.arena._state().fxBursts - s3.fxBursts;
+            const s4 = V23.arena._state();
+            out.markFx = (s4.fxBursts + s4.fxQuiet) - (s3.fxBursts + s3.fxQuiet);
+            // the same with a game particle alive to ride on: the signature is emitted (on the arena's stream)
+            fxKit._emit(fxKit.parts, FX_KIND.spark, -30, 1, 4, 0, 1, 0, 0xffffff, 0.5, 0.1, 0.05, 1, 1, 0);
+            out.mark2 = counted(() => V23.arena.mark(-30, 4, 'scorch'));
+            out.markFx2 = V23.arena._state().fxBursts - s4.fxBursts;
         } finally {
             performance.now = real;
             Math.random = mr;
@@ -262,10 +411,40 @@ test('brief lights at release keys without a light of their own and at bot pops;
     assert.equal(r.flash, 1, 'through abilityLights.flash');
     assert.ok(r.flashLife > 0 && r.flashLife <= 250, `at most 250 ms (${r.flashLife})`);
     assert.deepEqual(r.ownLight, [0, 1], 'a cast with its own light gets none');
+    assert.deepEqual(r.farLight, [1, 0], 'a far flash in the same moment does not count as the cast\'s own');
     assert.equal(r.ult, 0, 'the ultimate keeps its own release light');
     assert.equal(r.mark, true);
-    assert.equal(r.markFx, 1, 'signature particles with the mark');
+    assert.equal(r.markFx, 1, 'signature particles tried with the mark');
+    assert.deepEqual([r.mark2, r.markFx2], [true, 1], 'signature particles emitted while a game particle lives');
     assert.equal(r.draws, 0, 'no Math.random in lights, marks or particles');
+
+    // the upload rule (design 15): fxKit uploads a pool's whole buffers every frame one of its particles lives, so the
+    // signature particles only ride on the game's own: none while nothing of the game's lives, and none outliving it
+    const fx = await g.evaluate(() => {
+        const alive = (pool) => pool.filter((p) => p.alive);
+        const horizon = (pool) => alive(pool).reduce((h, p) => Math.max(h, p.life - p.t), 0);
+        for (const p of fxKit.parts) p.alive = false;
+        for (const p of fxKit.smokes) p.alive = false;
+        const out = {};
+        const s0 = V23.arena._state();
+        V23.arena.mark(-30, 0, 'scorch');
+        const s1 = V23.arena._state();
+        out.quiet = [s1.fxQuiet - s0.fxQuiet, s1.fxBursts - s0.fxBursts, alive(fxKit.parts).length, alive(fxKit.smokes).length];
+        // one game spark of 0.5 s: the embers come, the soot does not (no game smoke alive), and none lives longer
+        const gp = fxKit._emit(fxKit.parts, FX_KIND.spark, -30, 1, 2, 0, 1, 0, 0xffffff, 0.5, 0.1, 0.05, 1, 1, 0);
+        const h0 = horizon(fxKit.parts);
+        V23.arena.mark(-30, 2, 'scorch');
+        const s2 = V23.arena._state();
+        out.ride = [s2.fxBursts - s1.fxBursts, alive(fxKit.parts).length > 1, horizon(fxKit.parts) <= h0 + 1e-9, alive(fxKit.smokes).length];
+        // they end with it: the frame its last game particle dies, the pool has nothing alive (no upload of its own)
+        let frames = 0;
+        while (gp.alive && frames < 200) { fxKit.update(1 / 60, performance.now()); frames++; }
+        out.end = [frames, alive(fxKit.parts).length, fxKit.add.count];
+        return out;
+    });
+    assert.deepEqual(fx.quiet, [1, 0, 0, 0], 'nothing of the game\'s alive: no signature particle');
+    assert.deepEqual(fx.ride, [1, true, true, 0], 'with a game spark alive: embers held to its life, no soot');
+    assert.ok(fx.end[0] >= 29 && fx.end[0] <= 31 && fx.end[1] === 0 && fx.end[2] === 0, `they end with the game's spark (${fx.end})`);
 
     // bot pops: a flash hazard and a mortar, out of the player's reach, popped by the game's own update
     const p0 = await g.evaluate(() => {
@@ -286,6 +465,23 @@ test('brief lights at release keys without a light of their own and at bot pops;
     const p1 = await g.evaluate(() => { const s = V23.arena._state(); return { pops: s.pops, lights: s.lights, made: s.marksMade, kinds: s.markKinds }; });
     assert.ok(p1.lights >= p0.lights + 2, 'a light at each pop');
     assert.ok(p1.made >= p0.made + 1 && p1.kinds.indexOf('scorch:hazard') >= 0, `the armed mortar scorches (${JSON.stringify(p1.kinds)})`);
+    // a pop while the arena is off is not acted on when it comes back on (no late light, spark or scorch): the same
+    // hazard slot pops again with the arena off, then the arena turns on
+    await kit.clear(g);
+    await g.frames(2);
+    const q0 = await g.evaluate(() => {
+        V23.arena.enabled = false; V23.arena.applyTier();
+        const now = gameNow(), hz = tacticalDirector.botHazardsPool[4], cc = characterController;
+        Object.assign(hz, { inUse: true, type: 'flash', x: cc.position.x + 20, y: 0.1, z: cc.position.z - 14, radius: 3.8, startTime: now, detonateAt: now + 50, endTime: now + 6000, detonated: false, lastTickAt: now });
+        hz.group.position.set(hz.x, 0.1, hz.z); hz.group.visible = true;
+        const s = V23.arena._state();
+        return { pops: s.pops, lights: s.lights };
+    });
+    await g.page.waitForFunction(() => tacticalDirector.botHazardsPool[4].detonated, null, { timeout: 300000, polling: 100 });
+    await g.evaluate(() => { V23.arena.enabled = true; V23.arena.applyTier(); settingsManager.applyAtmosphereTheme(); });
+    await g.frames(4);
+    const q1 = await g.evaluate(() => { const s = V23.arena._state(); return { pops: s.pops, lights: s.lights, primed: s.primed, on: s.on }; });
+    assert.deepEqual(q1, { pops: q0.pops, lights: q0.lights, primed: true, on: true }, 'a pop from the off time is noted, not lit');
     await kit.clear(g);
     const [programs, watermark, stalls] = await programState(g.page);
     assert.equal(programs, watermark);
