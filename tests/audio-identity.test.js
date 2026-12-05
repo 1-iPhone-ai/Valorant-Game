@@ -20,7 +20,9 @@
 //    the gesture's release key; the ultimate sting is 3 voices, also from a real ultimate;
 //  - positional events: one gain and one HRTF panner per event (a bot's cast, windup and warning sting; the mortar's
 //    sting placed at the hazard), the occlusion low-pass on the shared path; the warning sting is 300 ms in all (its
-//    voices from the trace, and the envelopes the spy saw scheduled);
+//    voices from the trace, and the envelopes the spy saw scheduled); 'sig.<k>' driven by its kind string alone (the
+//    contract's kinds and agent mode's verbs) is the warning sting; a kind outside the contract's four events
+//    (windup, cast, arm, sig, each '<event>.<k>') makes no node (M2);
 //  - surface steps: a piece of each surface id (Ascent's concrete, stone, metal and wood piece tops: walls and roofs,
 //    the mapping only) gives that enemyStep kind; the 0.3 m rule at the edge (0.25 m above or below a piece's top gives
 //    the piece, 0.35 m above or below, or y 0 under the raised piece, the open floor); where Ascent's bots really walk (every open nav cell at y 0) the
@@ -470,6 +472,16 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             out.arm = run('arm.mortar', hz);
             out.hz = [hz.x, hz.y + 0.6, hz.z].map((v) => +v.toFixed(3));
             out.sig = run('sig.smokeChoke');
+            // V2.3 (M2): a 'sig.<k>' is driven by its kind string alone (agent mode's verbs and the contract's kinds): each
+            // the warning sting; a kind outside the contract's four events (or with no k) makes no node and no event
+            out.sigs = ['sig.flash', 'sig.smoke', 'sig.mortar', 'sig.sonar', 'sig.teleport', 'sig.flashPeek', 'sig.slowEntry', 'sig.constructor'].map((k) => run(k));
+            out.unknown = {};
+            for (const k of ['flash', 'ult.flash', 'boom.mortar', 'sig', 'sig.', '.flash', 'windup', 'constructor.flash', '']) {
+                const ev0 = V23.audio.state.stats.events, u0 = V23.audio.state.stats.unknown;
+                __take();
+                V23.audio.botCue(e, k);
+                out.unknown[k] = [__take().length, V23.audio.state.stats.events - ev0, V23.audio.state.stats.unknown - u0];
+            }
             // a wall between: soundFX.at's low-pass sits once on the shared path, before the one panner
             soundFX.isOccluded = () => true;
             __take();
@@ -489,8 +501,13 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
         }
         assert.equal(r.cast.voices, 2, 'a cast layer: 2 voices');
         assert.equal(r.windup.voices, 1, 'a windup: 1 voice');
-        for (const k of ['warnFlash', 'arm', 'sig']) {
-            const x = r[k];
+        for (const x of r.sigs) {
+            assert.equal(x.panners, 1, `${x.kind}: one panner`);
+            assert.equal(x.envOnBus, x.voices, `${x.kind}: every voice goes into the one bus`);
+            assert.deepEqual(x.dest, ['panner'], `${x.kind}: only the panner reaches the destination`);
+        }
+        for (const [k, v] of Object.entries(r.unknown)) assert.deepEqual(v, [0, 0, 1], `'${k}': not a contract kind: no node, no event (counted unknown)`);
+        for (const x of [r.warnFlash, r.arm, r.sig].concat(r.sigs)) {
             assert.equal(x.ev, 'warn', `${x.kind}: the warning sting`);
             assert.equal(x.voices, 3, `${x.kind}: 3 voices`);
             // 300 ms in all (design 12.3, open decision 7): every voice ends by 0.3 s and the last one at it, each at least
@@ -502,7 +519,7 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
         }
         assert.deepEqual(r.arm.pos, r.hz, 'the mortar sting is placed at the hazard');
         assert.deepEqual(r.occluded, { lp: 1, panners: 1 }, 'occluded: one low-pass and one panner for the event');
-        console.log(`# CUES bot ${r.agent}: cast ${r.cast.voices} voices, windup ${r.windup.voices}, warnings ${r.warnFlash.voices}/${r.arm.voices}/${r.sig.voices}, one panner each; warning spans ${r.warnFlash.span}/${r.arm.span}/${r.sig.span} s, voices [at, dur] ${JSON.stringify(r.warnFlash.lens)}`);
+        console.log(`# CUES bot ${r.agent}: cast ${r.cast.voices} voices, windup ${r.windup.voices}, warnings ${r.warnFlash.voices}/${r.arm.voices}/${r.sig.voices}, sig.<k> ${r.sigs.map((x) => x.kind.slice(4) + ' ' + x.voices).join('/')}, one panner each; unknown kinds ${Object.keys(r.unknown).length} silent; warning spans ${r.warnFlash.span}/${r.arm.span}/${r.sig.span} s, voices [at, dur] ${JSON.stringify(r.warnFlash.lens)}`);
     });
 
     // ---- surface steps -------------------------------------------------------------------------------------------
