@@ -29,6 +29,8 @@
 // unbuilt agents, and rounds 2 on run settled (cached swaps); the killcam runs after an agent change and, in a session
 // of its own, with the boot agent; the staged builder's per-frame time is held to design 2.5's budget plus one unit and
 // design 15's upload bounds to the event's whole window (its own uploads and the staged builder's), both as warnings.
+// V2.3 (E11a): the upload bound per event is read over the event's worst 3 frames in a row, not its total (the staged
+// builder's rule is 256 KB a frame and over any 3 consecutive frames; an event longer than 3 frames is not capped whole).
 // V2.3 (review round 2): --trace marks a task event's own task (console.timeStamp around its fire), so the main-thread
 // verdict adds the task's thread time to frame -1 as judge adds callMs, and the task's profile covers the task alone; a
 // task's own gl.bufferData is reported on frame -1 (the counters, sampled before the task ran, put it on frame +0); the
@@ -117,10 +119,11 @@ const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
   task's time (callMs) is added to frame -1's cpu, the frame period it ran in, and judged with it; its gl.bufferData is
   reported on frame -1 too. An event passes when every one of its frames is within both rules, its trigger frame (and
   frame -1 of a task event) has a perfTelemetry record, no first-use stall was counted and no program was compiled.
-  Warnings (reported, not judged): design 15's upload bounds on the event's whole window, its own uploads and the
-  staged builder's together (256 KB per event, 512 KB with an on-demand build; any single frame over 256 KB, 512 KB
-  in a frame that made an on-demand build), and the staged builder's time in any frame over design 2.5's budget
-  (min(3 ms, 0.15 x median frame)) plus one unit, taken as the budget again: 2 x budget.
+  Warnings (reported, not judged): design 15's upload bounds on the event's frames, its own uploads and the staged
+  builder's together: the worst 3 frames in a row (256 KB, 512 KB with an on-demand build: the staged builder's rule
+  is 256 KB a frame and over any 3 consecutive frames, so an event longer than 3 frames is not capped as a whole) and
+  any single frame (over 256 KB, 512 KB in a frame that made an on-demand build); and the staged builder's time in any
+  frame over design 2.5's budget (min(3 ms, 0.15 x median frame)) plus one unit, taken as the budget again: 2 x budget.
 `;
 
 const STALL_MS = 180000;   // a wait fails only when no frame at all is rendered for this long
@@ -1341,7 +1344,10 @@ function judge(r, args) {
     // most 256 KB of new buffers per event, 512 KB for an on-demand figure build. V2.3: held to the event window's whole
     // gl.bufferData, its own and the staged builder's (design 2.5's background builds, which run in a death, a killcam,
     // the picker or a post-round whatever the event; design 15 does not exempt them), with the own share shown apart; and
-    // any single frame over 256 KB (512 KB in a frame that made an on-demand build)
+    // any single frame over 256 KB (512 KB in a frame that made an on-demand build). V2.3 (E11a): 'per event' is any 3
+    // frames in a row (the staged builder's rule: 256 KB a frame and over any 3 consecutive frames): the warning reads the
+    // event's worst 3-frame window, not its total, so an event that spans more than 3 frames (a killcam's pending window,
+    // an MVP) is not capped as a whole; the window holds frames whose offsets are 3 in a row (a missing row counts 0)
     const total = r.bufferDataBytes || 0, staged = r.stagedBufferDataBytes || 0, own = total - staged;
     const odf = Array.isArray(x.onDemandFrames) ? x.onDemandFrames : [];
     const onDemand = odf.length > 0 || !!(x.worldLodBuiltAtDeath || (x.builtNow && x.builtNow.length) || x.uploadsAtRoundEnd);
@@ -1354,7 +1360,16 @@ function judge(r, args) {
         const fb = (odf.indexOf(f[0]) >= 0 ? 512 : 256) * 1024;
         if (b > fb) bigFrames.push(`${offStr(f[0])} ${kb(b)} KB (own ${kb(b - s)}, staged builder ${kb(s)}; at most ${fb / 1024})`);
     }
-    if (total > bound) warnings.push(`gl.bufferData ${kb(total)} KB in the event's frames, own ${kb(own)} KB and staged builder ${kb(staged)} KB (design 15: at most ${bound / 1024} KB per event${onDemand ? ' with an on-demand build' : ''})`);
+    // V2.3 (E11a): the worst window of 3 frames in a row (its first frame's offset), its own and staged shares
+    const byOff = new Map();
+    for (const f of r.frames) { const e = byOff.get(f[0]) || [0, 0]; e[0] += f[5] || 0; e[1] += f[8] || 0; byOff.set(f[0], e); }
+    let win = { bytes: 0, staged: 0, at: null };
+    for (const o of byOff.keys()) {
+        let b = 0, st = 0;
+        for (let k = 0; k < 3; k++) { const e = byOff.get(o + k); if (e) { b += e[0]; st += e[1]; } }
+        if (b > win.bytes) win = { bytes: b, staged: st, at: o };
+    }
+    if (win.bytes > bound) warnings.push(`gl.bufferData ${kb(win.bytes)} KB in 3 frames in a row (${offStr(win.at)} to ${offStr(win.at + 2)}), own ${kb(win.bytes - win.staged)} KB and staged builder ${kb(win.staged)} KB (design 15: at most ${bound / 1024} KB over any 3 frames${onDemand ? ' with an on-demand build' : ''}; the event's ${r.frames.length} frames: ${kb(total)} KB, own ${kb(own)} KB)`);
     if (bigFrames.length) warnings.push(`gl.bufferData over design 15's bound in ${bigFrames.length} frame(s): ${bigFrames.join(', ')}`);
     // V2.3: the staged builder's time in a frame over design 2.5's budget (min(3 ms, 0.15 x median frame), column 11)
     // plus one unit, a unit allowed the budget's length again: 2 x budget; with its longest unit there (column 12)
@@ -1368,7 +1383,7 @@ function judge(r, args) {
     // V2.3 (review round 2): so is a context event (args.context: the picker's open heading highlight round 1's chain
     // when the open is not probed)
     return Object.assign(r, { rule: R, worst, framesOver: over, missingFrames: missing, missingAt, pass, fails, warnings, margin: margin === null ? null : +margin.toFixed(3), nearRule,
-        maxFrameBufferData: maxFrame, stagedOver, control: r.kind === 'respawn' || !!(r.args && r.args.context) });
+        maxFrameBufferData: maxFrame, maxWindowBufferData: win, stagedOver, control: r.kind === 'respawn' || !!(r.args && r.args.context) });
 }
 
 async function bootSession(S, build, viewport) {

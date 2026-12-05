@@ -28865,26 +28865,36 @@
                 // V2.3 (contract v1): the staged builder and the boot (E8)
                 // V2.3 (contract v1, integration review): H2 makes no bots' sync (bootBuild never calls V23.bots._sync; only the
                 // switch-on's call and applySettings do: see switchOn and privates)
+                // V2.3 (E11b): the boot tail split (an E11 note: semantics tightened within the stated upload rule, still v1)
                 boot: 'V23.core.init (H2) builds the kit superset (with the part pool) and the active agent\'s first-person ' +
-                    'set only, and draws nothing (the warm-up\'s tagged draws compile and upload them); the boot tail (the active agent\'s show ' +
-                    'and world LODs) is built whole by the first stagedStep (frame 1); the other agents\' sets are staged units (queue key ' +
+                    'set only, and draws nothing (the warm-up\'s tagged draws compile and upload them); the boot tail (the active agent\'s world ' +
+                    'and show LODs) starts in the first stagedStep (frame 1), whatever the state: frame 1 holds the world LOD whole and the show ' +
+                    'LOD follows within the upload window (E11b: see uploads); the other agents\' sets are staged units (queue key ' +
                     '<agent>|fp); warmPost (H3d) builds and draws every queued set (flush boot) when identity is on and the start screen is skipped',
                 staged: 'V23.core.stagedStep(budgetMs): the boot tail first, a yield on the frame a staged window opens (a round end, a death, ' +
                     'the picker or menu open, a buy phase), switch-on phases (one a frame, in a staged state, identity on), then queued units ' +
                     'within min(3 ms, 0.15 x the median frame); never in live combat; stats.state bits 1 menu, 2 picker, 4 post-round, 8 dead, ' +
-                    '16 killcam, 32 Match buy phase (the settings panel is not a staged state)',
-                // V2.3 (contract v1, integration review): the boot tail is not capped (runTail builds both LODs whole through
-                // finishJob and counts their bytes after: winAdd); it stays under 256 KB only by measurement
-                uploads: 'staged uploads: switch-on frames and staged steps send at most 256 KB a frame and over any 3 consecutive frames (an ' +
-                    'upload that would pass it waits for a later frame); the boot tail is built and drawn whole in frame 1 (runTail, no byte ' +
-                    'cap) and is measured, not capped: its bytes open the window (winAdd), and identity-budget asserts the boot agent\'s tail ' +
-                    'frame at <= 256 KB (about 226 KB today: 225,972 B for jett\'s role-default show and world LODs); no check holds another ' +
-                    'agent\'s show + world first upload to 256 KB; a mesh whose unsent buffers pass 256 KB is sent a vertex attribute a draw ' +
-                    '(quiet scratch meshes v23UpAttr), then drawn with its index; uploadDraw keeps the drawn BufferAttributes (a WeakSet) and ' +
-                    'draws chunks on layer 31',
+                    '16 killcam, 32 Match buy phase (the settings panel is not a staged state); ' +
+                    // V2.3 (E11c): the killcam's hold (an E11 note)
+                    'E11c: while a killcam is pending and in its clip\'s first 3 frames (the frame the clip starts in and the two after) the ' +
+                    'builder runs only the ghost\'s own LOD units (the dead player\'s world LOD; nextKey ranks every other unit out) and a job ' +
+                    'under way for another unit is parked untouched (stats.parked), then resumed first when the hold ends; stats.kcHold is the ' +
+                    'hold the last step read (\'agent|world\', \'\' or null)',
+                // V2.3 (E11a, E11b): the rule is 256 KB a frame and over any 3 frames in a row; an event longer than 3 frames is not
+                // capped as a whole; the boot tail is split (frame 1 the world LOD, the show LOD within the window), measured per frame
+                uploads: 'staged uploads: the boot tail, switch-on frames and staged steps send at most 256 KB a frame and over any 3 ' +
+                    'consecutive frames (an upload that would pass it waits for a later frame); an event that spans more than 3 frames (a ' +
+                    'killcam\'s pending window, an MVP) is not capped as a whole (E11a: the hitch tool\'s per-event warning reads its worst ' +
+                    '3-frame window); the boot tail (E11b): frame 1 holds the world LOD whole (built and drawn there, its bytes measured, not ' +
+                    'capped: agent-roster holds every agent\'s tail frames, each and over any 3 in a row, to 256 KB, with each agent\'s hand key\'s ' +
+                    'pose set counted as at a boot), then the show LOD\'s chunks within the window (225,972 B for jett\'s role-default look, all ' +
+                    'in frame 1; the Sage and Omen pilots, 333,588 and 366,900 B, finish in frame 4); a build() of the show LOD before the tail ' +
+                    'ends takes its job and draws the rest whole (the synchronous path, tail.forced); a mesh whose unsent buffers pass 256 KB ' +
+                    'is sent a vertex attribute a draw (quiet scratch meshes v23UpAttr), then drawn with its index; uploadDraw keeps the drawn ' +
+                    'BufferAttributes (a WeakSet) and draws chunks on layer 31',
                 queue: 'nextKey order: a pending killcam\'s ghost (the dead player\'s world LOD) -1, the highlighted agent\'s show LOD 0 and ' +
                     'its first-person set 0.5, the active agent\'s world LOD 1, first-person sets 1.5 + roster index, role-filter neighbours\' ' +
-                    'show LODs 2, roster order 10+',
+                    'show LODs 2, roster order 10+; during the killcam\'s hold (E11c, see staged) the ghost\'s key alone',
                 agentChange: 'onAgentChanged(id) builds nothing at a Lock In (the world LOD queued first, the show LOD after: staged units ' +
                     'before the first death); V23.replay.onPlayerDeath never builds (a synchronous build at the killcam start is the counted ' +
                     'fallback); first-person sets are never built in live play: an agent applied there before its set exists has it built ' +
@@ -28898,9 +28908,13 @@
                     'stats.switchOn.frames[].unit is the phase name, except fpCast:<unit> (fpCast:half, fpCast:planL, fpCast:planR, ' +
                     'fpCast:castL, fpCast:castR: a unit a frame), fpUp:attr (a frame whose chunk sends a vertex attribute apart from its ' +
                     'mesh: drawAttr) and fpUp:wait (a frame the 3-frame window has no room for the next chunk: nothing sent, the phase stays)',
-                coreStats: 'V23.core.stats getters (tests): state, tailPending, tail, switchOn { call, frames [{ phase, unit, ms, bytes, frame }], ' +
+                coreStats: 'V23.core.stats getters (tests): state, tailPending, tail { ms, bytes, frame (the first), world, show, frames ' +
+                    '[[frame, bytes]], done, forced } (E11b), switchOn { call, frames [{ phase, unit, ms, bytes, frame }], ' +
                     'done, cancelled, resumed }, switching (a switch-on pending), flush { why: boot, sets, ms, bytes, frame }, fpLeft, yields, ' +
-                    'waits, identityBuilt (the kit superset built), lastStep { ms, units, budget, maxUnitMs, beforeLast, key, longest, bytes, waited, win }',
+                    'waits, identityBuilt (the kit superset built), lastStep { ms, units, budget, maxUnitMs, beforeLast, key, longest, bytes, waited, win, ' +
+                    'keys (E11c: every key whose units ran), only (E11c: the killcam hold) }, parked, kcHold, parks (E11c); ' +
+                    'V23.core._tailFor(agentId) -> bool (private, tests, E11b): a boot tail for agentId as at a boot (its LODs given back, its hand ' +
+                    'key\'s pose set counted as unsent); false while a tail, a switch-on or a job is under way, or with identity off',
                 screens: 'V23.replay._stats: ghostQueued, ghostLate, ghostLateMs, ghostBuilds (builds and upload draws inside onPlayerDeath: ' +
                     '0 in normal play), ghostBuildMs, posePending; endRound and finish only write the MVP card, and its pose is placed a frame ' +
                     'later (requestAnimationFrame)',
@@ -29010,7 +29024,9 @@
         //    only in the menu, the picker, post-round, while dead or while a killcam is pending (V2.3 (EP-B): and in a
         //    Match's buy phase; not the settings panel, which does not pause play); never in live combat. Priority: (EP-B) a pending killcam's
         //    ghost (the dead player's world LOD), the highlighted agent, the active agent's world LOD, (EP-B) the agents'
-        //    first-person sets, its role-filter neighbours, roster order.
+        //    first-person sets, its role-filter neighbours, roster order. V2.3 (E11c): during a killcam's pending window and its
+        //    clip's first 3 frames only the ghost's own units run (a job under way for another unit is parked untouched), so
+        //    roster units add no CPU to the clip's start.
         //    V2.3 (EP-B): its jobs are figures and agents' first-person sets (V23.fp._job: 'arm', 'half', 'planL', 'planR',
         //    'castL', 'castR', 'point', one upload draw of
         //    the agent's 8 buffers); a figure's upload draw is split into chunks of meshes and its hand key's poses, and an
@@ -29020,10 +29036,11 @@
         //    returns it) only once its upload draws are done. The frame a window opens (a round's end, a death, the picker's
         //    or the menu's open, a buy phase) is that event's frame: the builder yields it. The boot (H2) builds only the kit
         //    superset and the active agent's first-person set, and draws nothing (the warm-up's tagged draws compile and
-        //    upload them); the active agent's show and world LODs are the boot tail, built whole by the first staged step
-        //    (frame 1, before mainMenu.boot opens the menu; V2.3 (contract v1): built and drawn whole, so measured, not capped
-        //    by the 256 KB rules above: about 226 KB for jett's role-default look today, and its bytes open the three-frame
-        //    window; identity-budget checks only the boot agent's); the other agents' first-person sets are staged units in the
+        //    upload them); the active agent's world and show LODs are the boot tail, from the first staged step (frame 1,
+        //    before mainMenu.boot opens the menu); V2.3 (E11b): frame 1 holds the world LOD whole (measured, not capped:
+        //    agent-roster holds every agent's tail frames to 256 KB) and the show LOD follows within the three-frame window
+        //    (all in frame 1 for jett's role-default look, 226 KB; the pilots' show LODs finish in frame 4), so no byte cap
+        //    is left unmeasured; the other agents' first-person sets are staged units in the
         //    menu; a boot that skips the start screen builds and draws them in the warm-up (H3d, behind the loading screen:
         //    the flush 'boot'). V2.3 (EP-B, review 2): sets still queued when play starts (the start screen left early, a
         //    switch-on's staged state ended first) are not built in live play: they wait for the next staged state, and
@@ -29541,11 +29558,14 @@
                 if (S.job && S.job.id === agentId) {
                     // V2.3 (EP-B): an FP job lets go of the rest group; a figure built but not yet registered (its upload
                     // draws under way) goes back to the pool
-                    if (S.job.kind === 'fp') S.job.fj.abort();
-                    else if (S.job.phase !== 'build') retire(S.job.root);
-                    else V23.parts._jobAbort(S.job.j);
+                    dropJob(S.job);
                     S.job = null;
                 }
+                // V2.3 (E11c): a job parked for a killcam's ghost; (E11b) the boot tail's job and keys (the LODs are queued
+                // again below, as ordinary units)
+                if (S.parked && S.parked.id === agentId) { dropJob(S.parked); S.parked = null; }
+                if (S.tailJob && S.tailJob.id === agentId) { dropJob(S.tailJob); S.tailJob = null; }
+                if (S.tail) { S.tail = S.tail.filter((k) => k.slice(0, k.indexOf('|')) !== agentId); if (!S.tail.length && !S.tailJob) endTail(); }
                 if (had || (S.booted && S.queue.indexOf(agentId + '|show') >= 0)) {
                     enqueue(agentId + '|show');
                     enqueue(agentId + '|world', agentId === S.active);
@@ -29554,6 +29574,13 @@
                 return out;
             }
             _v23DefineLook = defineImpl;
+            // V2.3 (EP-B): a staged job let go of: an FP job lets go of the rest group, a figure built but not registered
+            // (its upload draws under way) goes back to the pool, a figure still building is aborted
+            function dropJob(J) {
+                if (J.kind === 'fp') J.fj.abort();
+                else if (J.phase !== 'build') retire(J.root);
+                else V23.parts._jobAbort(J.j);
+            }
             // ---- the core's state -----------------------------------------------------------------------------------------
             const S = { booted: false, settings: null, active: 'jett', built: {}, queue: [], job: null, retired: [], medBuf: new Float32Array(600), median: 16.7, medianAt: -1,
                 rt: null, base: null, warm: null, steps: 0, units: 0, lastStep: null, maxUnitMs: 0, identityBuilt: false, uploads: 0, upHidden: [], upCulled: [],
@@ -29562,6 +29589,11 @@
                 // uses, the staged states' bits at the last step (a step yields the frame a window opens), the first-person
                 // sets still queued, and the records the tests and tools read (boot tail, switch-on, flush, yields, waits)
                 tail: null, sw: null, upSeen: new WeakSet(), upLayer: [], sig: -1, fpLeft: 0,
+                // V2.3 (E11b): the boot tail's job under way (its show LOD, sent within the window after frame 1); (E11c) a job
+                // parked while a killcam holds the builder to its ghost, and the killcam the builder last saw ({ clip, key, pendF,
+                // seen, startF }: the clip, its ghost's key, the last frame it was pending, the clip seen running and the frame it
+                // started)
+                tailJob: null, parked: null, kc: { clip: null, key: '', pendF: -1, seen: null, startF: -1 }, kcHold: null, parks: 0, tailFresh: false,
                 tailRec: null, swRec: null, flushRec: null, yields: 0, waits: 0,
                 // V2.3 (EP-B, review 2): the last two frames the builder sent in ([frame, bytes, frame, bytes]: the three-frame
                 // window) and the scratch meshes a lone vertex attribute is drawn with (drawAttr)
@@ -29614,11 +29646,15 @@
                 const look = resolveImpl(id);
                 if (!look) return null;
                 let root;
-                if (S.job && S.job.kind === 'fig' && S.job.id === id && S.job.tier === tier) {
+                // V2.3 (E11b, E11c): the boot tail's job and a job parked for a killcam are taken the same way
+                const mine = (J) => !!(J && J.kind === 'fig' && J.id === id && J.tier === tier);
+                const J = mine(S.job) ? S.job : mine(S.tailJob) ? S.tailJob : mine(S.parked) ? S.parked : null;
+                if (J) {
                     // V2.3 (EP-B): its remaining build units now; its upload draws below (one draw, whole)
-                    const J = S.job;
-                    S.job = null;
-                    while (!V23.parts._jobStep(J.j));
+                    if (J === S.job) S.job = null;
+                    else if (J === S.parked) S.parked = null;
+                    else { S.tailJob = null; if (S.tailRec) S.tailRec.forced = id + '|' + tier; if (S.tail && !S.tail.length) endTail(); }   // (E11b: the tail's rest, sent whole by this draw)
+                    if (J.phase === 'build') while (!V23.parts._jobStep(J.j));
                     root = J.j.root;
                 } else root = V23.parts.figure(look, tier);
                 register(id, tier, root);
@@ -29629,14 +29665,15 @@
             // content tier (BOTKIT's pages read it at H22) and the active agent's first-person set (FP builds that agent's
             // only), and nothing upload-drawn: the warm-up's tagged draws compile and upload them (H3b). The other agents'
             // first-person sets are queued as staged units, and the active agent's show and world LODs are the boot tail: the
-            // first staged step, before the menu's first render (runTail)
+            // first staged step, before the menu's first render (runTail). V2.3 (E11b): the world LOD first (frame 1 holds it
+            // whole), then the show LOD within the upload window
             function bootBuild() {
                 S.identityBuilt = true;
                 V23.parts.kitSuperset(contentTier());
                 V23.fp && V23.fp.reapply();
                 queueFp();
                 const a = S.active || 'jett';
-                S.tail = [a + '|show', a + '|world'];
+                S.tail = [a + '|world', a + '|show'];
             }
             // V2.3 (EP-B): every agent whose first-person set FP has not built and drawn yet, queued ('agent|fp' keys)
             function queueFp() {
@@ -29644,7 +29681,7 @@
                 for (const id of list) enqueue(id + '|fp');
                 S.fpLeft = fpQueued();
             }
-            const fpQueued = () => { let n = 0; for (const k of S.queue) if (k.endsWith('|fp')) n++; return n + (S.job && S.job.kind === 'fp' ? 1 : 0); };
+            const fpQueued = () => { let n = 0; for (const k of S.queue) if (k.endsWith('|fp')) n++; return n + (S.job && S.job.kind === 'fp' ? 1 : 0) + (S.parked && S.parked.kind === 'fp' ? 1 : 0); };   // (V2.3 (E11c): a parked set counts)
             // V2.3: the states the staged builder may run in (never in live combat), as bits. V2.3 (EP-B): a Match's buy phase
             // (behind the barrier, before the round) is among them. (Review 1: not the settings panel: it does not pause the
             // sim, so opened with P in a round it is live combat; opened from the menu, the menu's bit is set)
@@ -29678,8 +29715,11 @@
             // V2.3: the queue's next key: the highlighted agent, then its role-filter neighbours, then roster order (the
             // active agent's world LOD right after the highlight). V2.3 (EP-B): a pending or playing killcam's agent (the
             // player's agent at the death) first of all, its world LOD for the ghost (the pending window builds it); the
-            // first-person sets ('|fp') right after the active agent's world LOD, in roster order (play needs them)
-            function nextKey() {
+            // first-person sets ('|fp') right after the active agent's world LOD, in roster order (play needs them).
+            // V2.3 (E11c): only: while a killcam holds the builder to its ghost (kcOnly), that key alone ('' or a key not
+            // queued: none); every other unit is ranked out
+            function nextKey(only) {
+                if (typeof only === 'string') return only && S.queue.indexOf(only) >= 0 ? only : null;
                 const td = typeof tacticalDirector !== 'undefined' ? tacticalDirector : null;
                 const hi = td && (game.agentPickerOpen || (typeof mainMenu !== 'undefined' && mainMenu.selecting)) ? td.agentPickerSelectedId : null;
                 const hiIdx = hi ? AGENT_ORDER.indexOf(hi) : -1;
@@ -29908,19 +29948,82 @@
             }
             // V2.3 (EP-B): a job run to its end now (the boot tail, the switch-on's frames, the flush)
             function finishJob(J) { const o = { bytes: 0 }; while (!stepJob(J, o)); return o.bytes; }
-            // V2.3 (EP-B): the boot tail: the active agent's show and world LODs, built and upload-drawn whole by the first staged
-            // step after core.init (frame 1: animate's first call, right after initGame and before mainMenu.boot opens the
-            // menu, so before the menu's first render), whatever the state (the boot's own continuation). V2.3 (contract v1): no
-            // byte cap: finishJob runs both jobs to their end and their bytes are counted after (winAdd), so the tail frame stays
-            // within 256 KB only by measurement (225,972 B for jett's role-default look; identity-budget asserts the boot agent's)
-            function runTail() {
-                const t0 = performance.now(), keys = S.tail;
+            // V2.3 (EP-B): the boot tail: the active agent's world and show LODs from the first staged step after core.init
+            // (frame 1: animate's first call, right after initGame and before mainMenu.boot opens the menu, so before the menu's
+            // first render), whatever the state (the boot's own continuation: also in live play, after a boot that skips the
+            // start screen). V2.3 (E11b): split. Frame 1 holds the world LOD (the killcam ghost) whole: built and drawn there
+            // (finishJob), its bytes measured, not capped (agent-roster holds every agent's to 256 KB a frame). The show LOD
+            // follows within the upload window: its build units run in the same step and its upload chunks go as the window
+            // allows (256 KB a frame and over any 3 frames in a row, the world LOD's bytes included), one call a frame, so no
+            // byte cap is left unmeasured. A look whose two LODs fit 256 KB together finishes in frame 1 as before (225,972 B for
+            // jett's role-default look); one that does not (the Sage and Omen pilots: 333,588 and 366,900 B with their hand
+            // keys' pose sets) sends the rest when the window has room again (frame 4). A build() of the show LOD before the
+            // tail ends (the start screen's stage opens in frame 1's task) takes the tail's job and draws the rest whole: the
+            // synchronous on-demand path, recorded (tailRec.forced). tailRec: { ms, bytes, frame (the first), world, show
+            // (the bytes the tail sent of each), frames [[frame, bytes]], done, forced }
+            function endTail() {
                 S.tail = null;
-                let bytes = 0;
-                for (const k of keys) { const J = makeJob(k); if (J) bytes += finishJob(J); }
-                S.tailRec = { ms: performance.now() - t0, bytes: bytes, frame: typeof frameIndex !== 'undefined' ? frameIndex : -1 };
-                winAdd(bytes);   // (V2.3 (EP-B, review 2): the window's first frame)
+                S.tailFresh = false;
+                if (S.tailRec) S.tailRec.done = true;
+            }
+            function runTail() {
+                const t0 = performance.now(), f = curFrame(), used = winUsed(), io = { bytes: 0 };
+                let R = S.tailRec;
+                if (!R || R.done) R = S.tailRec = { ms: 0, bytes: 0, frame: f, world: 0, show: 0, frames: [], done: false, forced: null };
+                while (S.tail && S.tail.length && !S.tailJob) {
+                    const J = makeJob(S.tail.shift());
+                    if (!J) continue;
+                    if (J.tier === 'world') { const b = finishJob(J); io.bytes += b; R.world += b; continue; }   // (whole, in this frame)
+                    S.tailJob = J;
+                }
+                const J = S.tailJob;
+                while (J) {
+                    // the show LOD's units: a build unit sends nothing; an upload that would pass 256 KB in the window waits
+                    const ub = unitBytes(J, UP_CAP - used - io.bytes);
+                    if (ub > 0 && used + io.bytes > 0 && used + io.bytes + ub > UP_CAP) break;
+                    const b0 = io.bytes, done = stepJob(J, io);
+                    R.show += io.bytes - b0;
+                    if (S.tailFresh && J.phase !== 'build' && !J.fresh) freshHands(J);
+                    if (done) { S.tailJob = null; break; }
+                }
+                winAdd(io.bytes);   // (V2.3 (EP-B, review 2): frame 1 is the window's first frame)
+                R.bytes += io.bytes;
+                R.ms += performance.now() - t0;
+                if (io.bytes > 0 || !R.frames.length) R.frames.push([f, io.bytes]);
+                if (!S.tailJob && !(S.tail && S.tail.length)) endTail();
                 return true;
+            }
+            // V2.3 (E11b, tests: _tailFor): the tail's show LOD with its hand key's pose set counted as unsent, as at a boot (the
+            // set is shared by the looks with that hand key: one drawn before is redrawn, nothing new reaches the GPU)
+            function freshHands(J) {
+                J.fresh = true;
+                const info = J.root && J.root.userData && J.root.userData.v23, H = info && info.hands;
+                if (!H || !H.set || !H.R) return;
+                H.set.uploaded = false;
+                for (const pose of V23.motion.HAND_POSES) {
+                    const g = H.set.geoms[pose];
+                    if (!g) continue;
+                    for (const k in g.attributes) S.upSeen.delete(g.attributes[k]);
+                    if (g.index) S.upSeen.delete(g.index);
+                }
+                J.hands = handSetOf(J.root);
+            }
+            // V2.3 (E11c): the killcam's hold on the builder. While a killcam is pending (V2.2's 650 ms window) and in the first
+            // 3 frames of its clip (the frame its clip starts in, the last one it was pending in as the builder saw it: the
+            // director starts it after the staged step, and the two after), the builder runs only the ghost's own LOD units
+            // (the dead player's world LOD): the key 'agent|world' ('' when the clip names no agent), null outside those frames.
+            // Read once a step, before anything else, so the clip's start frame is known (S.kc; the key made once a clip)
+            const kcKey = (K, c) => { if (K.clip !== c) { K.clip = c; K.key = c.playerAgent ? c.playerAgent + '|world' : ''; } return K.key; };
+            function kcOnly() {
+                const rd = typeof replayDirector !== 'undefined' ? replayDirector : null, K = S.kc, f = curFrame();
+                if (!rd) return null;
+                const p = rd.pending && rd.pending.clip && rd.pending.clip.kind === 'killcam' ? rd.pending.clip : null;
+                if (p) { K.pendF = f; return kcKey(K, p); }
+                const c = rd.clip && rd.clip.kind === 'killcam' ? rd.clip : null;
+                if (!c) return null;
+                if (K.seen !== c) { K.seen = c; K.startF = K.clip === c && K.pendF >= 0 ? K.pendF : f; }
+                const key = kcKey(K, c);
+                return f - K.startF < 3 ? key : null;
             }
             // V2.3 (EP-B): the first switch-on after an identity-off boot (applySettings: the settings pill) is split over frames,
             // each under 30 ms (design 2.5). The call itself builds the kit superset (with the part pool: PARTS' work, which
@@ -30018,6 +30121,7 @@
                 const t0 = performance.now();
                 let n = 0, bytes = 0;
                 if (S.job && S.job.kind === 'fp') { const J = S.job; S.job = null; bytes += finishJob(J); n++; }
+                if (S.parked && S.parked.kind === 'fp') { const J = S.parked; S.parked = null; bytes += finishJob(J); n++; }   // (V2.3 (E11c))
                 for (let i = 0; i < S.queue.length;) {
                     const k = S.queue[i];
                     if (!k.endsWith('|fp')) { i++; continue; }
@@ -30254,6 +30358,16 @@
                 // still queued wait for the next staged state; see flushFp)
                 stagedStep: function (budgetMs) {
                     if (!S.booted) return false;
+                    const only = S.kcHold = kcOnly();   // V2.3 (E11c): read every step (the clip's start frame)
+                    // V2.3 (E11c): while a killcam holds the builder to its ghost (its pending window and its clip's first 3
+                    // frames), a job under way for another unit is parked at once (kept as it is: nothing of it runs, the death's
+                    // own yielded frame included), so roster units add no CPU to the clip's start; it is the first thing
+                    // resumed once the hold ends (a second job to park, rare: a death while an unfinished ghost of an earlier
+                    // one runs, is let go of and queued again at the front)
+                    if (only !== null && S.job && S.job.key !== only) {
+                        if (S.parked) { const J = S.job; dropJob(J); enqueue(J.key, true); } else S.parked = S.job;
+                        S.job = null; S.parks++;
+                    }
                     if (S.tail) return runTail();
                     const st = stagedState();
                     if (st !== S.sig) {
@@ -30266,13 +30380,14 @@
                     // V2.3 (EP-B, review 2): nothing in live play, first-person sets still queued or not (see flushFp)
                     if (!st) return false;
                     if (S.retired.length) sweepRetired();
-                    if (!S.job && !S.queue.length) return false;
+                    if (!S.job && !S.queue.length && !(S.parked && only === null)) return false;
                     const budget = typeof budgetMs === 'number' && budgetMs > 0 ? budgetMs : Math.min(3, 0.15 * medianFrame());
                     const t0 = performance.now(), io = { bytes: 0 }, used = winUsed();
-                    let units = 0, spent = 0, before = 0, maxU = 0, key = null, longest = null, waited = false;
+                    let units = 0, spent = 0, before = 0, maxU = 0, key = null, longest = null, waited = false, keys = null;
                     while (spent < budget) {
+                        if (!S.job && S.parked && only === null) { S.job = S.parked; S.parked = null; }
                         if (!S.job) {
-                            const k = nextKey();
+                            const k = nextKey(only === null ? undefined : only);
                             if (!k) break;
                             const J = makeJob(k);
                             // (V2.3 (EP-B, review 2): a set built since it was queued, by FP's fallback, leaves the count too)
@@ -30288,6 +30403,7 @@
                         const kind = nextUnit(J), u0 = performance.now();
                         before = spent;   // V2.3 (gate): the spend this unit's start was decided on (the loop's check), not re-read from the clock after it (a preempted thread read past the budget: review 2)
                         key = J.key;
+                        if (!keys) keys = [key]; else if (keys[keys.length - 1] !== key) keys.push(key);   // (V2.3 (E11c): every key the step ran)
                         if (stepJob(J, io)) { S.job = null; S.steps++; if (J.kind === 'fp') S.fpLeft = fpQueued(); }
                         const u1 = performance.now();
                         units++;
@@ -30299,8 +30415,10 @@
                     if (maxU > S.maxUnitMs) S.maxUnitMs = maxU;
                     // the last step's record (tests): its spend, units, budget, its longest unit (and its kind), the spend its
                     // last unit was started on, the bytes its upload draws sent, and whether an upload waited for the next frame
-                    // (V2.3 (EP-B, review 2): win, the builder's sends in the window's two frames before this step)
-                    S.lastStep = { ms: spent, units: units, budget: budget, maxUnitMs: maxU, beforeLast: before, key: key, longest: longest, bytes: io.bytes, waited: waited, win: used };
+                    // (V2.3 (EP-B, review 2): win, the builder's sends in the window's two frames before this step; V2.3 (E11c):
+                    // keys, every key whose units ran, and only, the killcam's ghost key the step was held to, else null)
+                    S.lastStep = { ms: spent, units: units, budget: budget, maxUnitMs: maxU, beforeLast: before, key: key, longest: longest, bytes: io.bytes, waited: waited, win: used,
+                        keys: keys || [], only: only };
                     return units > 0;
                 },
                 // V2.3: draw an object once into the 4x4 sRGB target through viewmodelScene (the stage's light set; the design's
@@ -30336,13 +30454,31 @@
                     get built() { const o = {}; for (const id in S.built) o[id] = Object.keys(S.built[id]); return o; }, get identityBuilt() { return S.identityBuilt; },
                     get allowed() { return stagedAllowed(); }, get active() { return S.active; }, get settings() { return S.settings; }, get uploadTarget() { return !!S.rt; },
                     // V2.3 (EP-B): the staged states' bits now (1 menu, 2 picker, 4 post-round, 8 dead, 16 killcam, 32 buy phase),
-                    // the boot tail still to run and its record ({ ms, bytes, frame }), the switch-on's record ({ call, frames:
+                    // the boot tail still to run and its record ({ ms, bytes, frame }; V2.3 (E11b): with world, show, frames
+                    // [[frame, bytes]], done and forced, see runTail), the switch-on's record ({ call, frames:
                     // [{ phase, unit, ms, bytes, frame }], done, cancelled, resumed: the times identity went off and on again before
                     // its end }) and whether its frames are pending, the flush's record ({ why: 'boot', sets, ms,
                     // bytes, frame }), the first-person sets still queued, the frames yielded to an event and the uploads that
                     // waited a frame (256 KB)
                     get state() { return stagedState(); }, get tailPending() { return !!S.tail; }, get tail() { return S.tailRec; }, get switchOn() { return S.swRec; },
-                    get switching() { return !!S.sw; }, get flush() { return S.flushRec; }, get fpLeft() { return S.fpLeft; }, get yields() { return S.yields; }, get waits() { return S.waits; } }
+                    get switching() { return !!S.sw; }, get flush() { return S.flushRec; }, get fpLeft() { return S.fpLeft; }, get yields() { return S.yields; }, get waits() { return S.waits; },
+                    // V2.3 (E11c): the job parked while a killcam holds the builder (its key), the hold the last step read (the
+                    // ghost's 'agent|world', '' or null) and how many jobs were parked
+                    get parked() { return S.parked ? S.parked.key : null; }, get kcHold() { return S.kcHold; }, get parks() { return S.parks; } },
+                // V2.3 (E11b; private, tests): a boot tail for agentId as a boot with that agent runs it: its show and world LODs
+                // given back (retired) and queued as the tail (world, then show) and its hand key's pose set counted as unsent
+                // (freshHands); the next staged steps (a frame each) run it as runTail does at a boot. false (nothing changed)
+                // while a tail, a switch-on or a staged job is under way, or for an unknown agent or with identity off
+                _tailFor: function (agentId) {
+                    if (!AGENT_DEFS[agentId] || !enabledNow() || !S.booted || S.tail || S.sw || S.job || S.parked) return false;
+                    const had = S.built[agentId];
+                    if (had) for (const t of ['show', 'world']) if (had[t]) { retire(had[t]); delete had[t]; }
+                    dequeue(agentId + '|show'); dequeue(agentId + '|world');
+                    S.tail = [agentId + '|world', agentId + '|show'];
+                    S.tailRec = null;
+                    S.tailFresh = true;
+                    return true;
+                }
             };
             // ----- V23.mat begin (the only place V2.3 code may construct a THREE material) -----
             // V2.3: every signature reuses a program V2.2 already compiles (design 2.4); toneMapped is always explicit and

@@ -45,6 +45,9 @@
 //  rests the right fist on the hip (C26), and no roster look uses it yet; the Low kit holds 13 modules with backDisc (22), so
 //  no kit draws the backPole as a stand-in on any tier; the intros lensRise and linemanTurn (their rises, turns and glow,
 //  at most 1.4 s, interruptible), and braceRise is not registered.
+// V2.3 (E11b, E11e): every agent's boot tail as CORE runs it at a boot (V23.core._tailFor): the world LOD whole in frame 1,
+//  the show LOD within the upload window, every tail frame and every 3 frames in a row at most 256 KB; the programs column
+//  prints under its own name, 'programs == watermark, 0 stalls'.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -1156,6 +1159,45 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.ok(staged3.perKey['sage|show'] >= 3 && staged3.perKey['omen|show'] >= 3, 'each show LOD is spread over several frames: ' + JSON.stringify(staged3.perKey));
     assert.ok(staged3.maxMs <= staged3.budget + staged3.maxUnit + 0.5, 'a frame spends at most its budget plus one unit');
     assert.ok(staged3.left === 0 && !staged3.job && staged3.built.every((b) => b === 'show,world'), 'Sage and Omen rebuilt');
+
+    // V2.3 (E11b): the boot tail for every agent (stubs now, the role batches' full looks when they land), run by CORE as a
+    // boot with that agent runs it (V23.core._tailFor: its LODs given back and queued as the tail, its hand key's pose set
+    // counted as unsent), a staged step a frame: frame 1 holds the world LOD whole and the show LOD follows within the
+    // window, so every tail frame, and every 3 frames in a row, sends at most 256 KB of the agent's show + world first
+    // upload (the world LOD alone, measured and not capped, must fit 256 KB); the two LODs together are reported, and an
+    // agent over 256 KB in all finishes in a later frame
+    const tails = await evaluate(() => {
+        const out = {};
+        for (const id of AGENT_ORDER) {
+            frameIndex += 3;   // (each tail starts on an empty window, as a boot does: the frames before sent nothing)
+            const ok = V23.core._tailFor(id);
+            let n = 0;
+            for (; n < 30 && V23.core.stats.tailPending; n++) { frameIndex++; V23.core.stagedStep(); }
+            const R = V23.core.stats.tail;
+            out[id] = { ok, steps: n, pending: V23.core.stats.tailPending, rec: R ? JSON.parse(JSON.stringify(R)) : null, built: (V23.core.stats.built[id] || []).slice().sort().join() };
+        }
+        return out;
+    });
+    const KB256 = 256 * 1024, tailBad = [];
+    for (const id of reg.order) {
+        const t = tails[id], R = t.rec;
+        if (!t.ok || t.pending || !R || !R.done) { tailBad.push(`${id}: the tail did not run to its end (${JSON.stringify(t)})`); continue; }
+        if (R.forced) tailBad.push(`${id}: forced (${R.forced})`);
+        if (t.built.indexOf('show') < 0 || t.built.indexOf('world') < 0) tailBad.push(`${id}: built ${t.built}`);
+        if (!(R.world > 0) || R.frames[0][0] !== R.frame || R.frames[0][1] < R.world) tailBad.push(`${id}: the world LOD is not frame 1's (${JSON.stringify(R)})`);
+        if (R.world + R.show !== R.bytes) tailBad.push(`${id}: world ${R.world} + show ${R.show} != ${R.bytes}`);
+        for (const [f, b] of R.frames) if (b > KB256) tailBad.push(`${id}: frame ${f - R.frame + 1} sent ${b} B`);
+        const by = new Map(R.frames);
+        for (const [f] of R.frames) { const w = (by.get(f) || 0) + (by.get(f + 1) || 0) + (by.get(f + 2) || 0); if (w > KB256) tailBad.push(`${id}: frames ${f - R.frame + 1}-${f - R.frame + 3} sent ${w} B`); }
+    }
+    const tailLine = (id) => { const R = tails[id].rec; return `${id} ${R.bytes} B (world ${R.world}, show ${R.show}) in frame(s) ${R.frames.map(([f, b]) => (f - R.frame + 1) + ':' + b).join(' ')}`; };
+    console.log('# boot tails (E11b):', reg.order.filter((id) => tails[id].rec).map(tailLine).join('; '));
+    assert.deepEqual(tailBad, [], 'every agent\'s boot tail: the world LOD whole in frame 1, the show LOD within the window, at most 256 KB a frame and over any 3 frames');
+    for (const id of reg.order) {
+        const R = tails[id].rec;
+        // the frames the tail took follow from its total: one frame when the two LODs fit 256 KB together
+        assert.equal(R.frames.length === 1, R.bytes <= KB256, `${id}: ${R.bytes} B in ${R.frames.length} frame(s) (one when it fits 256 KB)`);
+    }
 
     // ---- programs: upload-draw every LOD, then draw each with its own materials where the game draws it ----------------
     // show (the stage: the viewmodel's light set) in every hand pose; world and body (the killcam ghost, the prototypes:

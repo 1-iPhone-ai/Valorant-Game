@@ -1039,6 +1039,77 @@ test('gate: a picker lock-in in play queues your world LOD; the first death afte
     assert.deepEqual(errors, []);
 });
 
+// V2.3 (E11c): the killcam's hold on the staged builder. From the death to the clip's third frame (the 650 ms pending window
+// and the clip's first 3 frames: the frame it starts in, whose staged step still saw it pending, and the two after) the
+// builder runs only the ghost's own LOD units, so roster units add no CPU to the clip's start (the reviewers' traces had
+// 3-5 ms and 292-547 KB of queued roster units there). A fresh boot in play leaves every other agent's show LOD queued (a
+// boot that skips the start screen builds them in the next staged state); one unit of the queue's next job is run in a
+// pause menu so a roster job is under way, then play resumes, an agent change in play queues its world LOD (the ghost's),
+// and the player dies: every staged step from the death to the clip's third frame runs the ghost's key alone (the step's
+// keys), the roster job is parked untouched and is the first thing resumed after the hold.
+test('E11c: a killcam holds the staged builder to its ghost from the death to the clip\'s third frame', { timeout: 600000 }, async () => {
+    const { page, errors, evaluate } = await boot({ quality: 'medium', initScript: INIT });
+    const setup = await evaluate(() => {
+        tacticalEnhancements.toggleWingmanAI(false);
+        window.updateEnemies = () => {};
+        const L = enemyObjects.filter((x) => x.isActive && !x.hit), p = characterController.position;
+        window.__k = L[0];
+        __k.mesh.position.set(p.x + 3.5, 0, p.z - 8.5); __k.poseDirty = true; syncEnemyBroadphase(__k);
+        window.__die = () => { game.shield = 0; for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __k.mesh.position, { enemy: __k, weapon: V23.replay.weaponLabel(__k) }); };
+        // a roster unit under way: the pause menu is a staged state (its first step yields), one unit there, then play
+        mainMenu.show('pause');
+        V23.core.stagedStep(0.0001);
+        frameIndex++;
+        V23.core.stagedStep(0.0001);   // (a budget under any unit's length: one unit)
+        const job = V23.core.stats.job, units = V23.core.stats.units;
+        mainMenu.hide();
+        // every staged step from here on: its frame, the hold it read, the keys whose units it ran, the parked job
+        window.__rec = [];
+        const step = V23.core.stagedStep;
+        V23.core.stagedStep = function () {
+            const u0 = V23.core.stats.units, pend = !!replayDirector.pending, clip = !!replayDirector.clip;
+            const r = step.apply(this, arguments);
+            const ran = V23.core.stats.units - u0;
+            __rec.push({ f: frameIndex, pend, clip, hold: V23.core.stats.kcHold, ran, keys: ran ? V23.core.stats.lastStep.keys.slice() : [], parked: V23.core.stats.parked, job: V23.core.stats.job });
+            return r;
+        };
+        return { job, units, queue: V23.core.stats.queue.length, active: game.activeAgent, identity: V23.core.enabled() };
+    });
+    assert.ok(setup.identity && setup.job && /\|show$/.test(setup.job) && setup.units >= 1 && setup.queue > 10, `a roster job under way in play, the queue still full (${JSON.stringify(setup)})`);
+    const d = await evaluate(() => {
+        agentSystem.cycleAgent();
+        const id = game.activeAgent, queued = V23.core.stats.queue[0];
+        __die();
+        const c = replayDirector.pending && replayDirector.pending.clip;
+        return { id, queued, player: c && c.playerAgent, kind: c && c.kind };
+    });
+    assert.deepEqual([d.queued, d.player, d.kind], [d.id + '|world', d.id, 'killcam'], 'an agent change in play queues its world LOD; the death pends a killcam with that agent');
+    // the clip and four more staged steps after its start
+    await page.waitForFunction(() => __rec.filter((r) => r.clip && !r.pend).length >= 4, null, { timeout: 60000, polling: 50 });
+    const r = await evaluate(() => ({ rec: __rec.slice(), parks: V23.core.stats.parks, built: (V23.core.stats.built[game.activeAgent] || []).slice() }));
+    const ghost = d.id + '|world', rec = r.rec.filter((x, i) => i >= r.rec.findIndex((y) => y.pend));
+    const pend = rec.filter((x) => x.pend), clip = rec.filter((x) => x.clip && !x.pend);
+    assert.ok(pend.length >= 2, `staged steps in the pending window (${pend.length})`);
+    assert.deepEqual(pend.map((x) => x.hold), pend.map(() => ghost), 'the pending window: every step held to the ghost\'s world LOD');
+    // the clip starts after its frame's staged step (the director runs after it): that step was the last pending one; the
+    // next two steps are the clip's second and third frames, still held; the fourth frame's step is not
+    assert.deepEqual(clip.slice(0, 3).map((x) => x.hold), [ghost, ghost, null], 'held in the clip\'s 2nd and 3rd frames (its 1st frame\'s step was pending), released in the 4th');
+    assert.equal(clip[1].f - clip[0].f, 1, 'the clip\'s frames follow one another');
+    const held = rec.filter((x) => x.hold !== null);
+    const other = held.filter((x) => x.keys.some((k) => k !== ghost));
+    assert.deepEqual(other, [], 'every staged step under the hold ran the ghost\'s own units only (no roster unit)');
+    assert.ok(held.some((x) => x.keys.length && x.keys.every((k) => k === ghost)), 'the hold built the ghost\'s world LOD');
+    assert.ok(held.every((x) => x.parked === setup.job && x.job !== setup.job), `the roster job (${setup.job}) is parked through the hold`);
+    assert.ok(r.parks >= 1, 'parked once');
+    // after the hold: the parked job is the first thing resumed (the ghost's world LOD was done in the hold)
+    const after = rec.filter((x) => x.hold === null && x.ran > 0);
+    if (r.built.indexOf('world') >= 0 && after.length) assert.equal(after[0].keys[0], setup.job, 'the parked roster job resumes first after the hold');
+    console.log(`# E11c: ${pend.length} pending steps and ${clip.length} clip steps recorded; units under the hold ${held.reduce((a, x) => a + x.ran, 0)} (ghost only); resumed after: ${after.length ? after[0].keys.join(',') : 'none yet'}`);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+    assert.deepEqual(errors, []);
+});
+
 // AGENT_ORDER and ENEMY_ARCHETYPE_ORDER as the game declares them (the assertions above compare indices)
 const AGENT_ORDER = ['jett', 'phoenix', 'sova', 'sage', 'reyna', 'omen', 'raze', 'killjoy', 'cypher', 'brimstone', 'viper', 'yoru', 'neon', 'chamber', 'kayo', 'skye', 'fade', 'breach', 'iso', 'clove', 'gekko', 'deadlock', 'harbor', 'astra', 'vyse', 'tejo', 'waylay', 'veto', 'miks'];
 function AGENT_INDEX(id) { return AGENT_ORDER.indexOf(id); }

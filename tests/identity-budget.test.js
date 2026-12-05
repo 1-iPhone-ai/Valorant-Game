@@ -24,6 +24,8 @@
 // flush 'boot', before the first frame), so play's first frames send nothing; and the first switch-on after an
 // identity-off boot (the pill clicked in the start screen) sends at most 256 KB a frame, and so do the staged steps that
 // finish it (the show and world LODs, the other agents' sets).
+// V2.3 (E11b): the boot tail is split: frame 1 holds the world LOD whole and the show LOD follows within the upload window
+// (agent-roster runs every agent's tail; here the boot agent's, as the boot runs it).
 // V2.3 (EP-B, review 2): every frame, the switch-on's included, sends at most 256 KB (round 2 excused the cast set's
 // shared pose buffer, 423 KB in one frame: it is two vertex attributes and an index, now sent a frame apart), and so does
 // every run of three frames in a row (the window: an event's frame and the two after, design 15's 'per event');
@@ -233,7 +235,7 @@ const UNSPLIT = ['fig:expand', 'fp:arm'], UNSPLIT_MS = 10;
 function initStaged(off) {
     try { localStorage.setItem('valorant_v16_ls_consent', 'true'); } catch (e) {}
     if (off) { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
-    const R = window.__staged = { inStep: false, steps: [], bytes: 0, h2: null, tailAt: -1, tailBytes: -1, sw: [], play: [], all: [] };
+    const R = window.__staged = { inStep: false, steps: [], bytes: 0, h2: null, tailAt: -1, tailBytes: -1, tail: [], sw: [], play: [], all: [] };
     // gl.bufferData bytes inside a staged step (WebGL1 and 2 alike)
     for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
         if (!C) continue;
@@ -256,7 +258,8 @@ function initStaged(off) {
                     R.bytes = 0; R.inStep = true;
                     let r;
                     try { r = step.apply(this, arguments); } finally { R.inStep = false; }
-                    if (tail) { if (val.stats.tail && R.tailAt < 0) { R.tailAt = frameIndex; R.tailBytes = R.bytes; } }
+                    // (V2.3 (E11b): every step of the boot tail, [frame, bytes]: the world LOD in frame 1, the show LOD after it)
+                    if (tail) { R.tail.push([frameIndex, R.bytes]); if (val.stats.tail && R.tailAt < 0) { R.tailAt = frameIndex; R.tailBytes = R.bytes; } }
                     else if (sw) { const f = val.stats.switchOn.frames[n0]; if (f) R.sw.push({ unit: f.unit, ms: f.ms, bytes: R.bytes, est: f.bytes, f: frameIndex }); }
                     else if (r) { const ls = val.stats.lastStep; R.steps.push({ ms: ls.ms, units: ls.units, budget: ls.budget, maxUnitMs: ls.maxUnitMs, beforeLast: ls.beforeLast, longest: ls.longest, bytes: R.bytes, est: ls.bytes, waited: ls.waited, key: ls.key, state: val.stats.state, done: val.stats.steps - st0, f: frameIndex }); }
                     else if (!val.stats.state) R.play.push(R.bytes);   // (a step in play: nothing to do, nothing sent)
@@ -281,12 +284,20 @@ function windows(all) {
 
 test('staged builder (EP-B): H2 and the boot tail; the menu builds every first-person set and show LOD; at most 256 KB a step; units within budget + 1 ms', { timeout: 600000 }, async () => {
     const { errors, evaluate, page } = await boot({ menu: true, initScript: initStaged });
-    const h2 = await evaluate(() => Object.assign({}, __staged.h2, { tailRec: V23.core.stats.tail, tailBytes: __staged.tailBytes, active: game.activeAgent, n: AGENT_ORDER.length }));
+    const h2 = await evaluate(() => Object.assign({}, __staged.h2, { tailRec: V23.core.stats.tail, tailBytes: __staged.tailBytes, tailSteps: __staged.tail.slice(), active: game.activeAgent, n: AGENT_ORDER.length }));
     assert.deepEqual([h2.fp, h2.uploads, h2.sets.length, h2.tail, h2.queuedFp, Object.keys(h2.built)], [true, 0, 1, true, h2.n - 1, []],
         'H2: the active agent\'s first-person set built (its draw left to the warm-up), no upload draw, the other agents\' sets queued, no LOD built (the boot tail waits)');
     assert.ok(h2.tailRec && h2.tailRec.frame <= 1, `the boot tail ran in frame 1, before the menu's first render (${JSON.stringify(h2.tailRec)})`);
     // V2.3 (EP-B, review 1): the tail's frame sends at most 256 KB too (design 15)
     assert.ok(h2.tailBytes > 0 && h2.tailBytes <= 256 * 1024, `the boot tail's frame sent ${h2.tailBytes} B through gl.bufferData (at most 256 KB)`);
+    // V2.3 (E11b): the tail split: frame 1 holds the world LOD whole, the show LOD follows within the upload window (every tail
+    // step at most 256 KB as gl.bufferData saw it; three frames in a row: the window check below). Jett's role-default look fits
+    // 256 KB in all, so its tail ends in frame 1 and the start screen's stage found its show LOD built (nothing forced)
+    const T = h2.tailRec;
+    assert.ok(T.done && T.world > 0 && T.frames[0][0] === T.frame && T.frames[0][1] >= T.world && T.world + T.show === T.bytes, `the world LOD whole in the tail's first frame, then the show LOD (${JSON.stringify(T)})`);
+    assert.deepEqual(h2.tailSteps.filter(([, b]) => b > 256 * 1024), [], `every boot tail step at most 256 KB (${JSON.stringify(h2.tailSteps)})`);
+    assert.deepEqual([T.frames.length, T.forced, T.bytes <= 256 * 1024], [1, null, true], `${h2.active}'s tail fits frame 1 (${T.bytes} B): nothing waited or was forced`);
+    assert.equal(h2.tailSteps.filter(([, b]) => b > 0).reduce((a, [, b]) => a + b, 0), T.bytes, 'gl.bufferData in the tail steps equals the tail\'s own count');
     // the menu: every queued first-person set and show LOD built by the staged builder (no flush: play has not started)
     await page.waitForFunction(() => V23.core.stats.queue.length === 0 && !V23.core.stats.job, null, { timeout: 480000, polling: 200 });
     const r = await evaluate(() => {
@@ -375,6 +386,8 @@ test('staged builder (EP-B): a boot that skips the start screen draws every firs
     assert.deepEqual([r.started, r.open, r.state], [true, false, 0], 'in play');
     assert.deepEqual([r.flush && r.flush.why, r.flush && r.flush.frame, r.flush && r.flush.sets, r.sets, r.left, r.late], ['boot', 0, r.n - 1, r.n, 0, 0], `the warm-up built and drew the other agents' sets, before the first frame (${JSON.stringify(r.flush)})`);
     assert.ok(r.tail && r.tail.frame === 1 && r.tailBytes > 0 && r.tailBytes <= 256 * 1024, `the boot tail in frame 1, at most 256 KB (${r.tailBytes} B, ${JSON.stringify(r.tail)})`);
+    // V2.3 (E11b): in play as well, the world LOD first and whole; jett's tail fits frame 1
+    assert.ok(r.tail.done && r.tail.world > 0 && r.tail.frames.length === 1 && r.tail.world + r.tail.show === r.tail.bytes && r.tail.bytes === r.tailBytes, `the split tail, all in frame 1 (${JSON.stringify(r.tail)})`);
     assert.ok(r.play.length >= 10 && r.play.every((b) => b === 0), `play's first frames: no staged step sends anything (${r.play.length} steps, ${r.play.filter((b) => b).length} sending)`);
     assert.equal(r.steps, 0, 'and none runs a unit');
     const [programs, watermark, stalls] = await programState(page);
