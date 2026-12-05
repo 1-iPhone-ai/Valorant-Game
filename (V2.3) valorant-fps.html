@@ -32803,8 +32803,8 @@
         })) throw new Error('V2.3 (WP13): phoenixKilnCore is taken');
         // V2.3 (WP13): Phoenix slot, the Kiln Brawler: a broad kiln worker in a charred near-black leather apron over ash-grey heat
         // sleeves, a close-shaved head with two copper-glazed cheek plates, a vent fin on the right shoulder blade, a finned
-        // heat sink at the left hip and a caged amber kiln core resting on the right hip; taped palm wraps with bare fingertips.
-        // The core is worn, never held or thrown.
+        // heat sink at the left hip and a caged amber kiln core resting on the right hip; full ash-grey heat gloves with copper
+        // capacitor cuffs. The core is worn, never held or thrown.
         defineAgentLook('phoenix', {
             codename: 'Kiln Brawler',
             concept: 'a broad kiln worker in a charred near-black leather apron over ash-grey heat sleeves, a close-shaved head with two copper-glazed ceramic cheek plates, a vent fin on the right shoulder blade, a finned heat sink at the left hip and a caged kiln core resting on the right hip',
@@ -32822,7 +32822,7 @@
             shoulders: { L: null, R: { m: 'ventFin', slot: 'trim' } },
             back: null,
             equipment: [{ m: 'phoenixHeatSink', at: 'hipL', slot: 'trim' }],
-            gloves: { type: 'wrap', slot: 'glove', tips: 'skin', wrist: { m: 'capacitor', n: 1 } },
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'capacitor', n: 1 } },
             prop: { m: 'phoenixKilnCore', hold: 'hip', slot: 'glow' },
             motion: { tempo: 1.1, snap: 0.65, sway: 0.6, asym: 0.3 },
             idle: { style: 'heavy', breath: [0.01, 3.2], shift: [3, 5], look: 0.45, hands: 'fist', tic: { clip: 'adjustGear', every: [4, 6] } },
