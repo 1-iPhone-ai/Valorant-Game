@@ -13666,6 +13666,23 @@
         // Joints are rigid rotations about pivots in the figure's own space (front -Z, right +X).
         // V2.3 REGION R7.EA_SHADER_POSE [WP7]: single owner (H24). Gesture codes 7-11 and the head mirror land here
         const EA_SHADER_POSE = `
+            // V2.3 (WP7): what Agent Identity adds to this pose (every addition sits inside if (v23 > 0.5), v23 being an
+            // idle style in instanceAnim3.w; with identity off the values carry none, so the math is V2.2's exactly):
+            //  - instanceAnim3.w = style x 20 + idle phase (0-3 tau): the agent's idle style (1 deliberate, 2 coiled,
+            //    3 bouncy, 4 heavy, 5 floaty, 6 restless, 7 poised, 8 rhythmic) shapes the rest pose (sway, knees, head, a
+            //    drifting hand);
+            //  - gesture codes 7 throw, 8 channel, 9 snap/tap, 10 place/slam: instanceAnim3.y = phase (0-0.5 the windup,
+            //    0.5 the release, then the follow-through) + 2 x variant (7: 0 overhand, 1 underhand lob; 9: 0 wrist tap,
+            //    1 finger snap); the throwing arm is the right one, where the windup orb (kit module 23) rides; the arms
+            //    and the rifle stay clear of the drawn head (tests/bot-motion.test.js sweeps every code and phase);
+            //  - code 11, the ready dip: knees bend so the pelvis drops up to 0.036 m, the torso upright and the idle's bob,
+            //    lean, roll, nod and looking round held; the aim is kept;
+            //  - the head guard: the dip and the idle styles' head-lowering terms give way as V2.2's own pose tips the head
+            //    toward its hit box's floor (hE: the aim pitch, 2 x the lean, 0.6 x the hit reaction; the dip is gone at
+            //    hE 0.34, the idle terms at 0.3), so the drawn head stays inside its box wherever V2.2's does, and no lower
+            //    than V2.2's where V2.2's is not (tests/bot-motion.test.js sweeps aim pitch -0.3..0.3, yaw and the lean);
+            //  - the arms and the rifle take the rest of the aim yaw and pitch (the rifle line follows the aim spring).
+            // enhancedAnim._headMatrix mirrors the head chain (BOTMOTION's boneMatrix for values that carry V2.3 data).
             attribute float aBone;
             attribute vec4 instanceAnim2;
             attribute vec4 instanceAnim3;
@@ -13687,12 +13704,49 @@
                 float gc = floor(instanceAnim3.x + 0.005);
                 float gw = clamp((instanceAnim3.x - gc) / 0.99, 0.0, 1.0);
                 float gp = instanceAnim3.y;
-                float idle = instanceAnim3.w;
+                // V2.3: the idle style rides above the phase (style x 20 + phase); style 0 leaves V2.2's phase exactly
+                float ist = floor(instanceAnim3.w / 20.0);
+                float idle = instanceAnim3.w - ist * 20.0;
+                float v23 = step(0.5, ist);
                 float wReload = gw * eaIs(gc, 1.0), wCast = gw * eaIs(gc, 2.0);
                 float wPlant = gw * eaIs(gc, 3.0), wDefuse = gw * eaIs(gc, 4.0), wWork = wPlant + wDefuse;
                 float wClimb = gw * eaIs(gc, 5.0), wPush = gw * eaIs(gc, 6.0);
-                float still = (1.0 - walk) * (1.0 - gw);
+                // V2.3: codes 7-11; the ready dip (11) keeps the aim and the idle, so they read gwA (gw without it)
+                float w7 = gw * eaIs(gc, 7.0), w8 = gw * eaIs(gc, 8.0), w9 = gw * eaIs(gc, 9.0), w10 = gw * eaIs(gc, 10.0), w11 = gw * eaIs(gc, 11.0);
+                float gwA = gw - w11;
+                float gv = floor(gp * 0.5);
+                float gq = gp - 2.0 * gv;
+                float load = smoothstep(0.0, 0.45, gq) * (1.0 - smoothstep(0.5, 0.62, gq));
+                float fire = smoothstep(0.47, 0.58, gq) * (1.0 - smoothstep(0.7, 1.0, gq));
+                float snp = eaBump(gq, 0.55, 0.07);
+                float hold = max(load, fire);
+                // V2.3: the windup pose (load) to the release pose (fire) without passing either: lA + fB <= 1
+                float lw = hold / max(load + fire, 0.0001), lA = load * lw, fB = fire * lw;
+                float w7o = w7 * (1.0 - gv), w7u = w7 * gv, w9t = w9 * (1.0 - gv), w9s = w9 * gv;
+                float still = (1.0 - walk) * (1.0 - gwA);
                 float sway = 0.03 * sin(idle / 3.0) * still;
+                // V2.3: the idle styles at rest (sway scale, pelvis bob, knee flex, spine, head, the free hand)
+                float iKnee = 0.0, iY = 0.0, iSP = 0.0, iSR = 0.0, iHY = 0.0, iHP = 0.0, iLA = 0.0, dg = 1.0;
+                if (v23 > 0.5) {
+                    float iDel = eaIs(ist, 1.0), iCoil = eaIs(ist, 2.0), iBnc = eaIs(ist, 3.0), iHvy = eaIs(ist, 4.0);
+                    float iFlt = eaIs(ist, 5.0), iRst = eaIs(ist, 6.0), iPsd = eaIs(ist, 7.0), iRhy = eaIs(ist, 8.0);
+                    float s23 = sin(idle * 2.0 / 3.0), bn = abs(sin(idle * 3.0));
+                    // V2.3: the head guard (see above): hg scales the idle styles' head-lowering terms (gone at hE 0.3), dg
+                    // the dip's depth (gone at 0.34)
+                    float hE = abs(instanceAnim2.y) + 2.0 * abs(instanceAnim3.z) + 0.6 * abs(instanceAnim2.w);
+                    float hg = 1.0 - smoothstep(0.06, 0.3, hE);
+                    dg = 1.0 - smoothstep(0.0, 0.34, hE);
+                    // V2.3: the ready dip steadies the stance: the sway shrinks and the bob, lean, roll, nod and looking
+                    // round stop; the heavy and restless styles' wider sway gives way to the guard
+                    sway *= (1.0 + (0.8 * iHvy + 0.3 * iRst) * hg - 0.7 * iCoil - 0.6 * iPsd) * (1.0 - 0.6 * w11);
+                    iKnee = (0.12 * iCoil + 0.09 * bn * iBnc) * still * hg;
+                    iY = (0.012 * bn * iBnc + 0.008 * s23 * iFlt) * still * (1.0 - w11) * hg;
+                    iSP = (0.014 * s23 * iDel - 0.05 * iCoil + 0.02 * iPsd) * still * (1.0 - w11) * hg;
+                    iSR = (0.03 * sin(idle / 3.0) * iHvy + 0.02 * sin(idle * 3.0) * iRhy) * still * (1.0 - w11) * hg;
+                    iHY = (0.26 * clamp(sin(idle * 2.0 / 3.0) * 5.0, -1.0, 1.0) * iCoil + 0.3 * sin(idle * 4.0 / 3.0) * iRst) * still * (1.0 - w11) * hg;
+                    iHP = (-0.03 * iDel + 0.07 * iPsd + 0.05 * sin(idle * 3.0) * iRhy) * still * (1.0 - w11) * hg;
+                    iLA = 0.07 * sin(idle * 2.0 / 3.0 + 1.0) * iFlt * still;
+                }
                 // Legs: hip swing h, knee bend k and hip roll r. The swing runs along the way it
                 // moves (forwards, backwards, or side steps that spread and close the feet); a
                 // shallow bend for planting and defusing, a buckle on a leg hit, hanging legs on a
@@ -13708,6 +13762,13 @@
                 float hL = sin(pL) * stride * mf + bend + 0.12 * wWork + 0.45 * wClimb - 0.25 * cl - 0.22 * wPush;
                 float kR = max(0.0, cos(pR)) * kneeAmt + 1.84 * bend + 0.8 * wClimb + 0.3 * cl + 0.42 * wPush;
                 float kL = max(0.0, cos(pL)) * kneeAmt + 1.84 * bend + 0.8 * wClimb - 0.3 * cl + 0.08 * wPush;
+                if (v23 > 0.5) {
+                    // V2.3: knees: the ready dip (thigh up to 0.28 rad, knee twice that: the pelvis up to 0.036 m down, the
+                    // torso upright; its depth dg from the head guard; it replaces the idle's bend), the place / slam's crouch,
+                    // the throw's and the channel's loaded stance, the idle styles' flex
+                    float dip = 0.28 * w11 * dg + 0.42 * w10 * hold + 0.12 * (w7 + w8) * load + iKnee * (1.0 - w11);
+                    hR += dip; hL += dip; kR += 2.0 * dip; kL += 2.0 * dip;
+                }
                 float rR = spread - sway / 0.92, rL = -spread - sway / 0.92;
                 // The pelvis sits so the lower foot stays on the floor (not while hanging on a rope),
                 // and goes back as the bot bends over its work, so the head stays over its feet
@@ -13715,6 +13776,7 @@
                 float footL = (0.42 * cos(hL) + 0.5 * cos(hL - kL)) * cos(rL);
                 R = mat3(1.0);
                 T = vec3(sway, (max(footR, footL) - 0.92) * (1.0 - wClimb), 0.11 * wWork + 0.06 * wPush);
+                if (v23 > 0.5) T += vec3(0.0, iY, 0.13 * w10 * hold + 0.04 * w7o * load);   // V2.3: hips back over the heels
                 if (bone > 8.5) {
                     bool right = bone < 10.5;
                     float sd = right ? 1.0 : -1.0;
@@ -13730,11 +13792,31 @@
                 float sPitch = instanceAnim.z * 0.26 + 0.1 * snap - 0.12 * buckle - 0.1 * run + 0.12 * aimP * (1.0 - gw)
                     + 0.015 * breath - 0.2 * wWork - 0.16 * wPush - 0.05 * wReload - 0.06 * wCast + 0.06 * wClimb;
                 float sRoll = -instanceAnim3.z + 0.5 * sway;
+                float aYaw = 0.0;
+                if (v23 > 0.5) {
+                    // V2.3: the aim and the idle read gwA (the dip keeps them); the gestures' torso: the overhand throw winds
+                    // the right shoulder back and leans back, then unwinds forward; the lob dips forward; the channel draws
+                    // in and rises; the tap turns to the right wrist; the place / slam folds forward over the hand; the dip
+                    // leans in a little
+                    float sYawA = clamp(aimY * 0.45, -0.5, 0.5);
+                    sYaw = sYawA * (1.0 - gwA + w7 + w8 + w9 + w10) + w7o * (-0.45 * lA + 0.3 * fB) + w7u * (-0.2 * lA + 0.12 * fB) - 0.16 * w9t * load;
+                    sPitch += 0.12 * aimP * w11
+                        + w7o * (0.1 * load - 0.18 * fire) + w7u * (-0.06 * lA - 0.06 * fB) + w8 * (-0.05 * load + 0.06 * fire)
+                        - 0.06 * w9 * load - w10 * (0.24 * hold + 0.08 * snp) + iSP;
+                    sRoll += iSR;
+                    aYaw = (aimY - sYawA) * (1.0 - gwA);
+                }
                 eaJoint(R, T, eaRY(sYaw) * eaRZ(sRoll) * eaRX(sPitch), vec3(0.0, 1.0, 0.0));
                 if (bone < 1.5) return;
                 if (bone < 2.5) {
                     float hYaw = clamp(aimY - sYaw, -1.1, 1.1) * (1.0 - wClimb) * (1.0 - wWork);
                     float hPitch = 0.55 * aimP + 0.6 * snap - 0.15 * wWork + 0.45 * wClimb - 0.12 * wReload;
+                    if (v23 > 0.5) {
+                        // V2.3: the head keeps on the target through the dip and the place / slam, looks at the wrist for
+                        // the tap, and takes the idle style's looks
+                        hYaw += iHY - 0.25 * w9t * load;
+                        hPitch += 0.2 * w10 * hold - 0.15 * w9t * load + iHP;
+                    }
                     eaJoint(R, T, eaRY(hYaw) * eaRX(hPitch), vec3(0.0, 1.68, 0.0));
                     return;
                 }
@@ -13742,6 +13824,14 @@
                 float recoil = instanceAnim.w;
                 float aimEff = (0.85 * aimP + 0.09 * recoil) * (1.0 - gw) - 0.35 * wCast - 0.95 * wWork - 0.12 * wReload;
                 T += R * vec3(0.0, 0.012 * breath, 0.06 * recoil);
+                if (v23 > 0.5) {
+                    // V2.3: the arms and the rifle take the rest of the aim (the yaw the spine leaves, the last of the pitch)
+                    // and take back the spine's idle, breath, run and dip lean, so the rifle line follows the aim spring; the
+                    // gestures lower or level the rifle
+                    aimEff += (0.85 * aimP + 0.09 * recoil) * w11 + (0.03 * aimP - iSP - 0.015 * breath + 0.1 * run) * (1.0 - gwA)
+                        - 0.35 * w8 * hold - 0.25 * w9t * load + 0.3 * w10 * hold;
+                    eaJoint(R, T, eaRY(aYaw), vec3(0.0, 1.46, -0.05));
+                }
                 eaJoint(R, T, eaRX(aimEff), vec3(0.0, 1.46, -0.05));
                 // Reload: rifle rolled to the side, left hand to the magazine, down to the belt
                 // with it, back up, a slap, back to the handguard
@@ -13762,7 +13852,23 @@
                     lp += (2.3 + 0.45 * sin(gp)) * wClimb + 0.55 * wPush;
                     ef += (-0.75 - 0.35 * sin(gp)) * wClimb + 0.45 * wPush;
                     ly += 0.15 * wPush;
-                    eaJoint(R, T, eaRZ(-0.35 * wClimb) * eaRY(ly) * eaRX(lp), vec3(-0.41, 1.52, 0.0));
+                    float lz = -0.35 * wClimb;
+                    if (v23 > 0.5) {
+                        // V2.3: the free hand (key poses blended by lA / fB, every arm vertex clear of the drawn head for the
+                        // aims a fight gives): points at the target, out to its left, while the overhand throw winds up, and
+                        // swings down and back for balance as it releases; low and forward for the lob; gathers to the chest
+                        // (elbow out) and pushes out at chest height for the channel; crosses to the right wrist for the tap,
+                        // or rises beside the head (outside the head box) and snaps; reaches to the floor for the place /
+                        // slam; the floaty idle lets it drift
+                        lp += w7o * (-0.16 * lA - 0.35 * fB) + w7u * (0.5 * load + 0.2 * fire) + w8 * (0.23 * lA + 0.39 * fB)
+                            + 0.04 * w9t * load + w9s * 1.0 * load + w10 * (0.55 * hold - 0.2 * snp) + iLA;
+                        ly += 0.67 * w7o * lA + 0.2 * w7u * load + w8 * (0.92 * lA + 0.52 * fB) + 0.44 * w9t * load + 1.25 * w9s * load;
+                        lz += -0.54 * w7o * lA + w8 * (0.11 * lA + 0.48 * fB) - 0.16 * w9t * load;
+                        ef += 0.6 * w7o * lA + w8 * (0.6 * lA - 0.45 * fB) + w9t * (0.6 * load + 0.25 * snp) + w9s * (1.0 * load + 0.3 * snp)
+                            - 0.15 * w10 * hold;
+                        ey += 0.28 * w7o * lA + w8 * (-1.39 * lA - 0.24 * fB) - 0.86 * w9t * load + 0.6 * w9s * load;
+                    }
+                    eaJoint(R, T, eaRZ(lz) * eaRY(ly) * eaRX(lp), vec3(-0.41, 1.52, 0.0));
                     if (bone > 5.5) eaJoint(R, T, eaRY(ey) * eaRX(ef), vec3(-0.31, 1.22, -0.25));
                     return;
                 }
@@ -13771,7 +13877,21 @@
                 float rp = (2.3 - 0.45 * sin(gp)) * wClimb + 0.5 * wPush;
                 float re = (-0.75 + 0.35 * sin(gp)) * wClimb + 0.4 * wPush;
                 float wpi = -0.15 * tilt + (0.02 + 0.1 * sin(gp)) * wClimb - 1.3 * wPush;
-                eaJoint(R, T, eaRZ(0.35 * wClimb) * eaRX(rp), vec3(0.41, 1.52, 0.0));
+                float rz = 0.35 * wClimb;
+                mat3 rQ = eaRZ(rz) * eaRX(rp);
+                if (v23 > 0.5) {
+                    // V2.3: the throwing arm (the windup orb rides this hand): drawn back and out at shoulder height, the
+                    // rifle level beside the head (the shoulder turned back), then forward and down through the release;
+                    // the lob swings low and back, then forward and up with the rifle level; the channel holds the rifle
+                    // low in front while the other hand gathers and pushes. Every arm and rifle vertex stays clear of the
+                    // drawn head
+                    rp += w7o * (1.0 * lA - 0.1 * fB) + w7u * (-0.7 * lA + 0.69 * fB) + 0.55 * w8 * hold;
+                    rz += w7o * (-0.6 * lA + 0.6 * fB) + 0.37 * w7u * fB;
+                    re += w7o * (0.4 * lA + 0.22 * fB) + w7u * (-0.3 * lA - 0.19 * fB) - 0.5 * w8 * hold;
+                    wpi += w7u * (-1.2 * lA - 0.5 * fB) - 0.6 * w8 * hold;
+                    rQ = eaRZ(rz) * eaRY(-1.0 * w7o * lA) * eaRX(rp);
+                }
+                eaJoint(R, T, rQ, vec3(0.41, 1.52, 0.0));
                 if (bone < 3.5) return;
                 eaJoint(R, T, eaRX(re), vec3(0.35, 1.21, -0.13));
                 if (bone < 4.5) return;
@@ -13979,7 +14099,8 @@
         // The shared fields enemy.animAction / animActionAt: this sets and clears 'reload',
         // 'cast', 'plant' and 'defuse'; the map-mechanics code sets 'climb' and 'push'.
         // V2.3 REGION R7.EA_GESTURES [WP7]: single owner (H24). Codes 7 throw, 8 channel, 9 snap/tap, 10 place/slam, 11 ready dip
-        const EA_GESTURES = [null, 'reload', 'cast', 'plant', 'defuse', 'climb', 'push'];
+        // V2.3: codes 7-11 (Agent Identity; BOTMOTION drives them and sets animAction 'cast' for 7-10)
+        const EA_GESTURES = [null, 'reload', 'cast', 'plant', 'defuse', 'climb', 'push', 'throw', 'channel', 'snap', 'place', 'dip'];
         const EA_TAU = Math.PI * 2;
         const _eaUp = new THREE.Vector3(0, 1, 0), _eaAxis = new THREE.Vector3(), _eaQ = new THREE.Quaternion();
         const _eaWhite = new THREE.Color(1, 1, 1);
@@ -14161,6 +14282,11 @@
                 const t0 = performance.now();
                 const P = characterController.position;
                 const planter = this._planter(), defuser = this._defuser(), gNow = gameNow();
+                // V2.3: with Agent Identity on, BOTMOTION's agent motion steps each bot (the aim spring, the dip, strafe lean,
+                // mass reactions, agent gestures and idle styles); off, the loop body below is V2.2's (its per-bot constants
+                // are computed once here: the same values)
+                const am = this.agentMotion, idm = !!(am && am.begin(this, dt));
+                const kSnap = Math.exp(-dt * 5), kBuckle = Math.exp(-dt * 3.5), kLean = Math.min(1, dt * 6);
                 for (let i = 0; i < enemyObjects.length; i++) {
                     const e = enemyObjects[i];
                     if (!e.renderActive || !e.mesh.visible) continue;
@@ -14169,16 +14295,17 @@
                     const th = m.rotation.y;
                     const fx = Math.sin(th), fz = Math.cos(th), rx = -fz, rz = fx;
                     const dead = !!e.hit;
+                    if (idm) { am.step(this, e, m, dt, fx, fz, rx, rz, dead, planter, defuser, gNow); continue; }   // V2.3
                     this._locomote(e, m, dt, fx, fz, rx, rz, dead, e.animAction === 'climb');
                     // Aim at you while it can see you (a falling body throws its arms up instead)
                     this._aim(e, dt, m, P.x, P.y - 0.25, P.z, fx, fz, rx, rz, !dead && e.hasSight);
                     if (dead && e.eaFall) e.eaAimP = 1.25 * e.eaFall.fwd * Math.min(1, e.eaFall.anim.angle / 1.42 || 0);
                     // Hit reactions settle
-                    e.eaSnap *= Math.exp(-dt * 5); if (e.eaSnap < 0.003) e.eaSnap = 0;
-                    e.eaBuckle *= Math.exp(-dt * 3.5); if (e.eaBuckle < 0.003) e.eaBuckle = 0;
+                    e.eaSnap *= kSnap; if (e.eaSnap < 0.003) e.eaSnap = 0;
+                    e.eaBuckle *= kBuckle; if (e.eaBuckle < 0.003) e.eaBuckle = 0;
                     // A lean out on a peek, toward the side it steps out to
                     const leanT = (!dead && e.aiState === 'peek') ? this._peekSide(e, rx, rz) * 0.13 : 0;
-                    e.eaLean += (leanT - e.eaLean) * Math.min(1, dt * 6);
+                    e.eaLean += (leanT - e.eaLean) * kLean;
                     e.eaIdle = (e.eaIdle + dt * EA_TAU / 4.2) % (3 * EA_TAU);
                     this._gesture(e, dt, planter, defuser, gNow, dead);
                     this._values(e, e.animFlinch || 0, e.animRecoil || 0);
@@ -14288,6 +14415,9 @@
             // one), and the shot's direction for the fall (from a wingman by name, else from you)
             // V2.3 REGION R7.onHit [WP7]: single owner (H24)
             onHit: function (e, zone, label) {
+                // V2.3: Agent Identity on: BOTMOTION's reactions scaled by mass with a stacking stagger (the same shot direction)
+                const am = this.agentMotion;
+                if (am && am.on() && am.onHit(this, e, zone, label)) return;
                 if (!e.eaV) this._initState(e, e.mesh, e.slot);
                 if (zone === 'head') e.eaSnap = 1;
                 else if (zone === 'legs') e.eaBuckle = 1;
@@ -14302,6 +14432,8 @@
             // last shot (turned by the classic random spin, so the same random numbers are used)
             // V2.3 REGION R7.startDeath [WP7]: single owner (H24)
             startDeath: function (e, spin) {
+                // V2.3: unchanged; with Agent Identity on, BOTMOTION's deathStep (H26) takes this topple record over from its
+                // second tick with the death style (the first, run here, stays V2.2's: the kill's follow-ups read the body)
                 if (!e.eaV) this._initState(e, e.mesh, e.slot);
                 const th = e.mesh.rotation.y;
                 let hx = e.eaHitX, hz = e.eaHitZ;
@@ -14322,6 +14454,9 @@
             // EA_SHADER_POSE (pelvis, spine joint, neck joint), for a head drawn as a plain mesh
             // V2.3 REGION R7._headMatrix [WP7]: single owner (H24). Mirrors EA_SHADER_POSE (codes 7-11 included)
             _headMatrix: function (v, out) {
+                // V2.3: values that carry an agent idle style or a code 7-11 pose through BOTMOTION's mirror of the whole
+                // chain (EA_SHADER_POSE's V2.3 branch included); V2.2's values take V2.2's chain below exactly
+                if ((v[9] >= 20 || v[6] >= 6.995) && this.agentMotion) return this.agentMotion.boneMatrix(v, 2, out);
                 const walk = Math.min(v[1], 1), run = Math.min(1, Math.max(0, v[1] - 1)), ph = v[0];
                 const mf = Math.cos(v[2]), ms = Math.sin(v[2]);
                 const snap = Math.max(v[5], 0), buckle = Math.max(-v[5], 0);
@@ -17556,15 +17691,989 @@
         // ===== V2.3 BLOCK BOTMOTION [WP7] =====
         // Owner: WP7 (bot motion, death styles and dissolve). Only WP7 edits this block (and the single-owner enhancedAnim
         //   region: EA_GESTURES, EA_SHADER_POSE, _gesture, onHit, startDeath, _headMatrix, stepBots).
-        // Purpose: EA gesture codes 7-11, the aim spring, the ready dip, the five death styles and the dissolve, in both the
-        //   classic topple (H26) and EA's startDeath. It adds its functions to V23.bots. Stubs only in WP1 (deathStep false:
-        //   V2.2's topple runs exactly).
-        // Clocks: 60 Hz sim ticks (stepActorAnimation) for deaths and the dissolve; gNow for windups.
-        V23.bots = Object.assign(V23.bots || {}, {
-            deathStep: function (actor, anim) { return false; },             // H26
-            windup: function (enemy, code, t) { return null; },
-            hitFlash: function (enemy, zone) { return null; }
-        });
+        // Purpose: EA gesture codes 7-11, the aim spring, the ready dip, strafe lean and the planted step, mass-scaled hit
+        //   reactions with a stacking stagger, reloads inside the shot gap, agent idle styles, the windup display, the five
+        //   death styles in both the classic topple (H26) and EA's startDeath, and the seeded dissolve embers. It adds
+        //   deathStep, windup and hitFlash to V23.bots (and wraps BOTKIT's onKilled), and gives enhancedAnim its agent motion
+        //   (enhancedAnim.agentMotion, called from the WP7 region).
+        // Clocks: 60 Hz sim ticks (stepActorAnimation for deaths, the dissolve and the embers; enhancedAnim.stepBots for EA
+        //   motion); windups arrive on V23.util's sim tick (gNow), inside V23.seeded.
+        //
+        // V2.3: what this block does (design 9.7, 9.8; contract v0 codes 7-11):
+        //  - Identity: everything here reads V23.core.enabled(). Off: deathStep returns false for a death that starts while
+        //    off (V2.2's topple, classic or EA, exactly), enhancedAnim steps its bots with V2.2's code, windup is never
+        //    called (V23.util checks the setting) and no V2.3 value reaches the shader (codes 7-11 and the idle style only
+        //    appear with identity on). A death that started with identity on goes on as V2.2's topple from the tick the
+        //    setting goes off (the classic pose put back on V2.2's axes; no embers), to its end.
+        //  - Enhanced Animations on (enhancedAnim.agentMotion.step, one call per bot per sim tick):
+        //    the aim: a critically damped spring (omega 16 rad/s while aiming; its lag 2/omega matches the lead) on aim
+        //      pitch and on the world aim yaw (so the AI's own lagging turn of the group is not lagged twice) toward the
+        //      shot's target point (your position 0.18 m under the eye, as enemyShoot aims) predicted agentMotion.lead
+        //      (120 ms) ahead from your sim-tick velocity, measured from the rifle grip; the point is taken while the bot
+        //      sees you and held, not followed, for 1.2 s after sight is lost; the shader turns the arms and rifle through
+        //      the rest of the yaw and pitch and takes back the spine's idle, breath and run lean, so the rifle line follows
+        //      it (within 3 degrees while firing); the group's yaw, position and the hit proxies are never written;
+        //    the ready dip (code 11, a continuous gesture under every other one): in cover, while a peek has stopped, and
+        //      for 0.3 s after a strafe reversal; the pelvis drops up to 0.036 m with the torso upright and the idle's bob,
+        //      lean, roll, nod and looking round held. The head guard (EA_SHADER_POSE): the dip's depth and the idle
+        //      styles' head-lowering terms (knee flex, bob, spine and head pitch, roll, the wider sway, looking round) give
+        //      way as V2.2's own pose tips the head toward its hit box's floor (the aim pitch, the lean, a hit reaction:
+        //      the dip is gone by 0.34 rad of aim pitch, the idle terms by 0.3), so the drawn head stays inside its hit box
+        //      wherever V2.2's head at that aim does, and no lower than V2.2's where it does not (V2.2's head sits 4.5 cm
+        //      above the box's floor at aim pitch 0, 0.7 cm at -0.3; the dip about 1 cm at 0, the idle styles 3 cm or
+        //      more; tests/bot-motion.test.js sweeps aim pitch -0.3..0.3, yaw, idle phase, the peek lean, every archetype
+        //      and idle style);
+        //    strafe reversals (the lateral speed crossing +-0.8 m/s): a lean into the new way (0.11 rad, decaying) and a
+        //      0.12 s planted step (the stride phase held);
+        //    hits (onHit): a head snap and a leg buckle scaled by mass (armored x0.6) and a stagger that stacks with quick
+        //      hits (0.45 head, 0.6 torso, 0.5 legs, x mass, up to 1.6, decaying at 2.8/s): a lean away from the shot and,
+        //      past 0.7, the knees giving;
+        //    reloads: after the archetype's magazine of shots (V2.2's MAGS), code 1 (the magazine bone drops and reseats)
+        //      timed to end min(1.1 s, shot gap - 0.1 s) after the shot, the gap being shotDelay x the difficulty's
+        //      multiplier (so it never runs into the next shot); a field of this block's record, e.reloading untouched;
+        //    windups (V23.util -> windup): codes 7-10 held while t < 1 (instanceAnim3.y = t / 2 + 2 x variant; the variant
+        //      from the kind V23.util's windup record names: smoke the lob, teleport the snap), the release (t = 1) plays the
+        //      follow-through from the middle over 0.8 s / tempo; a cast with no windup (V2.2's code-2 moment) plays the
+        //      archetype's cast gesture whole in 0.75 s / tempo, so codes 7-10 replace code 2 with identity on; animAction
+        //      reads 'cast' for 7-10 (V2.2's shared field); the arms and the rifle stay clear of the drawn head;
+        //    idle style: the look's idle.style (1 deliberate .. 8 rhythmic) in instanceAnim3.w = style x 20 + phase.
+        //  - Enhanced Animations off, identity on: windup shows kit module 23 (enemy.v23Orb, BOTKIT draws it in the look's
+        //    accent slot) from the windup's start to its release; the rim flash on hits is BOTKIT's flash flag.
+        //  - Deaths (deathStep, H26, for the classic and the EA topple; EA's startDeath stays V2.2's): onKilled (H25.2)
+        //    records the zone and the shot's direction (from you, or a wingman by its label; a deathmatch bot killed by
+        //    another bot calls no H25, so its fall takes your direction); the style is hash(slot, generation, zone, side)
+        //    mod 5: 0 fallAway (V2.2's own topple, run by V2.2's code: classic rotation.x with the random spin roll,
+        //    Enhanced Animations away from the shot), 1 kneeCrumple (a 0.32 s fold forward, then a slow collapse),
+        //    2 backSnap (snapped backwards and across, a small counter-twist, a high rebound), 3 spinDrop (twisted up to
+        //    1.5 rad as it falls back and aside), 4 sideSlump (a 0.38 s sway, then a slump to the side the shot pushes).
+        //    The first tick, which animateEnemyDeath runs before the kill's follow-ups read the body (Reyna's soul orbs
+        //    spawn at its position), is V2.2's exactly; from the second tick styles 1-4 tip the group about a
+        //    horizontal axis toward one of 16 directions, after a yaw (twist), lifted by the body's own support height at
+        //    that angle (an exact table from the drawn torso, head and legs, the falling pose and the bot's scale, made at
+        //    the second tick and cached per body geometry: see liftTable; the rifle may touch the floor, as in V2.2's
+        //    topple), and keep V2.2's integrator, LIE (1.42 rad), the settle (|vel| < 0.35 sets
+        //    lieT), the sink (1.4 m/s from lieT + 0.9 s), the end (baseY < -1.2 or t > 4: renderActive false, the caster
+        //    hidden) and the 10 s respawn (damageEnemyActor's). The group's x and z are never moved. With EA on the
+        //    skeleton adds the style's limbs (V2.2's arms for fallAway, buckled knees, a head snap, arms out or hanging, a
+        //    side lean: deadBlend takes a falling body from its live values to that pose over the fall's first 0.12 s, so
+        //    a kill shot's own reaction, a legs kill's buckle say, never takes it below the floor its table rests it on).
+        //    V2.2's random spin (animateEnemyDeath's draw, unchanged) is used only by fallAway.
+        //  - The dissolve is BOTKIT's (instanceKit.w from the topple record's t and lieT: from lieT + 0.6 s over 0.9 s, in
+        //    the highlight accent), so every style keeps anim.t and anim.lieT. Embers (Medium and up: fxKit.enabled(),
+        //    identity on) rise from the body in the accent while it dissolves, about 1.2 a tick, every draw from the
+        //    death's own V23.rand stream inside V23.seeded (fxKit._emit's seed too: the game's stream is untouched,
+        //    tests/bot-motion.test.js counts it through a whole dissolve).
+        //  - Never per frame: THREE objects (scratch vectors only, made at load: no uuid), Math.random, materials. Each death
+        //    allocates one record and its stream; the support tables are cached per body geometry.
+        //  - It wraps BOTKIT's onKilled (H25.2) and calls it first: its result is BOTKIT's. It reads V23.util's per-slot
+        //    windup record (_w: on, enemy, gen, code, kind) for the windup's kind (variantOf). Neither is in the contract
+        //    (v0): reported to the coordinator (a windup kind, and a BOTKIT hook point for BOTMOTION after onKilled).
+        //  - Test data (never read by the game): V23.bots._motion (counters), _styleOf(slot, generation, zone, side),
+        //    _boneMatrix(v, bone, out) (enhancedAnim.agentMotion.boneMatrix: the shader chain in JS, bones 0-8 and the
+        //    legs 9-12); enhancedAnim.agentMotion.lead (the aim lead, seconds) is read each step, so a test can set it.
+        (function () {
+            const LIE = 1.42, TAU = Math.PI * 2;
+            const IDLE_ORDER = ['deliberate', 'coiled', 'bouncy', 'heavy', 'floaty', 'restless', 'poised', 'rhythmic'];
+            const ZONE = { head: 0, torso: 1, legs: 2 };
+            // V2.3: the gesture a cast plays without a windup, by archetype (V23.util's kinds: rusher flash, standard smoke,
+            // armored mortar, sniper sonar), and the shader's variants (code 7: 1 underhand lob; code 9: 1 finger snap)
+            const CAST = { rusher: 'overhandThrow', standard: 'underhandLob', armored: 'twoHandChannel', sniper: 'wristTap' };
+            const VARIANT = { underhandLob: 1, fingerSnap: 1 };
+            // V2.3: the death styles: pre-phase seconds, its angle, the start speed, gravity scale, rebound and twist
+            const STYLES = [
+                { name: 'fallAway', pre: 0, preA: 0, v0: 0.6, g: 1, bounce: 0.22, spin: 0 },
+                { name: 'kneeCrumple', pre: 0.32, preA: 0.34, v0: 0.3, g: 0.75, bounce: 0.12, spin: 0 },
+                { name: 'backSnap', pre: 0, preA: 0, v0: 2.6, g: 1.1, bounce: 0.3, spin: -0.35 },
+                { name: 'spinDrop', pre: 0, preA: 0, v0: 0.55, g: 0.9, bounce: 0.2, spin: 1.5 },
+                { name: 'sideSlump', pre: 0.38, preA: 0.1, v0: 0.2, g: 0.65, bounce: 0.15, spin: 0 }
+            ];
+            const ACTION = [null, 'reload', 'cast', 'plant', 'defuse', null, null, 'cast', 'cast', 'cast', 'cast', null];
+            const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(), _yUp = new THREE.Vector3(0, 1, 0);
+            const _u = new THREE.Vector3(), _c = new THREE.Color();
+            const _R = new Float64Array(9), _Q = new Float64Array(9), _A = new Float64Array(9), _B = new Float64Array(9), _T = new Float64Array(3);
+            const stats = { windups: 0, releases: 0, casts: 0, reloads: 0, reloadMs: [], dips: 0, reversals: 0, hits: 0, deaths: [0, 0, 0, 0, 0], embers: 0, offResets: 0, tables: 0, liftMs: 0, geos: 0, clusters: 0, clusterMs: 0, deathsOff: 0 };
+            // V2.3: your velocity on the sim clock (for the 120 ms lead), and the identity state stepBots saw last
+            const PV = { x: 0, z: 0, vx: 0, vz: 0, ok: false, was: false, dt: 0, kSnap: 0, kBuckle: 0, kStag: 0, kImp: 0, kV: 0, kW: 0, kR: 0, kLean: 0 };
+
+            const idOn = () => !!(V23.core && V23.core.enabled());
+            const clamp01 = (x) => (x < 0 ? 0 : (x > 1 ? 1 : x));
+            const ss = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+            const bump = (x, c, w) => 0.5 + 0.5 * Math.cos(Math.PI * clamp01(Math.abs(x - c) / w));
+            const isC = (g, c) => (Math.abs(g - c) < 0.5 ? 1 : 0);
+
+            // V2.3: one record per bot (made once; its fields are this block's, never read by gameplay)
+            function rec(e) {
+                return e.v23m || (e.v23m = {
+                    gen: -1, li: -2, style: 1, tempo: 1, gv: 0, gp: 0,
+                    wOn: false, wc: 0, wt: 0, wv: 0, wGen: -1, rel: 0, relV: 0,
+                    vp: 0, vy: 0, wy: NaN, latSide: 0, latQ: 0, revT: 0, plantT: 0, leanImp: 0, stag: 0, stagSide: 1,
+                    relDue: false, shotT: 9, relAt: -1, seenT: 9, tx: 0, ty: 0, tz: 0, tSet: -2, seenPrev: false,
+                    kGen: -1, kZone: 1, kLx: 0, kLz: 1, sGen: -1, s: null
+                });
+            }
+            // V2.3: a new life starts clean (a windup of the old life, the stagger, the lean)
+            function newLife(e, m) {
+                m.gen = e.generation;
+                m.wOn = false; m.wc = 0; m.rel = 0; m.vp = 0; m.vy = 0; m.wy = NaN; m.latSide = 0; m.revT = 0; m.plantT = 0; m.leanImp = 0;
+                m.stag = 0; m.relDue = false; m.shotT = 9; m.seenT = 9; m.gp = 0; m.gv = 0; m.seenPrev = false;
+            }
+            // V2.3: the bot's agent: its idle style (1-8) and tempo (follow-through speed), from its resolved look
+            function lookOf(e, m) {
+                if (m.li === e.lookIdx) return;
+                m.li = e.lookIdx;
+                const id = e.lookIdx >= 0 ? AGENT_ORDER[e.lookIdx] : null;
+                const look = id ? V23.core.resolve(id) : null;
+                const st = look && look.idle ? IDLE_ORDER.indexOf(look.idle.style) : -1;
+                m.style = st >= 0 ? st + 1 : 1;
+                const t = look && look.motion && look.motion.tempo;
+                m.tempo = Math.max(0.75, Math.min(1.35, typeof t === 'number' ? t : 1));
+            }
+            // V2.3: a gesture name's code (V23.motion's bot code, 7-10) and the shader variant
+            function codeOf(name, fallback) {
+                const c = V23.motion && V23.motion.botCode ? V23.motion.botCode(name) : null;
+                return (c >= 7 && c <= 10) ? c : fallback;
+            }
+            // V2.3: the variant a windup of this code shows for this bot: the kind V23.util is winding up (its per-slot
+            // windup record, read only, while that windup of this life is on: a smoke is the underhand lob, a teleport the
+            // finger snap). The contract's windup(enemy, code, t) carries no kind, so a release with no windup before it
+            // (rare: the cast came as the bot entered range) falls back to the archetype's likely kind (the standard bot
+            // lobs; a hurt sniper snaps)
+            const KIND_VARIANT = { smoke: 1, teleport: 1 };
+            function variantOf(e, code) {
+                const U = V23.util, w = U && U._w ? U._w[e.slot] : null;
+                if (w && w.on && w.enemy === e && w.gen === e.generation && w.code === code && w.kind) return KIND_VARIANT[w.kind] || 0;
+                if (code === 7) return e.archetype === 'standard' ? 1 : 0;
+                if (code === 9) return (e.archetype === 'sniper' && e.health < e.maxHealth) ? 1 : 0;
+                return 0;
+            }
+            // V2.3: a one-shot gesture (climbing, pushing, planting and defusing go on, as V2.2; a windup or the dip give way)
+            function oneShot(e, m, code, dur, variant, p0) {
+                if (e.eaGCode >= 3 && e.eaGCode <= 6 && e.eaGDur === 0 && e.eaGW > 0) return false;
+                e.eaGCode = code; e.eaGDur = dur; e.eaGT = p0 * dur;
+                if (!p0) e.eaGW = 0;
+                m.gv = variant; m.gp = p0;
+                return true;
+            }
+            // V2.3: the shot gap in seconds (the Date.now cadence: shotDelay x the difficulty's multiplier, as updateEnemies)
+            function gapSec(e) {
+                const d = (game.userSettings && game.userSettings.botDifficulty) || 'gold';
+                const mult = d === 'iron' ? 1.45 : (d === 'immortal' ? 0.78 : (d === 'radiant' ? 0.58 : 1.0));
+                return (e.shotDelay || 2200) * mult / 1000;
+            }
+
+            // ---- EA motion (identity on) --------------------------------------------------------------------------------
+            // V2.3: the aim spring (see the header): targets from the rifle grip at rest to the shot's target point
+            // agentMotion.lead seconds ahead (0.12; the tests set 0 to measure what the lead buys). The point is taken while
+            // the bot sees you and held (not followed) for 1.2 s after it loses sight, so its rifle never tracks you
+            // through a wall. The yaw springs in the world (m.wy), so the group's own turn toward you (the AI's, which
+            // lags) is not lagged a second time; aimY is that angle less the group's facing (V2.2's +-1.3 clamp)
+            const wrapA = (a) => (a > Math.PI || a < -Math.PI) ? a - TAU * Math.round(a / TAU) : a;
+            // V2.3: atan2 within 1e-5 rad (Abramowitz and Stegun's 4.4.49 on [0, 1], then the octant): a fraction of
+            // Math.atan2's cost, for the drawn aim and the stride direction only (no gameplay value reads it)
+            function fatan2(y, x) {
+                const ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, mx = ax > ay ? ax : ay;
+                if (!(mx > 0)) return 0;
+                const a = (ax > ay ? ay : ax) / mx, q = a * a;
+                let r = a * (0.999866 + q * (-0.3302995 + q * (0.180141 + q * (-0.085133 + q * 0.0208351))));
+                if (ay > ax) r = 1.5707963267948966 - r;
+                if (x < 0) r = 3.141592653589793 - r;
+                return y < 0 ? -r : r;
+            }
+            // V2.3: the aim pitch at a point and its yaw relative to the facing (V2.2's +-0.9 and +-1.3 clamps), from the
+            // rifle grip at rest: the yaw from the offset turned into the facing's frame (one atan2, no wrap)
+            function aimAt(mesh, fx, fz, rx, rz, tx, ty, tz, out) {
+                const p = mesh.position, s = mesh.scale;
+                const dx = tx - (p.x + rx * 0.24 * s.x + fx * 0.4 * s.z), dz = tz - (p.z + rz * 0.24 * s.x + fz * 0.4 * s.z);
+                const hd = Math.sqrt(dx * dx + dz * dz) || 0.001;
+                const pt = fatan2(ty - p.y - 1.2 * s.y, hd), yr = fatan2(dx * fz - dz * fx, dx * fx + dz * fz);
+                out[0] = pt < -0.9 ? -0.9 : (pt > 0.9 ? 0.9 : pt);
+                out[1] = yr < -1.3 ? -1.3 : (yr > 1.3 ? 1.3 : yr);
+                return out;
+            }
+            const _aim = [0, 0];
+            function aimSpring(e, m, mesh, dt, fx, fz, rx, rz, aiming, seen) {
+                const th = mesh.rotation.y;
+                let pt = 0, yr = 0;   // the targets: pitch, and the yaw relative to the facing
+                if (aiming) {
+                    if (seen || !(m.tSet === m.gen)) {
+                        const P = characterController.position, lead = agentMotion.lead;
+                        m.tx = P.x + PV.vx * lead; m.ty = P.y - 0.18; m.tz = P.z + PV.vz * lead; m.tSet = m.gen;
+                    }
+                    aimAt(mesh, fx, fz, rx, rz, m.tx, m.ty, m.tz, _aim);
+                    pt = _aim[0]; yr = _aim[1];
+                }
+                if (!(m.wy === m.wy)) { m.wy = th + e.eaAimY; m.vy = 0; }
+                // the world yaw's error (m.wy is kept within pi of the facing below; the group may have turned since)
+                let ey = wrapA(yr - (m.wy - th));
+                // V2.3: sight found again (the AI may fire on this very tick): the rifle snaps onto you at once (your point
+                // now: the lead makes up for the spring's lag, and a snap has none) rather than spring from the held point,
+                // so no shot is fired along a stale line; from the next tick the spring follows the led point again
+                if (aiming && seen && !m.seenPrev) {
+                    const P = characterController.position;
+                    aimAt(mesh, fx, fz, rx, rz, P.x, P.y - 0.18, P.z, _aim);
+                    e.eaAimP = _aim[0]; m.vp = 0; m.wy = th + _aim[1]; m.vy = 0; ey = yr - _aim[1];
+                }
+                m.seenPrev = !!(aiming && seen);
+                const w = aiming ? 16 : 9, w2 = w * w;
+                m.vp += (w2 * (pt - e.eaAimP) - 2 * w * m.vp) * dt; e.eaAimP += m.vp * dt;
+                m.vy += (w2 * ey - 2 * w * m.vy) * dt;
+                const r = wrapA(m.wy + m.vy * dt - th);
+                m.wy = th + r;
+                e.eaAimY = r < -1.3 ? -1.3 : (r > 1.3 ? 1.3 : r);
+            }
+            // V2.3: this death's Enhanced Animations topple record (startDeath's, this life's), or null
+            function fallOf(e) {
+                const f = e.eaFall, a = f && f.anim;
+                return a && a.generation === e.generation ? a : null;
+            }
+            // V2.3: a falling body's arms with V2.2's topple (fallAway, or a death this block has no style for): thrown up,
+            // V2.2's stepBots expression exactly
+            function deadPose(e) {
+                const f = e.eaFall, a = fallOf(e);
+                if (f && !(a && a.v23 && a.v23.style)) e.eaAimP = 1.25 * f.fwd * Math.min(1, f.anim.angle / 1.42 || 0);
+            }
+            // V2.3: a falling body's values. Styles 1-4: the hit reaction (snap or buckle) is the style's from the kill on
+            // (the kill shot's own reaction never shows: V2.2's buckle pose dips a boot's toe 4.6 cm below the floor), and
+            // the rest goes from its live values (the stagger lean, a stride, a gesture's tail, the aim yaw, the idle sway)
+            // to its style's falling pose over the fall's first 0.12 s (the body still near upright, on its feet); from
+            // then on the values are the pose its support table was made from (deadValues), exactly, so a legs kill's
+            // buckled knees, say, never reach below the floor the table rests it on. fallAway keeps V2.2's values (the
+            // arms thrown up, the kill shot's reaction); the V2.3 stagger lean and knee give fade out over the same 0.12 s
+            const _dvB = new Float32Array(12);
+            function deadBlend(e, m, v) {
+                const a = fallOf(e), s = a && a.v23;
+                const fade = a && typeof a.t === 'number' ? Math.max(0, 1 - a.t / 0.12) : 0;
+                if (!s || !s.style) {
+                    v[8] += (m.leanImp + m.stagSide * 0.16 * Math.min(1, m.stag)) * fade;
+                    if (m.stag > 0.7 && v[5] <= 0) v[5] = Math.min(v[5], -0.45 * (m.stag - 0.7) * fade);
+                    return;
+                }
+                deadValues(s.style, s.side, Math.min(1, (a.angle || 0) / LIE) || 0, _dvB);
+                // a gesture's tail: its code kept, its weight fading (never a blend of the codes themselves), its phase
+                const gc = Math.floor(v[6] + 0.005);
+                v[6] = gc && fade > 0 ? gc + (v[6] - gc) * fade : 0;
+                if (!(fade > 0)) v[7] = 0;
+                v[5] = _dvB[5];
+                for (let i = 0; i < 12; i++) if (i < 5 || i > 7) v[i] = _dvB[i] + (v[i] - _dvB[i]) * fade;
+            }
+            // V2.3: the gestures with identity on (V2.2's _gesture, plus windups, agent casts, timed reloads and the dip)
+            function gesture(EA, e, m, dt, planter, defuser, gNow, dead) {
+                const act = e.animAction;
+                let want = 0;
+                if (!dead) {
+                    if (act === 'climb') want = 5;
+                    else if (act === 'push') want = 6;
+                    else if (e === planter) want = 3;
+                    else if (e === defuser) want = 4;
+                }
+                // the windup's release (V23.util's cast tick): the follow-through from the middle of the gesture
+                let released = false;
+                if (m.rel) {
+                    if (!dead && !want && m.wGen === e.generation && oneShot(e, m, m.rel, 0.8 / m.tempo, m.relV, 0.5)) released = true;
+                    m.rel = 0;
+                }
+                // a cast with no windup (the ability timer moved on: V2.2's code-2 moment): the archetype's cast gesture, whole
+                const abil = e.nextAbilityAt || 0;
+                if (abil !== e.eaAbil) {
+                    if (e.eaAbil && !dead && !released && !(e.eaGCode >= 7 && e.eaGCode <= 10 && e.eaGDur > 0)) {
+                        const name = CAST[e.archetype] || 'overhandThrow';
+                        if (oneShot(e, m, codeOf(name, 7), 0.75 / m.tempo, VARIANT[name] || 0, 0)) stats.casts++;
+                    }
+                    e.eaAbil = abil;
+                }
+                // reloads after a magazine of shots, timed to end before the next shot can come
+                const rc = e.animRecoil || 0;
+                if (rc > e.eaRec + 1e-6) {
+                    if (e.eaGCode === 1 && e.eaGDur > 0) e.eaGT = Math.max(e.eaGT, e.eaGDur * 0.88);   // V2.2: a shot jumps a reload on
+                    m.shotT = 0;
+                    if (++e.eaShots >= EA._mag(e)) { e.eaShots = 0; m.relDue = true; }
+                }
+                e.eaRec = rc;
+                m.shotT += dt;
+                if (m.relDue && rc < 0.25 && !dead) {
+                    m.relDue = false;
+                    const dur = Math.min(1.1, gapSec(e) - 0.1) - m.shotT;
+                    if (dur >= 0.3 && oneShot(e, m, 1, dur, 0, 0)) { stats.reloads++; m.relAt = m.shotT + dur; if (stats.reloadMs.length < 64) stats.reloadMs.push(Math.round(m.relAt * 1000)); }
+                }
+                // the windup (continuous, its phase from V23.util's progress); it takes over a reload or the dip
+                if (!want && !dead && m.wOn && m.wGen === e.generation) want = m.wc;
+                // the ready dip, under every other gesture: in cover, a stopped peek, after a strafe reversal
+                if (!want && !dead && (e.eaGCode === 0 || e.eaGCode === 11)) {
+                    const sp = Math.abs(e.eaVX) + Math.abs(e.eaVZ);
+                    if (e.aiState === 'cover' || (e.aiState === 'peek' && sp < 0.6) || m.revT > 0) want = 11;
+                }
+                if (want) {
+                    if (e.eaGCode !== want || e.eaGDur > 0) {
+                        if (want === 11) stats.dips++;
+                        e.eaGCode = want; e.eaGDur = 0; e.eaGT = 0; e.eaGW = 0; e.eaGY0 = e.mesh.position.y;
+                        if (want >= 7 && want <= 10) m.gv = m.wv;
+                    }
+                    e.eaGT += dt;
+                    e.eaGW = Math.min(1, e.eaGW + dt * (want >= 7 ? 6 : 5));
+                    if (want >= 7 && want <= 10) m.gp = 0.5 * Math.min(0.95, m.wt);
+                } else if (e.eaGCode && e.eaGDur > 0) {
+                    e.eaGT += dt;
+                    const p = e.eaGT / e.eaGDur;
+                    if (p >= 1 || dead) { e.eaGCode = 0; e.eaGW = 0; }
+                    else {
+                        const a = Math.min(1, p / 0.1), b = Math.max(0, (p - 0.9) / 0.1);
+                        e.eaGW = a * a * (3 - 2 * a) * (1 - b * b * (3 - 2 * b));
+                        m.gp = p;
+                    }
+                } else if (e.eaGCode) {
+                    e.eaGT += dt;
+                    e.eaGW -= dt * 5;
+                    if (e.eaGW <= 0) { e.eaGW = 0; e.eaGCode = 0; }
+                }
+                const c = e.eaGCode;
+                if (c === 1 || c === 2) e.eaGPh = Math.min(1, e.eaGT / e.eaGDur);
+                else if (c >= 7 && c <= 10) e.eaGPh = m.gp + 2 * m.gv;
+                else if (c === 11) e.eaGPh = 0;
+                else if (c === 5) e.eaGPh = (e.mesh.position.y - e.eaGY0) / 2.6 * TAU;
+                else if (c) e.eaGPh = e.eaGT * TAU * (c === 6 ? 0.7 : 1.4);
+                else e.eaGPh = 0;
+                // the shared field (V2.2): ours while reloading, casting (codes 2 and 7-10), planting or defusing
+                const name = c < ACTION.length ? ACTION[c] : null;
+                if (name) {
+                    if (e.animAction !== name && (e.animAction == null || EA._mine(e.animAction))) { e.animAction = name; e.animActionAt = gNow; }
+                } else if (EA._mine(e.animAction)) e.animAction = null;
+            }
+
+            // V2.3: enhancedAnim._locomote's walk, run, direction and turning steps with its per-step rates made once (begin)
+            // and square roots for its hypot: the same values, the stride direction's atan2 within 1e-5 rad (fatan2; identity
+            // on only; V2.2's own function runs otherwise)
+            function locomote(st, mesh, dt, fx, fz, rx, rz, dead, climbing) {
+                const pos = mesh.position, th = mesh.rotation.y;
+                let dx = pos.x - st.eaPX, dz = pos.z - st.eaPZ;
+                st.eaPX = pos.x; st.eaPY = pos.y; st.eaPZ = pos.z;
+                let d = Math.sqrt(dx * dx + dz * dz);
+                if (dead || d > 2) { dx = 0; dz = 0; d = 0; }
+                st.eaVX += (dx / dt - st.eaVX) * PV.kV;
+                st.eaVZ += (dz / dt - st.eaVZ) * PV.kV;
+                const speed = Math.sqrt(st.eaVX * st.eaVX + st.eaVZ * st.eaVZ);
+                let dyaw = th - st.eaYaw;
+                if (dyaw > Math.PI || dyaw < -Math.PI) dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+                st.eaYaw = th;
+                if (dead || Math.abs(dyaw) > 1.2) dyaw = 0;
+                const turn = Math.abs(dyaw) / dt;
+                const walkMove = Math.min(1, speed / 3.2);
+                const shuffle = (!climbing && speed < 0.8 && turn > 0.6) ? Math.min(0.4, turn * 0.22) : 0;
+                const shuffling = shuffle > walkMove;
+                st.eaWalk += ((climbing ? 0 : Math.max(walkMove, shuffle)) - st.eaWalk) * PV.kW;
+                if (st.eaWalk < 0.002) st.eaWalk = 0;
+                const r = Math.min(1, Math.max(0, (speed - 2.8) / 2));
+                st.eaRun += (r * r * (3 - 2 * r) - st.eaRun) * PV.kR;
+                if (shuffling) st.eaMove = dyaw > 0 ? -Math.PI / 2 : Math.PI / 2;
+                else if (speed > 0.05) st.eaMove = fatan2(st.eaVX * rx + st.eaVZ * rz, st.eaVX * fx + st.eaVZ * fz);
+                st.eaPhase = (st.eaPhase + (d + (shuffling ? Math.abs(dyaw) * 0.3 : 0)) / (1.7 + 0.7 * st.eaRun) * TAU) % TAU;
+            }
+
+            // ---- the mirror: EA_SHADER_POSE's chain in JS (row-major 3x3 R, T; eaJoint: T += R (P - Q P), R = R Q) --------
+            function rx3(o, a) { const c = Math.cos(a), s = Math.sin(a); o[0] = 1; o[1] = 0; o[2] = 0; o[3] = 0; o[4] = c; o[5] = -s; o[6] = 0; o[7] = s; o[8] = c; return o; }
+            function ry3(o, a) { const c = Math.cos(a), s = Math.sin(a); o[0] = c; o[1] = 0; o[2] = s; o[3] = 0; o[4] = 1; o[5] = 0; o[6] = -s; o[7] = 0; o[8] = c; return o; }
+            function rz3(o, a) { const c = Math.cos(a), s = Math.sin(a); o[0] = c; o[1] = -s; o[2] = 0; o[3] = s; o[4] = c; o[5] = 0; o[6] = 0; o[7] = 0; o[8] = 1; return o; }
+            function mul3(o, a, b) {
+                const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7], a8 = a[8];
+                const b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3], b4 = b[4], b5 = b[5], b6 = b[6], b7 = b[7], b8 = b[8];
+                o[0] = a0 * b0 + a1 * b3 + a2 * b6; o[1] = a0 * b1 + a1 * b4 + a2 * b7; o[2] = a0 * b2 + a1 * b5 + a2 * b8;
+                o[3] = a3 * b0 + a4 * b3 + a5 * b6; o[4] = a3 * b1 + a4 * b4 + a5 * b7; o[5] = a3 * b2 + a4 * b5 + a5 * b8;
+                o[6] = a6 * b0 + a7 * b3 + a8 * b6; o[7] = a6 * b1 + a7 * b4 + a8 * b7; o[8] = a6 * b2 + a7 * b5 + a8 * b8;
+                return o;
+            }
+            function joint(Q, px, py, pz) {
+                const qx = Q[0] * px + Q[1] * py + Q[2] * pz, qy = Q[3] * px + Q[4] * py + Q[5] * pz, qz = Q[6] * px + Q[7] * py + Q[8] * pz;
+                const dx = px - qx, dy = py - qy, dz = pz - qz;
+                _T[0] += _R[0] * dx + _R[1] * dy + _R[2] * dz; _T[1] += _R[3] * dx + _R[4] * dy + _R[5] * dz; _T[2] += _R[6] * dx + _R[7] * dy + _R[8] * dz;
+                mul3(_R, _R, Q);
+            }
+            function addRT(x, y, z) { _T[0] += _R[0] * x + _R[1] * y + _R[2] * z; _T[1] += _R[3] * x + _R[4] * y + _R[5] * z; _T[2] += _R[6] * x + _R[7] * y + _R[8] * z; }
+            function emit(out) {
+                const r = _R, t = _T;
+                return out.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
+            }
+            // V2.3: bone b's transform in figure space for the values v (bones 0 pelvis .. 8 magazine; the legs only as
+            // far as they set the pelvis): EA_SHADER_POSE line by line, V2.3 branch included
+            function boneMatrix(v, bone, out) {
+                const ph = v[0], walk = Math.min(v[1], 1), run = clamp01(v[1] - 1);
+                const mf = Math.cos(v[2]), ms = Math.sin(v[2]);
+                const snap = Math.max(v[5], 0), buckle = Math.max(-v[5], 0);
+                const gc = Math.floor(v[6] + 0.005), gw = clamp01((v[6] - gc) / 0.99), gp = v[7];
+                const ist = Math.floor(v[9] / 20), idle = v[9] - ist * 20, v23 = ist >= 0.5;
+                const wReload = gw * isC(gc, 1), wCast = gw * isC(gc, 2), wPlant = gw * isC(gc, 3), wDefuse = gw * isC(gc, 4), wWork = wPlant + wDefuse;
+                const wClimb = gw * isC(gc, 5), wPush = gw * isC(gc, 6);
+                const w7 = gw * isC(gc, 7), w8 = gw * isC(gc, 8), w9 = gw * isC(gc, 9), w10 = gw * isC(gc, 10), w11 = gw * isC(gc, 11);
+                const gwA = gw - w11;
+                const gv = Math.floor(gp * 0.5), gq = gp - 2 * gv;
+                const load = ss(0, 0.45, gq) * (1 - ss(0.5, 0.62, gq)), fire = ss(0.47, 0.58, gq) * (1 - ss(0.7, 1, gq));
+                const snp = bump(gq, 0.55, 0.07), hold = Math.max(load, fire);
+                const lw = hold / Math.max(load + fire, 1e-4), lA = load * lw, fB = fire * lw;
+                const w7o = w7 * (1 - gv), w7u = w7 * gv, w9t = w9 * (1 - gv), w9s = w9 * gv;
+                const still = (1 - walk) * (1 - gwA);
+                let sway = 0.03 * Math.sin(idle / 3) * still;
+                let iKnee = 0, iY = 0, iSP = 0, iSR = 0, iHY = 0, iHP = 0, iLA = 0, dg = 1;
+                if (v23) {
+                    const iDel = isC(ist, 1), iCoil = isC(ist, 2), iBnc = isC(ist, 3), iHvy = isC(ist, 4);
+                    const iFlt = isC(ist, 5), iRst = isC(ist, 6), iPsd = isC(ist, 7), iRhy = isC(ist, 8);
+                    const s23 = Math.sin(idle * 2 / 3), bn = Math.abs(Math.sin(idle * 3));
+                    // V2.3: the head guard (EA_SHADER_POSE's hE, hg, dg)
+                    const hE = Math.abs(v[3]) + 2 * Math.abs(v[8]) + 0.6 * Math.abs(v[5]);
+                    const hg = 1 - ss(0.06, 0.3, hE);
+                    dg = 1 - ss(0, 0.34, hE);
+                    sway *= (1 + (0.8 * iHvy + 0.3 * iRst) * hg - 0.7 * iCoil - 0.6 * iPsd) * (1 - 0.6 * w11);
+                    iKnee = (0.12 * iCoil + 0.09 * bn * iBnc) * still * hg;
+                    iY = (0.012 * bn * iBnc + 0.008 * s23 * iFlt) * still * (1 - w11) * hg;
+                    iSP = (0.014 * s23 * iDel - 0.05 * iCoil + 0.02 * iPsd) * still * (1 - w11) * hg;
+                    iSR = (0.03 * Math.sin(idle / 3) * iHvy + 0.02 * Math.sin(idle * 3) * iRhy) * still * (1 - w11) * hg;
+                    iHY = (0.26 * Math.max(-1, Math.min(1, Math.sin(idle * 2 / 3) * 5)) * iCoil + 0.3 * Math.sin(idle * 4 / 3) * iRst) * still * (1 - w11) * hg;
+                    iHP = (-0.03 * iDel + 0.07 * iPsd + 0.05 * Math.sin(idle * 3) * iRhy) * still * (1 - w11) * hg;
+                    iLA = 0.07 * Math.sin(idle * 2 / 3 + 1) * iFlt * still;
+                }
+                const dl = Math.atan2(ms, Math.abs(mf) + 0.0001);
+                const stride = (0.5 + 0.2 * run) * walk;
+                const kneeAmt = (0.85 + 0.45 * run) * walk * (Math.abs(mf) + 0.55 * Math.abs(ms));
+                const spread = (0.5 - 0.5 * Math.cos(ph)) * 0.26 * Math.abs(ms) * walk;
+                const bend = 0.3 * wWork + 0.3 * buckle, cl = Math.sin(gp) * wClimb;
+                const pR = ph - dl, pL = ph + 3.14159265 - dl;
+                let hR = Math.sin(pR) * stride * mf + bend + 0.12 * wWork + 0.45 * wClimb + 0.25 * cl + 0.3 * wPush;
+                let hL = Math.sin(pL) * stride * mf + bend + 0.12 * wWork + 0.45 * wClimb - 0.25 * cl - 0.22 * wPush;
+                let kR = Math.max(0, Math.cos(pR)) * kneeAmt + 1.84 * bend + 0.8 * wClimb + 0.3 * cl + 0.42 * wPush;
+                let kL = Math.max(0, Math.cos(pL)) * kneeAmt + 1.84 * bend + 0.8 * wClimb - 0.3 * cl + 0.08 * wPush;
+                if (v23) {
+                    const dip = 0.28 * w11 * dg + 0.42 * w10 * hold + 0.12 * (w7 + w8) * load + iKnee * (1 - w11);
+                    hR += dip; hL += dip; kR += 2 * dip; kL += 2 * dip;
+                }
+                const rR = spread - sway / 0.92, rL = -spread - sway / 0.92;
+                const footR = (0.42 * Math.cos(hR) + 0.5 * Math.cos(hR - kR)) * Math.cos(rR);
+                const footL = (0.42 * Math.cos(hL) + 0.5 * Math.cos(hL - kL)) * Math.cos(rL);
+                _R.fill(0); _R[0] = 1; _R[4] = 1; _R[8] = 1;
+                _T[0] = sway; _T[1] = (Math.max(footR, footL) - 0.92) * (1 - wClimb); _T[2] = 0.11 * wWork + 0.06 * wPush;
+                if (v23) { _T[1] += iY; _T[2] += 0.13 * w10 * hold + 0.04 * w7o * load; }
+                if (bone > 8.5) {
+                    // V2.3: the legs (9/10 right thigh/shin, 11/12 left): the hip, then the knee for a shin (the tests pose a
+                    // lying body's legs with it)
+                    const right = bone < 10.5, sd = right ? 1 : -1;
+                    joint(mul3(_Q, rz3(_A, right ? rR : rL), rx3(_B, right ? hR : hL)), sd * 0.12, 0.92, 0);
+                    if ((bone > 9.5 && bone < 10.5) || bone > 11.5) joint(rx3(_Q, -(right ? kR : kL)), sd * 0.17, 0.5, 0);
+                    return emit(out);
+                }
+                if (bone < 0.5) return emit(out);
+                const aimP = v[3], aimY = v[4];
+                const breath = (0.5 + 0.5 * Math.sin(idle)) * still;
+                let sYaw = Math.max(-0.5, Math.min(0.5, aimY * 0.45)) * (1 - gw);
+                let sPitch = v[10] * 0.26 + 0.1 * snap - 0.12 * buckle - 0.1 * run + 0.12 * aimP * (1 - gw)
+                    + 0.015 * breath - 0.2 * wWork - 0.16 * wPush - 0.05 * wReload - 0.06 * wCast + 0.06 * wClimb;
+                let sRoll = -v[8] + 0.5 * sway, aYaw = 0;
+                if (v23) {
+                    const sYawA = Math.max(-0.5, Math.min(0.5, aimY * 0.45));
+                    sYaw = sYawA * (1 - gwA + w7 + w8 + w9 + w10) + w7o * (-0.45 * lA + 0.3 * fB) + w7u * (-0.2 * lA + 0.12 * fB) - 0.16 * w9t * load;
+                    sPitch += 0.12 * aimP * w11
+                        + w7o * (0.1 * load - 0.18 * fire) + w7u * (-0.06 * lA - 0.06 * fB) + w8 * (-0.05 * load + 0.06 * fire)
+                        - 0.06 * w9 * load - w10 * (0.24 * hold + 0.08 * snp) + iSP;
+                    sRoll += iSR;
+                    aYaw = (aimY - sYawA) * (1 - gwA);
+                }
+                joint(mul3(_Q, mul3(_A, ry3(_A, sYaw), rz3(_B, sRoll)), rx3(_B, sPitch)), 0, 1, 0);
+                if (bone < 1.5) return emit(out);
+                if (bone < 2.5) {
+                    let hYaw = Math.max(-1.1, Math.min(1.1, aimY - sYaw)) * (1 - wClimb) * (1 - wWork);
+                    let hPitch = 0.55 * aimP + 0.6 * snap - 0.15 * wWork + 0.45 * wClimb - 0.12 * wReload;
+                    if (v23) {
+                        hYaw += iHY - 0.25 * w9t * load;
+                        hPitch += 0.2 * w10 * hold - 0.15 * w9t * load + iHP;
+                    }
+                    joint(mul3(_Q, ry3(_A, hYaw), rx3(_B, hPitch)), 0, 1.68, 0);
+                    return emit(out);
+                }
+                const recoil = v[11];
+                let aimEff = (0.85 * aimP + 0.09 * recoil) * (1 - gw) - 0.35 * wCast - 0.95 * wWork - 0.12 * wReload;
+                addRT(0, 0.012 * breath, 0.06 * recoil);
+                if (v23) {
+                    aimEff += (0.85 * aimP + 0.09 * recoil) * w11 + (0.03 * aimP - iSP - 0.015 * breath + 0.1 * run) * (1 - gwA)
+                        - 0.35 * w8 * hold - 0.25 * w9t * load + 0.3 * w10 * hold;
+                    joint(ry3(_Q, aYaw), 0, 1.46, -0.05);
+                }
+                joint(rx3(_Q, aimEff), 0, 1.46, -0.05);
+                const tilt = ss(0, 0.16, gp) * (1 - ss(0.84, 1, gp)) * wReload;
+                const reach = ss(0.06, 0.2, gp) * (1 - ss(0.86, 0.98, gp)) * wReload;
+                const down = bump(gp, 0.46, 0.14) * wReload;
+                const slap = bump(gp, 0.77, 0.04) * wReload;
+                if (bone > 4.5 && bone < 6.5) {
+                    let lp = -0.3 * reach - 0.45 * down + 0.1 * slap, ly = 0, ef = -0.35 * reach - 0.2 * down, ey = -0.5 * reach;
+                    const up = ss(0, 0.3, gp) * (1 - ss(0.72, 1, gp)) * wCast, thr = bump(gp, 0.56, 0.12) * wCast;
+                    lp += 1.2 * up + 0.5 * thr; ef += -0.9 * up + 0.8 * thr; ly += 0.3 * up;
+                    lp += 0.15 * wWork + 0.1 * Math.sin(gp) * wPlant; ef += 0.18 * Math.sin(gp * 2) * wPlant + 0.12 * Math.sin(gp * 1.6) * wDefuse;
+                    ey += 0.22 * Math.sin(gp * 0.8) * wDefuse;
+                    lp += (2.3 + 0.45 * Math.sin(gp)) * wClimb + 0.55 * wPush;
+                    ef += (-0.75 - 0.35 * Math.sin(gp)) * wClimb + 0.45 * wPush;
+                    ly += 0.15 * wPush;
+                    let lz = -0.35 * wClimb;
+                    if (v23) {
+                        lp += w7o * (-0.16 * lA - 0.35 * fB) + w7u * (0.5 * load + 0.2 * fire) + w8 * (0.23 * lA + 0.39 * fB)
+                            + 0.04 * w9t * load + w9s * 1.0 * load + w10 * (0.55 * hold - 0.2 * snp) + iLA;
+                        ly += 0.67 * w7o * lA + 0.2 * w7u * load + w8 * (0.92 * lA + 0.52 * fB) + 0.44 * w9t * load + 1.25 * w9s * load;
+                        lz += -0.54 * w7o * lA + w8 * (0.11 * lA + 0.48 * fB) - 0.16 * w9t * load;
+                        ef += 0.6 * w7o * lA + w8 * (0.6 * lA - 0.45 * fB) + w9t * (0.6 * load + 0.25 * snp) + w9s * (1.0 * load + 0.3 * snp)
+                            - 0.15 * w10 * hold;
+                        ey += 0.28 * w7o * lA + w8 * (-1.39 * lA - 0.24 * fB) - 0.86 * w9t * load + 0.6 * w9s * load;
+                    }
+                    joint(mul3(_Q, mul3(_A, rz3(_A, lz), ry3(_B, ly)), rx3(_B, lp)), -0.41, 1.52, 0);
+                    if (bone > 5.5) joint(mul3(_Q, ry3(_A, ey), rx3(_B, ef)), -0.31, 1.22, -0.25);
+                    return emit(out);
+                }
+                let rp = (2.3 - 0.45 * Math.sin(gp)) * wClimb + 0.5 * wPush;
+                let re = (-0.75 + 0.35 * Math.sin(gp)) * wClimb + 0.4 * wPush;
+                let wpi = -0.15 * tilt + (0.02 + 0.1 * Math.sin(gp)) * wClimb - 1.3 * wPush;
+                let rz = 0.35 * wClimb;
+                let ryR = 0;
+                if (v23) {
+                    rp += w7o * (1.0 * lA - 0.1 * fB) + w7u * (-0.7 * lA + 0.69 * fB) + 0.55 * w8 * hold;
+                    rz += w7o * (-0.6 * lA + 0.6 * fB) + 0.37 * w7u * fB;
+                    ryR = -1.0 * w7o * lA;
+                    re += w7o * (0.4 * lA + 0.22 * fB) + w7u * (-0.3 * lA - 0.19 * fB) - 0.5 * w8 * hold;
+                    wpi += w7u * (-1.2 * lA - 0.5 * fB) - 0.6 * w8 * hold;
+                }
+                joint(mul3(_Q, mul3(_A, rz3(_A, rz), ry3(_B, ryR)), rx3(_B, rp)), 0.41, 1.52, 0);
+                if (bone < 3.5) return emit(out);
+                joint(rx3(_Q, re), 0.35, 1.21, -0.13);
+                if (bone < 4.5) return emit(out);
+                joint(mul3(_Q, rz3(_A, 0.55 * tilt), rx3(_B, wpi)), 0.24, 1.17, -0.38);
+                if (bone > 7.5) addRT(0, -(0.22 * (ss(0.2, 0.32, gp) - ss(0.62, 0.72, gp)) * wReload + 0.3 * down), 0);
+                return emit(out);
+            }
+
+            // ---- deaths -------------------------------------------------------------------------------------------------
+            // V2.3: the style index: hash(slot, generation, zone, side) mod 5 (pure)
+            function styleOf(slot, generation, zone, side) {
+                let h = Math.imul((slot | 0) + 1, 0x9E3779B1) ^ Math.imul((generation | 0) + 7, 0x85EBCA77) ^ Math.imul((zone | 0) + 3, 0xC2B2AE3D) ^ Math.imul((side | 0) + 5, 0x27D4EB2F);
+                h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15;
+                return (h >>> 0) % 5;
+            }
+            // V2.3: the body's support height when tipped toward group-frame direction di (16 steps) by angle k LIE / 16:
+            // the lift that rests it on the floor. From the drawn body parts (torso, head, legs; the rifle in the torso
+            // part may touch the floor, as in V2.2's topple), figure turned half round, scale s. The classic look tips the
+            // rest pose; with Enhanced Animations each of the 17 angles takes the style's own falling pose (deadValues: the
+            // values deadBlend gives a falling body: buckled knees, arms, head snap, side lean, through the shader mirror),
+            // so knees, arms and rifle rest on the floor too. Exact and cheap, and nothing on a kill frame, a tier swap, an
+            // identity switch-on or the warm-up:
+            //  - each body geometry (simple, High Detail, Ultra: a Map keyed by its three part geometries, never cleared, so
+            //    a tier swap back reuses it) is cut once into clusters of up to 16 consecutive vertices of one bone, each
+            //    with its box, grouped by bone with each bone's box (one pass over the vertices, at the first death that
+            //    needs the geometry);
+            //  - an angle turns its linear support function into each bone's frame, takes the bones by the most their boxes
+            //    can reach (highest first), and within a bone reads a cluster's vertices only where the cluster's box can
+            //    reach past the highest point found so far: the same maximum as every vertex, a few dozen vertices read;
+            //  - a table (per geometry, style, side, scale and direction; cached) is made at the death's second tick (the
+            //    style's takeover) and its angles as the fall reaches them (liftAt), at most two a tick.
+            // stats.tables, liftMs (the last angle made), geos, clusters and clusterMs (the last geometry's) count it
+            const LS = new Float64Array(17), LC = new Float64Array(17);
+            for (let k = 0; k <= 16; k++) { LS[k] = Math.sin(k * LIE / 16); LC[k] = Math.cos(k * LIE / 16); }
+            const _bm = []; for (let b = 0; b <= 12; b++) _bm.push(new THREE.Matrix4());   // scratch (a Matrix4 has no uuid)
+            const _dv = new Float32Array(12), _wb = new Float64Array(13 * 4), _ub = new Float64Array(13), _ob = new Int8Array(13);
+            const _geos = new Map(), CLUSTER = 16;
+            // V2.3: a part geometry's bone per vertex, read only: enhancedAnim.bones' own rules (the aBone attribute, the
+            // figure's tagged runs, else by position) without setting the attribute on a geometry Enhanced Animations has
+            // not tagged
+            function bonesOf(geo) {
+                if (geo.attributes.aBone) return geo.attributes.aBone.array;
+                const pos = geo.attributes.position, n = pos.count, arr = new Float32Array(n), parts = geo.userData && geo.userData.eaParts;
+                if (parts) { let o = 0; for (const part of parts) { arr.fill(part[1], o, Math.min(n, o + part[0])); o += part[0]; } }
+                else for (let i = 0; i < n; i++) arr[i] = enhancedAnim._boneAt(pos.getX(i), pos.getY(i), pos.getZ(i));
+                return arr;
+            }
+            // V2.3: the body geometry now: its clusters grouped by bone (cl: part, first, end, box centre, box half extents;
+            // bones: each bone's cluster range and box) and its tables
+            function bodyRec() {
+                let key = '';
+                const np = Math.min(3, enemyPartSpecs.length);
+                for (let p = 0; p < np; p++) key += enemyPartSpecs[p].geometry.id + '|';
+                let G = _geos.get(key);
+                if (G) return G;
+                const t0 = performance.now(), byBone = [], arrs = [], strides = [];
+                for (let b = 0; b <= 12; b++) byBone.push([]);
+                for (let p = 0; p < np; p++) {
+                    const geo = enemyPartSpecs[p].geometry, pos = geo.attributes.position, arr = pos.array, st = pos.itemSize || 3, bn = bonesOf(geo);
+                    arrs.push(arr); strides.push(st);
+                    for (let i = 0; i < pos.count;) {
+                        const b = Math.max(0, Math.min(12, Math.round(bn[i])));
+                        let e = i + 1;
+                        while (e < pos.count && e - i < CLUSTER && Math.round(bn[e]) === b) e++;
+                        let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity;
+                        for (let j = i * st, je = e * st; j < je; j += st) {
+                            const x = arr[j], y = arr[j + 1], z = arr[j + 2];
+                            if (x < lx) lx = x; if (x > hx) hx = x; if (y < ly) ly = y; if (y > hy) hy = y; if (z < lz) lz = z; if (z > hz) hz = z;
+                        }
+                        byBone[b].push(p, i * st, e * st, (lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2, (hx - lx) / 2, (hy - ly) / 2, (hz - lz) / 2);
+                        i = e;
+                    }
+                }
+                const cl = [], bones = new Float64Array(13 * 8);
+                for (let b = 0; b <= 12; b++) {
+                    const L = byBone[b], o = b * 8;
+                    let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity;
+                    for (let c = 0; c < L.length; c += 9) {
+                        lx = Math.min(lx, L[c + 3] - L[c + 6]); hx = Math.max(hx, L[c + 3] + L[c + 6]);
+                        ly = Math.min(ly, L[c + 4] - L[c + 7]); hy = Math.max(hy, L[c + 4] + L[c + 7]);
+                        lz = Math.min(lz, L[c + 5] - L[c + 8]); hz = Math.max(hz, L[c + 5] + L[c + 8]);
+                    }
+                    bones[o] = cl.length; bones[o + 1] = cl.length + L.length;
+                    if (L.length) { bones[o + 2] = (lx + hx) / 2; bones[o + 3] = (ly + hy) / 2; bones[o + 4] = (lz + hz) / 2; bones[o + 5] = (hx - lx) / 2; bones[o + 6] = (hy - ly) / 2; bones[o + 7] = (hz - lz) / 2; }
+                    for (let c = 0; c < L.length; c++) cl.push(L[c]);
+                }
+                G = { cl: Float64Array.from(cl), bones: bones, arrs: arrs, st: strides, lift: new Map() };
+                _geos.set(key, G);
+                stats.geos = _geos.size;
+                stats.clusters = G.cl.length / 9;
+                stats.clusterMs = performance.now() - t0;
+                return G;
+            }
+            // V2.3: the values deadBlend gives a body of this style falling at prog (0..1 of LIE), side sg (no idle style)
+            function deadValues(style, sg, prog, v) {
+                v.fill(0);
+                if (style === 1) { v[5] = -1; v[3] = -0.5 * prog; }
+                else if (style === 2) { v[5] = 1 - 0.5 * prog; v[3] = 1.25 * prog; }
+                else if (style === 3) { v[3] = 0.6 * prog; v[8] = -sg * 0.12 * prog; }
+                else if (style === 4) { v[3] = -0.4 * prog; v[8] = sg * 0.25 * prog; }
+            }
+            // V2.3: the support table for a style (0 or classic: the rest pose; with ea, its falling pose), side, scale,
+            // direction (see above): its 17 angles made as they are first read (NaN until then)
+            function liftTable(style, sg, ea, s, di) {
+                const G = bodyRec(), posed = !!(ea && style);
+                const key = (posed ? style * 2 + (sg > 0 ? 1 : 0) : 'r') + '|' + s.x.toFixed(3) + '|' + s.y.toFixed(3) + '|' + s.z.toFixed(3) + '|' + di;
+                let T = G.lift.get(key);
+                if (T) return T;
+                const a = di * Math.PI / 8;
+                T = { G: G, t: new Float32Array(17).fill(NaN), posed: posed, style: style, sg: sg, ax: -Math.sin(a) * s.x, az: -Math.cos(a) * s.z, sy: s.y };
+                G.lift.set(key, T);
+                stats.tables++;
+                return T;
+            }
+            // V2.3: one angle k of a table (see above)
+            function liftEntry(T, k) {
+                const t0 = performance.now(), G = T.G, L = G.cl, B = G.bones, W = _wb, U = _ub, O = _ob;
+                // the support function h = (X ax + Z az) sin - Y cos sy of a figure-space point, in each bone's frame
+                const cx = T.ax * LS[k], cy = -LC[k] * T.sy, cz = T.az * LS[k];
+                if (T.posed) {
+                    deadValues(T.style, T.sg, k / 16, _dv);
+                    for (let b = 0; b <= 12; b++) {
+                        const e = boneMatrix(_dv, b, _bm[b]).elements, o = b * 4;
+                        W[o] = cx * e[0] + cy * e[1] + cz * e[2]; W[o + 1] = cx * e[4] + cy * e[5] + cz * e[6];
+                        W[o + 2] = cx * e[8] + cy * e[9] + cz * e[10]; W[o + 3] = cx * e[12] + cy * e[13] + cz * e[14];
+                    }
+                } else for (let o = 0; o < 52; o += 4) { W[o] = cx; W[o + 1] = cy; W[o + 2] = cz; W[o + 3] = 0; }
+                // the bones by the most their boxes reach, highest first (an insertion sort of 13)
+                let nb = 0;
+                for (let b = 0; b <= 12; b++) {
+                    const o = b * 8, w = b * 4;
+                    if (B[o + 1] <= B[o]) continue;
+                    const u = W[w] * B[o + 2] + W[w + 1] * B[o + 3] + W[w + 2] * B[o + 4] + W[w + 3] + Math.abs(W[w]) * B[o + 5] + Math.abs(W[w + 1]) * B[o + 6] + Math.abs(W[w + 2]) * B[o + 7];
+                    let j = nb++;
+                    while (j > 0 && U[j - 1] < u) { U[j] = U[j - 1]; O[j] = O[j - 1]; j--; }
+                    U[j] = u; O[j] = b;
+                }
+                let m = 0;
+                for (let r = 0; r < nb && U[r] > m; r++) {
+                    const b = O[r], w = b * 4, wx = W[w], wy = W[w + 1], wz = W[w + 2], w0 = W[w + 3], ex = Math.abs(wx), ey = Math.abs(wy), ez = Math.abs(wz);
+                    for (let c = B[b * 8], ce = B[b * 8 + 1]; c < ce; c += 9) {
+                        // the cluster's box: the most it can reach; its vertices only when that is past the best so far
+                        if (wx * L[c + 3] + wy * L[c + 4] + wz * L[c + 5] + w0 + ex * L[c + 6] + ey * L[c + 7] + ez * L[c + 8] <= m) continue;
+                        const p = L[c], arr = G.arrs[p], st = G.st[p];
+                        for (let i = L[c + 1], ie = L[c + 2]; i < ie; i += st) {
+                            const h = wx * arr[i] + wy * arr[i + 1] + wz * arr[i + 2] + w0;
+                            if (h > m) m = h;
+                        }
+                    }
+                }
+                T.t[k] = m;
+                stats.liftMs = performance.now() - t0;
+                return m;
+            }
+            function liftAt(s, angle) {
+                const x = Math.max(0, Math.min(16, angle * 16 / LIE)), i = Math.min(15, Math.floor(x)), f = x - i, T = s.tbl, t = T.t;
+                const a = t[i] === t[i] ? t[i] : liftEntry(T, i), b = t[i + 1] === t[i + 1] ? t[i + 1] : liftEntry(T, i + 1);
+                return a + (b - a) * f + s.margin;
+            }
+            // V2.3: the shot's direction of travel in the bot's group frame (+Z the drawn front, +X the figure's left), from
+            // you or a wingman by its label
+            function shotDir(e, label, m) {
+                const P = characterController.position;
+                let sx = P.x, sz = P.z;
+                const te = typeof tacticalEnhancements !== 'undefined' ? tacticalEnhancements : null;
+                if (te && te.wingmanBots && label) for (const b of te.wingmanBots) if (b.name === label) { sx = b.group.position.x; sz = b.group.position.z; }
+                let dx = e.mesh.position.x - sx, dz = e.mesh.position.z - sz;
+                const d = Math.hypot(dx, dz);
+                if (d < 0.01) { m.kLx = 0; m.kLz = -1; return; }
+                dx /= d; dz /= d;
+                const th = e.mesh.rotation.y, c = Math.cos(th), sn = Math.sin(th);
+                m.kLx = dx * c - dz * sn;
+                m.kLz = dx * sn + dz * c;
+            }
+            // V2.3: a death's record: its style, direction (quantised to 16), motion, support table and seeded stream
+            function deathRec(actor, ea) {
+                const m = rec(actor);
+                if (m.sGen === actor.generation && m.s) return m.s;
+                if (m.kGen !== actor.generation) { shotDir(actor, null, m); m.kZone = 1; m.kGen = actor.generation; }
+                const side = m.kLx >= 0 ? 1 : 0, sg = side ? 1 : -1;
+                const style = styleOf(actor.slot, actor.generation, m.kZone, side), S = STYLES[style];
+                let dx = m.kLx, dz = m.kLz;   // fallAway: away from the shot, as V2.2's Enhanced Animations falls
+                if (style === 1) { dx = 0.35 * sg; dz = 1; }
+                else if (style === 2) { dx = -0.45 * sg; dz = -1; }
+                else if (style === 3) { dx = 0.7 * sg; dz = -0.7; }
+                else if (style === 4) { dx = sg; dz = 0.3; }
+                const di = Math.round(Math.atan2(dx, dz) / (Math.PI / 8)) & 15, a = di * Math.PI / 8;
+                const seed = (Math.imul((actor.slot | 0) + 1, 0x632BE5AB) ^ Math.imul((actor.generation | 0) + 1, 0x7FEB352D) ^ 0xD1E5) >>> 0;
+                const s = {
+                    style: style, name: S.name, side: sg, zone: m.kZone, di: di, dx: Math.sin(a), dz: Math.cos(a),
+                    pre: S.pre || 0, preA: S.preA || 0, v0: S.v0 || 0, g: S.g || 1, bounce: S.bounce || 0.22, spin: (S.spin || 0) * sg,
+                    tbl: null, margin: 0.01, yaw0: actor.mesh.rotation.y, twist: 0, took: false,
+                    rng: V23.rand(seed), emb: 0, ea: !!ea, off: false
+                };
+                m.sGen = actor.generation; m.s = s;
+                stats.deaths[style]++;
+                return s;
+            }
+            // V2.3: one sim tick of styles 1-4 (V2.2's integrator, LIE, settle, sink and end; see the header)
+            function styleStep(actor, anim, s) {
+                const mesh = actor.mesh, dt = 1 / 60;
+                if (anim.t === undefined) { anim.t = 0; anim.angle = 0; anim.vel = s.v0; anim.baseY = mesh.position.y; anim.lieT = -1; }
+                // the takeover after V2.2's first tick (its t, angle and baseY go on): the style's own start speed (fallAway
+                // keeps V2.2's) and its support table (made here, not on the kill frame: see liftTable)
+                if (!s.took) { s.took = true; if (s.style) anim.vel = s.v0; s.tbl = liftTable(s.style, s.side, s.ea, mesh.scale, s.di); }
+                anim.t += dt;
+                const oldY = mesh.position.y;
+                let tip = anim.angle;
+                if (anim.lieT < 0) {
+                    if (anim.t < s.pre) {
+                        // the pre-phase: a fold (kneeCrumple) or a sway (sideSlump) before the fall
+                        const u = anim.t / s.pre;
+                        tip = s.style === 4 ? s.preA * Math.sin(Math.PI * u) : s.preA * u * u * (3 - 2 * u);
+                        if (s.style !== 4) anim.angle = tip;
+                    } else {
+                        anim.vel += (9.8 * s.g * Math.sin(anim.angle) + 1.2) * dt;
+                        anim.angle += anim.vel * dt;
+                        if (anim.angle >= LIE) {
+                            anim.angle = LIE;
+                            anim.vel = -anim.vel * s.bounce;
+                            if (Math.abs(anim.vel) < 0.35) anim.lieT = anim.t;
+                        }
+                        tip = anim.angle;
+                    }
+                } else if (anim.t - anim.lieT > 0.9) {
+                    anim.baseY -= 1.4 * dt;
+                }
+                if (s.spin) s.twist = s.spin * (1 - Math.exp(-anim.t * 4.5));
+                _q.setFromAxisAngle(_yUp, s.yaw0 + s.twist);
+                _q2.setFromAxisAngle(_ax.set(s.dz, 0, -s.dx), tip);
+                mesh.quaternion.copy(_q).multiply(_q2);
+                mesh.position.y = anim.baseY + liftAt(s, Math.max(0, tip));
+                anim.done = anim.baseY < -1.2 || anim.t > 4;
+                actor.poseDirty = true;
+                shadowManager.markMotion(mesh.position.x, mesh.position.y, mesh.position.z, actor.boundRadius, mesh.position.x, oldY, mesh.position.z);
+                if (anim.done) {
+                    actor.renderActive = false;
+                    setCasterVisible(mesh, false, true);
+                }
+            }
+            // V2.3: the dissolve's embers (see the header); module state for the seeded call, so a tick allocates nothing
+            let E_mesh = null, E_s = null, E_col = 0, E_n = 0;
+            function emberEmit() {
+                const r = E_s.rng, mesh = E_mesh, h = 1.75 * mesh.scale.y;
+                _u.set(0, 1, 0).applyQuaternion(mesh.quaternion);
+                for (let i = 0; i < E_n; i++) {
+                    const along = r() * h, a = r() * TAU, rr = 0.16 * Math.sqrt(r());
+                    const x = mesh.position.x + _u.x * along + Math.cos(a) * rr, z = mesh.position.z + _u.z * along + Math.sin(a) * rr;
+                    const y = Math.max(mesh.position.y, E_s.floor) + Math.max(0.06, _u.y * along) + 0.05 + r() * 0.12;
+                    fxKit._emit(fxKit.parts, FX_KIND.ember, x, y, z, (r() - 0.5) * 0.35, 0.6 + r() * 0.8, (r() - 0.5) * 0.35,
+                        E_col, 0.6 + r() * 0.5, 0.09, 0.03, 1, 0.6, -0.3);
+                    stats.embers++;
+                }
+            }
+            function embers(actor, anim, s) {
+                if (!(anim.lieT >= 0) || typeof anim.t !== 'number' || !fxKit.enabled()) return;
+                const u = anim.t - anim.lieT - 0.6;
+                if (u < 0 || u > 0.9) return;
+                s.emb += 1.2;
+                const n = Math.floor(s.emb);
+                if (n < 1) return;
+                s.emb -= n;
+                if (s.floor === undefined) s.floor = anim.baseY;
+                _c.copy(enemyAnimUniforms.uRim.value).convertLinearToSRGB();
+                E_mesh = actor.mesh; E_s = s; E_col = _c.getHex(); E_n = n;
+                V23.seeded(emberEmit, s.rng);
+                E_mesh = null; E_s = null;
+            }
+
+            // ---- enhancedAnim's agent motion (called from the WP7 region) ------------------------------------------------
+            const agentMotion = {
+                on: idOn,
+                lead: 0.12,   // V2.3: the aim spring's lead in seconds (design 9.7: 120 ms; the tests set 0 to compare)
+                // V2.3: once per stepBots: identity on? (a switch off resets codes 7-11 at once); your sim-tick velocity
+                begin: function (EA, dt) {
+                    const on = idOn();
+                    if (on !== PV.was) {
+                        PV.was = on;
+                        if (!on) {
+                            for (let i = 0; i < enemyObjects.length; i++) {
+                                const e = enemyObjects[i];
+                                if (e.eaGCode >= 7) { e.eaGCode = 0; e.eaGW = 0; e.eaGDur = 0; e.eaGPh = 0; if (e.animAction === 'cast') e.animAction = null; }
+                                if (e.v23m) e.v23m.wOn = false;
+                            }
+                            stats.offResets++;
+                        }
+                    }
+                    if (!on) { PV.ok = false; return false; }
+                    const P = characterController.position;
+                    if (!PV.ok || Math.abs(P.x - PV.x) + Math.abs(P.z - PV.z) > 2) { PV.vx = 0; PV.vz = 0; }
+                    else {
+                        const k = 1 - Math.exp(-dt * 12);
+                        PV.vx += ((P.x - PV.x) / dt - PV.vx) * k;
+                        PV.vz += ((P.z - PV.z) / dt - PV.vz) * k;
+                    }
+                    PV.x = P.x; PV.z = P.z; PV.ok = true;
+                    if (dt !== PV.dt) {   // the per-bot rates, made once per step length (the sim's is fixed)
+                        PV.dt = dt;
+                        PV.kSnap = Math.exp(-dt * 5); PV.kBuckle = Math.exp(-dt * 3.5); PV.kStag = Math.exp(-dt * 2.8); PV.kImp = Math.exp(-dt * 4);
+                        PV.kV = 1 - Math.exp(-dt * 10); PV.kW = Math.min(1, dt * 10); PV.kR = Math.min(1, dt * 6); PV.kLean = PV.kR;
+                    }
+                    return true;
+                },
+                // V2.3: one bot's sim tick with identity on (stepBots' loop body; see the header)
+                step: function (EA, e, mesh, dt, fx, fz, rx, rz, dead, planter, defuser, gNow) {
+                    const m = rec(e);
+                    if (m.gen !== e.generation) newLife(e, m);
+                    lookOf(e, m);
+                    const ph0 = e.eaPhase;
+                    locomote(e, mesh, dt, fx, fz, rx, rz, dead, e.animAction === 'climb');
+                    // strafe reversals: a planted step, a lean into the new way, a short dip (a stop of 0.35 s or more between
+                    // the two ways is not a reversal)
+                    const lat = e.eaVX * rx + e.eaVZ * rz, side = lat > 0.8 ? 1 : (lat < -0.8 ? -1 : 0);
+                    if (!dead && side && m.latSide && side !== m.latSide) { m.plantT = 0.12; m.revT = 0.3; m.leanImp = 0.11 * side; stats.reversals++; }
+                    if (side) { m.latSide = side; m.latQ = 0; }
+                    else if (Math.abs(lat) < 0.3 && (m.latQ += dt) > 0.35) m.latSide = 0;
+                    if (m.plantT > 0) { e.eaPhase = ph0; m.plantT -= dt; }
+                    if (m.revT > 0) m.revT -= dt;
+                    m.leanImp *= PV.kImp;
+                    // the aim holds on the last point it saw you at for 1.2 s after the bot loses sight (V2.2 relaxed it at
+                    // once), so a bot that sees you again fires along a rifle line already near you
+                    if (e.hasSight) m.seenT = 0; else m.seenT += dt;
+                    // V2.3: a falling body's aim relaxes as V2.2's does (in its own frame: the group's tipping Euler yaw is
+                    // never read, so the arms do not swing round as the body tips); deadPose then sets the arms' pitch
+                    if (dead) { EA._aim(e, dt, mesh, 0, 0, 0, fx, fz, rx, rz, false); m.wy = NaN; m.vp = 0; m.vy = 0; m.seenPrev = false; }
+                    else aimSpring(e, m, mesh, dt, fx, fz, rx, rz, m.seenT < 1.2, !!e.hasSight);
+                    if (dead) deadPose(e);
+                    e.eaSnap *= PV.kSnap; if (e.eaSnap < 0.003) e.eaSnap = 0;
+                    e.eaBuckle *= PV.kBuckle; if (e.eaBuckle < 0.003) e.eaBuckle = 0;
+                    m.stag *= PV.kStag; if (m.stag < 0.003) m.stag = 0;
+                    const leanT = (!dead && e.aiState === 'peek') ? EA._peekSide(e, rx, rz) * 0.13 : 0;
+                    e.eaLean += (leanT - e.eaLean) * PV.kLean;
+                    e.eaIdle = (e.eaIdle + dt * TAU / 4.2) % (3 * TAU);
+                    gesture(EA, e, m, dt, planter, defuser, gNow, dead);
+                    EA._values(e, e.animFlinch || 0, e.animRecoil || 0);
+                    // the V2.3 values: the strafe and stagger lean, the stacked knee give, the idle style above the phase; a
+                    // falling body has no idle style (V2.2's chain) and takes its death style's pose (deadBlend)
+                    const v = e.eaV;
+                    if (!dead) {
+                        v[8] += m.leanImp + m.stagSide * 0.16 * Math.min(1, m.stag);
+                        if (m.stag > 0.7 && v[5] <= 0) v[5] = Math.min(v[5], -0.45 * (m.stag - 0.7));
+                        v[9] += 20 * m.style;
+                    } else deadBlend(e, m, v);
+                    e.poseDirty = true;
+                },
+                // V2.3: a hit with Enhanced Animations on: mass-scaled snap and buckle, V2.2's shot direction, the stagger
+                onHit: function (EA, e, zone, label) {
+                    if (!e.eaV) EA._initState(e, e.mesh, e.slot);
+                    const mass = e.archetype === 'armored' ? 0.6 : 1;
+                    if (zone === 'head') e.eaSnap = Math.max(e.eaSnap, mass);
+                    else if (zone === 'legs') e.eaBuckle = Math.max(e.eaBuckle, mass);
+                    const P = characterController.position;
+                    let sx = P.x, sz = P.z;
+                    const te = typeof tacticalEnhancements !== 'undefined' ? tacticalEnhancements : null;
+                    if (te && te.wingmanBots) for (const b of te.wingmanBots) if (b.name === label) { sx = b.group.position.x; sz = b.group.position.z; }
+                    const dx = e.mesh.position.x - sx, dz = e.mesh.position.z - sz, d = Math.hypot(dx, dz);
+                    if (d > 0.01) { e.eaHitX = dx / d; e.eaHitZ = dz / d; }
+                    V23.bots.hitFlash(e, zone);
+                    return true;
+                },
+                boneMatrix: boneMatrix
+            };
+            enhancedAnim.agentMotion = agentMotion;
+
+            const kitKilled = V23.bots && V23.bots.onKilled;
+            V23.bots = Object.assign(V23.bots || {}, {
+                // V2.3 (H26): a topple tick: identity on picks the death style at its first tick and steps it (a death already
+                // under way, or one started with identity off, returns false: V2.2's topple runs)
+                deathStep: function (actor, anim) {
+                    let s = anim.v23;
+                    if (s === undefined) {
+                        // V2.3: the death's first tick runs inside animateEnemyDeath, before the kill's follow-ups read the
+                        // body (Reyna's soul orbs spawn at its position, onWaveEnemyKilled, enemyTactics.onKilled): it stays
+                        // V2.2's exactly (classic or EA topple); the style is chosen here and takes over from the second tick
+                        anim.v23 = (anim.t === undefined && idOn()) ? deathRec(actor, anim.eaAX !== undefined) : null;
+                        return false;
+                    }
+                    if (!s) return false;
+                    // V2.3: identity switched off mid-death: V2.2's topple takes the record over from this tick (from the
+                    // fall so far: the classic pose is put back on V2.2's axes, the Enhanced Animations one is V2.2's
+                    // each tick) with no embers, and keeps it if the setting comes back during this death
+                    if (s.off || !idOn()) {
+                        if (!s.off) {
+                            s.off = true;
+                            stats.deathsOff++;
+                            if (anim.eaAX === undefined && typeof anim.angle === 'number') actor.mesh.rotation.set(anim.angle, s.yaw0, (anim.rotationSpeed || 0) * Math.min(1, anim.angle / LIE));
+                        }
+                        return false;
+                    }
+                    embers(actor, anim, s);
+                    // V2.3: fallAway is V2.2's own topple (classic: rotation.x with the spin roll; Enhanced Animations: away
+                    // from the shot), with the dissolve and its embers
+                    if (s.style === 0) return false;
+                    styleStep(actor, anim, s);
+                    return true;
+                },
+                // V2.3 (V23.util's outbound protocol): code 7-10 with t in [0, 0.95] holds the windup, t = 1 releases it, code
+                // 0 ends it; the classic look shows the orb (enemy.v23Orb) from the start to the release
+                windup: function (enemy, code, t) {
+                    const m = rec(enemy), on = code >= 7 && code <= 10;
+                    const orb = on && t < 1;
+                    if ((enemy.v23Orb === true) !== orb) { enemy.v23Orb = orb; enemy.colorDirty = true; }
+                    if (on && t < 1) {
+                        if (!m.wOn) { m.wv = variantOf(enemy, code); stats.windups++; }
+                        m.wOn = true; m.wc = code; m.wt = t; m.wGen = enemy.generation;
+                    } else if (on) {
+                        // the release: the follow-through plays on the next EA step (none is left pending while EA is off)
+                        if (!m.wOn) m.wv = variantOf(enemy, code);
+                        m.wOn = false; m.rel = enhancedAnim.on ? code : 0; m.relV = m.wv; m.wGen = enemy.generation;
+                        stats.releases++;
+                    } else { m.wOn = false; m.wc = 0; }
+                    return null;
+                },
+                // V2.3: the hit reaction's stagger (Enhanced Animations on, identity on): an impulse by zone x mass that stacks,
+                // leaning away from the shot (enhancedAnim.onHit sets the direction first)
+                hitFlash: function (enemy, zone) {
+                    const m = rec(enemy);
+                    if (m.gen !== enemy.generation) newLife(enemy, m);
+                    const mass = enemy.archetype === 'armored' ? 0.6 : 1;
+                    m.stag = Math.min(1.6, m.stag + (zone === 'head' ? 0.45 : (zone === 'legs' ? 0.5 : 0.6)) * mass);
+                    const th = enemy.mesh.rotation.y;
+                    m.stagSide = ((enemy.eaHitX || 0) * -Math.cos(th) + (enemy.eaHitZ || 0) * Math.sin(th)) >= 0 ? 1 : -1;
+                    stats.hits++;
+                    return null;
+                },
+                // V2.3 (H25.2): BOTKIT's dissolve clock, then the kill's zone and shot direction for the death style
+                onKilled: function (enemy, hitZone, source) {
+                    if (kitKilled) kitKilled.call(this, enemy, hitZone, source);
+                    const m = rec(enemy);
+                    shotDir(enemy, source, m);
+                    m.kZone = ZONE[hitZone] !== undefined ? ZONE[hitZone] : 1;
+                    m.kGen = enemy.generation;
+                    return null;
+                },
+                // data for the tests (never read by the game)
+                _motion: stats,
+                _styleOf: styleOf,
+                _styles: STYLES.map((s) => s.name),
+                _boneMatrix: boneMatrix
+            });
+        })();
         // ===== END V2.3 BLOCK BOTMOTION =====
 
         // Spawn targets in the environment
