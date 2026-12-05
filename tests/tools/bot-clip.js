@@ -4,16 +4,15 @@
 // flash at the corner it is heading for and pushing through that corner when the flash pops. A tool, not a test.
 // One boot of the V2.3 build (GAME_FILE to override) at deviceScaleFactor 2, Medium quality, Wave on Ascent, one rusher,
 // wingmen off. The game's own frame loop is stopped and play is stepped here, as the tests' __det driver does: 60 Hz
-// ticks of game time (updateEnemies, updateEnemyAnimation, tacticalDirector.updateBotAbilities) with performance.now,
-// Date.now and Math.random fixed and a fixed clock base, so the run is the same every time. After the chosen ticks
-// the world is drawn twice (each a new renderer info frame, so the poses Enhanced Animations and a windup write reach
-// the GPU):
-// from a vantage beside the corner (it sees the bot, the corner and the push) and from your eye (where the bot is out
-// of sight until the push). The HUD is hidden for the run; the page is captured with the 3D canvas and the flash's
-// screen wash (agentSystem's wash element) only. The wash fades over its 620 ms with a CSS transition on the real
-// clock, which a stepped run cannot follow, so the tool holds the transition off and sets its opacity from the game
-// time since the wash began (CSS ease-out, as the transition draws it): your eye frames show the wash as you would see
-// it at that game time; the vantage frames never show it (it is your screen, not the world).
+// ticks of game time (updateEnemies, updateEnemyAnimation, tacticalDirector.updateBotAbilities, updatePooledEffects)
+// with performance.now, Date.now and Math.random fixed and a fixed clock base, so the run is the same every time. After
+// the chosen ticks the world is drawn twice (each a new renderer info frame, so the poses Enhanced Animations and a
+// windup write reach the GPU): from a vantage beside the corner (it sees the bot, the corner and the push) and from
+// your eye (where the bot is out of sight until the push). The HUD is hidden for the run; the page is captured with
+// the 3D canvas and the flash's screen wash (agentSystem's wash element) only. The wash fades over its 620 ms with a
+// CSS transition on the real clock, which a stepped run cannot follow, so the tool holds the transition off and sets
+// its opacity from the game time since the wash began (CSS ease-out, as the transition draws it): your eye frames show
+// the wash as you would see it at that game time; the vantage frames never show it (it is your screen, not the world).
 //   --orb-standin   while BOTMOTION's windup pose is a stub (WP7 lands it), show the windup with BOTKIT's windup-orb
 //                   protocol (enemy.v23Orb, kit module 23 in the bot's right hand): V23.bots.windup is wrapped for this
 //                   run only to set it from 0 < code, t < 1. Off by default; the files say which was used. (BOTKIT draws
@@ -111,6 +110,9 @@ const PAGE = () => {
             updateEnemies(now, 1 / 60);
             updateEnemyAnimation(1 / 60);
             tacticalDirector.updateBotAbilities(1 / 60, gameNow());
+            // the pooled effects' lifetimes, as the game's frame runs them (visual only): without it a bot's muzzle-flash
+            // light (100 ms) stayed on to the end of the clip once the bot fired
+            updatePooledEffects(now);
             S.k++;
             const e = S.e;
             if (e) {
