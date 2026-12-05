@@ -20,7 +20,10 @@
 //    the gesture's release key; the ultimate sting is 3 voices, also from a real ultimate;
 //  - positional events: one gain and one HRTF panner per event (a bot's cast, windup and warning sting; the mortar's
 //    sting placed at the hazard), the occlusion low-pass on the shared path; the warning sting is 300 ms in all (its
-//    voices from the trace, and the envelopes the spy saw scheduled);
+//    voices from the trace, and the envelopes the spy saw scheduled), also on a clock that moves 1 ms at every read (one
+//    time base per event, M2); 'sig.<k>' driven by its kind string alone (the contract's kinds and agent mode's verbs)
+//    is the warning sting; windup and cast of each of the 5 utility kinds play; a kind outside the contract's (a bad
+//    event, an empty k, a windup or cast of another k, an arm other than 'arm.mortar') makes no node (M2);
 //  - surface steps: a piece of each surface id (Ascent's concrete, stone, metal and wood piece tops: walls and roofs,
 //    the mapping only) gives that enemyStep kind; the 0.3 m rule at the edge (0.25 m above or below a piece's top gives
 //    the piece, 0.35 m above or below, or y 0 under the raised piece, the open floor); where Ascent's bots really walk (every open nav cell at y 0) the
@@ -31,7 +34,9 @@
 //    passes the kind; on Icebox's container deck (a rope deck: the piece tops a V2.2 bot reaches, botMechanics on) the
 //    live path, with botMechanics._air walking the bot, gives metal steps with its footwear; Split's decks are metal
 //    and concrete pieces (concrete while the open-floor rule would say snow), and a bot at y 0 under a deck's exit gets
-//    the open floor, not the deck;
+//    the open floor, not the deck; the live enemyAudio path (H31.1) with a bot walking on an Ascent piece of each
+//    surface passes that kind (one Math.random, one noise call, one panner a step), on a prop V2.2's step (its 7 nodes),
+//    and sound off, enemy footsteps off, 3D audio off, Master volume 0 and Agent Identity off behave there as V2.2 (M2);
 //  - step loudness (tests/tools/step-meter.js): each surface step against V2.2's enemy step, rendered offline 3 m ahead
 //    through the HRTF panner and weighed A (perceived loudness, IEC 61672), K and unweighted: within 1 dB(A) with a
 //    boot, within 2 dB(A) for every surface x footwear (unweighted RMS alone would hide a brighter, louder step);
@@ -41,7 +46,11 @@
 //    and no V2.3 voice joins it;
 //  - previews: Sage's chime and Omen's tear and 10 plate clacks on a bus of their own (no reverb), the cast's own soundFX
 //    methods inside V23.seeded, the bus ramped to 0 in 30 ms by the next preview or preview(null), soundFX._out honoured;
-//  - no Math.random from any V2.3 sound; programs equal the warm-up watermark, no first-use stalls.
+//  - no Math.random from any V2.3 sound; programs equal the warm-up watermark, no first-use stalls;
+//  - a boot of its own (M2): the live bot cue path, WP8's classic windups, casts and mortar arming on a fixed 60 Hz sim
+//    clock: the rusher's warning sting at its head before each throw, the cast layer at the throw, the armored bot's
+//    windup voice, cast layer and arming sting at the hazard, one panner each, inside V23.seeded with no game-stream
+//    draw; none with Agent Identity off.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
@@ -470,6 +479,37 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             out.arm = run('arm.mortar', hz);
             out.hz = [hz.x, hz.y + 0.6, hz.z].map((v) => +v.toFixed(3));
             out.sig = run('sig.smokeChoke');
+            // V2.3 (M2): a 'sig.<k>' is driven by its kind string alone (agent mode's verbs and the contract's kinds): each
+            // the warning sting; a kind outside the contract's (below) makes no node and no event
+            out.sigs = ['sig.flash', 'sig.smoke', 'sig.mortar', 'sig.sonar', 'sig.teleport', 'sig.flashPeek', 'sig.slowEntry', 'sig.constructor'].map((k) => run(k));
+            // every windup and cast of the contract's utility kinds plays (BOTUTIL's protocol: flash, sonar, mortar, smoke,
+            // teleport): the windup voice (the flash's: the warning sting) and the 2-voice cast layer
+            out.kinds = [];
+            for (const u of ['flash', 'sonar', 'mortar', 'smoke', 'teleport']) for (const ev of ['windup', 'cast']) out.kinds.push(run(ev + '.' + u));
+            // V2.3 (M2): the time base, deterministically: a currentTime that moves 1 ms at every read (a slow main thread:
+            // the audio clock ticking while each voice is built). Every voice is scheduled from the one time base read at the
+            // event's start, so each sting's envelopes still span exactly 0.3 s (a per-voice ctx.currentTime, the pre-M2
+            // line, gives 0.302-0.311 s here on every run). The getter is the instance's own and is deleted after, so the
+            // context's real clock is back for the rest of the test
+            const actx = soundFX.ctx, clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime');
+            let moved = 0;
+            Object.defineProperty(actx, 'currentTime', { configurable: true, get() { moved += 0.001; return clock.get.call(this) + moved; } });
+            out.slow = [];
+            try {
+                for (const k of ['windup.flash', 'arm.mortar', 'sig.smokeChoke', 'sig.flash', 'windup.flash', 'arm.mortar']) out.slow.push(k === 'arm.mortar' ? run(k, hz) : run(k));
+            } finally { delete actx.currentTime; }
+            out.slowReads = Math.round(moved * 1000);
+            out.clockRestored = !Object.prototype.hasOwnProperty.call(actx, 'currentTime');
+            out.unknown = {};
+            // V2.3 (M2): beside a bad event or an empty k, a known event with a k outside its contract kinds: windup and cast
+            // take only the utility kinds (own keys, so no prototype name), arm only 'mortar'
+            for (const k of ['flash', 'ult.flash', 'boom.mortar', 'sig', 'sig.', '.flash', 'windup', 'constructor.flash', '',
+                'cast.bogus', 'windup.slow', 'arm.smoke', 'arm.flash', 'arm.', 'windup.constructor', 'cast.toString', 'cast.flash.x']) {
+                const ev0 = V23.audio.state.stats.events, u0 = V23.audio.state.stats.unknown;
+                __take();
+                V23.audio.botCue(e, k);
+                out.unknown[k] = [__take().length, V23.audio.state.stats.events - ev0, V23.audio.state.stats.unknown - u0];
+            }
             // a wall between: soundFX.at's low-pass sits once on the shared path, before the one panner
             soundFX.isOccluded = () => true;
             __take();
@@ -489,20 +529,43 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
         }
         assert.equal(r.cast.voices, 2, 'a cast layer: 2 voices');
         assert.equal(r.windup.voices, 1, 'a windup: 1 voice');
-        for (const k of ['warnFlash', 'arm', 'sig']) {
-            const x = r[k];
+        for (const x of r.sigs) {
+            assert.equal(x.panners, 1, `${x.kind}: one panner`);
+            assert.equal(x.envOnBus, x.voices, `${x.kind}: every voice goes into the one bus`);
+            assert.deepEqual(x.dest, ['panner'], `${x.kind}: only the panner reaches the destination`);
+        }
+        for (const [k, v] of Object.entries(r.unknown)) assert.deepEqual(v, [0, 0, 1], `'${k}': not a contract kind: no node, no event (counted unknown)`);
+        assert.equal(r.kinds.length, 10, 'windup and cast of the 5 utility kinds');
+        for (const x of r.kinds) {
+            const warn = x.kind === 'windup.flash', ev = x.kind.slice(0, x.kind.indexOf('.'));
+            assert.deepEqual([x.ev, x.voices, x.panners], [warn ? 'warn' : ev, warn ? 3 : ev === 'cast' ? 2 : 1, 1], `${x.kind}: a contract kind plays (${warn ? 'the warning sting' : ev === 'cast' ? 'the 2-voice cast layer' : 'the 1-voice windup'}, one panner)`);
+            assert.equal(x.envOnBus, x.voices, `${x.kind}: every voice goes into the one bus`);
+        }
+        // the deterministic time base: the clock moved at every read, and each sting still spans exactly 0.3 s
+        assert.equal(r.clockRestored, true, 'the test clock is removed afterwards');
+        assert.ok(r.slowReads >= r.slow.length, `the moving clock was read (${r.slowReads} reads for ${r.slow.length} stings)`);
+        for (const x of r.slow) {
+            assert.deepEqual([x.ev, x.voices, x.panners], ['warn', 3, 1], `${x.kind} on a moving clock: the 3-voice warning sting, one panner`);
+            const ends = x.lens.map((v) => v[0] + v[1]);
+            assert.ok(ends.every((t) => t <= 0.3 + 1e-6) && Math.abs(Math.max.apply(null, ends) - 0.3) < 1e-6, `${x.kind} on a moving clock: the sting ends at 0.3 s (${JSON.stringify(x.lens)})`);
+            assert.ok(x.span !== null && Math.abs(x.span - 0.3) < 1e-6, `${x.kind} on a clock that moves 1 ms a read: the scheduled envelopes span exactly 0.3 s, from the event's one time base (${x.span})`);
+        }
+        for (const x of [r.warnFlash, r.arm, r.sig].concat(r.sigs)) {
             assert.equal(x.ev, 'warn', `${x.kind}: the warning sting`);
             assert.equal(x.voices, 3, `${x.kind}: 3 voices`);
             // 300 ms in all (design 12.3, open decision 7): every voice ends by 0.3 s and the last one at it, each at least
-            // 0.2 s long; and the spied envelopes (what the context plays) span 0.3 s, give or take a render quantum
+            // 0.2 s long; and the spied envelopes (what the context plays) span 0.3 s: exactly, since M2 schedules every
+            // voice of an event from one time base (before, each voice read ctx.currentTime, and a slow main thread
+            // stretched a sting to 0.309 s)
             const ends = x.lens.map((v) => v[0] + v[1]);
             assert.ok(ends.every((t) => t <= 0.3 + 1e-6) && Math.abs(Math.max.apply(null, ends) - 0.3) < 1e-6, `${x.kind}: the sting ends at 0.3 s (voices [at, dur] ${JSON.stringify(x.lens)})`);
             assert.ok(x.lens.every((v) => v[1] >= 0.2 && v[0] >= 0), `${x.kind}: each voice 0.2-0.3 s (${JSON.stringify(x.lens)})`);
             assert.ok(x.span !== null && x.span >= 0.29 && x.span <= 0.3 + 0.006, `${x.kind}: the scheduled envelopes span ${x.span} s (0.3 s)`);
+            assert.ok(Math.abs(x.span - 0.3) < 1e-6, `${x.kind}: the scheduled envelopes span exactly 0.3 s from the event's one time base (${x.span})`);
         }
         assert.deepEqual(r.arm.pos, r.hz, 'the mortar sting is placed at the hazard');
         assert.deepEqual(r.occluded, { lp: 1, panners: 1 }, 'occluded: one low-pass and one panner for the event');
-        console.log(`# CUES bot ${r.agent}: cast ${r.cast.voices} voices, windup ${r.windup.voices}, warnings ${r.warnFlash.voices}/${r.arm.voices}/${r.sig.voices}, one panner each; warning spans ${r.warnFlash.span}/${r.arm.span}/${r.sig.span} s, voices [at, dur] ${JSON.stringify(r.warnFlash.lens)}`);
+        console.log(`# CUES bot ${r.agent}: cast ${r.cast.voices} voices, windup ${r.windup.voices}, warnings ${r.warnFlash.voices}/${r.arm.voices}/${r.sig.voices}, sig.<k> ${r.sigs.map((x) => x.kind.slice(4) + ' ' + x.voices).join('/')}, windup/cast kinds ${r.kinds.map((x) => x.kind + ' ' + x.voices).join(' ')}, one panner each; unknown kinds ${Object.keys(r.unknown).length} silent; warning spans ${r.warnFlash.span}/${r.arm.span}/${r.sig.span} s, on a moving clock (${r.slowReads} reads) ${r.slow.map((x) => x.span).join('/')} s, voices [at, dur] ${JSON.stringify(r.warnFlash.lens)}`);
     });
 
     // ---- surface steps -------------------------------------------------------------------------------------------
@@ -748,6 +811,110 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
         assert.equal(r.far.length, 0, 'no step beyond 22 m');
         assert.equal(r.off.length, 0, 'enemyFootsteps off: no step');
         assert.ok(r.idOff.length >= 3 && r.idOff.every((k) => k === 'null'), 'identity off: V2.2\'s step (surfAt null)');
+    });
+
+    // ---- the live step path on Ascent's surface pieces (M2) ------------------------------------------------------------
+    await t.test("the live path on Ascent's pieces: enemyAudio over a concrete, stone, metal and wood piece passes that kind, over a prop V2.2's step; one Math.random a step; settings off make no node", async () => {
+        const r = await evaluate(() => {
+            __identity(true);
+            const e = __bot(), cc = characterController, out = { surf: {}, set: {} };
+            const p0 = cc.position.clone(), e0 = e.mesh.position.clone(), agent0 = e.agentId;
+            const want = { 1: 'concrete', 2: 'stone', 3: 'metal', 4: 'wood' };
+            const under = (x, z, y) => collisionIndex.query(x, z, x, z, []).filter((rc) => x >= rc.minX && x <= rc.maxX && z >= rc.minZ && z <= rc.maxZ && Math.abs(rc.maxY - y) <= 0.3);
+            // a spot on a box's top: two points 0.5 m apart along x (the bot walks between them), each with that box the
+            // only one whose top is within 0.3 m of the feet (by the independent check above)
+            const spotOn = (rec, owner) => {
+                const cx = (rec.minX + rec.maxX) / 2, cz = (rec.minZ + rec.maxZ) / 2, y = rec.maxY, a = [cx - 0.25, cz], b = [cx + 0.25, cz];
+                const only = (q) => { const u = under(q[0], q[1], y); return u.length === 1 && u[0].owner === owner; };
+                return only(a) && only(b) ? { x: cx, z: cz, y, a, b } : null;
+            };
+            const spots = {};
+            for (const pc of mapPieces) {
+                if (pc.shape !== 'box') continue;
+                const id = pc.surf % 10;
+                if (!want[id] || spots[want[id]]) continue;
+                const b = pc.bounds, box = { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, maxY: b.max.y };
+                if (box.maxX - box.minX < 0.6 || box.maxZ - box.minZ < 0.6) continue;
+                const sp = spotOn(box, pc);
+                if (sp) spots[want[id]] = sp;
+            }
+            // a prop: a collider whose owner is no map piece (a barrel when one is indexed, else one made for the test)
+            let made = null, prop = (breakables.barrels || []).find((b) => b.rec && b.rec.indexed && spotOn(b.rec, b.rec.owner));
+            if (!prop) {
+                made = createColliderRecord('static', null);
+                const x = __SPOT[0] + 3, z = __SPOT[2] - 3;
+                setColliderFromBox3(made, new THREE.Box3(new THREE.Vector3(x - 0.5, 0, z - 0.5), new THREE.Vector3(x + 0.5, 0.25, z + 0.5)), x, z);
+                collisionIndex.insert(made);
+                prop = { rec: made };
+            }
+            out.propKind = made ? 'test collider' : 'barrel';
+            spots.prop = spotOn(prop.rec, prop.rec.owner);
+            // the live path (H31.1): enemyAudio.update for 16 moves of 0.5 m between the spot's two points (a step each
+            // 1.7 m walked), the player 6 m away (inside the 22 m range); each enemyStep call's kind, the spied nodes and
+            // the Math.random draws over the walk
+            const orig = soundFX.enemyStep;
+            let calls = null;
+            soundFX.enemyStep = function (k) { if (calls) calls.push(k === undefined ? 'undefined' : k === null ? 'null' : k.surf); return orig.call(this, k); };
+            const walk = (sp) => {
+                calls = [];
+                cc.position.set(sp.x + 6, p0.y, sp.z);
+                e._stepX = undefined;
+                e.mesh.position.set(sp.a[0], sp.y, sp.a[1]);
+                __take();
+                const draws = __draws(() => {
+                    enemyAudio.update();
+                    for (let i = 0; i < 16; i++) { const q = i % 2 ? sp.a : sp.b; e.mesh.position.set(q[0], sp.y, q[1]); enemyAudio.update(); }
+                });
+                const g = __take(), n = (k) => g.filter((x) => x.k === k).length;
+                const res = { calls: calls.slice(), draws, nodes: g.length, panners: n('panner'), noise: n('noise'), osc: n('osc') };
+                calls = null;
+                return res;
+            };
+            try {
+                out.found = Object.keys(spots).filter((k) => spots[k]);
+                for (const k of out.found) out.surf[k] = walk(spots[k]);
+                // the settings on the concrete piece (design 12.5): sound off, enemy footsteps off, 3D audio off, Master
+                // volume 0; and Agent Identity off (V2.2's step)
+                const sp = spots.concrete;
+                if (sp) {
+                    game.soundEnabled = false; out.set.soundOff = walk(sp); game.soundEnabled = true;
+                    game.userSettings.enemyFootsteps = false; out.set.stepsOff = walk(sp); game.userSettings.enemyFootsteps = true;
+                    game.userSettings.positionalAudio = false; out.set.pos3dOff = walk(sp); game.userSettings.positionalAudio = true;
+                    const mv = game.userSettings.masterVolume;
+                    game.userSettings.masterVolume = 0; out.set.mv0 = walk(sp); game.userSettings.masterVolume = mv;
+                    __identity(false); out.set.idOff = walk(sp); __identity(true);
+                }
+            } finally {
+                soundFX.enemyStep = orig;
+                if (made) collisionIndex.remove(made);
+                cc.position.copy(p0);
+                e.mesh.position.copy(e0); e._stepX = undefined; e.agentId = agent0;
+            }
+            out.at = {};
+            for (const k of out.found) out.at[k] = [+spots[k].x.toFixed(2), +spots[k].y.toFixed(2), +spots[k].z.toFixed(2)];
+            return out;
+        });
+        assert.deepEqual(r.found.filter((k) => k !== 'prop').sort(), ['concrete', 'metal', 'stone', 'wood'], `a walkable spot on a piece of each surface (${JSON.stringify(r.at)})`);
+        assert.ok(r.found.includes('prop'), `a spot on the ${r.propKind}`);
+        for (const sf of ['concrete', 'stone', 'metal', 'wood']) {
+            const w = r.surf[sf];
+            assert.ok(w.calls.length >= 3, `${sf}: steps on the walk (${w.calls.length})`);
+            assert.ok(w.calls.every((k) => k === sf), `${sf} piece: every live step passes the ${sf} kind (${w.calls.join(',')})`);
+            assert.deepEqual([w.draws, w.noise, w.panners], [w.calls.length, w.calls.length, w.calls.length], `${sf}: one Math.random, one noise call and one panner a step`);
+        }
+        const pw = r.surf.prop;
+        assert.ok(pw.calls.length >= 3 && pw.calls.every((k) => k === 'undefined'), `the ${r.propKind}: V2.2's step (kind undefined): ${pw.calls.join(',')}`);
+        assert.deepEqual([pw.draws, pw.noise, pw.osc, pw.panners, pw.nodes], [1, 1, 1, 2, 7].map((m) => m * pw.calls.length), `the ${r.propKind}: V2.2's nodes a step (a noise, a tone, each with its panner) and one Math.random`);
+        const S = r.set, n = r.surf.concrete.calls.length;
+        assert.deepEqual([S.soundOff.calls.length, S.soundOff.nodes, S.soundOff.draws], [0, 0, 0], 'soundEnabled off: no step, no node, no draw');
+        assert.deepEqual([S.stepsOff.calls.length, S.stepsOff.nodes, S.stepsOff.draws], [0, 0, 0], 'enemyFootsteps off: no step, no node, no draw');
+        assert.equal(S.pos3dOff.calls.length, n, 'positionalAudio off: the steps still play');
+        assert.ok(S.pos3dOff.calls.every((k) => k === 'concrete') && S.pos3dOff.nodes > 0, 'positionalAudio off: the concrete kind, its nodes');
+        assert.deepEqual([S.pos3dOff.panners, S.pos3dOff.draws], [0, n], 'positionalAudio off: no panner; one Math.random a step');
+        assert.deepEqual([S.mv0.calls.length, S.mv0.nodes, S.mv0.draws], [n, 0, 0], 'masterVolume 0: the steps are called, no node and no draw (V2.2 returns before its draw too)');
+        assert.ok(S.idOff.calls.length === n && S.idOff.calls.every((k) => k === 'null'), 'identity off: surfAt null, V2.2\'s step');
+        assert.deepEqual([S.idOff.draws, S.idOff.noise, S.idOff.osc, S.idOff.panners, S.idOff.nodes], [1, 1, 1, 2, 7].map((m) => m * n), 'identity off: V2.2\'s nodes and one Math.random a step');
+        console.log(`# LIVESTEPS ${['concrete', 'stone', 'metal', 'wood', 'prop'].map((k) => `${k} at [${r.at[k].join(' ')}]: ${r.surf[k].calls.length} steps ${r.surf[k].calls[0]}, ${r.surf[k].nodes} nodes, ${r.surf[k].panners} panners, ${r.surf[k].draws} draws`).join('; ')}`);
     });
 
     // ---- settings ------------------------------------------------------------------------------------------------
@@ -1077,4 +1244,176 @@ test("a preview that makes the AudioContext builds the reverb too: the next fram
         assert.equal(r.stalls, 0, 'no first-use stalls');
         assert.deepEqual(r.errors, []);
     }
+});
+
+// V2.3 (M2): the live bot cue path. WP8's classic utility (BOTUTIL, its real calls) drives V23.audio.botCue on its sim
+// tick: a rusher held 12 m away winds up its flash ('windup.flash': the 300 ms warning sting, design 12.3) and throws it
+// ('cast.flash': the 2-voice cast layer); an armored bot winds up its mortar ('windup.mortar': 1 voice), casts it and the
+// mortar arms 850 ms later ('arm.mortar': the warning sting at the hazard). Every cue makes its voices into one bus and
+// one HRTF panner (at the bot's head, or the hazard), inside V23.seeded with no draw from the game's Math.random, and the
+// warning sting comes before the throw. With Agent Identity off no cue plays. Driven on a fixed 60 Hz sim clock (the
+// bot-utility test's driver: game time, performance.now and Date.now moved by the tick, a seeded Math.random, nothing
+// drawn). Agent mode's 'sig.<k>' casts are driven by their kind string in the positional subtest above.
+test("the live bot path: WP8's windups, casts and mortar arming play the cue layers and warning stings (one panner, inside V23.seeded, no game-stream draw)", { timeout: 600000 }, async () => {
+    const { page, errors, frames, evaluate } = await boot({ quality: 'medium', initScript: init });
+    const r = await evaluate(() => {
+        V23.audio.prebuild();   // the context and the shared buffers, as at the first gesture
+        const ctx = soundFX.ctx, cc = characterController;
+        const idSet = (v) => { game.userSettings.agentIdentity = v; V23.core.applySettings(game.userSettings, 'agentIdentity'); };
+        // the node spy: counts of every node the context makes, and the panners made while a cue runs
+        const made = { n: 0 }, pan = [];
+        const kinds = ['createGain', 'createOscillator', 'createBufferSource', 'createBiquadFilter', 'createPanner'];
+        for (const m of kinds) {
+            const o = ctx[m].bind(ctx);
+            ctx[m] = function () { const node = o(); made.n++; if (m === 'createPanner') pan.push(node); return node; };
+        }
+        // every botCue call: its kind, the nodes and panners it made, the game-stream draws inside it, whether it ran inside
+        // V23.seeded, its trace event, and where the bot (head) and the hazard (+0.6) were
+        const realCue = V23.audio.botCue, cues = [];
+        let tickNo = -1, cueDraws = 0, inCue = false;
+        V23.audio.botCue = function (en, kind, hz) {
+            const n0 = made.n, p0 = pan.length, d0 = cueDraws, ev0 = V23.audio.state.stats.events, seeded = typeof soundFX._rand === 'function';
+            inCue = true;
+            try { return realCue.apply(this, arguments); } finally {
+                inCue = false;
+                const tr = V23.audio.state.stats.events > ev0 ? V23.audio.state.trace.slice(-1)[0] : null, p = en.mesh.position;
+                cues.push({ k: tickNo, slot: en.slot, kind, seeded, draws: cueDraws - d0, nodes: made.n - n0,
+                    panners: pan.slice(p0).map((q) => [q.positionX.value, q.positionY.value, q.positionZ.value].map((v) => +v.toFixed(3))),
+                    ev: tr ? tr.ev : null, voices: tr ? tr.voices.length : 0, ends: tr ? tr.voices.map((v) => +(v.at + v.dur).toFixed(4)) : [],
+                    bot: [p.x, p.y + 1.3, p.z].map((v) => +v.toFixed(3)), hz: hz && typeof hz.x === 'number' ? [hz.x, (hz.y || 0) + 0.6, hz.z].map((v) => +v.toFixed(3)) : null });
+            }
+        };
+        // the scenario: Wave on Ascent, no wingmen, every bot and hazard cleared, one bot of `arch` held `d` m from you in
+        // sight for `secs` of 60 Hz sim ticks (the bot-utility driver)
+        const realPerf = performance.now.bind(performance), realDate = Date.now, realRandom = Math.random;
+        let simT = 0;
+        const run = (arch, d, secs) => {
+            tacticalEnhancements.toggleWingmanAI(false);
+            if (game.gameMode !== 'wave') tacticalDirector.setGameMode('wave');
+            if (game.mapPreset !== 'ascent') rebuildMapPreset('ascent');
+            while (enemyObjects.length < 4) createEnemyActor(ENEMY_ARCHETYPE_ORDER[enemyObjects.length % ENEMY_ARCHETYPE_ORDER.length]);
+            for (const o of enemyObjects) {
+                o.isActive = false; o.hit = true; o.renderActive = false;
+                if (o.broadKeys) actorBroadphase.remove(o);
+                o.nextAbilityAt = 0; o.nextTpAt = 0; o.dashUntil = 0; o.lastLosCheckAt = 0; o.strafeNextSwitch = 0;
+            }
+            for (const h of tacticalDirector.botHazardsPool) { h.inUse = false; h.detonated = false; h.group.visible = false; }
+            tacticalDirector.lastBotAbilityCastAt = 0;
+            game.botAbilityAI = true;
+            game.userSettings.botDifficulty = 'gold';
+            const L = mapLayout();
+            cc.position.set(L.start.x, cc.standHeight, L.start.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+            camera.position.copy(cc.position);
+            camera.rotation.set(0, 0, 0, 'YXZ');
+            if (cc.targetRotation) cc.targetRotation.y = 0;
+            V23.util.cancelWindups();
+            // a free spot d m away that you can see
+            let sp = null;
+            const p = cc.position;
+            for (let k = 0; k < 16 && !sp; k++) {
+                const a = k * Math.PI / 8, v = new THREE.Vector3(p.x + Math.sin(a) * d, 0, p.z - Math.cos(a) * d), w = v.clone();
+                resolveEnemyMapCollision(w, 0.75);
+                if (w.distanceTo(v) > 1e-6) continue;
+                const o = new THREE.Vector3(p.x, p.y - 0.2, p.z), t = new THREE.Vector3(v.x, 1.4, v.z);
+                if (agentSystem.hasWallLineOfSight(o, t, o.distanceTo(t))) sp = [v.x, v.z];
+            }
+            const e = enemyObjects[0];
+            activateEnemy(e, sp[0], 0, sp[1], arch);
+            const hy = e.mesh.position.y, c0 = cues.length, ev0 = V23.audio.state.stats.events, st0 = Object.assign({}, V23.util._stats);
+            const T0 = Math.max(realPerf(), simT) + 1000;
+            let el = 0, seed = 20221;
+            performance.now = () => T0 + el;
+            Date.now = () => 1.7e12 + T0 + el;
+            Math.random = () => { if (inCue) cueDraws++; seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+            gameClock = T0; gameTime = T0;
+            try {
+                for (let k = 0; k < secs * 60; k++) {
+                    tickNo = k;
+                    e.mesh.position.set(sp[0], hy, sp[1]); e.poseDirty = true; syncEnemyBroadphase(e);
+                    game.health = 100; game.shield = 50; game.isDead = false;
+                    el += 1000 / 60;
+                    const now = T0 + el;
+                    gameClock = now; gameTime = now;
+                    updateEnemies(now, 1 / 60);
+                    updateEnemyAnimation(1 / 60);
+                    tacticalDirector.updateBotAbilities(1 / 60, gameNow());
+                }
+            } finally {
+                performance.now = realPerf; Date.now = realDate; Math.random = realRandom;
+                simT = T0 + el;
+                tickNo = -1;
+            }
+            const st = V23.util._stats;
+            return { arch: e.archetype, cues: cues.slice(c0), events: V23.audio.state.stats.events - ev0, casts: st.casts - st0.casts, windups: st.windups - st0.windups, arms: st.arms - st0.arms };
+        };
+        const out = {};
+        try {
+            idSet('on');
+            out.rusher = run('rusher', 12, 30);
+            out.armored = run('armored', 13, 30);
+            idSet('off');
+            out.off = run('rusher', 12, 20);
+            idSet('on');
+        } finally {
+            V23.audio.botCue = realCue;
+            for (const m of kinds) delete ctx[m];
+            V23.util.cancelWindups();
+        }
+        return out;
+    });
+    const R = r.rusher, A = r.armored;
+    const of = (x, kind) => x.cues.filter((c) => c.kind === kind);
+    assert.equal(R.arch, 'rusher');
+    assert.equal(A.arch, 'armored');
+    // every cue: inside V23.seeded, no game-stream draw, its voices into one bus and one panner
+    for (const c of R.cues.concat(A.cues)) {
+        assert.equal(c.seeded, true, `${c.kind} at tick ${c.k}: inside V23.seeded`);
+        assert.equal(c.draws, 0, `${c.kind} at tick ${c.k}: no draw from the game's Math.random`);
+        assert.equal(c.panners.length, 1, `${c.kind} at tick ${c.k}: one panner (${c.nodes} nodes)`);
+    }
+    // the rusher: the warning sting at its head before each throw, the cast layer at the throw
+    const wf = of(R, 'windup.flash'), cf = of(R, 'cast.flash');
+    assert.ok(cf.length >= 2, `the rusher threw its flash (${cf.length} casts, ${R.casts} by WP8's count)`);
+    assert.equal(cf.length, R.casts, 'a cast cue on every cast');
+    for (const c of wf) {
+        assert.deepEqual([c.ev, c.voices], ['warn', 3], `windup.flash at tick ${c.k}: the 3-voice warning sting`);
+        assert.ok(c.ends.every((t) => t <= 0.3 + 1e-6) && Math.max.apply(null, c.ends) > 0.3 - 1e-6, `windup.flash at tick ${c.k}: 300 ms (${c.ends})`);
+        assert.deepEqual(c.panners[0], c.bot, `windup.flash at tick ${c.k}: placed at the bot's head`);
+    }
+    for (const c of cf) {
+        assert.deepEqual([c.ev, c.voices], ['cast', 2], `cast.flash at tick ${c.k}: the 2-voice cast layer`);
+        assert.deepEqual(c.panners[0], c.bot, `cast.flash at tick ${c.k}: placed at the bot's head`);
+        const lead = wf.filter((w) => w.slot === c.slot && w.k <= c.k && c.k - w.k <= 25);
+        assert.equal(lead.length, 1, `cast.flash at tick ${c.k}: its warning sting came first, within 25 ticks (${wf.map((w) => w.k)})`);
+    }
+    assert.ok(wf.length <= cf.length + 1, `no extra warning stings (${wf.length} for ${cf.length} throws)`);
+    // the armored bot: a 1-voice windup, the cast layer, then the arming sting at the hazard 850 ms after the cast
+    const wm = of(A, 'windup.mortar'), cm = of(A, 'cast.mortar'), am = of(A, 'arm.mortar');
+    assert.ok(cm.length >= 2, `the armored bot cast its mortar (${cm.length}, ${A.casts} by WP8's count)`);
+    assert.equal(am.length, A.arms, 'an arming sting on every arming WP8 counted');
+    assert.ok(am.length >= 2, `the mortar armed (${am.length})`);
+    assert.equal(wm.length, cm.length, `a windup cue for every mortar cast (${wm.length} windups, ${cm.length} casts)`);
+    for (const c of wm) assert.deepEqual([c.ev, c.voices, c.panners[0]], ['windup', 1, c.bot], `windup.mortar at tick ${c.k}: one voice at the bot`);
+    for (const c of cm) {
+        assert.deepEqual([c.ev, c.voices, c.panners[0]], ['cast', 2, c.bot], `cast.mortar at tick ${c.k}: the cast layer at the bot`);
+        const lead = wm.filter((w) => w.slot === c.slot && w.k <= c.k && c.k - w.k <= 25);
+        assert.equal(lead.length, 1, `cast.mortar at tick ${c.k}: its windup voice came first, within 25 ticks (${wm.map((w) => w.k)})`);
+    }
+    for (const c of am) {
+        assert.deepEqual([c.ev, c.voices], ['warn', 3], `arm.mortar at tick ${c.k}: the 3-voice warning sting`);
+        assert.ok(c.hz, `arm.mortar at tick ${c.k}: the hazard passed`);
+        assert.deepEqual(c.panners[0], c.hz, `arm.mortar at tick ${c.k}: placed at the hazard`);
+        const cast = cm.filter((x) => x.k < c.k && c.k - x.k <= 60);
+        assert.equal(cast.length, 1, `arm.mortar at tick ${c.k}: about 850 ms after its cast (${cm.map((x) => x.k)})`);
+    }
+    // Agent Identity off: WP8's casts go on, no cue plays
+    assert.ok(r.off.casts >= 2, `identity off: the rusher still casts (${r.off.casts})`);
+    assert.equal(r.off.events, 0, 'identity off: no V2.3 sound event');
+    assert.equal(r.off.cues.reduce((a, c) => a + c.nodes, 0), 0, 'identity off: no cue node');
+    console.log(`# LIVECUES rusher: ${R.casts} casts, windup.flash stings at ticks ${wf.map((c) => c.k)}, cast.flash at ${cf.map((c) => c.k)} (${cf[0] ? cf[0].nodes : 0} nodes each); armored: windup.mortar ${wm.map((c) => c.k)}, cast.mortar ${cm.map((c) => c.k)}, arm.mortar ${am.map((c) => c.k)} at ${am.map((c) => '[' + c.hz.join(' ') + ']').join(' ')}; identity off: ${r.off.casts} casts, ${r.off.cues.length} cue calls, 0 events`);
+    await frames(5);
+    const [programs, watermark, stalls] = await programState(page);
+    assert.equal(programs, watermark, 'no shader compiled after the warm-up');
+    assert.equal(stalls, 0, 'no first-use stalls');
+    assert.deepEqual(errors, []);
 });
