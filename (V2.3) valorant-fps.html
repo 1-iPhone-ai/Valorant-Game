@@ -49698,7 +49698,8 @@
         //    own timer and the 2600 ms gap, within 27 m, no sight of you yet), it throws a flash at (peekX, peekZ), holds in
         //    cover until that flash pops (1400 ms after the throw at most), then peeks; its timers take the sonar's
         //    cooldown at the mean of V2.2's range (9800 ms: V2.3 code draws no Math.random).
-        //    slowEntry (armored): its casts alternate slow, mortar, slow, ... (per life): a 'slow' zone (cold ring) at the
+        //    slowEntry (armored): its casts alternate slow, mortar, slow, ... per bot slot, across its lives (a short life
+        //    still leaves the next one the other cast; cancelWindups restarts it): a 'slow' zone (cold ring) at the
         //    mortar's point; while you stand in it game.botSlowUntil = now + 250 and H29.8 folds 0.65 into your
         //    speedMultiplier. activateEnemy (H21): a new life starts with nextAbilityAt, dashUntil and nextTpAt at 0.
         //    The cast sounds of the deferred casts (V2.2's smokeDeploy, mollyCast, jettDash; sovaSonarPing for a slow) play
@@ -49771,7 +49772,7 @@
                 // V2.3: a new life: a windup or a pending agent cast left from the old one ends (its pose goes back to rest)
                 const w = this._w[actor.slot];
                 if (w && w.on) this._cancel(w, 'respawn');
-                if (w) { w.hold = false; w.holdHz = null; w.turns = 0; w.turnsGen = actor.generation; }
+                if (w) { w.hold = false; w.holdHz = null; }
                 if (actor.botCast) actor.botCast = null;
                 // V2.3: agent mode (design 10): the new life's utility timers start afresh (V2.2 keeps nextAbilityAt, dashUntil
                 // and nextTpAt from the old life); never in classic, nor with Bot Ability AI off
@@ -49926,13 +49927,14 @@
                 return null;
             },
             cancelWindups: function () {
-                // V2.3: every windup (and pending agent cast) back to rest, for a caller that resets play (the tests' setup).
-                // Bot Ability AI off, identity off and a mode change need no caller: step and _frame notice them
+                // V2.3: every windup (and pending agent cast) back to rest, the flash-peek holds dropped and the slowEntry
+                // alternation restarted, for a caller that resets play (the tests' setup). Bot Ability AI off, identity off
+                // and a mode change need no caller: step and _frame notice them
                 for (let i = 0; i < this._w.length; i++) {
                     const w = this._w[i];
                     if (!w) continue;
                     if (w.on) this._cancel(w, 'cancel');
-                    w.hold = false; w.holdHz = null;
+                    w.hold = false; w.holdHz = null; w.turns = 0;
                 }
                 return null;
             },
@@ -49997,7 +49999,7 @@
                 const self = this;
                 w = this._w[slot] = { on: false, agent: false, enemy: null, kind: null, code: 0, t0: 0, open: 0, releaseAt: 0, gen: 0, block: -1, seenAt: -1,
                     rng: null, pc: 0, pt: 0, fn: null, posed: false, verb: null, hz: null, stamp: 0, target: { x: 0, z: 0 }, mv: false, px: 0, pz: 0,
-                    hold: false, holdHz: null, holdStamp: 0, holdT0: 0, holdGen: -1, turns: 0, turnsGen: -1 };
+                    hold: false, holdHz: null, holdStamp: 0, holdT0: 0, holdGen: -1, turns: 0 };
                 w.fn = function () { self._pose(w.enemy, w.pc, w.pt); };
                 return w;
             },
@@ -50221,9 +50223,8 @@
                 let k = kind, verb = null;
                 if (kind === 'smoke' && this._verb(enemy, 'smokeChoke')) verb = 'smokeChoke';
                 if (kind === 'mortar' && this._verb(enemy, 'slowEntry')) {
-                    // V2.3: slowEntry alternates with the mortar, per life: slow first, then mortar, slow, ...
+                    // V2.3: slowEntry alternates with the mortar per bot slot, across its lives: slow, mortar, slow, ...
                     const r = this._rec(enemy.slot);
-                    if (r.turnsGen !== enemy.generation) { r.turnsGen = enemy.generation; r.turns = 0; }
                     if ((r.turns++ & 1) === 0) { k = 'slow'; verb = 'slowEntry'; }
                 }
                 if (hz) {

@@ -1231,7 +1231,7 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     const zd = samePrefix('slow', Z2, Z);
     assert.deepEqual(Z.dIn[0], [2, 3], 'the mortar decision\'s 3 draws (its timer and V2.2\'s two offsets)');
     const z = Z.casts[0];
-    assert.deepEqual([z[0], z[2]], [zd, 'slow'], 'the first cast of the life is the slow');
+    assert.deepEqual([z[0], z[2]], [zd, 'slow'], 'the first cast after the play reset (cancelWindups restarts the alternation) is the slow');
     assert.deepEqual([z[3], z[5]], [Z2.casts[0][3], Z2.casts[0][5]], 'at V2.2\'s mortar point (its two draws)');
     near(z[7], Z.gaps[0] + 850, 'it arms at t0 + 850');
     near(z[8], Z.gaps[0] + 4600, 'and ends at t0 + 4600');
