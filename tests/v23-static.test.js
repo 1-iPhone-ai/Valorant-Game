@@ -951,3 +951,19 @@ test('lane L5: V23.util.windupOf and V23.bots.motionKilled recorded (M2 additive
     assert.ok(/\.windupOf\(e\.slot\)/.test(motion), 'BOTMOTION reads a windup\'s kind through V23.util.windupOf');
     assert.ok(!/\bonKilled\b/.test(motion), 'BOTMOTION neither wraps nor sets onKilled');
 });
+
+// V2.3 (lane, L6): v1.botCue is WP10's corrected entry; its kinds are AUDIO's (KIND_I's five for windup and cast,
+// arm.mortar alone, any sig.<k>)
+test('lane L6: v1.botCue is the corrected entry and names AUDIO\'s kinds', () => {
+    const c = loadContract();
+    assert.equal(c.version, 1, 'the correction keeps contract v1');
+    const b = JS.blocks.find((x) => x.name === 'AUDIO'), audio = SCAN.codeOnly.slice(b.start, b.end);
+    const kinds = Object.keys(blockLiteral('AUDIO', 'const KIND_I = {')).sort();
+    const m0 = /k one of ([a-z, ]+) \(no third/.exec(c.v1.botCue[0]);
+    assert.ok(m0, 'v1.botCue[0] lists the windup and cast kinds');
+    assert.deepEqual(m0[1].split(', ').sort(), kinds, 'v1.botCue\'s windup and cast kinds are AUDIO\'s KIND_I keys');
+    assert.ok(/CUE_KINDS = Object\.freeze\(\{ windup: KIND_I, cast: KIND_I, arm: Object\.freeze\(\{ mortar: 2 \}\), sig: null \}\)/.test(audio), 'AUDIO plays windup and cast for KIND_I\'s kinds, arm.mortar alone, any sig.<k>');
+    assert.ok(c.v1.botCue[1].includes('arm.mortar is the only arm kind that plays and the only kind sent with hz'), 'v1.botCue: arm.mortar alone takes hz');
+    assert.ok(c.v1.botCue[2].includes('AUDIO plays sig.<k> for any non-empty k'), 'v1.botCue: sig.<k> for any k');
+    assert.ok(c.v1.botCue[3].includes('answers windup.flash, arm.mortar and every sig.<k>, and nothing else') && c.v1.botCue[3].includes('stats.unknown'), 'v1.botCue: the sting and the unknown kinds');
+});

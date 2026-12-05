@@ -30981,11 +30981,17 @@
                     'name), t the progress: 0 at the start, then each sim tick in [0, 0.95] toward the predicted cast, 1 on the cast tick (the ' +
                     'release); code 0 ends the windup (the pose goes back to rest)',
                 botCodeGestures: Object.freeze(['overhandThrow', 'underhandLob', 'twoHandChannel', 'wristTap', 'fingerSnap']),
+                // V2.3 (lane, L6): WP10's corrected entry (coordinator ruling L6): only the contract's kinds play
                 botCue: Object.freeze([
-                    'windup.<k> at the windup start and cast.<k> on the cast tick, k one of flash, sonar, mortar, smoke, teleport (no third argument)',
-                    'arm.mortar when a mortar arms, with the hazard as the third argument: hz is passed with arm.mortar only',
-                    'sig.<verb> for an agent-mode signature cast (M2), verb a V23.CONTRACT.botVerbs key',
-                    'the 300 ms warning sting answers windup.flash, arm.mortar and sig.<verb>; every call is made inside V23.seeded'
+                    'windup.<k> at the windup start and cast.<k> on the cast tick, k one of flash, sonar, mortar, smoke, teleport (no third ' +
+                        'argument); AUDIO plays windup.<k> and cast.<k> for those five k only',
+                    'arm.mortar when a mortar arms, with the hazard as the third argument: arm.mortar is the only arm kind that plays and the ' +
+                        'only kind sent with hz (the cue is placed at hz.x, hz.y + 0.6, hz.z; every other cue at the bot, 1.3 m up)',
+                    'sig.<verb> for an agent-mode signature cast (M2), verb a V23.CONTRACT.botVerbs key (sig.smokeChoke, sig.flashPeek, ' +
+                        'sig.slowEntry, at the bot, never with windup.<k> for the same cast); AUDIO plays sig.<k> for any non-empty k',
+                    'the 300 ms warning sting answers windup.flash, arm.mortar and every sig.<k>, and nothing else; any other kind string ' +
+                        'makes no node and adds 1 to V23.audio.state.stats.unknown; a cue beyond 50 m is skipped (stats.skipped); with Agent ' +
+                        'Identity off botCue plays nothing; every call is made inside V23.seeded'
                 ]),
                 // V2.3 (lane, L5): the M2 additive entries for BOTMOTION's two reaches into other blocks (coordinator ruling L5;
                 // additive: the version stays 1)
