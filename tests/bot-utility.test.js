@@ -377,9 +377,9 @@ const AGENT_HELPERS = () => {
         try { return fn(); } finally { V23.core.resolve = real; }
     };
     // An occluded spot d1-d2 m from you (a bot fits, no wall line to your eye) whose route to you turns a corner c1-c2 m
-    // (default 3-10) from it, the corner in your sight: the first such one over 32 directions a metre (the same in both
-    // builds)
-    window.__cornerSpot = (d1, d2, c1, c2) => {
+    // (default 3-10) from it, the corner in your sight (anyCorner: in your sight or not), the route at least minN points
+    // long (default 2): the first such one over 32 directions a metre (the same in both builds)
+    window.__cornerSpot = (d1, d2, c1, c2, anyCorner, minN) => {
         const p = characterController.position, eye = new THREE.Vector3(p.x, p.y - 0.2, p.z), tmp = [];
         for (let d = d1; d <= d2; d += 1) for (let k = 0; k < 32; k++) {
             const a = k * Math.PI / 16;
@@ -389,11 +389,11 @@ const AGENT_HELPERS = () => {
             const t = new THREE.Vector3(v.x, 1.38, v.z);
             if (agentSystem.hasWallLineOfSight(eye, t, eye.distanceTo(t))) continue;
             const n = navGrid._plan(v.x, v.z, p.x, p.z, tmp);
-            if (n < 2) continue;
+            if (n < (minN || 2)) continue;
             const c = tmp[0], dc = Math.hypot(c.x - v.x, c.z - v.z);
             if (dc < (c1 || 3) || dc > (c2 || 10)) continue;
             const ct = new THREE.Vector3(c.x, 1.65, c.z);
-            if (!agentSystem.hasWallLineOfSight(eye, ct, eye.distanceTo(ct))) continue;
+            if (!anyCorner && !agentSystem.hasWallLineOfSight(eye, ct, eye.distanceTo(ct))) continue;
             return [v.x, v.z, d, k, c.x, c.z, n];
         }
         return null;
@@ -409,6 +409,32 @@ const AGENT_HELPERS = () => {
             if (pk) return [i, c.x, c.z, pk.x, pk.z, d];
         }
         return null;
+    };
+    // V2.3 only: a cover piece and two spots for you on one line from it, dNear and dFar m away (both inside the sniper's
+    // 28 m engage range, so it is stepped), each hidden from the cover and each giving it a peek spot: the first such over
+    // the covers and 32 directions
+    window.__farCover = (dNear, dFar) => {
+        const T = enemyTactics, cc = characterController, y = cc.position.y;
+        const free = (x, z) => { const v = new THREE.Vector3(x, 0, z), w = v.clone(); resolveEnemyMapCollision(w, 0.75); return w.distanceTo(v) < 1e-6 && Math.abs(x) < 46 && Math.abs(z) < 46; };
+        for (let i = 0; i < T.covers.length; i++) {
+            const c = T.covers[i];
+            if (T.owner.has(i)) continue;
+            for (let k = 0; k < 32; k++) {
+                const a = k * Math.PI / 16, ok = [];
+                for (const d of [dNear, dFar]) {
+                    const x = c.x + Math.sin(a) * d, z = c.z - Math.cos(a) * d, p = new THREE.Vector3(x, y, z);
+                    if (!free(x, z) || !T._hidden(c.x, c.z, p, 1) || !T._pickPeek({ coverIdx: i }, p, 1)) break;
+                    ok.push([x, z]);
+                }
+                if (ok.length === 2) return { cover: i, near: ok[0], far: ok[1] };
+            }
+        }
+        return null;
+    };
+    // V2.3 only: the cover `i` as __coverSpot gives one, for you where you stand
+    window.__coverOf = (i) => {
+        const T = enemyTactics, p = characterController.position, c = T.covers[i], pk = T._pickPeek({ coverIdx: i }, p, 1);
+        return pk ? [i, c.x, c.z, pk.x, pk.z, Math.hypot(c.x - p.x, c.z - p.z)] : null;
     };
     // Per tick: [k, x, z, dashUntil - T0, aiState, botCast kind, navIdx, navLen, waypoint x, z, hasSight, peekX, peekZ]
     const row = (k, e, T0) => {
@@ -443,6 +469,9 @@ const AGENT_HELPERS = () => {
         e.nextAbilityAt = gameNow() + 600; e.repositionAt = Infinity; e.nextFlankAt = Infinity;
         const hy = e.mesh.position.y, t1 = e.nextAbilityAt;
         const r = __rec(T0), s = __spy(), ticks = [], hz = [], dIn = decisions(draws);
+        // abilityLook.botDash's calls [k, start x, z, end x, y, z, now - T0, Math.random not the run's stream (quiet)]
+        const dash = [], realDash = abilityLook.botDash, runRandom = Math.random;
+        abilityLook.botDash = function (en, sx, sz, now) { const p = en.mesh.position; dash.push([s.k, sx, sz, p.x, p.y, p.z, now - T0, Math.random !== runRandom]); return realDash.apply(this, arguments); };
         try {
             for (let k = 0; k < 4 * 60; k++) {
                 s.k = k;
@@ -453,16 +482,18 @@ const AGENT_HELPERS = () => {
                 ticks.push(row(k, e, T0));
                 hz.push(live(T0));
             }
-        } finally { dIn.restore(); s.restore(); __mode('classic'); if (V()) __idSet('on'); }
-        return __out(r, s, draws, { spot: sp, ticks, hz, dIn: dIn.slice(), log: agentLog(), you: [characterController.position.x, characterController.position.z] });
+        } finally { abilityLook.botDash = realDash; dIn.restore(); s.restore(); __mode('classic'); if (V()) __idSet('on'); }
+        return __out(r, s, draws, { spot: sp, ticks, hz, dIn: dIn.slice(), dash, log: agentLog(), you: [characterController.position.x, characterController.position.z] });
     }, t0);
 
     // AS (both builds): a standard bot (omen: smokeChoke) decides its smoke 0.4 s in. 'corner': out of your sight, its
     // route's corner 5-10 m away, held on its spot until its decision, then free (4 s); 'open': held 12 m away in your
-    // sight and hurt (7 s, the smoke's whole life), with the shots that reach you and its sight each tick
+    // sight and hurt (7 s, the smoke's whole life), with the shots that reach you and its sight each tick. 'near' (V2.3
+    // only): out of your sight 6-18 m away, its route's first corner under 2.5 m away (0.3-2.4; in your sight or not) and
+    // another corner after it, held on its spot for the run (4 s)
     window.__agentSmoke = (t0, mode, where, id) => __det((tick, T0, draws, next) => {
         __setup(4);
-        const sp = where === 'corner' ? __cornerSpot(8, 16, 5, 10) : __spot(12);
+        const sp = where === 'corner' ? __cornerSpot(8, 16, 5, 10) : (where === 'near' ? __cornerSpot(6, 18, 0.3, 2.4, true, 3) : __spot(12));
         if (!sp) return { none: true };
         __mode(mode);
         if (V() && id === 'off') __idSet('off');
@@ -478,15 +509,17 @@ const AGENT_HELPERS = () => {
         try {
             for (let k = 0; k < (where === 'open' ? 7 : 4) * 60; k++) {
                 s.k = k; r.k = k;
-                if (where === 'open' || e.nextAbilityAt === t1) { e.mesh.position.set(sp[0], hy, sp[1]); e.poseDirty = true; syncEnemyBroadphase(e); }
+                if (where !== 'corner' || e.nextAbilityAt === t1) { e.mesh.position.set(sp[0], hy, sp[1]); e.poseDirty = true; syncEnemyBroadphase(e); }
                 // the choke the release on the next tick must pick: the first waypoint 2.5-20 m away of the route from where
-                // the bot stands now to you, planned here on its own (V2.3 only)
+                // the bot stands now to you, planned here on its own (V2.3 only); with the waypoint's index on the route and
+                // the first waypoint's distance
                 if (V() && e.botCast && next() >= e.botCast.releaseAt) {
                     const p = e.mesh.position, c = characterController.position, way = [];
                     const n = navGrid._plan(p.x, p.z, c.x, c.z, way);
+                    let at = -1;
                     expect = null;
-                    for (let j = 0; j < n - 1; j++) { const d = Math.hypot(way[j].x - p.x, way[j].z - p.z); if (d > 20) break; if (d >= 2.5) { expect = [way[j].x, way[j].z]; break; } }
-                    expect = [k, expect, n];   // (this iteration's tick releases it)
+                    for (let j = 0; j < n - 1; j++) { const d = Math.hypot(way[j].x - p.x, way[j].z - p.z); if (d > 20) break; if (d >= 2.5) { expect = [way[j].x, way[j].z]; at = j; break; } }
+                    expect = [k, expect, n, at, n ? Math.hypot(way[0].x - p.x, way[0].z - p.z) : -1];   // (this iteration's tick releases it)
                 }
                 tick();
                 r.sample(k); if (s.orb) s.orb(k);
@@ -519,6 +552,9 @@ const AGENT_HELPERS = () => {
         const hy = e.mesh.position.y, cc = characterController, home = [cc.position.x, cc.position.z];
         const r = __rec(T0), s = __spy(), ticks = [], hz = [], dIn = decisions(draws), mult = [];
         let zone = null, armedAt = -1, forced = -1;
+        // the cast sounds a zone plays ([k, V2.2 sound]): the mortar's mollyCast, the slow field's slowZone, the sonar ping
+        const sounds = [], realSfx = {};
+        for (const n of ['mollyCast', 'slowZone', 'sovaSonarPing']) { realSfx[n] = soundFX[n]; soundFX[n] = function () { sounds.push([s.k, n]); return realSfx[n].apply(this, arguments); }; }
         try {
             for (let k = 0; k < 6 * 60; k++) {
                 s.k = k;
@@ -537,16 +573,21 @@ const AGENT_HELPERS = () => {
                 if (zone && armedAt < 0 && zone.detonated) armedAt = k + 1;
                 mult.push([k, V() ? V23.util.playerSpeedMult(gameNow()) : 1, (game.botSlowUntil || 0) - T0, cc.position.x, cc.position.z]);
             }
-        } finally { dIn.restore(); s.restore(); __mode('classic'); if (V()) __idSet('on'); cc.position.x = home[0]; cc.position.z = home[1]; }
-        return __out(r, s, draws, { spot: sp, ticks, hz, dIn: dIn.slice(), mult, armedAt, forced, log: agentLog(), zone: zone ? [zone.x, zone.z, zone.radius] : null });
+        } finally { for (const n in realSfx) soundFX[n] = realSfx[n]; dIn.restore(); s.restore(); __mode('classic'); if (V()) __idSet('on'); cc.position.x = home[0]; cc.position.z = home[1]; }
+        return __out(r, s, draws, { spot: sp, ticks, hz, dIn: dIn.slice(), mult, armedAt, forced, sounds, log: agentLog(), zone: zone ? [zone.x, zone.z, zone.radius] : null });
     }, t0);
 
     // AP (V2.3 only): a sniper of agent `id` in cover with its utility ready: the tactics step picks a peek on the first
-    // tick; 3 s. verbs: the bot.verbs the test gives (kayo: flashPeek)
-    window.__agentPeek = (t0, id, verbs) => __det((tick, T0, draws) => {
+    // tick; 3 s. verbs: the bot.verbs the test gives (kayo: flashPeek). at: {cover, you: [x, z]} (__farCover's) puts you
+    // there and uses that cover (else __coverSpot's)
+    window.__agentPeek = (t0, id, verbs, at) => __det((tick, T0, draws) => {
         __setup(4);
         __mode('agent');
-        const cv = __coverSpot();
+        if (at) {
+            const cc = characterController;
+            cc.position.x = at.you[0]; cc.position.z = at.you[1]; cc.prevSimPosition.copy(cc.position); camera.position.copy(cc.position);
+        }
+        const cv = at ? __coverOf(at.cover) : __coverSpot();
         if (!cv) return { none: true };
         const e = __bot(1, cv[1], cv[2], 'sniper');
         e.agentId = id;
@@ -599,7 +640,7 @@ const AGENT_HELPERS = () => {
                 if (out.at < 0 && e.botCast) {
                     out.at = k;
                     out.cast = [e.botCast.kind, e.botCast.t0 - T0, e.botCast.releaseAt - T0];
-                    out.zone = e.botCast.hz ? tacticalDirector.botHazardsPool.indexOf(e.botCast.hz) : -1;
+                    out.zone = live(T0).filter((h) => h[4] >= 0).length;   // (entries this run took by the decision tick: none, a zone included)
                 }
                 if (out.at >= 0) out.after.push([k, e.botCast ? 1 : 0, live(T0).filter((h) => h[4] >= 0).length]);
             }
@@ -1199,6 +1240,18 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     for (let k = kp; k < kp + 45; k++) { closest = Math.min(closest, Math.hypot(T[k][1] - px, T[k][2] - pz)); if (saw < 0 && T[k][10]) saw = k; }
     assert.ok(closest < 0.75, `it pushes through the corner to the point past it (within ${closest.toFixed(2)} m)`);
     assert.ok(saw >= kp, 'and sees you after the push');
+    // the push draws the dash's wind (abilityLook.botDash on gNow, design 10) once, from where it starts to the push
+    // point, with Math.random off the game's stream (R.self.dash's dust inside V23.core._quiet); V2.2's classic dash
+    // draws it on its decision tick
+    const dashes = A.dash.filter((q) => q[0] >= kd);
+    assert.equal(dashes.length, 1, `one botDash in agent mode, at the push (${JSON.stringify(dashes)})`);
+    const dq = dashes[0];
+    assert.equal(dq[0], kp, 'on the pop tick');
+    assert.deepEqual([dq[1], dq[2]], [T[kp][1], T[kp][2]], 'from where the push starts');
+    assert.deepEqual([dq[3], dq[5]], [px, pz], 'to the push point');
+    near(dq[6], (kp + 1) * TICK, 'on gNow');
+    assert.equal(dq[7], true, 'Math.random is not the game\'s stream while it draws');
+    assert.ok(A2.dash.some((q) => q[0] === kd && !q[7]), 'V2.2: its same-tick dash on the decision tick');
     assert.deepEqual(A.log.filter((q) => q[3] >= 23e6).map((q) => q[0]), ['agent', 'release', 'pop', 'push'], 'decision, release, pop, push');
 
     // ---- AS: smokeChoke at the first corner (both builds) ----
@@ -1213,6 +1266,14 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     near(sc[8], S.gaps[0] + 5200, 'it ends at t0 + 5200');
     assert.equal(S.alpha, 0.9, 'an agent smoke is denser');
     assert.deepEqual(S.C.filter((q) => q[1] === 3).map((q) => [q[0], q[2]]), [[sd, 'sig.smokeChoke'], [sr, 'cast.smoke']], 'the verb\'s warning sting (no windup.smoke), then the cast cue');
+
+    // ---- AS near (V2.3 only): the route's first waypoint under 2.5 m from the bot: the choke goes on the next one ----
+    const SN = await evaluate(() => __agentSmoke(47e6, 'agent', 'near'));
+    assert.ok(!SN.none, 'an occluded spot whose route turns a corner under 2.5 m away');
+    const snc = SN.casts.find((q) => q[2] === 'smoke');
+    assert.ok(snc && SN.expect && SN.expect[0] === snc[0] && SN.expect[1], `a waypoint 2.5-20 m on the route at the release (${JSON.stringify(SN.expect)})`);
+    assert.ok(SN.expect[4] < 2.5 && SN.expect[3] >= 1, `the first waypoint, ${SN.expect[4].toFixed(2)} m away, is skipped (the choke: waypoint ${SN.expect[3]})`);
+    assert.deepEqual([snc[3], snc[5]], SN.expect[1], 'the smoke on the next waypoint, 2.5-20 m away (never under 2.5 m)');
 
     // ---- AO: an agent smoke between you and the bot blocks sight both ways (V2.2's never does) ----
     const O = V23OUT.agentSmokeOpen, O2 = V22OUT.agentSmokeOpen;
@@ -1230,14 +1291,23 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     const Z = V23OUT.agentSlow, Z2 = V22OUT.agentSlow;
     const zd = samePrefix('slow', Z2, Z);
     assert.deepEqual(Z.dIn[0], [2, 3], 'the mortar decision\'s 3 draws (its timer and V2.2\'s two offsets)');
-    const z = Z.casts[0];
-    assert.deepEqual([z[0], z[2]], [zd, 'slow'], 'the first cast after the play reset (cancelWindups restarts the alternation) is the slow');
-    assert.deepEqual([z[3], z[5]], [Z2.casts[0][3], Z2.casts[0][5]], 'at V2.2\'s mortar point (its two draws)');
+    const z = Z.casts[0], zr = z[0];
+    assert.equal(z[2], 'slow', 'the first cast after the play reset (cancelWindups restarts the alternation) is the slow');
+    assert.ok((zr - zd) * TICK >= 350 - 1e-6 && (zr - zd) * TICK < 350 + TICK, `placed at the release, 350 ms on (${((zr - zd) * TICK).toFixed(1)})`);
+    assert.deepEqual([z[3], z[5]], [Z2.casts[0][3], Z2.casts[0][5]], 'at V2.2\'s mortar point (its two draws, made on the decision tick)');
+    near(z[6], (zr + 1) * TICK, 'its pool entry taken at the release');
     near(z[7], Z.gaps[0] + 850, 'it arms at t0 + 850');
     near(z[8], Z.gaps[0] + 4600, 'and ends at t0 + 4600');
-    const zr = Z.hz.findIndex((h, k) => k > zd && h[0] && h[0][8] === 1);
-    assert.ok((zr - zd) * TICK >= 350 - 1e-6 && (zr - zd) * TICK < 350 + TICK, `shown at the release, 350 ms on (${((zr - zd) * TICK).toFixed(1)})`);
-    for (let k = zd; k < zr; k++) assert.equal(Z.hz[k][0][8], 0, 'hidden through the windup');
+    // no pool entry in use from the decision to the release (the minimap draws every entry in use, so it shows the zone
+    // from the tick the 3D view does); V2.2 took its entry on the decision tick
+    for (let k = zd; k < zr; k++) assert.deepEqual(Z.hz[k], [], 'no entry taken through the windup');
+    assert.deepEqual([Z.hz[zr].length, Z.hz[zr][0][8]], [1, 1], 'one, shown, on the release tick');
+    assert.equal(Z2.casts[0][0], zd, 'V2.2: its mortar on the decision tick');
+    // the slow field's cast sound is V2.2's slowZone, at its release (never the sonar ping, the sniper's recon cue); the
+    // mortar's is mollyCast, at its own
+    assert.deepEqual(Z.sounds.filter((q) => q[0] <= zr), [[zr, 'slowZone']], `the slow field: slowZone at its release (${JSON.stringify(Z.sounds)})`);
+    assert.ok(!Z.sounds.some((q) => q[1] === 'sovaSonarPing'), 'never the sonar ping');
+    assert.ok(Z.casts[1] && Z.sounds.some((q) => q[0] === Z.casts[1][0] && q[1] === 'mollyCast'), 'the mortar: mollyCast at its release');
     assert.deepEqual(Z.C.filter((q) => q[1] === 2).slice(0, 2).map((q) => [q[0], q[2]]), [[zd, 'sig.slowEntry'], [zr, 'cast.mortar']], 'its warning sting, then the zone cast cue');
     const am = Z.armedAt, M = Z.mult;
     assert.ok(am > zr, 'armed');
@@ -1270,6 +1340,17 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     const Q = await evaluate(() => __agentPeek(41e6, 'sova'));
     assert.equal(Q.ticks[0][4], 'peek', 'sova (no flash tag) peeks at once');
     assert.deepEqual([Q.peekFlashes, Q.C.filter((q) => q[2] === 'sig.flashPeek').length, Q.casts.filter((q) => q[2] === 'flash').length], [0, 0, 0], 'no flash before its peek');
+    // only within its 27 m: one cover, you 26.5 m away (the flash, held) and 27.5 m away (past its range, inside the
+    // sniper's 28 m engage range, so it is stepped: it peeks at once, no flash)
+    const FC = await evaluate(() => { __setup(4); return __farCover(26.5, 27.5); });
+    assert.ok(FC, 'a cover with a peek spot for you 26.5 m and 27.5 m away');
+    const Pn = await evaluate((at) => __agentPeek(48e6, 'kayo', { kayo: ['flashPeek'] }, { cover: at.cover, you: at.near }), FC);
+    const Pf = await evaluate((at) => __agentPeek(49e6, 'kayo', { kayo: ['flashPeek'] }, { cover: at.cover, you: at.far }), FC);
+    assert.ok(Pn.cover && Pf.cover && Math.abs(Pn.cover[5] - 26.5) < 1e-6 && Math.abs(Pf.cover[5] - 27.5) < 1e-6, 'you 26.5 m and 27.5 m from the cover');
+    assert.equal(Pn.ticks[0][5], 'peekFlash', '26.5 m: the flash before the peek');
+    assert.deepEqual([Pn.peekFlashes, Pn.holds], [1, 1]);
+    assert.equal(Pf.ticks[0][4], 'peek', '27.5 m: it peeks at once');
+    assert.deepEqual([Pf.peekFlashes, Pf.C.filter((q) => q[2] === 'sig.flashPeek').length, Pf.casts.filter((q) => q[2] === 'flash').length], [0, 0, 0], 'past 27 m: no flash before its peek');
 
     // ---- AM: free play, all four verbs: the gap and the cooldowns hold, the fuses keep V2.2's times from t0, no
     // Math.random inside V2.3 code, and Agent Identity changes nothing of the play ----
@@ -1279,9 +1360,10 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     await evaluate(() => { for (let i = 0; i < 4; i++) activateEnemy(enemyObjects[i], 0, 0, 0, 'standard'); });
     const off = await evaluate(() => __agentMixed(44e6, 'off'));
     // (a bot's dashUntil of 0 is recorded as 0 - T0, which differs between runs: any value below 0 is 'none'; a smoke
-    // never sets detonateAt, in V2.2 either, so its column holds the entry's last value: not compared)
+    // or a sonar never sets detonateAt, in V2.2 either, so its column holds the entry's last value, left by whatever
+    // used that entry before the run: not compared)
     const norm = (b) => b.map((v, i) => (i === 9 && v < 0 ? -1 : v));
-    const normCast = (c) => c.map((v, i) => (i === 7 && c[2] === 'smoke' ? null : v));
+    const normCast = (c) => c.map((v, i) => (i === 7 && (c[2] === 'smoke' || c[2] === 'sonar') ? null : v));
     for (const k of GAMEPLAY) {
         if (k === 'bots') assert.deepEqual(off.bots.map(norm), on.bots.map(norm), 'agent mode, identity off: bots as with it on');
         else if (k === 'casts') assert.deepEqual(off.casts.map(normCast), on.casts.map(normCast), 'agent mode, identity off: casts as with it on');
@@ -1319,8 +1401,9 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
         const r = await evaluate(([t0, w]) => __agentCut(t0, w), [45e6 + i * 1e5, w]);
         assert.ok(r.at >= 0, `${w}: the cast was pending`);
         assert.deepEqual(r.cast[0], w === 'zone' ? 'slow' : 'flash');
+        assert.equal(r.zone, 0, `${w}: no pool entry taken on the decision tick (a zone included)`);
         assert.equal(r.after[1][1], 0, `${w}: enemy.botCast null the tick after`);
-        assert.ok(r.after.slice(1).every((a) => a[2] === 0), `${w}: no hazard (a held zone goes back)`);
+        assert.ok(r.after.slice(1).every((a) => a[2] === 0), `${w}: no hazard (none taken, a zone included)`);
         const cut = r.log.filter((q) => q[0] === 'cancel');
         assert.ok(cut.length >= 1 && cut[0][2] === why[w] && cut[0][4] === 1, `${w}: cancelled as '${why[w]}' (${JSON.stringify(cut[0])})`);
         assert.ok(!r.log.some((q) => q[0] === 'release'), `${w}: never released`);
@@ -1344,9 +1427,10 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
         // a real pop in front of you: washed only when the line is clear
         const washes = [], realWash = agentSystem.triggerScreenWash;
         agentSystem.triggerScreenWash = function (c) { washes.push(c); };
-        const pop = (x, z, agent) => {
+        // (away: you turned your back to it)
+        const pop = (x, z, agent, away) => {
             for (const h of pool) { h.inUse = false; h.group.visible = false; }
-            camera.rotation.set(0, Math.atan2(-(x - cc.position.x), -(z - cc.position.z)), 0, 'YXZ');
+            camera.rotation.set(0, Math.atan2(-(x - cc.position.x), -(z - cc.position.z)) + (away ? Math.PI : 0), 0, 'YXZ');
             Object.assign(hz, { inUse: true, type: 'flash', x, y: 1.65, z, startTime: gameNow() - 800, detonateAt: gameNow() - 1, endTime: gameNow() + 500, detonated: false, agent });
             hz.group.position.set(x, 1.65, z);
             const n = washes.length;
@@ -1355,6 +1439,26 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
             return washes.length - n;
         };
         out.pops = [pop(sp[0], sp[1], true), pop(sp[4], sp[5], true), pop(sp[0], sp[1], false)];
+        // a clear wall line with a smoke between (one of agentSystem.smokes): an agent flash's pop leaves you, a classic
+        // flash in the same place is V2.2's check alone (a wash); with the smoke gone the agent flash washes you too
+        const op = __spot(12), eye0 = camera.position.clone(), fp = new THREE.Vector3(op[0], 1.65, op[1]);
+        out.clearWall = agentSystem.hasWallLineOfSight(eye0, fp, eye0.distanceTo(fp));
+        const sm = { inUse: true, position: new THREE.Vector3((cc.position.x + op[0]) / 2, 1.65, (cc.position.z + op[1]) / 2), radius: 2.0 };
+        agentSystem.smokes.push(sm);
+        try { out.smokePops = [pop(op[0], op[1], true), pop(op[0], op[1], false)]; } finally { agentSystem.smokes.splice(agentSystem.smokes.indexOf(sm), 1); }
+        out.clearPop = pop(op[0], op[1], true);
+        // the notification names the caster: an agent flash its archetype (a sniper's is no rusher's), a classic flash
+        // V2.2's text; facing it (flashed) or turned away (dodged)
+        const notes = [], realNote = window.showNotification;
+        window.showNotification = function (t) { notes.push(t); };
+        const say = (arch, agent, away) => {
+            notes.length = 0;
+            hz.caster = arch ? { archetype: arch } : null;
+            try { pop(sp[4], sp[5], agent, away); } finally { hz.caster = null; }
+            return notes.slice();
+        };
+        try { out.notes = [say('rusher', true), say('sniper', true), say('sniper', true, true), say(null, true), say('rusher', false), say('rusher', false, true)]; }
+        finally { window.showNotification = realNote; }
         agentSystem.triggerScreenWash = realWash;
         camera.rotation.set(0, 0, 0, 'YXZ');
         // Ranked pins classic: an immediate V2.2 throw, no botCast, no agent hazard
@@ -1380,6 +1484,12 @@ test('agent: the rusher winds up, throws at its corner and pushes on the pop; ch
     });
     assert.deepEqual([g.hidden, g.seen, g.classic], [false, true, true], 'an agent flash needs a clear line to your eye; a classic flash is V2.2\'s check');
     assert.deepEqual(g.pops, [0, 1, 1], 'a real pop: no wash behind a wall (agent), a wash in the open, and V2.2\'s wash for a classic flash');
+    assert.equal(g.clearWall, true, 'no wall between your eye and the flash');
+    assert.deepEqual(g.smokePops, [0, 1], 'a smoke between: no wash from an agent flash, V2.2\'s wash from a classic one');
+    assert.equal(g.clearPop, 1, 'the smoke gone: the agent flash washes you');
+    assert.deepEqual(g.notes, [['FLASHED BY ENEMY RUSHER! (Turn away to dodge!)'], ['FLASHED BY ENEMY SNIPER! (Turn away to dodge!)'], ['DODGED ENEMY SNIPER FLASH! (Turned away)'],
+        ['FLASHED BY ENEMY FLASH! (Turn away to dodge!)'], ['FLASHED BY DUELIST RUSHER CURVEBALL! (Turn away to dodge!)'], ['DODGED HOSTILE CURVEBALL FLASH! (Turned away)']],
+        'an agent flash\'s notification names its caster\'s archetype; a classic flash keeps V2.2\'s text');
     assert.deepEqual(g.ranked, ['classic', false, 'flash', false, true], 'Ranked: V2.2\'s throw and dash at once (classic pinned)');
     assert.deepEqual(g.reset, [0, 0, 0], 'agent mode: a new life\'s nextAbilityAt, dashUntil and nextTpAt start at 0');
     assert.equal(g.keep, true, 'classic: activateEnemy keeps nextAbilityAt (V2.2)');

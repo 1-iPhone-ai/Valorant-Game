@@ -49474,7 +49474,7 @@
                 if (arch === 'armored' && distToPlayer <= 21.0) {
                     enemy.nextAbilityAt = perfNow + 9200 + Math.random() * 2400;
                     this.lastBotAbilityCastAt = perfNow;
-                    const hz = this.acquireBotHazard();
+                    const hz = this.botUtilZone() || this.acquireBotHazard();   // V2.3: agent mode: a stand-in record (no pool entry) takes V2.2's writes below and its two draws, in V2.2's order; the zone is acquired and placed at the release, so nothing (the minimap) shows it before. Classic: null, V2.2's acquire
                     if (hz) {
                         hz.inUse = true;
                         hz.type = 'mortar';
@@ -49498,7 +49498,7 @@
                         hz.discMat.opacity = 0.22;
                         hz.orbMesh.visible = false;
                         hz.group.visible = true;
-                        if (this.botUtilDefer(enemy, 'mortar', perfNow, hz)) return;   // V2.3: agent mode: V2.2's zone (its two draws made here) waits hidden for the release (slowEntry: every other one a slow); classic: false
+                        if (this.botUtilDefer(enemy, 'mortar', perfNow, hz)) return;   // V2.3: agent mode: the stand-in's point (V2.2's two draws, made above) goes into enemy.botCast, the zone is placed at the release (slowEntry: every other one a slow); classic: false
                         soundFX.at(hz.x, hz.y + 0.5, hz.z, () => soundFX.mollyCast());
                     }
                     this.botUtilOnCast(enemy, 'mortar', hz, perfNow);   // V2.3: the caster on the hazard (the tick names it), the channel
@@ -49569,9 +49569,9 @@
                                     if (agentSystem && agentSystem.triggerScreenWash) {
                                         agentSystem.triggerScreenWash('rgba(255, 251, 235, 0.78)', 620);
                                     }
-                                    showNotification("FLASHED BY DUELIST RUSHER CURVEBALL! (Turn away to dodge!)", 1500);
+                                    showNotification(hz.agent ? this.botUtilFlashText(hz, true) : "FLASHED BY DUELIST RUSHER CURVEBALL! (Turn away to dodge!)", 1500);   // V2.3: an agent-mode flash names its caster's archetype (a sniper's flash before its peek is no rusher's); classic: V2.2's text
                                 } else {
-                                    showNotification("DODGED HOSTILE CURVEBALL FLASH! (Turned away)", 1300);
+                                    showNotification(hz.agent ? this.botUtilFlashText(hz, false) : "DODGED HOSTILE CURVEBALL FLASH! (Turned away)", 1300);   // V2.3: the same for the dodge
                                 }
                             }
                             this.botUtilOnDetonate(hz, now);   // V2.3: the pop, after V2.2's (agent mode's push syncs here)
@@ -49678,8 +49678,10 @@
         //    pending): a windup from t0 (pose code and 'windup.<k>', or 'sig.<verb>' for a verb's cast), released by step()
         //    on the first sim tick at or after releaseAt on gNow: flash 300 ms, smoke 300, mortar and slow 350, peek flash
         //    300. The fuse is shortened so the hazard keeps V2.2's times from t0: a flash pops at t0 + 780 (ends t0 + 1050),
-        //    a mortar or slow zone arms at t0 + 850 (ends t0 + 4600; the zone is V2.2's, placed and drawn for on the
-        //    decision tick, hidden until the release), a smoke ends at t0 + 5200. A windup ends without its cast when the
+        //    a mortar or slow zone arms at t0 + 850 (ends t0 + 4600; its point is V2.2's: V2.2's own lines draw its two
+        //    offsets on the decision tick into a stand-in record (botUtilZone: plain objects, no pool entry), and the zone
+        //    takes a pool entry only at the release, so the minimap and the 3D view show it from the same tick), a smoke
+        //    ends at t0 + 5200. A windup ends without its cast when the
         //    bot dies, respawns, is blinded, leaves the near tier or is not stepped, after 650 ms, when Bot Ability AI goes
         //    off, or when the mode changes (the cooldown it took stays taken, like an interrupted cast). The sniper's sonar
         //    and teleport stay V2.2's casts (with classic's windup when identity is on). All 10 pool entries are used.
@@ -49689,7 +49691,9 @@
         //    your eye (hasWallLineOfSight and isBlockedBySmoke, checked at the pop); when it pops (hz.detonated flips) the
         //    rusher pushes: dashUntil = gNow + 680 and enemyTactics' 'peek' state for 680 ms toward a point 3 m past the
         //    corner along its route (at most to its next waypoint; the flash point when it threw in the open), with V2.2's
-        //    dash sound.
+        //    dash sound and abilityLook.botDash's wind (High Fidelity) from where it starts to that point (classic draws
+        //    it on V2.2's same-tick dash). An agent flash's notification names its caster's archetype (botUtilFlashText:
+        //    'ENEMY RUSHER', 'ENEMY SNIPER'); a classic flash keeps V2.2's text.
         //    Verbs (V23.core.resolve(agentId).bot.verbs, read only here and only in agent mode; never gated on identity):
         //    smokeChoke (standard): the smoke goes to the first corner of navGrid._plan(bot -> you) (into a scratch buffer,
         //    never findPath) that is 2.5-20 m away, else V2.2's point. Agent smokes are denser (opacity 0.9) and, once the
@@ -49702,9 +49706,10 @@
         //    still leaves the next one the other cast; cancelWindups restarts it): a 'slow' zone (cold ring) at the
         //    mortar's point; while you stand in it game.botSlowUntil = now + 250 and H29.8 folds 0.65 into your
         //    speedMultiplier. activateEnemy (H21): a new life starts with nextAbilityAt, dashUntil and nextTpAt at 0.
-        //    The cast sounds of the deferred casts (V2.2's smokeDeploy, mollyCast, jettDash; sovaSonarPing for a slow) play
-        //    at the release or the push through V23.audio.atShared inside V23.seeded, so they never build a shared buffer
-        //    with Math.random from V2.3 code.
+        //    The cast sounds of the deferred casts (V2.2's smokeDeploy, mollyCast, jettDash; for a slow V2.2's slowZone, the
+        //    slow-field sound, so the sniper's sonar ping keeps one meaning) play at the release or the push through
+        //    V23.audio.atShared inside V23.seeded, so they never build a shared buffer with Math.random from V2.3 code. The
+        //    push's wind runs inside V23.core._quiet (R.self.dash draws its dust from Math.random) on a fresh stream.
         //  - Outbound protocols (other blocks implement them; every call is guarded and made inside V23.seeded, so
         //    whatever they draw through a V23.CONTRACT.seededSafe helper never touches Math.random: a windup's calls on
         //    the stream made at its start, every other event on its own V23.rand stream):
@@ -49761,11 +49766,20 @@
             // V2.3: the deferred casts' V2.2 sounds, made once (played through V23.audio.atShared inside V23.seeded)
             _sfx: {
                 dash: function () { soundFX.jettDash(); }, smoke: function () { soundFX.smokeDeploy(); },
-                mortar: function () { soundFX.mollyCast(); }, slow: function () { soundFX.sovaSonarPing(); }
+                mortar: function () { soundFX.mollyCast(); }, slow: function () { soundFX.slowZone(); }   // V2.3: the slow: V2.2's slow-field sound (not the sonar ping, the sniper's recon cue)
             },
+            // V2.3: an agent flash's notification by its caster's archetype ([flashed, dodged]); made once
+            _FLASH_TEXT: {
+                rusher: ['FLASHED BY ENEMY RUSHER! (Turn away to dodge!)', 'DODGED ENEMY RUSHER FLASH! (Turned away)'],
+                sniper: ['FLASHED BY ENEMY SNIPER! (Turn away to dodge!)', 'DODGED ENEMY SNIPER FLASH! (Turned away)'],
+                other: ['FLASHED BY ENEMY FLASH! (Turn away to dodge!)', 'DODGED ENEMY FLASH! (Turned away)']
+            },
+            _zoneSI: null,     // V2.3: the zone stand-in V2.2's mortar lines write into in agent mode (made once by _zoneStandIn)
+            // V2.3: the push's end for abilityLook.botDash, which reads only enemy.mesh.position (plain objects, no uuid)
+            _dashEnd: { mesh: { position: { x: 0, y: 0, z: 0 } } },
             // V2.3: counters and the last 64 events, for the tests (never read by the game)
             _stats: { windups: 0, released: 0, cancelled: 0, casts: 0, castsLed: 0, minLead: Infinity, flights: 0, landed: 0, detonations: 0, arms: 0,
-                agent: 0, agentReleased: 0, agentCancelled: 0, agentLost: 0, corners: 0, chokes: 0, pushes: 0, peekFlashes: 0, peekHolds: 0,
+                agent: 0, agentReleased: 0, agentCancelled: 0, agentLost: 0, corners: 0, chokes: 0, pushes: 0, pushDash: 0, peekFlashes: 0, peekHolds: 0,
                 slows: 0, slowed: 0, flashBlocked: 0, log: [] },
 
             onActivate: function (actor) {                                                     // H21.2
@@ -49898,7 +49912,7 @@
                 // V2.3: the cast takes the sniper's timers as its sonar would, at the mean of V2.2's random range (no draw)
                 enemy.nextAbilityAt = gNow + this._PEEK_CD;
                 tacticalDirector.lastBotAbilityCastAt = gNow;
-                this._agentStart(enemy, 'peekFlash', gNow, null, 'flashPeek', peek.x, peek.z);
+                this._agentStart(enemy, 'peekFlash', gNow, 'flashPeek', peek.x, peek.z);
                 this._stats.peekFlashes++;
                 return true;
             },
@@ -49998,7 +50012,7 @@
                 if (w) return w;
                 const self = this;
                 w = this._w[slot] = { on: false, agent: false, enemy: null, kind: null, code: 0, t0: 0, open: 0, releaseAt: 0, gen: 0, block: -1, seenAt: -1,
-                    rng: null, pc: 0, pt: 0, fn: null, posed: false, verb: null, hz: null, stamp: 0, target: { x: 0, z: 0 }, mv: false, px: 0, pz: 0,
+                    rng: null, pc: 0, pt: 0, fn: null, posed: false, verb: null, target: { x: 0, z: 0 }, mv: false, px: 0, pz: 0,
                     hold: false, holdHz: null, holdStamp: 0, holdT0: 0, holdGen: -1, turns: 0 };
                 w.fn = function () { self._pose(w.enemy, w.pc, w.pt); };
                 return w;
@@ -50019,11 +50033,8 @@
                 w.on = false;
                 this._live--;
                 if (w.agent) {
-                    // V2.3: an agent cast that never came: no hazard (a zone V2.2 placed on the decision tick goes back to the
-                    // pool), and the cooldown it took stays taken, like an interrupted cast
-                    const hz = w.hz;
-                    if (hz && hz.inUse && hz.startTime === w.stamp) { hz.inUse = false; hz.group.visible = false; }
-                    w.hz = null;
+                    // V2.3: an agent cast that never came: no hazard (none is taken before the release, a zone included),
+                    // and the cooldown it took stays taken, like an interrupted cast
                     if (w.enemy && w.enemy.botCast === w) w.enemy.botCast = null;
                     this._stats.agentCancelled++;
                 } else {
@@ -50216,7 +50227,8 @@
             // ---- agent mode (design 10) --------------------------------------------------------------------------------
             // V2.3: from tryCastBotAbility (botUtilDefer), after V2.2's decision, timer writes and draws: in agent mode the
             // cast becomes enemy.botCast and true is returned (the region returns at once); classic: false, nothing touched.
-            // hz: the mortar's zone, which V2.2's code placed (with its two draws) and which waits hidden for the release
+            // hz: the mortar's stand-in (_zoneStandIn), into which V2.2's lines wrote the zone with its two draws; only its
+            // point is kept (the zone takes a pool entry at the release)
             _defer: function (enemy, kind, gNow, hz) {
                 if (!this._agentOn()) return false;
                 this._modeCheck();   // (a mode change not seen yet ends the old windups first, not this cast)
@@ -50227,34 +50239,40 @@
                     const r = this._rec(enemy.slot);
                     if ((r.turns++ & 1) === 0) { k = 'slow'; verb = 'slowEntry'; }
                 }
-                if (hz) {
-                    const i = tacticalDirector.botHazardsPool.indexOf(hz), tn = this._tn[i];
-                    // (a tint left on the entry: V2.2's colour back, as onCast does for a mortar)
-                    if (tn && tn.on) this._untint(i, hz, true);
-                    hz.agent = true;
-                    hz.group.visible = false;
-                    if (k === 'slow') {
-                        // V2.3: the slow zone: the mortar's place, size and times, a cold ring and disc
-                        hz.type = 'slow';
-                        hz.ringMat.color.setHex(0x7dd3fc).convertSRGBToLinear();
-                        hz.discMat.color.setHex(0x0ea5e9).convertSRGBToLinear();
-                    }
-                }
-                this._agentStart(enemy, k, gNow, hz, verb, hz ? hz.x : 0, hz ? hz.z : 0);
+                // V2.3: the zone's point, from V2.2's two draws (the stand-in holds them; never a pool entry)
+                this._agentStart(enemy, k, gNow, verb, hz ? hz.x : 0, hz ? hz.z : 0);
                 return true;
             },
-            // V2.3: an agent cast's windup: enemy.botCast = the slot's record until the release or a cancel
-            _agentStart: function (enemy, kind, gNow, hz, verb, tx, tz) {
+            // V2.3: the record V2.2's mortar lines write into in agent mode (botUtilZone; null otherwise, so classic acquires
+            // as V2.2 does): plain objects with the fields and no-op methods those lines touch, made once (no THREE object,
+            // no uuid), never in the pool, so nothing (the minimap's hazard loop, the pool's steal) sees it
+            _zoneStandIn: function () {
+                if (!this._agentOn()) return null;
+                let z = this._zoneSI;
+                if (!z) {
+                    const v = { set: function () { return v; }, setScalar: function () { return v; } };
+                    const c = { setHex: function () { return c; }, convertSRGBToLinear: function () { return c; } };
+                    const mesh = function () { return { visible: false, scale: v }; };
+                    z = this._zoneSI = { inUse: false, type: 'mortar', group: { position: v, visible: false },
+                        ringMesh: mesh(), ringMat: { color: c, opacity: 0 }, discMesh: mesh(), discMat: { color: c, opacity: 0 },
+                        orbMesh: mesh(), orbMat: { color: c, opacity: 0 },
+                        x: 0, y: 0, z: 0, radius: 0, startTime: 0, detonateAt: 0, endTime: 0, detonated: false, lastTickAt: 0 };
+                }
+                return z;
+            },
+            // V2.3: an agent cast's windup: enemy.botCast = the slot's record until the release or a cancel; (tx, tz) the
+            // point a zone or a peek flash goes to (a rusher's flash or a smoke picks its point at the release)
+            _agentStart: function (enemy, kind, gNow, verb, tx, tz) {
                 const w = this._rec(enemy.slot);
                 if (w.on) this._cancel(w, 'replace');   // (a classic sonar or teleport windup: its cast cannot come now)
                 w.on = true; w.agent = true; w.enemy = enemy; w.kind = kind; w.code = this._code(kind); w.verb = verb;
                 w.t0 = gNow; w.releaseAt = gNow + this._WIND[kind]; w.open = w.releaseAt; w.gen = enemy.generation; w.block = -1; w.seenAt = gNow;
-                w.hz = hz; w.stamp = hz ? hz.startTime : 0; w.target.x = tx; w.target.z = tz; w.mv = false;
+                w.target.x = tx; w.target.z = tz; w.mv = false;
                 w.rng = this._stream(enemy);
                 enemy.botCast = w;
                 this._live++;
                 this._stats.agent++;
-                this._log(['agent', enemy.slot, kind, gNow, this._WIND[kind], hz ? tacticalDirector.botHazardsPool.indexOf(hz) : -1]);
+                this._log(['agent', enemy.slot, kind, gNow, this._WIND[kind], -1]);
                 // V2.3: the windup's pose and cue (a verb's cast: its 'sig.<verb>' warning sting instead of 'windup.<k>')
                 w.posed = this._identity();
                 if (w.posed) this._emit(enemy, w.code, 0, verb ? 'sig.' + verb : 'windup.' + kind, w.rng);
@@ -50320,17 +50338,48 @@
                 hz.orbMat.opacity = flash ? 0.92 : this._SMOKE_ALPHA;
                 hz.group.visible = true;
             },
-            // V2.3: the release: the hazard (placed now, or the zone shown), who cast it, then the visuals when identity is on
+            // V2.3: a mortar or slow zone placed at the release as V2.2's tryCastBotAbility places a mortar, at V2.2's point
+            // (x, z) and with its times from the decision tick t0 (it arms at t0 + 850, ends at t0 + 4600; its disc grows
+            // from the release); a slow zone has a cold ring and disc
+            _placeZone: function (hz, kind, x, z, t0, gNow) {
+                const slow = kind === 'slow';
+                hz.inUse = true;
+                hz.type = slow ? 'slow' : 'mortar';
+                hz.x = x; hz.y = 0.07; hz.z = z;
+                hz.radius = 3.8;
+                hz.startTime = gNow;
+                hz.detonateAt = t0 + 850;
+                hz.endTime = t0 + 4600;
+                hz.detonated = false;
+                hz.lastTickAt = t0 + 850;
+                hz.group.position.set(hz.x, hz.y, hz.z);
+                hz.ringMesh.visible = true;
+                hz.ringMesh.scale.setScalar(1.0);
+                hz.ringMat.color.setHex(slow ? 0x7dd3fc : 0xff4655).convertSRGBToLinear();
+                hz.ringMat.opacity = 0.9;
+                hz.discMesh.visible = true;
+                hz.discMesh.scale.setScalar(0.3);
+                hz.discMat.color.setHex(slow ? 0x0ea5e9 : 0xf97316).convertSRGBToLinear();
+                hz.discMat.opacity = 0.22;
+                hz.orbMesh.visible = false;
+                hz.group.visible = true;
+            },
+            // V2.3: the release: the hazard (its pool entry taken and placed now, a zone included), who cast it, then the
+            // visuals when identity is on
             _release: function (w, enemy, gNow, dist, nx, nz, perpX, perpZ, idOn) {
                 const pool = tacticalDirector.botHazardsPool, pos = enemy.mesh.position, kind = w.kind, S = this._stats;
                 w.on = false; this._live--;
                 if (enemy.botCast === w) enemy.botCast = null;
                 let hz = null, push = false, px = 0, pz = 0;
                 if (kind === 'mortar' || kind === 'slow') {
-                    // V2.3: the zone V2.2 placed on the decision tick, if it is still this cast's
-                    hz = w.hz;
-                    if (!hz || !hz.inUse || hz.startTime !== w.stamp) hz = null;
-                    else hz.group.visible = true;
+                    // V2.3: the zone takes its pool entry now, at V2.2's point (drawn on the decision tick)
+                    hz = tacticalDirector.acquireBotHazard();
+                    if (hz) {
+                        const i0 = pool.indexOf(hz), tn = this._tn[i0];
+                        // (a tint left on the entry: V2.2's colour back, as onCast does for a mortar)
+                        if (tn && tn.on) this._untint(i0, hz, true);
+                        this._placeZone(hz, kind, w.target.x, w.target.z, w.t0, gNow);
+                    }
                 } else {
                     let x, z;
                     if (kind === 'peekFlash') { x = w.target.x; z = w.target.z; }
@@ -50363,7 +50412,6 @@
                         this._place(hz, kind, x, z, w.t0, gNow);
                     }
                 }
-                w.hz = null;
                 if (!hz) {
                     S.agentLost++;
                     this._log(['lost', enemy.slot, kind, gNow, 0, -1]);
@@ -50419,6 +50467,16 @@
                 }
                 const p = e.mesh.position;
                 this._sound(p.x, p.y + 1, p.z, this._sfx.dash, e);
+                // V2.3: the dash's wind (High Fidelity; design 10's botDash on gNow): from where the push starts to its
+                // point. R.self.dash draws its dust from Math.random, so it runs inside V23.core._quiet (a V23.rand stream),
+                // within V23.seeded on a fresh stream for the seededSafe helpers
+                if (typeof abilityLook !== 'undefined' && abilityLook.botDash && V23.core && V23.core._quiet) {
+                    const to = this._dashEnd.mesh.position, sx = p.x, sz = p.z;
+                    to.x = a.px; to.y = p.y; to.z = a.pz;
+                    const end = this._dashEnd;
+                    V23.seeded(function () { V23.core._quiet(function () { abilityLook.botDash(end, sx, sz, gNow); }); }, this._stream(e));
+                    this._stats.pushDash++;
+                }
                 this._stats.pushes++;
                 this._log(['push', e.slot, a.kind, gNow, 0, -1]);
             },
@@ -50483,6 +50541,12 @@
             // the slow zone's frame
             botUtilDefer: function (enemy, kind, perfNow, hz) { return V23.util._defer(enemy, kind, perfNow, hz); },
             botUtilFlashSees: function (hz) { return V23.util._flashSees(hz); },
+            // V2.3: the mortar's stand-in in agent mode (null in classic: V2.2's acquire); an agent flash's notification text
+            botUtilZone: function () { return V23.util._zoneStandIn(); },
+            botUtilFlashText: function (hz, flashed) {
+                const T = V23.util._FLASH_TEXT, a = hz.caster ? hz.caster.archetype : null;
+                return (T[a] || T.other)[flashed ? 0 : 1];
+            },
             botUtilSmokeAlpha: function (hz) { return hz.agent ? V23.util._SMOKE_ALPHA : 0.52; },
             botUtilSlowTick: function (hz, now, delta) { V23.util._slowTick(hz, now, delta); }
         });
