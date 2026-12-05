@@ -12387,25 +12387,28 @@
         //   the auto-quality fog fix. MAP_PRESETS.ascent and piece.surf are never edited; nothing goes through createBox
         //   (no collider, hit proxy, nav cell, sightline or shot-index entry), and every other map draws exactly as before.
         // Clocks: the build, the bake and the uniforms follow map builds, tier and atmosphere changes (H32.1-H32.3). While
-        //   the polish is up (Ascent, Medium and up, enabled), a watch runs once per drawn frame (frameIndex) from the frame
-        //   mesh's onBeforeRender: it reads castFX (the real clock: release keys), agentSystem's ability items through
+        //   the polish is up (Ascent, Medium and up, enabled), a watch runs once per drawn frame (frameIndex) from its empty
+        //   host batch's onBeforeRender: it reads castFX (the real clock: release keys), agentSystem's ability items through
         //   abilityLook's registry (gameNow: their lives) and the bots' hazards (gameNow: pops). Its lights fade on
         //   abilityLights' clock, its marks on the decal pool's (performance.now), its particles on fxKit's.
         //
         // V2.3: how it works (design 11):
-        //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium tone, contact shading and pools, frames and
-        //    lintels, marks (2 layers), lights; High (and Ultra, Cinematic) adds the props, 3-layer marks and twice the
-        //    particles. In the Ultra Realism tier with its Detail feature wanted, Ultra's own map kit (its door frames,
+        //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium tone, frames (jambs) and lintel bands, marks (2
+        //    layers), lights; High (and Ultra, Cinematic) adds the floor's contact shading and pools, the plinths and props,
+        //    3-layer marks and twice the particles. (Design 11 put the floor on Medium too; design 15's fallback moved it to
+        //    High with the plinths after the Medium A/B measured the polish over its 1% share.) In the Ultra Realism tier with its Detail feature wanted, Ultra's own map kit (its door frames,
         //    quoins, lanterns, roofs) replaces the polish props (they would overlap), while lights, marks and particles stay.
         //  - Polish: placed from the OPENINGS table on the faces of Ascent's own pieces. Every prop is checked against
         //    mapPieces before it is placed (solid just behind it, open just in front), so each one sits flush on a wall and
         //    never stands in a passage; built once (inside V23.core._quiet: no draw from the game's stream), two
         //    InstancedMeshes on mapMaterial with the map batches' attributes (instanceColor, aSurf), so they draw with the
-        //    map's own program. No shadows (small props). The frame mesh is never frustum-culled: it carries the watch.
+        //    map's own program, in 25 m chunks (frustum-culled like the map's batches). No shadows (small props). They draw
+        //    before the map's batches (renderOrder -1), so the walls behind them are not shaded twice. The watch hangs on an
+        //    empty batch of the same kind that is never culled and draws nothing.
         //  - uV23Tone (mapMaterial.userData.v23Tone): x the tone (1, Competitive 0.5), y the bulbs' glow (High; Competitive
-        //    x0.6). uV23Floor (floorMaterial.userData.v23Floor): x the contact shading where High Detail is off, y the pools
-        //    (Competitive x0.5). Both are zero on every other map, on Low and when enabled is false.
-        //  - The bake: at each Ascent build (or the first Medium-or-up tier after one) the floor's contact shading is made
+        //    x0.6). uV23Floor (floorMaterial.userData.v23Floor, High and up): x the contact shading where High Detail is off,
+        //    y the pools (Competitive x0.5). Both are zero on every other map, on Low and when enabled is false.
+        //  - The bake: at each Ascent build on High and up (or the first such tier after one) the floor's contact shading is made
         //    by High Detail's own bakeFloorAO when it is stale (.r, .b; High Detail and Ultra read only .r), then .g gets the
         //    pools: the doorways (both faces), the lamps and the lane corners (POOLS). A High Detail bake that replaces the
         //    image later is noticed at the next tier change (the image identity) and gets .g again.
@@ -12458,8 +12461,12 @@
                 leaf: 0x3f6a35, cloth: [0x8c4b3c, 0x5b6b5a, 0x8a7448] };
             const SURF = { none: 0, stone: 2, metal: 3, wood: 4, bulb: -1 };
             const TIER = { low: 0, medium: 1, high: 2, ultra: 2, cinematic: 2, ultraRealism: 2 };
-            const JW = 0.3, JD = 0.07, BH = 0.26, BD = 0.1;   // jamb width and depth, band height and depth (m)
+            const JW = 0.24, JD = 0.07, BH = 0.22, BD = 0.1;  // jamb width and depth, band height and depth (m)
             const AO = 0.8, POOL = 4.5, BULB = 2.4;          // uniform strengths (Competitive scales pools, tone and bulbs)
+            // V2.3: design 15's fallback, applied after the Medium A/B measured the polish over its 1% share: the floor's
+            // contact shading and light pools (and their bake) from High up, the jambs' plinths too; Medium keeps the tone,
+            // the frames and lintel bands, the marks and the lights
+            const FLOOR_TIER = 2;
             const RELEASE_P = 0.13;                           // castFX clip progress of the release key (FP: p 0.10-0.16)
             const FROST = { ice: 1, slow: 1 }, SCORCH = { fire: 1, electric: 1, concussive: 1, toxic: 1, cosmic: 1 };
             const SCORCH_TINT = { fire: 0x1b140f, electric: 0x131823, concussive: 0x1d1813, toxic: 0x161d0f, cosmic: 0x1b1424 };
@@ -12467,7 +12474,7 @@
             const MARK_RENDERERS = { groundZone: 1, blast: 1, wall: 1 };
             const S = {
                 tier: 0, comp: false, ultraKit: false, on: false, built: false, mapSerial: 0, bakedSerial: -1, bakedImage: null,
-                group: null, med: null, high: null, medN: 0, highN: 0, pools: [], lamps: [], frames: [], jambs: [],
+                group: null, meds: [], highs: [], watchMesh: null, medN: 0, highN: 0, pools: [], lamps: [], frames: [], jambs: [],
                 bakeMs: 0, buildMs: 0, acc: null,
                 marks: [], seen: new WeakMap(), srcs: null, frame: -1, watched: 0,
                 cast: null, castDone: true, hz: [], rng: null,
@@ -12567,7 +12574,7 @@
                         for (const [j0, j1] of [[a0 - JW, a0], [a1, a1 + JW]]) {
                             const fp = faceNear(axis, side, approx, (j0 + j1) / 2, 2);
                             if (!onWall(axis, side, fp, j0, j1, 0.05, top - 0.05)) continue;
-                            faceBox(med, axis, side, fp, j0 - 0.04, j1 + 0.04, 0, 0.36, 0.12, C.plinth, 1, SURF.stone);
+                            faceBox(high, axis, side, fp, j0 - 0.04, j1 + 0.04, 0, 0.36, 0.12, C.plinth, 1, SURF.stone);   // (High: design 15)
                             faceBox(med, axis, side, fp, j0, j1, 0.36, top, JD, C.frame, 1, SURF.stone);
                             S.jambs.push(axis === 'x' ? [fp, (j0 + j1) / 2] : [(j0 + j1) / 2, fp]);
                             placed.jambs++;
@@ -12656,8 +12663,26 @@
                 mesh.castShadow = false;
                 mesh.receiveShadow = true;
                 mesh.visible = false;
+                // V2.3: drawn before the map's batches (same program and material, so the opaque sort would keep the order
+                // they were added in): the wall behind a frame then fails the depth test instead of being shaded and
+                // overdrawn, so the polish costs about its own pixels and no more (design 15: Ascent polish at most 1%)
+                mesh.renderOrder = -1;
                 freezeStaticTransform(mesh);
                 return mesh;
+            }
+            // V2.3: the props in chunks of CHUNK m (each its own frustum-culled batch, as the map's batches are), so a view
+            // draws only the openings in front of it
+            const CHUNK = 25;
+            function chunked(list) {
+                const by = new Map();
+                for (const it of list) {
+                    const k = Math.floor(it.x / CHUNK) + ',' + Math.floor(it.z / CHUNK);
+                    if (!by.has(k)) by.set(k, []);
+                    by.get(k).push(it);
+                }
+                const out = [];
+                for (const [, l] of by) { const m = makeMesh(l); m.frustumCulled = true; out.push(m); }
+                return out;
             }
             function build() {
                 const t0 = performance.now();
@@ -12666,16 +12691,18 @@
                 V23.core._quiet(() => {   // V2.3: the uuids of the objects made here take no draw from the game's stream
                     S.group = new THREE.Group();
                     S.group.name = 'v23ArenaPolish';
-                    S.med = makeMesh(L.med);
-                    S.high = makeMesh(L.high);
-                    S.group.add(S.med, S.high);
+                    S.meds = chunked(L.med);
+                    S.highs = chunked(L.high);
+                    // V2.3: the watch's host: an empty batch on the same material, never culled, so its onBeforeRender runs every
+                    // drawn frame while the polish is up, and it draws nothing
+                    S.watchMesh = makeMesh([]);
+                    S.watchMesh.frustumCulled = false;
+                    S.watchMesh.onBeforeRender = onBeforeRender;
+                    S.group.add(S.watchMesh, ...S.meds, ...S.highs);
                     freezeStaticTransform(S.group);
                     scene.add(S.group);
                 });
                 S.medN = L.med.length; S.highN = L.high.length;
-                // V2.3: the frame mesh carries the watch: never culled, so it runs every drawn frame while the polish is up
-                S.med.frustumCulled = false;
-                S.med.onBeforeRender = onBeforeRender;
                 S.built = true;
                 S.buildMs = performance.now() - t0;
             }
@@ -12717,15 +12744,15 @@
                 const on = api.enabled && game.mapPreset === 'ascent' && S.tier >= 1 && mapPieces.length > 0;
                 S.on = on;
                 if (on && !S.built) build();
-                if (on && (S.bakedSerial !== S.mapSerial || floorAOTexture.image !== S.bakedImage)) bake();
+                if (on && S.tier >= FLOOR_TIER && (S.bakedSerial !== S.mapSerial || floorAOTexture.image !== S.bakedImage)) bake();
                 const T = mapMaterial.userData.v23Tone.value, Fl = floorMaterial.userData.v23Floor.value;
-                const k = S.comp ? 0.5 : 1, baked = on && S.bakedSerial === S.mapSerial;   // (no floor term without this build's bake)
+                const k = S.comp ? 0.5 : 1, baked = on && S.tier >= FLOOR_TIER && S.bakedSerial === S.mapSerial;   // (no floor term without this build's bake)
                 T.set(on ? k : 0, on && S.tier >= 2 ? BULB * (S.comp ? 0.6 : 1) : 0, 0, 0);
                 Fl.set(baked ? AO : 0, baked ? POOL * k : 0, 0, 0);
                 if (S.built) {
-                    S.med.visible = on;
-                    S.med.count = on && !S.ultraKit ? S.medN : 0;   // the Ultra kit's frames instead (the mesh stays: the watch)
-                    S.high.visible = on && S.tier >= 2 && !S.ultraKit && S.highN > 0;
+                    S.watchMesh.visible = on;
+                    for (const m of S.meds) m.visible = on && !S.ultraKit;   // the Ultra kit's frames instead (the watch stays)
+                    for (const m of S.highs) m.visible = on && S.tier >= 2 && !S.ultraKit;
                 }
                 if (!on) { clearMarks(); S.cast = null; S.castDone = true; }
                 if (!api.enabled && scene.userData) scene.userData.v23AtmoFog = 0;
@@ -13038,7 +13065,8 @@
                     for (let i = 0; i < pool.length; i++) if (pool[i].inUse && pool[i].tint !== undefined && pool[i].tintSeq === pool[i].acquireSequence) tinted++;
                     return {
                         on: S.on, tier: S.tier, comp: S.comp, ultraKit: S.ultraKit, built: S.built, medN: S.medN, highN: S.highN,
-                        medVisible: !!(S.med && S.med.visible), medCount: S.med ? S.med.count : 0, highVisible: !!(S.high && S.high.visible),
+                        medVisible: S.meds.some((m) => m.visible), medCount: S.meds.reduce((n, m) => n + (m.visible ? m.count : 0), 0),
+                        highVisible: S.highs.some((m) => m.visible), watchVisible: !!(S.watchMesh && S.watchMesh.visible), batches: [S.meds.length, S.highs.length],
                         mapSerial: S.mapSerial, bakedSerial: S.bakedSerial, bakeMs: S.bakeMs, buildMs: S.buildMs, pools: S.pools.length, lamps: S.lamps.length,
                         frames: S.frames.map((f) => Object.assign({}, f)), marks: S.marks.length, marksMade: S.marksMade, tinted: tinted,
                         markKinds: S.marks.map((m) => m.kind + (m.skind ? ':' + m.skind : '')),
@@ -13048,7 +13076,7 @@
                         atmoFog: scene.userData ? scene.userData.v23AtmoFog : null
                     };
                 },
-                _meshes: function () { return S.built ? [S.med, S.high] : []; },
+                _meshes: function () { return S.built ? [S.watchMesh].concat(S.meds, S.highs) : []; },
                 // V2.3 (private, tests): one watch step now (what the frame mesh's onBeforeRender runs once per frame)
                 _watch: function () { watch(); return S.watched; }
             };

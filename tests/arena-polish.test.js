@@ -67,9 +67,9 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     });
     assert.equal(s.st.on, true);
     assert.equal(s.st.tier, 1);
-    assert.ok(s.st.medN >= 60, `frames, jambs, plinths and lintel bands: ${s.st.medN} instances`);
-    assert.ok(s.st.medVisible && s.st.medCount === s.st.medN, 'the Medium polish shows');
-    assert.equal(s.st.highVisible, false, 'the High props wait for High');
+    assert.ok(s.st.medN >= 50, `jambs and lintel bands: ${s.st.medN} instances`);
+    assert.ok(s.st.medVisible && s.st.medCount === s.st.medN && s.st.watchVisible, 'the Medium polish shows (and the watch runs)');
+    assert.equal(s.st.highVisible, false, 'the plinths and props wait for High');
     // every choke and doorway of design 11 has a frame on at least one face, both jambs on at least one
     const byId = {};
     for (const f of s.st.frames) (byId[f.id] = byId[f.id] || []).push(f);
@@ -79,7 +79,8 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     for (const m of s.meshes) assert.deepEqual(m, { mat: true, cast: false, inst: true, surf: true, parent: true }, 'on mapMaterial with the map attributes, no shadows');
     assert.equal(s.leaked, false);
     assert.deepEqual(s.st.tone.slice(0, 2), [1, 0], 'tone on, no bulbs on Medium');
-    assert.ok(s.st.floor[0] > 0 && s.st.floor[1] > 0, 'contact shading and pools on');
+    // design 15's fallback (the Medium A/B over 1%): the floor's contact shading and pools, and their bake, from High up
+    assert.deepEqual([s.st.floor[0], s.st.floor[1], s.st.bakedSerial], [0, 0, -1], 'no floor term or bake on Medium');
     assert.equal(s.programs[0], s.programs[1]);
     assert.equal(s.programs[2], 0);
     // the ARENA block never builds map pieces or colliders
@@ -92,17 +93,20 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     assert.deepEqual(g.errors, []);
 });
 
-test('the floor bake: contact shading in .r, pools in .g on Ascent; every other map draws the same with the arena on and off', { timeout: 600000 }, async () => {
+test('the floor bake (High): contact shading in .r, pools in .g on Ascent; every other map draws the same with the arena on and off', { timeout: 600000 }, async () => {
+    await g.evaluate(() => setQualitySettings('high'));
+    await g.frames(4);
     const bake = await g.evaluate(() => {
         const img = floorAOTexture.image, n = img.width, ext = FLOOR_AO_EXTENT, cell = ext * 2 / n;
         const at = (x, z, c) => img.data[(Math.floor((z + ext) / cell) * n + Math.floor((x + ext) / cell)) * 4 + c];
         return {
-            n, baked: V23.arena._state().bakedSerial === V23.arena._state().mapSerial,
+            n, baked: V23.arena._state().bakedSerial === V23.arena._state().mapSerial, floor: V23.arena._state().floor,
             poolDoor: at(-23.4, -37, 1), poolFar: at(44, 0, 1), aoWall: at(-22.3, -40, 0)
         };
     });
     assert.equal(bake.n, 256);
     assert.equal(bake.baked, true);
+    assert.ok(bake.floor[0] > 0 && bake.floor[1] > 0, 'contact shading and pools on (High)');
     assert.ok(bake.poolDoor > 100, `a warm pool in front of A main's arch (.g ${bake.poolDoor})`);
     assert.equal(bake.poolFar, 0, 'no pool far from doorways and lamps');
     assert.ok(bake.aoWall < 200, `contact shading at a wall's foot (.r ${bake.aoWall})`);
@@ -134,8 +138,10 @@ test('the floor bake: contact shading in .r, pools in .g on Ascent; every other 
     }
     await g.evaluate(() => tacticalDirector.cycleMapPreset('ascent'));
     await g.frames(3);
-    const back = await g.evaluate(() => { const s = V23.arena._state(); return [s.on, s.bakedSerial === s.mapSerial, s.floor[1] > 0]; });
+    const back = await g.evaluate(() => { const s = V23.arena._state(); return [s.on, s.bakedSerial === s.mapSerial, s.floor[0] > 0 && s.floor[1] > 0]; });
     assert.deepEqual(back, [true, true, true], 'back on Ascent: baked again, on');
+    await g.evaluate(() => setQualitySettings('medium'));
+    await g.frames(3);
     const [programs, watermark, stalls] = await programState(g.page);
     assert.equal(programs, watermark);
     assert.equal(stalls, 0);
@@ -290,7 +296,7 @@ test('High props, Competitive caps and the auto-quality fog fix', { timeout: 600
     const hi = await g.evaluate(() => { const s = V23.arena._state(); return { tier: s.tier, high: s.highVisible, highN: s.highN, lamps: s.lamps, tone: s.tone }; });
     assert.equal(hi.tier, 2);
     assert.equal(hi.high, true, 'quoins, awnings, lamps and planters on High');
-    assert.ok(hi.highN >= 100 && hi.lamps >= 10, `High props ${hi.highN}, lamps ${hi.lamps}`);
+    assert.ok(hi.highN >= 100 && hi.lamps >= 10, `High plinths and props ${hi.highN}, lamps ${hi.lamps}`);
     assert.ok(hi.tone[0] === 1 && hi.tone[1] > 0, 'the bulbs glow');
 
     // Competitive: tone x0.5, pools x0.5, bulbs x0.6; the theme's fog 0.0012
@@ -304,6 +310,7 @@ test('High props, Competitive caps and the auto-quality fog fix', { timeout: 600
     assert.equal(comp.comp, true);
     assert.equal(comp.after[0][0], comp.before[0][0] * 0.5, 'tone x0.5');
     assert.ok(Math.abs(comp.after[0][1] - comp.before[0][1] * 0.6) < 1e-6, 'bulb glow x0.6');
+    assert.ok(comp.before[1][1] > 0, 'pools on High');
     assert.equal(comp.after[1][1], comp.before[1][1] * 0.5, 'pools x0.5');
     assert.equal(comp.after[1][0], comp.before[1][0], 'contact shading kept');
     assert.equal(comp.fog, 0.0012);
