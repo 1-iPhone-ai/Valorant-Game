@@ -41,6 +41,10 @@
 //  - PARTS: the tabard preset's skirt (C21), tanksPair p.lie (G15), agentParts.define and the cx helpers (C2, C48), a
 //    composite custom module (C12), and last, through the seams' own node checks (nodeProblems), a look with a custom prop
 //    and a custom prop that names its node twice (C1).
+// V2.3 (E1-late, E7) adds, on test-only looks (a pilot's entry copied with one field changed, restored after): carry 'hip'
+//  rests the right fist on the hip (C26), and no roster look uses it yet; the Low kit holds 13 modules with backDisc (22), so
+//  no kit draws the backPole as a stand-in on any tier; the intros lensRise and linemanTurn (their rises, turns and glow,
+//  at most 1.4 s, interruptible), and braceRise is not registered.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -551,6 +555,98 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.ok(fdur.every((d) => d >= 0.13 && d <= 0.17), 'each flex lasts about 150 ms');
     assert.equal(motion.flex.flexL, 0, 'the left hand keeps its idle shape');
 
+    // ---- V2.3 (E1-late, E7): the hip carry row and the two shared intros, on test-only looks -------------------------------
+    // Probe looks only: a pilot's entry copied with one field changed, defined for the moment of the check and restored
+    // (as tryDef does), so no roster look changes. C26: carry 'hip' puts the right fist on the right hip (the hand 0.95-1.12 m
+    // up and within 8 cm of the body's plane, the elbow 10 cm or more further out than the hand), the left arm hanging (its
+    // hand under 1.1 m), at rest and over a 6 s idle; at the base the row raised the arm (the hand at 1.445 m). E7: lensRise
+    // is a slight crouch that rises (the root 7 cm down at its start, back by 0.75 s) while the glow climbs from 0.35 to 1
+    // and never above it; linemanTurn turns the root a quarter turn to face front by 0.75 s with the head turned ahead of
+    // the body (never more than 0.35 rad), the root's height and the glow untouched (no crouch, no glow ramp); both at most
+    // 1.4 s, both stateless (an idle sampled after a cut intro equals a fresh idle, on the root and on a reused pose)
+    const probes = await evaluate(() => {
+        const out = { hipLooks: AGENT_ORDER.filter((id) => V23.core.resolve(id).stance.carry === 'hip') };
+        const withLook = (id, mut, fn) => {
+            const keep = JSON.stringify(AGENT_LOOKS[id]), d = JSON.parse(keep);
+            mut(d);
+            V23.core.define(id, d);
+            try { return fn(); } finally { V23.core.define(id, JSON.parse(keep)); }
+        };
+        // C26: hand, elbow and left hand in the root's frame
+        out.hip = withLook('omen', (d) => { d.stance = { kind: 'wide', weight: 'centre', carry: 'hip' }; }, () => {
+            const root = V23.core.build('omen', 'show'), v = root.userData.v23, rows = [];
+            const inv = new THREE.Matrix4(), q = new THREE.Vector3();
+            const at = (o) => q.setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv).toArray();
+            const sample = (clip, t) => {
+                V23.motion.sample('omen', clip, t, root);
+                root.updateMatrixWorld(true);
+                inv.copy(root.matrixWorld).invert();
+                const hR = at(v.nodes.handR || v.hands.R), fo = at(v.bones[4]), hL = at(v.nodes.handL || v.hands.L);
+                rows.push({ clip, t: +t.toFixed(2), hand: hR.map((x) => +x.toFixed(3)), elbowOut: +(fo[0] - hR[0]).toFixed(3), handL: +hL[1].toFixed(3) });
+            };
+            sample('stance', 0);
+            for (let t = 0; t <= 6.001; t += 0.1) sample('idle', t);
+            V23.motion.sample('omen', 'idle', 0, root);
+            return rows;
+        });
+        // E7: each intro on a pilot's copy (Sage for the glow slot, Omen for a second rig); the pose relative to the idle
+        const intro = (id, name) => withLook(id, (d) => { d.showroom.intro = name; d.showroom.introMs = 1000; }, () => {
+            const r = { name, introMs: V23.motion.idle(id).introMs, rows: [], root: true, pose: true, events: 0 };
+            const root = V23.core.build(id, 'show');
+            const snapRoot = () => { root.updateMatrixWorld(true); const o = []; root.traverse((x) => { if (x.isObject3D) o.push(x.position.toArray(), x.rotation.toArray().slice(0, 3), x.scale.toArray()); }); return JSON.stringify(o); };
+            let P = null, I = null;
+            for (let t = 0; t <= 1.4001; t += 0.05) {
+                I = V23.motion.sample(id, 'idle', t, I);
+                const iy = I.root[1], iyaw = I.root[3], ihead = I.bones[2 * 3 + 1], iglow = I.glow, iev = I.events.length;
+                P = V23.motion.sample(id, 'intro', t, P);
+                r.events += P.events.length - iev;
+                r.rows.push({ t: +t.toFixed(2), dy: +(P.root[1] - iy).toFixed(4), yaw: +(P.root[3] - iyaw).toFixed(4), head: +(P.bones[2 * 3 + 1] - ihead).toFixed(4), glow: +P.glow.toFixed(4), idleGlow: iglow,
+                    dx: +(P.root[0] - I.root[0]).toFixed(4), dz: +(P.root[2] - I.root[2]).toFixed(4) });
+                // interruptible: an idle right after the intro equals a fresh idle (on the root and on the reused pose)
+                V23.motion.sample(id, 'idle', t, root);
+                const a = snapRoot();
+                V23.motion.sample(id, 'intro', t, root);
+                V23.motion.sample(id, 'idle', t, root);
+                if (snapRoot() !== a) r.root = false;
+                const fresh = JSON.stringify(Array.from(V23.motion.sample(id, 'idle', t, null).bones));
+                if (JSON.stringify(Array.from(V23.motion.sample(id, 'idle', t, V23.motion.sample(id, 'intro', t, null)).bones)) !== fresh) r.pose = false;
+            }
+            V23.motion.sample(id, 'idle', 0, root);
+            return r;
+        });
+        out.lens = intro('sage', 'lensRise');
+        out.turn = intro('omen', 'linemanTurn');
+        out.braceRise = !!V23.motion.INTROS.braceRise;
+        out.names = Object.keys(V23.motion.INTROS);
+        return out;
+    });
+    console.log('# carry hip: looks that use it:', probes.hipLooks.join(', ') || 'none', '| probe: hand', JSON.stringify(probes.hip[0].hand), 'elbow out', probes.hip[0].elbowOut, 'left hand y', probes.hip[0].handL);
+    assert.deepEqual(probes.hipLooks, [], 'no roster look uses carry \'hip\' yet (the row changes no shipped pose)');
+    const hipBad = probes.hip.filter((r) => !(r.hand[1] >= 0.95 && r.hand[1] <= 1.12 && Math.abs(r.hand[2]) <= 0.08 && r.elbowOut >= 0.1 && r.handL < 1.1));
+    assert.deepEqual(hipBad, [], 'C26: carry \'hip\' rests the right fist on the hip, elbow out, the left arm hanging (stance and a 6 s idle)');
+    assert.equal(probes.hip.length, 62, 'C26: the stance and 61 idle samples');
+    assert.ok(!probes.braceRise, 'E7: the retired key braceRise is not registered');
+    for (const n of ['lensRise', 'linemanTurn']) assert.ok(probes.names.includes(n), 'E7: ' + n + ' is registered');
+    for (const r of [probes.lens, probes.turn]) {
+        assert.ok(r.introMs <= 1400 && r.introMs === 1000, `${r.name}: ${r.introMs} ms (at most 1.4 s)`);
+        assert.ok(r.root && r.pose, `${r.name}: interruptible (root ${r.root}, pose ${r.pose})`);
+        assert.equal(r.events, 0, `${r.name}: no cue events (the AUDIO timeline's fallback plays the motif)`);
+        assert.deepEqual(r.rows.filter((x) => x.dx !== 0 || x.dz !== 0).map((x) => x.t), [], `${r.name}: the root stays in place (no step)`);
+    }
+    const L = probes.lens.rows, row = (rows, t) => rows.find((x) => Math.abs(x.t - t) < 1e-6);
+    console.log('# lensRise: dy', L.filter((x, i) => i % 4 === 0).map((x) => x.t + ':' + x.dy).join(' '), '| glow', L.filter((x, i) => i % 4 === 0).map((x) => x.glow).join(' '));
+    assert.ok(Math.abs(row(L, 0).dy + 0.07) < 1e-3 && L.every((x) => x.dy <= 1e-6 && x.dy >= -0.0701), 'lensRise: a 7 cm crouch at the start, never lower');
+    assert.ok(L.filter((x) => x.t >= 0.75).every((x) => Math.abs(x.dy) < 1e-6), 'lensRise: risen by 0.75 s');
+    assert.ok(Math.abs(row(L, 0).glow - 0.35) < 1e-6 && L.filter((x) => x.t >= 0.75).every((x) => Math.abs(x.glow - 1) < 1e-6) && L.every((x) => x.glow <= 1 + 1e-9), 'lensRise: the glow climbs from 0.35 to 1, never above it');
+    assert.ok(L.every((x, i) => i === 0 || x.glow >= L[i - 1].glow - 1e-9), 'lensRise: the glow only climbs');
+    assert.ok(L.every((x) => x.yaw === 0 && x.head <= 0), 'lensRise: no turn');
+    const T = probes.turn.rows;
+    console.log('# linemanTurn: yaw', T.filter((x, i) => i % 4 === 0).map((x) => x.t + ':' + x.yaw).join(' '), '| head', T.filter((x, i) => i % 2 === 0).map((x) => x.head).join(' '));
+    assert.ok(Math.abs(row(T, 0).yaw - 1.5708) < 1e-3 && T.filter((x) => x.t >= 0.75).every((x) => Math.abs(x.yaw) < 1e-6), 'linemanTurn: a quarter turn, facing front by 0.75 s');
+    assert.ok(T.every((x, i) => i === 0 || x.yaw <= T[i - 1].yaw + 1e-9), 'linemanTurn: one way');
+    assert.ok(T.every((x) => x.head <= 1e-9 && x.head >= -0.35 - 1e-6) && T.some((x) => x.head < -0.3), 'linemanTurn: the head turns ahead of the body (at most 0.35 rad)');
+    assert.ok(T.every((x) => Math.abs(x.dy) < 1e-9 && Math.abs(x.glow - x.idleGlow) < 1e-9), 'linemanTurn: no crouch and no glow ramp');
+
     // ---- seams and clearances on the show LODs' primitives (no coincident or grazing shells) ---------------------------
     const seams = await evaluate((NP) => {
         const nodeProblems = new Function('return ' + NP)();
@@ -970,7 +1066,21 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     }
     assert.deepEqual(Object.keys(outside).map((k) => k + ' ' + JSON.stringify(outside[k].slice(0, 2))), [], 'every kit point inside the union hit volume + 0.03 m at every archetype scale');
     assert.equal(modulesSeen.medium.size, 24, 'Medium holds all 24 modules');
-    assert.equal(modulesSeen.low.size, 12, 'Low holds 12 modules');
+    // V2.3 (E1-late, G9 / R5-3): backDisc (22) joined the Low tier, so it draws itself there: no kit draws the backPole (21)
+    // as its stand-in on any tier (a mask holds 21 only for a kit that names it), and a kit with 22 draws 22 on every tier
+    assert.equal(modulesSeen.low.size, 13, 'Low holds 13 modules');
+    assert.ok(modulesSeen.low.has(22) && modulesSeen.low.has(21), 'Low holds backDisc (22) next to backPole (21)');
+    const kitMasks = await evaluate(() => ({ kitLow: V23.parts.kitLow.slice(), rows: AGENT_ORDER.map((id) => { const kit = V23.core.resolve(id).bot.kit.slice(); return { id, kit, bits: ['low', 'medium', 'high', 'ultra'].map((t) => { const m = V23.bots._kitMask(id, t), b = []; for (let k = 0; k < 24; k++) if (Math.floor(m / Math.pow(2, k)) % 2 === 1) b.push(k); return b; }) }; }) }));
+    assert.deepEqual(kitMasks.kitLow, [0, 1, 2, 9, 11, 12, 13, 15, 16, 19, 21, 22, 23], 'V23.parts.kitLow');
+    const poleStandIn = [], discMissing = [];
+    for (const r of kitMasks.rows) r.bits.forEach((b, i) => {
+        const tier = ['low', 'medium', 'high', 'ultra'][i];
+        if (b.includes(21) && !r.kit.includes(21)) poleStandIn.push(r.id + '/' + tier + ' [' + r.kit + '] -> [' + b + ']');
+        if (r.kit.includes(22) && !b.includes(22)) discMissing.push(r.id + '/' + tier + ' [' + r.kit + '] -> [' + b + ']');
+    });
+    assert.deepEqual(poleStandIn, [], 'no kit draws the backPole as a stand-in on any tier');
+    assert.deepEqual(discMissing, [], 'a kit with the backDisc draws it on every tier');
+    console.log('# kits with the backDisc (22), Low masks:', kitMasks.rows.filter((r) => r.kit.includes(22)).map((r) => r.id + ' [' + r.bits[0] + ']').join(', ') || 'none');
     for (const id of agents) matrix(id, 'bot pool and kit inside the hit volume (all tiers)', true, reg.res[id].pool + ' [' + reg.res[id].kit.join(', ') + '] + orb');
 
     // ---- the staged builder: never in unpaused combat; steps in the menu -----------------------------------------------
