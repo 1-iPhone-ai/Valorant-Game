@@ -91,7 +91,7 @@ test('V2.2 reference: Ascent\'s gameplay facts', { timeout: 300000 }, async () =
     assert.deepEqual(r.errors, []);
 });
 
-test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, shot index, walk grid, tactics and sightlines are V2.2\'s', { timeout: 300000 }, async () => {
+test('Ascent at Medium: the polish laid out at load (drawn from High); pieces, surfaces, colliders, shot index, walk grid, tactics and sightlines are V2.2\'s', { timeout: 300000 }, async () => {
     g = await kit.bootHifi({ look: 'classic', quality: 'medium' });
     await g.frames(3);
     const facts = await g.evaluate(GAMEPLAY_FACTS);
@@ -111,8 +111,10 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     assert.equal(s.st.on, true);
     assert.equal(s.st.tier, 1);
     assert.ok(s.st.medN >= 50, `jambs and lintel bands: ${s.st.medN} instances`);
-    assert.ok(s.st.medVisible && s.st.medCount === s.st.medN && s.st.watchVisible, 'the Medium polish shows (and the watch runs)');
-    assert.equal(s.st.watchHost, 'medium', 'the watch rides on the Medium batch (no draw of its own)');
+    // design 15's fallback (the second review's render A/B: the frames batch +2.3% of a Medium render, mostly its one
+    // draw call): the frames and bands are built at load on Medium but drawn from High up (test 7 checks them there)
+    assert.ok(!s.st.medVisible && s.st.medCount === 0 && s.st.watchVisible, 'Medium: no polish batch drawn; the watch runs');
+    assert.equal(s.st.watchHost, 'empty', 'the watch rides on the empty batch (count 0: no GL draw)');
     assert.equal(s.st.highVisible, false, 'the plinths and props wait for High');
     // every choke and doorway of design 11 has a frame on at least one face, both jambs on at least one
     const byId = {};
@@ -139,10 +141,10 @@ test('Ascent at Medium: the polish batch is up; pieces, surfaces, colliders, sho
     assert.deepEqual(g.errors, []);
 });
 
-test('what reaches the screen: frames and tone on Medium; contact shading, pools and glowing bulbs on High; the decal colour line tints marks and greys a reused item', { timeout: 600000 }, async () => {
+test('what reaches the screen: the tone on Medium; frames, contact shading, pools and glowing bulbs on High; the decal colour line tints marks and greys a reused item', { timeout: 600000 }, async () => {
     await kit.setLook(g, 'classic');
     await kit.clear(g);
-    // Medium, A main's arch from the attackers' lane: the tone and the frames each change what is drawn
+    // Medium, A main's arch from the attackers' lane: the tone changes what is drawn; the frames wait for High
     const med = await g.evaluate((src) => {
         const { shot, look, diff } = (0, eval)('(' + src + ')')();
         const T = mapMaterial.userData.v23Tone.value, t0 = T.clone();
@@ -157,8 +159,8 @@ test('what reaches the screen: frames and tone on Medium; contact shading, pools
     }, SCREEN.toString());
     assert.equal(med.tier, 1);
     assert.ok(med.tone > med.n * 0.1, `the tone reaches the walls (${med.tone} of ${med.n} pixels change)`);
-    assert.ok(med.polish > med.n * 0.005, `the frames and lintel bands are drawn (${med.polish} pixels)`);
-    assert.ok(med.off > med.n * 0.1, `enabled false: the tone and the frames go (${med.off} pixels change)`);
+    assert.equal(med.polish, 0, 'Medium: no frames or lintel bands drawn (design 15\'s fallback: High up)');
+    assert.ok(med.off > med.n * 0.1, `enabled false: the tone goes (${med.off} pixels change)`);
     assert.equal(med.back, 0, 'enabled true again: the same picture');
 
     // the H32.4 colour line: a mark's layers in their tint while the item is still the mark's; a reused item grey
@@ -201,6 +203,12 @@ test('what reaches the screen: frames and tone on Medium; contact shading, pools
         const st = V23.arena._state();
         const T = mapMaterial.userData.v23Tone.value, Fl = floorMaterial.userData.v23Floor.value, t0 = T.clone(), f0 = Fl.clone();
         const out = { tier: st.tier, bakes: st.bakes, floorHD: floorHDUniform.value, f0: f0.toArray() };
+        // the frames and lintel bands at A main's arch (the Medium list, drawn from High up), batch on and off
+        look(-31, 1.7, -37, -Math.PI / 2, -0.04);
+        const meds = V23.arena._meshes().slice(1, 1 + st.batches[0]);
+        const framesOn = shot();
+        meds.forEach((m) => { m.visible = false; }); const framesOff = shot(); meds.forEach((m) => { m.visible = true; });
+        out.frames = [diff(framesOn, framesOff), framesOn.p.length / 4];
         // the warm pool in front of A main's arch (-23.4, -37) seen from the lane, pools on and off (contact shading kept)
         look(-30, 1.7, -37, -Math.PI / 2, -0.3);
         Fl.set(f0.x, f0.y, 0, 0); const poolOn = shot();
@@ -227,6 +235,7 @@ test('what reaches the screen: frames and tone on Medium; contact shading, pools
         return out;
     }, SCREEN.toString());
     assert.equal(hi.tier, 2);
+    assert.ok(hi.frames[0] > hi.frames[1] * 0.005, `High: the frames and lintel bands are drawn (${hi.frames[0]} pixels)`);
     assert.equal(hi.bakes, b0, 'the step to High baked nothing (the load-time bake serves it)');
     assert.equal(hi.floorHD, 0, 'High Detail off: the arena\'s own contact shading applies');
     assert.ok(hi.f0[0] > 0 && hi.f0[1] > 0, `the floor term on at High (${hi.f0})`);
@@ -630,8 +639,10 @@ test('brief lights at release keys without a light of their own and at bot pops;
 test('High props, Competitive caps and the auto-quality fog fix', { timeout: 600000 }, async () => {
     await g.evaluate(() => setQualitySettings('high'));
     await g.frames(4);
-    const hi = await g.evaluate(() => { const s = V23.arena._state(); return { tier: s.tier, high: s.highVisible, highN: s.highN, lamps: s.lamps, tone: s.tone }; });
+    const hi = await g.evaluate(() => { const s = V23.arena._state(); return { tier: s.tier, high: s.highVisible, highN: s.highN, lamps: s.lamps, tone: s.tone, med: s.medVisible, medN: s.medN, medCount: s.medCount, host: s.watchHost }; });
     assert.equal(hi.tier, 2);
+    assert.ok(hi.med && hi.medCount === hi.medN, 'the frames and lintel bands on High (design 15\'s fallback)');
+    assert.equal(hi.host, 'frames', 'the watch rides on the frames batch (no draw of its own)');
     assert.equal(hi.high, true, 'quoins, awnings, lamps and planters on High');
     assert.ok(hi.highN >= 100 && hi.lamps >= 10, `High plinths and props ${hi.highN}, lamps ${hi.lamps}`);
     assert.ok(hi.tone[0] === 1 && hi.tone[1] > 0, 'the bulbs glow');
@@ -716,7 +727,7 @@ test('the Ultra kit replaces the polish props and follows its Detail switch: nev
         ultraRealism.refresh();
     }, on);
     const KIT = { kit: true, med: false, high: false, host: 'empty', ultraKit: true, on: true };
-    const POLISH = { kit: false, med: true, high: true, host: 'medium', ultraKit: false, on: true };
+    const POLISH = { kit: false, med: true, high: true, host: 'frames', ultraKit: false, on: true };
     await g.evaluate(() => { setQualitySettings('ultraRealism'); ultraPrep.finish(); });
     await g.frames(3);
     assert.deepEqual(await state(), KIT, 'Ultra Realism with Detail: its own kit, not the polish');

@@ -12380,32 +12380,35 @@
         // ===== V2.3 BLOCK ARENA [WP11] =====
         // Owner: WP11 (Ascent as the V2.3 visual reference). Only WP11 edits this block (and its single-owner shader, decal
         //   and fog lines).
-        // Purpose: Ascent's polish batch on mapMaterial (frames and lintels at the chokes and doorways; High: quoins,
+        // Purpose: Ascent's polish batches on mapMaterial (High up: frames and lintels at the chokes and doorways, quoins,
         //   awnings, lamp brackets with glowing bulbs, wall planters), uV23Tone (material contrast), uV23Floor (contact
         //   shading from the floor bake's .r, warm light pools baked into its .g), brief palette ability lights, frost and
         //   scorch marks through effectBatches.decals, seeded signature particles through fxKit, the Competitive caps and
         //   the auto-quality fog fix. MAP_PRESETS.ascent and piece.surf are never edited; nothing goes through createBox
         //   (no collider, hit proxy, nav cell, sightline or shot-index entry), and every other map draws exactly as before.
         // Clocks: the build, the bake and the uniforms follow map builds, tier and atmosphere changes (H32.1-H32.3). While
-        //   the polish is up (Ascent, Medium and up, enabled), a watch runs once per drawn frame (frameIndex) from the
-        //   onBeforeRender of the Medium polish batch (drawn every frame anyway; an empty host batch only while the Ultra
-        //   kit hides the polish): the contract has no per-frame ARENA clock yet (a gap reported to the coordinator: a hook
-        //   such as V23.arena.step(now) after abilityLights.update would replace it). It reads castFX (the real clock:
-        //   release keys), agentSystem's ability items through abilityLook's registry (gameNow: their lives) and the bots'
-        //   hazards (gameNow: pops). Its lights fade on abilityLights' clock, its marks on the decal pool's
-        //   (performance.now), its particles on fxKit's.
+        //   the arena is up (Ascent, Medium and up, enabled), a watch runs once per drawn frame (frameIndex) from the
+        //   onBeforeRender of the frames batch (High up: drawn every frame anyway) or of an empty host batch (count 0: no
+        //   GL draw) while that one is hidden: the contract has no per-frame ARENA clock yet (a gap reported to the
+        //   coordinator: a hook such as V23.arena.step(now) after abilityLights.update would replace it). It reads castFX
+        //   (the real clock: release keys), agentSystem's ability items through abilityLook's registry (gameNow: their
+        //   lives), the bots' hazards (gameNow: pops) and the Ultra kit's state. Its lights fade on abilityLights' clock,
+        //   its marks on the decal pool's (performance.now), its particles on fxKit's.
         //
         // V2.3: how it works (design 11):
-        //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium tone, frames (jambs) and lintel bands, marks (2
-        //    layers), the release-key lights; High (and Ultra, Cinematic) adds the floor's contact shading and pools, the
-        //    plinths and props, 3-layer marks, the bot pops' lights and sparks and the signature particles. Design 11 put
-        //    the floor, the pops' lights and the particles on Medium too; design 15's fallback moved the floor and the
-        //    plinths to High after the builder's Medium A/B measured the polish over its 1% share, and the pops' lights and
-        //    the particles after the review round's A/B (arena off against on, under load) still did. In the Ultra Realism
-        //    tier with its Detail feature wanted, Ultra's own map kit (its door frames, quoins, lanterns, roofs) replaces
-        //    the polish props (they would overlap), while lights, marks and particles stay. The watch re-reads this every
-        //    drawn frame (the Detail switch and the kit's own build fire no tier or atmosphere event), so the swap follows
-        //    at the next frame and a doorway never keeps both kits or neither.
+        //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium the tone, marks (2 layers) and the release-key
+        //    lights; High (and Ultra, Cinematic) adds the frames (jambs) and lintel bands, the floor's contact shading and
+        //    pools, the plinths and props, 3-layer marks, the bot pops' lights and sparks and the signature particles.
+        //    Design 11 put the frames, the floor, the pops' lights and the particles on Medium too; design 15's fallback
+        //    ('anything over its share moves to High and up') moved the floor and the plinths to High after the builder's
+        //    Medium A/B measured the polish over its 1% share, the pops' lights and the particles after the first review's
+        //    A/B, and the frames and bands after the second review's: an in-page interleaved render A/B (26 views, an A/A
+        //    control within 0.2%) measured the frames batch at +2.3% of a Medium render on its own (+1.6% with one
+        //    instance: on SwiftShader one more draw call is about 1 ms, whatever it draws) and the tone at +1.1%.
+        //    In the Ultra Realism tier with its Detail feature wanted, Ultra's own map kit (its door frames, quoins,
+        //    lanterns, roofs) replaces the polish props (they would overlap), while lights, marks and particles stay. The
+        //    watch re-reads this every drawn frame (the Detail switch and the kit's own build fire no tier or atmosphere
+        //    event), so the swap follows at the next frame and a doorway never keeps both kits or neither.
         //  - Polish: placed from the OPENINGS table on the faces of Ascent's own pieces. Every prop is checked against
         //    mapPieces before it is placed (solid just behind it, open just in front), so each one sits flush on a wall and
         //    never stands in a passage; built once (inside V23.core._quiet: no draw from the game's stream), two
@@ -12413,7 +12416,8 @@
         //    map's own program, one batch per tier (on SwiftShader a draw call costs more than every frame's vertices: 25 m
         //    chunks measured worse along the bench route). No shadows (small props). They draw
         //    before the map's batches (renderOrder -1), so the walls behind them are not shaded twice. The watch hangs on the
-        //    Medium batch (never culled); while the Ultra kit hides it, on an empty batch of the same kind that draws nothing.
+        //    frames batch (the Medium list: never culled) while it shows (High up); on Medium, and while the Ultra kit hides
+        //    it, on an empty batch of the same kind (count 0: no GL draw).
         //    The layout and the meshes are made at load time: at Ascent's map build when the tier is Medium or up, or when
         //    the quality is Auto (a later automatic step then only shows them).
         //  - uV23Tone (mapMaterial.userData.v23Tone): x the tone (1, Competitive 0.5), y the bulbs' glow (High; Competitive
@@ -12487,9 +12491,14 @@
             const JW = 0.24, JD = 0.07, BH = 0.22, BD = 0.1;  // jamb width and depth, band height and depth (m)
             const AO = 0.8, POOL = 4.5, BULB = 2.4;          // uniform strengths (Competitive scales pools, tone and bulbs)
             // V2.3: design 15's fallback, applied after the Medium A/B measured the polish over its 1% share: the floor's
-            // contact shading and light pools (and their bake) from High up, the jambs' plinths too; Medium keeps the tone,
-            // the frames and lintel bands, the marks and the lights
+            // contact shading and light pools (and their bake) from High up, the jambs' plinths too (and since the second
+            // review the frames themselves: FRAME_TIER)
             const FLOOR_TIER = 2;
+            // V2.3: design 15's fallback again (the second review's in-page render A/B, Medium: the frames batch +2.3% of a
+            // render, mostly its one draw call; the tone +1.1%): the frames and lintel bands from High up. Medium keeps
+            // the tone, the marks and the release-key lights; the watch then rides on the empty batch (count 0: three.js
+            // issues no GL draw for it, measured free)
+            const FRAME_TIER = 2;
             const RELEASE_P = 0.13;                           // castFX clip progress of the release key (FP: p 0.10-0.16)
             const POP_LIGHT_M = 30;                           // a bot pop lights (and sparks) only this near the camera
             // V2.3: design 15's fallback for the event effects (the review's Medium A/B over 1%): the bot pops' lights and
@@ -12717,9 +12726,9 @@
                     S.group.name = 'v23ArenaPolish';
                     S.meds = chunked(L.med);
                     S.highs = chunked(L.high);
-                    // V2.3: the watch's hosts: the Medium batch (never culled, drawn every frame while the polish shows, so the
-                    // watch adds no draw), and an empty batch on the same material, shown only while the Ultra kit hides the
-                    // polish (its onBeforeRender runs every drawn frame and it draws nothing)
+                    // V2.3: the watch's hosts: the frames batch (never culled, drawn every frame while it shows, High up, so the
+                    // watch adds no draw), and an empty batch on the same material, shown whenever the frames batch is hidden
+                    // (Medium; the Ultra kit): its onBeforeRender runs every drawn frame and, count 0, it issues no GL draw
                     S.meds[0].onBeforeRender = onBeforeRender;
                     S.watchMesh = makeMesh([]);
                     S.watchMesh.frustumCulled = false;
@@ -12794,9 +12803,9 @@
                 T.set(on ? k : 0, on && S.tier >= 2 ? BULB * (S.comp ? 0.6 : 1) : 0, 0, 0);
                 Fl.set(baked ? AO : 0, baked ? POOL * k : 0, 0, 0);
                 if (S.built) {
-                    for (const m of S.meds) m.visible = on && !S.ultraKit;   // the Ultra kit's frames instead (the watch stays)
+                    for (const m of S.meds) m.visible = on && S.tier >= FRAME_TIER && !S.ultraKit;   // (High up; the Ultra kit's frames instead)
                     for (const m of S.highs) m.visible = on && S.tier >= 2 && !S.ultraKit;
-                    S.watchMesh.visible = on && !S.meds[0].visible;          // the watch's host while the Medium batch is hidden
+                    S.watchMesh.visible = on && !S.meds[0].visible;          // the watch's host while the frames batch is hidden
                 }
                 if (!on) {
                     clearMarks(); S.cast = null; S.castDone = true;
@@ -13169,7 +13178,7 @@
                         on: S.on, tier: S.tier, comp: S.comp, ultraKit: S.ultraKit, built: S.built, medN: S.medN, highN: S.highN,
                         medVisible: S.meds.some((m) => m.visible), medCount: S.meds.reduce((n, m) => n + (m.visible ? m.count : 0), 0),
                         highVisible: S.highs.some((m) => m.visible), batches: [S.meds.length, S.highs.length],
-                        // a watch host is drawn (the Medium batch, or the empty one while the Ultra kit hides the polish)
+                        // a watch host is drawn (the frames batch, or the empty one while that is hidden: Medium, the Ultra kit)
                         watchVisible: !!(S.built && (S.meds[0].visible || S.watchMesh.visible)),
                         mapSerial: S.mapSerial, bakedSerial: S.bakedSerial, bakes: S.bakes, bakeMs: S.bakeMs, buildMs: S.buildMs, pools: S.pools.length, lamps: S.lamps.length,
                         frames: S.frames.map((f) => Object.assign({}, f)), marks: S.marks.length, marksMade: S.marksMade, tinted: tinted,
@@ -13184,7 +13193,7 @@
                         } : null))),
                         markCap: Math.min(4, Math.floor((adaptiveSettings.maxDecals || 0) / 3)), lights: S.lights, pops: S.pops, fxBursts: S.fxBursts,
                         fxQuiet: S.fxQuiet, fxParts: S.fxParts, casts: S.casts, ownLight: S.ownLight, primed: S.primed,
-                        watchHost: !S.built ? null : S.meds[0].visible ? 'medium' : S.watchMesh.visible ? 'empty' : null,
+                        watchHost: !S.built ? null : S.meds[0].visible ? 'frames' : S.watchMesh.visible ? 'empty' : null,
                         watched: S.watched, tone: mapMaterial.userData.v23Tone.value.toArray(), floor: floorMaterial.userData.v23Floor.value.toArray(),
                         atmoFog: scene.userData ? scene.userData.v23AtmoFog : null
                     };
