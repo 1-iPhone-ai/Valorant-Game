@@ -64,6 +64,22 @@ const SCREEN = () => {
     return { shot, look, diff, proj, lum };
 };
 
+// A mark's layers (V23.arena._state().markLayers[k]) make a round disc (design 11 change 5): n layers (2 on Medium, 3 on
+// High), all its own and tinted, each turned 45/n degrees from the first (within the seeded jitter), all about one size
+// (no small 8-sided core)
+const roundMark = (layers, n, what) => {
+    assert.equal(layers.length, n, `${what}: ${n} layers (${JSON.stringify(layers)})`);
+    assert.ok(layers.every((l) => l && typeof l.tint === 'number'), `${what}: every layer its own and tinted`);
+    const q = Math.PI / 4, step = q / n;
+    for (let j = 1; j < n; j++) {
+        let d = (layers[j].yaw - layers[0].yaw) % q;
+        if (d < 0) d += q;
+        assert.ok(Math.abs(d - j * step) < 0.06, `${what}: layer ${j} turned ${(d * 180 / Math.PI).toFixed(1)} deg from the first (want ${(j * step * 180 / Math.PI).toFixed(1)})`);
+    }
+    const sc = layers.map((l) => l.sc);
+    assert.ok(Math.min(...sc) / Math.max(...sc) > 0.92, `${what}: the layers are about one size (${sc.map((x) => x.toFixed(2))})`);
+};
+
 let ref = null;   // V2.2's facts on Ascent
 let g = null;     // the V2.3 game (one boot for every test below)
 
@@ -299,6 +315,51 @@ test('frost and scorch marks in Classic: groundZone, blast and wall casts; withi
         assert.ok(m.fx > m0.fx, `${key}: signature particles tried`);
         m0 = m;
     }
+    // the hold: while Sage's wall is out (game time stands still inside one evaluate) its mark keeps every layer's
+    // opacity, through 3 s of 100 ms frames and then one 6 s gap (a tab-away or a hitch), each step the pool's own fade
+    // (updatePooledEffects, as animate runs it before the render) and then the watch, on a stubbed real clock
+    const hold = await g.evaluate(() => {
+        const real = performance.now.bind(performance);
+        let t = real();
+        performance.now = () => t;
+        const at = () => { const s = V23.arena._state(), k = s.markKinds.indexOf('frost:wall'); return { k, live: s.markLive[k], layers: s.markLayers[k] }; };
+        try {
+            const out = { before: at() };
+            for (let i = 0; i < 30; i++) { t += 100; updatePooledEffects(t); V23.arena._watch(); }
+            out.frames = at();
+            t += 6000; updatePooledEffects(t); V23.arena._watch();
+            out.gap = at();
+            return out;
+        } finally { performance.now = real; }
+    });
+    assert.ok(hold.before.k >= 0 && hold.before.live === true, `the wall's mark, its wall still out (${JSON.stringify(hold.before)})`);
+    roundMark(hold.before.layers, 2, 'Medium frost');
+    assert.ok(hold.before.layers.every((l) => l.fadeAt === 'hold'), 'held: no fade time while the wall is out');
+    const alphas = (h) => h.layers && h.layers.map((l) => l && l.a);
+    assert.deepEqual(alphas(hold.frames), alphas(hold.before), 'the layers keep their opacity through 3 s of frames');
+    assert.deepEqual(alphas(hold.gap), alphas(hold.before), 'and through a 6 s gap between two frames');
+    // the wall ends (the game's own update, kit.clear): the tail (0.7 s, the second layer 140 ms later) starts at the
+    // first watch that sees it gone, then the pool's fade takes the mark (the real clock stubbed again from there)
+    await kit.clear(g);
+    const fade = await g.evaluate(() => {
+        const real = performance.now.bind(performance);
+        let t = real();
+        performance.now = () => t;
+        const at = () => { const s = V23.arena._state(), k = s.markKinds.indexOf('frost:wall'); return { k, live: s.markLive[k], layers: s.markLayers[k] }; };
+        try {
+            const out = { ended: at(), t: t, steps: 0 };
+            while (at().k >= 0 && out.steps < 100) { t += 50; updatePooledEffects(t); V23.arena._watch(); out.steps++; }
+            out.gone = at().k < 0;
+            return out;
+        } finally { performance.now = real; }
+    });
+    if (fade.ended.k >= 0) {
+        assert.equal(fade.ended.live, false, 'the wall is gone');
+        assert.ok(fade.ended.layers.every((l) => l === null || (typeof l.fadeAt === 'number' && l.fadeAt <= fade.t + 700 + 140 + 1)), `the tail started (${JSON.stringify(fade.ended.layers)})`);
+    }
+    // (0.7 s tail, 140 ms, then 0.2 / 0.05 steps of 200 ms: at most 2.3 s, 46 steps of 50 ms)
+    assert.ok(fade.gone && fade.steps <= 46, `the mark fades after the wall ends (${fade.steps} steps of 50 ms)`);
+    m0 = await marks();
     // the cap: at most min(4, maxDecals / 3) marks, also with a lower decal setting
     for (let i = 0; i < 3; i++) { assert.equal(await kit.cast(g, 'raze.e'), null); await waitMade(m0.made + 1); m0 = await marks(); }
     assert.ok(m0.marks <= 4 && m0.cap === 4, `at most 4 marks (${m0.marks}, cap ${m0.cap})`);
@@ -433,6 +494,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
         const cc = characterController;
         put(pool[4], 'flash', cc.position.x + 20, cc.position.z - 14);
         put(pool[5], 'mortar', cc.position.x - 20, cc.position.z - 12);
+        pool[5].endTime = now + 20000;   // (it burns past the Medium tail check below, which ends it by hand)
         return { pops: st.pops, lights: st.lights, made: st.marksMade };
     });
     const popped = async (p0) => {
@@ -445,6 +507,39 @@ test('brief lights at release keys without a light of their own and at bot pops;
     assert.equal(p1.tier, 1);
     assert.equal(p1.lights, p0.lights, 'no pop light on Medium');
     assert.ok(p1.made >= p0.made + 1 && p1.kinds.indexOf('scorch:hazard') >= 0, `the armed mortar scorches (${JSON.stringify(p1.kinds)})`);
+    // its mark is held while the mortar burns, and fades after it ends: exactly the 0.7 s tail (the second layer 140 ms
+    // later) from the watch that sees it gone, then the pool's own steps (a stubbed real clock; game time stands still)
+    const tail = await g.evaluate(() => {
+        const real = performance.now.bind(performance);
+        let t = real();
+        performance.now = () => t;
+        const at = () => { const s = V23.arena._state(), k = s.markKinds.lastIndexOf('scorch:hazard'); return { k, live: s.markLive[k], layers: s.markLayers[k] }; };
+        const step = (ms) => { for (let e = 0; e < ms; e += 50) { t += 50; updatePooledEffects(t); V23.arena._watch(); } };
+        try {
+            const out = { held0: at() };
+            step(2000);
+            out.held1 = at();
+            // the game ends the hazard as tacticalDirector.updateBotAbilities does at its endTime
+            const hz = tacticalDirector.botHazardsPool[5];
+            hz.inUse = false; hz.group.visible = false;
+            V23.arena._watch();
+            out.ended = at(); out.t0 = t;
+            step(650);
+            out.inTail = at();
+            step(2000);
+            out.after = at();
+            return out;
+        } finally { performance.now = real; }
+    });
+    const alphas = (h) => h.layers && h.layers.map((l) => l && l.a);
+    assert.ok(tail.held0.k >= 0 && tail.held0.live === true && tail.held0.layers.every((l) => l && l.fadeAt === 'hold'), `held while the mortar burns (${JSON.stringify(tail.held0)})`);
+    roundMark(tail.held0.layers, 2, 'Medium scorch');
+    assert.deepEqual(alphas(tail.held1), alphas(tail.held0), 'the layers keep their opacity for 2 s of frames');
+    assert.equal(tail.ended.live, false);
+    assert.ok(tail.ended.layers.every((l, j) => typeof l.fadeAt === 'number' && Math.abs(l.fadeAt - (tail.t0 + 700 + 140 * j)) < 1e-6),
+        `the tail starts at the watch that sees the mortar end (${JSON.stringify(tail.ended.layers)}, t ${tail.t0})`);
+    assert.deepEqual(alphas(tail.inTail), alphas(tail.held0), 'no fade within the tail');
+    assert.equal(tail.after.k, -1, 'then the pool fades the mark out');
 
     // High: the particles' upload rule (design 15): fxKit uploads a pool's whole buffers every frame one of its
     // particles lives, so the signature particles only ride on the game's own: none while nothing of the game's lives,
@@ -462,6 +557,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
         V23.arena.mark(-30, 0, 'scorch');
         const s1 = V23.arena._state();
         out.quiet = [s1.fxQuiet - s0.fxQuiet, s1.fxBursts - s0.fxBursts, alive(fxKit.parts).length, alive(fxKit.smokes).length];
+        out.layers = s1.markLayers[s1.markLayers.length - 1];
         // one game spark of 0.5 s: the embers come, the soot does not (no game smoke alive), and none lives longer
         const gp = fxKit._emit(fxKit.parts, FX_KIND.spark, -30, 1, 2, 0, 1, 0, 0xffffff, 0.5, 0.1, 0.05, 1, 1, 0);
         const h0 = horizon(fxKit.parts);
@@ -480,6 +576,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
         return out;
     });
     assert.equal(fx.tier, 2);
+    roundMark(fx.layers, 3, 'High scorch');   // 3 layers on High, 15 degrees apart
     assert.deepEqual(fx.quiet, [1, 0, 0, 0], 'nothing of the game\'s alive: no signature particle');
     assert.deepEqual(fx.ride, [1, true, true, 0], 'with a game spark alive: embers held to its life, no soot');
     assert.equal(fx.draws, 0, 'the particles are seeded (no Math.random)');
@@ -488,6 +585,21 @@ test('brief lights at release keys without a light of their own and at bot pops;
     p1 = await popped(p0);
     assert.equal(p1.tier, 2);
     assert.ok(p1.lights >= p0.lights + 2, 'High: a light at each pop');
+    // a pop 40 m from the camera (past POP_LIGHT_M, 30 m) is seen, but lights nothing and sparks nothing
+    const far0 = await g.evaluate(() => {
+        const st = V23.arena._state(), now = gameNow(), hz = tacticalDirector.botHazardsPool[4], cp = camera.position;
+        const x = cp.x + 24, z = cp.z - 32;
+        Object.assign(hz, { inUse: true, type: 'flash', x, y: 0.1, z, radius: 3.8, startTime: now, detonateAt: now + 50, endTime: now + 6000, detonated: false, lastTickAt: now });
+        hz.group.position.set(x, 0.1, z); hz.group.visible = true;
+        return { pops: st.pops, lights: st.lights, fx: st.fxBursts + st.fxQuiet, d: Math.hypot(24, 32) };
+    });
+    await g.page.waitForFunction((n) => V23.arena._state().pops >= n, far0.pops + 1, { timeout: 300000, polling: 100 });
+    const far1 = await g.evaluate(() => {
+        const s = V23.arena._state(), hz = tacticalDirector.botHazardsPool[4], cp = camera.position;
+        return { lights: s.lights, fx: s.fxBursts + s.fxQuiet, d: Math.hypot(hz.x - cp.x, hz.z - cp.z) };
+    });
+    assert.ok(far1.d > 35, `the pop is ${far1.d.toFixed(1)} m from the camera`);
+    assert.deepEqual([far1.lights, far1.fx], [far0.lights, far0.fx], 'a far pop: no light, no signature particles');
     await kit.clear(g);
     await g.evaluate(() => setQualitySettings('medium'));
     await g.frames(3);
@@ -524,7 +636,20 @@ test('High props, Competitive caps and the auto-quality fog fix', { timeout: 600
     assert.ok(hi.highN >= 100 && hi.lamps >= 10, `High plinths and props ${hi.highN}, lamps ${hi.lamps}`);
     assert.ok(hi.tone[0] === 1 && hi.tone[1] > 0, 'the bulbs glow');
 
-    // Competitive: tone x0.5, pools x0.5, bulbs x0.6; the theme's fog 0.0012
+    // the first signature particle of a frost mark (a game spark alive to ride on): its a0 (daylight 0.85)
+    const sigA0 = () => g.evaluate(() => {
+        for (const p of fxKit.parts) p.alive = false;
+        for (const p of fxKit.smokes) p.alive = false;
+        fxKit._emit(fxKit.parts, FX_KIND.spark, -30, 1, 2, 0, 1, 0, 0xffffff, 0.5, 0.1, 0.05, 1, 1, 0);
+        const i0 = fxKit.nextAdd;
+        const placed = V23.arena.mark(-30, 2, 'frost');
+        const p = fxKit.parts[i0];
+        const out = { placed, alive: p.alive, kind: p.kind, a0: p.a0, comp: V23.arena._state().comp };
+        for (const q of fxKit.parts) q.alive = false;
+        return out;
+    });
+    const dayA0 = await sigA0();
+    // Competitive: tone x0.5, pools x0.5, bulbs x0.6, particle alpha x0.5; the theme's fog 0.0012
     const comp = await g.evaluate(() => {
         const before = V23.arena._state();
         game.userSettings.atmosphereMode = 'competitive';
@@ -539,6 +664,10 @@ test('High props, Competitive caps and the auto-quality fog fix', { timeout: 600
     assert.equal(comp.after[1][1], comp.before[1][1] * 0.5, 'pools x0.5');
     assert.equal(comp.after[1][0], comp.before[1][0], 'contact shading kept');
     assert.equal(comp.fog, 0.0012);
+    const compA0 = await sigA0();
+    assert.ok(dayA0.placed && dayA0.alive && dayA0.kind === compA0.kind && compA0.placed && compA0.alive && !dayA0.comp && compA0.comp, JSON.stringify([dayA0, compA0]));
+    assert.ok(dayA0.a0 > 0.8, `the daylight glint's alpha (${dayA0.a0})`);
+    assert.equal(compA0.a0, dayA0.a0 * 0.5, 'signature particle alpha x0.5 in Competitive');
 
     // an automatic quality step keeps 0.0012 (V2.2 put the profile's fog back); a manual step is V2.2's
     const fog = await g.evaluate(() => {
@@ -568,6 +697,46 @@ test('High props, Competitive caps and the auto-quality fog fix', { timeout: 600
     await g.evaluate(() => { game.userSettings.atmosphereMode = 'daylight'; settingsManager.applyAtmosphereTheme(); });
     const st = await g.evaluate(() => { const s = V23.arena._state(); return [s.comp, s.tone[0]]; });
     assert.deepEqual(st, [false, 1]);
+    const [programs, watermark, stalls] = await programState(g.page);
+    assert.equal(programs, watermark);
+    assert.equal(stalls, 0);
+    assert.deepEqual(g.errors, []);
+});
+
+test('the Ultra kit replaces the polish props and follows its Detail switch: never both, never neither', { timeout: 600000 }, async () => {
+    // (the same 480x270 page: Ultra's programs were compiled by the boot's warm-up)
+    assert.equal(await g.evaluate(() => ultraRealism.isSupported()), true, 'WebGL 2 here');
+    const state = () => g.evaluate(() => {
+        const s = V23.arena._state();
+        return { kit: !!(ultraDecor.group && ultraDecor.group.visible), med: s.medVisible, high: s.highVisible, host: s.watchHost, ultraKit: s.ultraKit, on: s.on };
+    });
+    // the Detail switch alone (Settings > Video calls ultraRealism.refresh: no tier or atmosphere event)
+    const detail = (on) => g.evaluate((on) => {
+        game.userSettings.ultraFx = Object.assign({}, game.userSettings.ultraFx, { detail: on });
+        ultraRealism.refresh();
+    }, on);
+    const KIT = { kit: true, med: false, high: false, host: 'empty', ultraKit: true, on: true };
+    const POLISH = { kit: false, med: true, high: true, host: 'medium', ultraKit: false, on: true };
+    await g.evaluate(() => { setQualitySettings('ultraRealism'); ultraPrep.finish(); });
+    await g.frames(3);
+    assert.deepEqual(await state(), KIT, 'Ultra Realism with Detail: its own kit, not the polish');
+    await detail(false);
+    await g.frames(2);
+    assert.deepEqual(await state(), POLISH, 'Detail off: the polish comes back (a doorway never stays without a frame)');
+    await detail(true);
+    await g.frames(2);
+    assert.deepEqual(await state(), KIT, 'Detail on again: the kit, the polish hidden');
+    // a tier event while Detail is off, then Detail on: the polish goes (no overlap with the kit)
+    await detail(false);
+    await g.evaluate(() => { setQualitySettings('cinematic'); setQualitySettings('ultraRealism'); ultraPrep.finish(); });
+    await g.frames(2);
+    assert.deepEqual(await state(), POLISH, 'Ultra Realism entered with Detail off: the polish');
+    await detail(true);
+    await g.frames(2);
+    assert.deepEqual(await state(), KIT, 'then Detail on: the kit alone');
+    await g.evaluate(() => setQualitySettings('high'));
+    await g.frames(3);
+    assert.deepEqual(await state(), POLISH, 'High: the polish');
     const [programs, watermark, stalls] = await programState(g.page);
     assert.equal(programs, watermark);
     assert.equal(stalls, 0);

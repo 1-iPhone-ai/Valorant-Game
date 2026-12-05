@@ -12403,7 +12403,9 @@
         //    plinths to High after the builder's Medium A/B measured the polish over its 1% share, and the pops' lights and
         //    the particles after the review round's A/B (arena off against on, under load) still did. In the Ultra Realism
         //    tier with its Detail feature wanted, Ultra's own map kit (its door frames, quoins, lanterns, roofs) replaces
-        //    the polish props (they would overlap), while lights, marks and particles stay.
+        //    the polish props (they would overlap), while lights, marks and particles stay. The watch re-reads this every
+        //    drawn frame (the Detail switch and the kit's own build fire no tier or atmosphere event), so the swap follows
+        //    at the next frame and a doorway never keeps both kits or neither.
         //  - Polish: placed from the OPENINGS table on the faces of Ascent's own pieces. Every prop is checked against
         //    mapPieces before it is placed (solid just behind it, open just in front), so each one sits flush on a wall and
         //    never stands in a passage; built once (inside V23.core._quiet: no draw from the game's stream), two
@@ -12425,11 +12427,12 @@
         //    noticed at the next tier change (the image identity) and gets .g again.
         //  - Marks (Classic only: High Fidelity draws its own and claims every item, so marks go when it is on): an ability
         //    item that abilityLook routes to its groundZone, blast or wall renderer, new by its stamp, gets a frost (ice,
-        //    slow) or scorch (fire, electric, concussive, toxic, cosmic) mark on the ground under it, 2 or 3 pool items at
-        //    seeded rotations and sizes, tinted (item.tint for the H32.4 colour line, valid while item.tintSeq equals its
-        //    acquisition), held while the item is out (the same stamp) and 0.7 s after (a blast 2.2 s), then faded by the
-        //    pool's own fade (its real clock: the hold is renewed each watch, so a slow frame never fades a live one). At most
-        //    min(4, floor(maxDecals / 3)) marks; the oldest goes first; they count in the decal cap like bullet holes.
+        //    slow) or scorch (fire, electric, concussive, toxic, cosmic) mark on the ground under it: 2 or 3 pool items of
+        //    about one size, at seeded rotations 45/n degrees apart (their overlap a 16- or 24-sided disc: round), tinted
+        //    (item.tint for the H32.4 colour line, valid while item.tintSeq equals its acquisition), held while the item is
+        //    out (the same stamp: the layers' nextFadeAt is Infinity, so no frame gap, tab-away or hitch fades a live one)
+        //    and 0.7 s after the watch sees it end (a blast 2.2 s), then faded by the pool's own fade (its real clock). At
+        //    most min(4, floor(maxDecals / 3)) marks; the oldest goes first; they count in the decal cap like bullet holes.
         //    The bots' armed mortars get a scorch mark too.
         //  - Lights: a release key (castFX's clip at p 0.13; not the ultimate, whose release already lights) that found no
         //    light of its own (a flash born since the cast started within OWN_LIGHT_M of you: a bot's pop or a far impact is
@@ -12761,8 +12764,12 @@
             }
 
             // ---- state -----------------------------------------------------------------------------------------------
+            // V2.3: does Ultra's own map kit replace the polish props? The Ultra Realism tier with its Detail feature wanted (read
+            // from the tier and the setting, since H32.2 runs before ultraRealism.onProfile), and the kit built for this map
+            // (ultraRealism.built first: ultraDecor exists once it is), so a doorway is never left with neither frame
             function ultraKitOn() {
-                return adaptiveSettings.currentQuality === 'ultraRealism' && ultraRealism.isSupported() && ultraRealism.wants('detail');
+                return adaptiveSettings.currentQuality === 'ultraRealism' && ultraRealism.isSupported() && ultraRealism.wants('detail') &&
+                    ultraRealism.built && ultraDecor.meshes.length > 0;
             }
             // V2.3: is this build's bake current (made for this map build, and its image still the floor's)?
             function bakeCurrent() { return S.bakedSerial === S.mapSerial && floorAOTexture.image === S.bakedImage; }
@@ -12779,6 +12786,7 @@
                 const on = api.enabled && game.mapPreset === 'ascent' && S.tier >= 1 && mapPieces.length > 0;
                 const was = S.on;
                 S.on = on;
+                S.ultraKit = ultraKitOn();   // (also re-read by the watch: the Detail switch fires no tier or atmosphere event)
                 if (on && !S.built) build();
                 if (on && S.tier >= FLOOR_TIER && !bakeCurrent()) bake();   // (only when the load-time bake was not made)
                 const T = mapMaterial.userData.v23Tone.value, Fl = floorMaterial.userData.v23Floor.value;
@@ -12819,21 +12827,26 @@
                 if (m.skind === 'hazard') return it.inUse === true && it.startTime === m.stamp;
                 return (it.inUse === true || it.active === true) && abilityLook.stampOf(m.skind, it) === m.stamp;
             }
-            // a mark is gone when none of its layers is still its own (faded out, capped out or reused); while its item is
-            // out its layers stay held (the decal fade runs on the real clock, the item's life on game time), and the fade
-            // starts `tail` ms after the item ends
+            // V2.3: a mark is gone when none of its layers is still its own (faded out, capped out or reused). While its item
+            // is out its layers are held: their nextFadeAt is Infinity, so the pool's fade (updatePooledEffects, the real
+            // clock, before the render) never steps them whatever the gap between two frames (a tab-away, a hitch); the item's
+            // life runs on game time. The first watch that finds the item gone starts the tail: the fade begins `tail` ms
+            // later (each further layer 140 ms after the one before), then steps on the pool's own clock.
+            function holdLayers(m, until) {
+                for (let j = 0; j < m.items.length; j++) {
+                    const it = m.items[j];
+                    if (it.inUse && it.acquireSequence === m.seqs[j]) it.nextFadeAt = until === Infinity ? Infinity : until + j * 140;
+                }
+            }
             function pruneMarks(now) {
                 for (let i = S.marks.length - 1; i >= 0; i--) {
                     const m = S.marks[i];
                     let live = false;
                     for (let j = 0; j < m.items.length; j++) if (m.items[j].inUse && m.items[j].acquireSequence === m.seqs[j]) { live = true; break; }
                     if (!live) { m.items.length = 0; m.seqs.length = 0; m.it = null; S.marks.splice(i, 1); continue; }
-                    if (m.it && sourceLive(m)) {
-                        for (let j = 0; j < m.items.length; j++) {
-                            const it = m.items[j];
-                            if (it.inUse && it.acquireSequence === m.seqs[j] && it.nextFadeAt < now + m.tail + j * 140) it.nextFadeAt = now + m.tail + j * 140;
-                        }
-                    } else m.it = null;
+                    if (!m.it) continue;
+                    if (sourceLive(m)) holdLayers(m, Infinity);
+                    else { m.it = null; holdLayers(m, now + m.tail); }   // the item ended: the tail starts now
                 }
             }
             // the top of whatever stands under (x, z) up to y + 0.25 (the floor: 0)
@@ -12845,11 +12858,14 @@
                 }
                 return top;
             }
-            // V2.3: the layers of a mark: the first two nearly the same size and turned 22.5 degrees apart (with a seeded
-            // jitter), so the two 8-sided discs make a 16-sided edge that reads round; the third (High) a denser core
+            // V2.3: the layers of a mark (design 11 change 5: the 8-sided disc reads round): n of them (2 on Medium, 3 on High),
+            // all about the same size (no smaller core: its 8-sided edge showed plainly), each turned 45/n degrees from the
+            // one before (22.5 or 15) with a small seeded jitter. Where all n overlap they make a 16-sided (Medium) or
+            // 24-sided (High) disc, and the rim steps down through their points (n-1 layers, then one), so the edge reads
+            // round and soft. Each layer has its own tint lift (lighter frost, darker scorch).
             const LAYERS = {
-                frost: { scale: [1, 0.94, 0.55], alpha: [0.2, 0.2, 0.3], lift: [0, 0.12, 0.35] },
-                scorch: { scale: [1, 0.93, 0.5], alpha: [0.34, 0.34, 0.5], lift: [0, -0.15, -0.45] }
+                frost: { scale: [1, 0.98, 0.96], alpha: [0.2, 0.2, 0.2], lift: [0, 0.12, 0.3] },
+                scorch: { scale: [1, 0.98, 0.96], alpha: [0.34, 0.34, 0.34], lift: [0, -0.15, -0.35] }
             };
             // V2.3: a mark of `kind` ('frost' | 'scorch') and radius R on the ground at (x, gy, z), tinted from tint; held while
             // its source (an ability item of abilityLook source kind skind, or a bot 'hazard', with its stamp) is out, then
@@ -12862,16 +12878,16 @@
                 const spec = LAYERS[kind], layers = S.tier >= 2 ? 3 : 2, now = performance.now();
                 const m = { kind: kind, x: x, z: z, items: [], seqs: [], it: src || null, skind: skind || null, stamp: stamp, tail: tailMs };
                 const r = S.rng || (S.rng = V23.rand(0x41524e41));
-                const ang0 = r() * Math.PI * 2;
+                const ang0 = r() * Math.PI * 2, step = (Math.PI / 4) / layers;   // 45/n degrees between layers
                 for (let l = 0; l < layers; l++) {
                     const it = getFromPool('bulletImpacts');
-                    const ang = ang0 + l * Math.PI / 8 + (r() - 0.5) * 0.1, sc = (R * spec.scale[l] * (0.96 + 0.08 * r())) / 0.1;   // the disc is 0.1 m
+                    const ang = ang0 + l * step + (r() - 0.5) * 0.05, sc = (R * spec.scale[l] * (0.985 + 0.03 * r())) / 0.1;   // the disc is 0.1 m
                     _q.setFromAxisAngle(_yAxis, ang).multiply(_qf);
-                    it.matrix.compose(_p.set(x + (r() - 0.5) * 0.12 * R, gy + 0.012 + l * 0.003, z + (r() - 0.5) * 0.12 * R), _q, _s.set(sc, sc, 1));
+                    it.matrix.compose(_p.set(x + (r() - 0.5) * 0.06 * R, gy + 0.012 + l * 0.003, z + (r() - 0.5) * 0.06 * R), _q, _s.set(sc, sc, 1));
                     it.object.position.set(x, gy, z);
                     it.renderVisible = true;
                     it.fadeOpacity = spec.alpha[l];
-                    it.nextFadeAt = now + tailMs + l * 140;
+                    it.nextFadeAt = src ? Infinity : now + tailMs + l * 140;   // V2.3: held while its source is out (pruneMarks)
                     // the tint: lighter (frost) or darker (scorch) per layer; the colour line reads it while tintSeq holds
                     _c.setHex(tint);
                     if (spec.lift[l] > 0) _c.lerp(_cW, spec.lift[l]); else if (spec.lift[l] < 0) _c.multiplyScalar(1 + spec.lift[l]);
@@ -13024,7 +13040,12 @@
                 }
             }
             function watch() {
-                if (!api.enabled || !S.on || !gameInitialized) return;
+                if (!api.enabled || !S.on) return;
+                // V2.3: Ultra's kit follows its Detail switch (ultraRealism.refresh: no tier or atmosphere event) and its own
+                // build; the polish swaps with it here, at the next drawn frame, so the two never overlap for longer than the
+                // frame of the switch and a doorway never stays without a frame (a host is drawn whenever the arena is on)
+                if (ultraKitOn() !== S.ultraKit) apply();
+                if (!gameInitialized) return;
                 S.watched++;
                 const now = performance.now(), gnow = gameNow();
                 if (!S.primed) {
@@ -13122,14 +13143,12 @@
                 // V2.3 (H32.2) the quality tier changed (and the boot's first profile, before any map)
                 applyTier: function () {
                     S.tier = TIER[adaptiveSettings.currentQuality] || 0;
-                    S.ultraKit = ultraKitOn();
                     apply();
                     return null;
                 },
                 // V2.3 (H32.3) the atmosphere theme was applied: the Competitive caps; the theme's fog for the 'auto' fog line
                 onAtmosphere: function (mode) {
                     S.comp = mode === 'competitive';
-                    S.ultraKit = ultraKitOn();
                     if (scene.userData) scene.userData.v23AtmoFog = api.enabled ? (weatherFX._base ? weatherFX._base.dens : scene.fog.density) : 0;
                     apply();
                     return null;
@@ -13155,6 +13174,14 @@
                         mapSerial: S.mapSerial, bakedSerial: S.bakedSerial, bakes: S.bakes, bakeMs: S.bakeMs, buildMs: S.buildMs, pools: S.pools.length, lamps: S.lamps.length,
                         frames: S.frames.map((f) => Object.assign({}, f)), marks: S.marks.length, marksMade: S.marksMade, tinted: tinted,
                         markKinds: S.marks.map((m) => m.kind + (m.skind ? ':' + m.skind : '')),
+                        // per mark: its source still out (held), and each layer still its own: opacity, fade time ('hold':
+                        // Infinity), turn about y (rad) and scale (the disc's 0.1 m units); null for a layer no longer its own
+                        markLive: S.marks.map((m) => !!(m.it && sourceLive(m))),
+                        markLayers: S.marks.map((m) => m.items.map((it, j) => (it.inUse && it.acquireSequence === m.seqs[j] ? {
+                            a: it.fadeOpacity, fadeAt: it.nextFadeAt === Infinity ? 'hold' : it.nextFadeAt,
+                            yaw: Math.atan2(-it.matrix.elements[2], it.matrix.elements[0]),
+                            sc: Math.hypot(it.matrix.elements[0], it.matrix.elements[1], it.matrix.elements[2]), tint: it.tint
+                        } : null))),
                         markCap: Math.min(4, Math.floor((adaptiveSettings.maxDecals || 0) / 3)), lights: S.lights, pops: S.pops, fxBursts: S.fxBursts,
                         fxQuiet: S.fxQuiet, fxParts: S.fxParts, casts: S.casts, ownLight: S.ownLight, primed: S.primed,
                         watchHost: !S.built ? null : S.meds[0].visible ? 'medium' : S.watchMesh.visible ? 'empty' : null,
