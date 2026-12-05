@@ -13,17 +13,23 @@
 //    requestAnimationFrame, setTimeout and setInterval are queued and run only by the test, on one clock that moves
 //    1000/60 ms a frame; Math.random is a seeded stream from page load in both builds, every draw counted with its direct
 //    caller's function name (run-length encoded).
-//  - The session: the start screen; A focuses PLAY, A presses it (Agent Select opens); the D-pad moves the focus to LOCK IN
-//    and A presses it (the agent locked in, play starts); if no sound has made the AudioContext by then, R2 held fires
-//    the gun until one does. The driver notes the frame the AudioContext was made in, and the draws at that frame's end.
+//  - The session: the start screen; A focuses PLAY, A presses it (Agent Select opens); the D-pad moves the focus to the
+//    card of LOCK_AGENT and A presses it (the agent inspected), then to LOCK IN and A presses it (the agent locked in,
+//    play starts); if no sound has made the AudioContext by then, R2 held fires the gun until one does. The driver notes
+//    the frame the AudioContext was made in, and the draws at that frame's end.
 //    (Today the first sound is the lock-in itself: lockInPickerAgent > selectAgent > soundFX.playTone makes the context,
 //    and _route's reverb send fills V2.2's reverb IR from the stream in the same frame: 176,400 draws at 44.1 kHz; a tone
 //    builds no noise buffer.)
-// The two builds' menus differ (V2.3's showroom stage), so the D-pad path to LOCK IN may differ in length: LOCK IN is
-// pressed at the same driven frame in both (LOCK_AT), so the rest runs on the same clock; the draws at each step of the
-// menus are compared too. V2.3's D-pad focus highlights each card it passes (the showroom's pad rule), so the agent its
-// path leaves inspected, and locks in, can be another than V2.2's (the default): neither the first sound's maker nor the
-// draws depend on which agent (the lock-in tone is the same for every agent).
+// The two builds' menus differ (V2.3's showroom stage), so the D-pad paths may differ in length: LOCK IN is pressed at
+// the same driven frame in both (LOCK_AT), so the rest runs on the same clock; the draws at each step of the menus are
+// compared too.
+// V2.3 (EP-C, review 1): both builds lock in the same agent, so the comparison never compares two agents' sessions.
+// V2.3's D-pad focus inspects each card it passes (the showroom's pad rule, H12.3), so its path to LOCK IN leaves the
+// last card it passed inspected; V2.2's does not. At this viewport LOCK IN's only up-neighbours are the grid's last row
+// (Jett's card, in the first row, cannot reach LOCK IN without passing other cards), so LOCK_AGENT is a last-row card,
+// A on it inspects it in both builds, and the test checks the agent selected at LOCK IN and the agent played are
+// LOCK_AGENT in both. Every soundFX.playTone call up to the end of the first sound's frame (its arguments, the agent
+// active, the frame) is recorded and must be the same in both builds.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -36,6 +42,9 @@ const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsa
 const V22 = path.resolve(__dirname, '..', '(V2.2) valorant-fps.html');
 const GP = { A: 0, RT: 7, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const LOCK_AT = 360;   // the driven frame LOCK IN is pressed at, in both builds (the D-pad path to it takes less)
+// V2.3 (EP-C, review 1): the agent both sessions inspect (A on its card) and lock in: a card in V2.3's last grid row at
+// 480x270, which its D-pad path to LOCK IN passes last (so that path leaves it inspected)
+const LOCK_AGENT = 'tejo';
 
 let browser = null;
 after(async () => { if (browser) await browser.close(); });
@@ -144,6 +153,11 @@ function DRIVER() {
         return { k, errors };
     };
     window.__k = () => k;
+    // V2.3 (EP-C, review 1): every soundFX.playTone call, its arguments, the agent active and the frame it ran in (counted
+    // as __first.k); the wrapper is named playTone, so the AudioContext's maker chain reads playTone < playTone
+    const realTone = soundFX.playTone;
+    window.__tones = [];
+    soundFX.playTone = function playTone() { __tones.push({ k: k + 1, args: Array.from(arguments), agent: game.activeAgent }); return realTone.apply(this, arguments); };
     return true;
 }
 
@@ -192,21 +206,30 @@ async function session(file) {
     for (let i = 0; i < 12 && (await focus()) !== 'play'; i++) { await press(GP.UP); out.steps.push('up ' + (await focus())); }
     await press(GP.A);
     out.picker = await ev(() => ({ open: game.agentPickerOpen, agent: game.activeAgent, ctx: !!soundFX.ctx, draws: __R.n }));
-    // the D-pad toward LOCK IN (each press toward its centre from the focused element's), then A
-    for (let i = 0; i < 40; i++) {
-        const d = await ev(() => {
-            const f = gamepadController.navFocus, t = document.getElementById('agent-picker-lock-btn');
-            if (f === t) return null;
-            const tr = t.getBoundingClientRect();
-            if (!f || !f.getBoundingClientRect) return 'down';
-            const r = f.getBoundingClientRect(), dx = (tr.left + tr.width / 2) - (r.left + r.width / 2), dy = (tr.top + tr.height / 2) - (r.top + r.height / 2);
-            return Math.abs(dy) > 6 ? (dy > 0 ? 'down' : 'up') : (dx > 0 ? 'right' : 'left');
-        });
-        if (!d) break;
-        await press({ down: GP.DOWN, up: GP.UP, right: GP.RIGHT, left: GP.LEFT }[d]);
-        out.steps.push(d);
-    }
-    out.lock = await ev(() => ({ focus: gamepadController.navFocus === document.getElementById('agent-picker-lock-btn'), draws: __R.n, ctx: !!soundFX.ctx, k: __k() }));
+    // the D-pad toward an element (each press toward its centre from the focused element's) until it has the focus
+    const dpadTo = async (sel) => {
+        for (let i = 0; i < 60; i++) {
+            const d = await ev((sel) => {
+                const f = gamepadController.navFocus, t = document.querySelector(sel);
+                if (!t || f === t) return null;
+                const tr = t.getBoundingClientRect();
+                if (!f || !f.getBoundingClientRect) return 'down';
+                const r = f.getBoundingClientRect(), dx = (tr.left + tr.width / 2) - (r.left + r.width / 2), dy = (tr.top + tr.height / 2) - (r.top + r.height / 2);
+                return Math.abs(dy) > 6 ? (dy > 0 ? 'down' : 'up') : (dx > 0 ? 'right' : 'left');
+            }, sel);
+            if (!d) break;
+            await press({ down: GP.DOWN, up: GP.UP, right: GP.RIGHT, left: GP.LEFT }[d]);
+            out.steps.push(d);
+        }
+    };
+    // V2.3 (EP-C, review 1): LOCK_AGENT's card, and A on it (inspected in both builds), then LOCK IN, then A
+    const card = `#agent-picker-overlay .agent-picker-card[data-agent-id="${LOCK_AGENT}"]`;
+    await dpadTo(card);
+    out.card = await ev((sel) => ({ focus: gamepadController.navFocus === document.querySelector(sel) }), card);
+    await press(GP.A);
+    out.steps.push('A ' + (await ev(() => tacticalDirector.agentPickerSelectedId)));
+    await dpadTo('#agent-picker-lock-btn');
+    out.lock = await ev(() => ({ focus: gamepadController.navFocus === document.getElementById('agent-picker-lock-btn'), selected: tacticalDirector.agentPickerSelectedId, draws: __R.n, ctx: !!soundFX.ctx, k: __k() }));
     if (out.lock.k < LOCK_AT) await drive(LOCK_AT - out.lock.k);
     out.lock.drawsAt = await ev(() => __R.n);
     await press(GP.A);
@@ -221,6 +244,7 @@ async function session(file) {
         await ev(() => __press(7, false));
     }
     out.first = await ev(() => ({ made: __AC.slice(), k: window.__first ? window.__first.k : -1, drawsAtEnd: window.__first ? window.__first.draws : -1, rle: window.__first ? window.__first.rle : [],
+        tones: window.__first ? __tones.filter((t) => t.k <= window.__first.k) : __tones.slice(),
         noise: !!soundFX._noiseBuffer, reverb: !!(soundFX._reverb && soundFX._reverb.conv), activation: navigator.userActivation.hasBeenActive,
         v23: typeof V23 !== 'undefined' ? { identity: V23.core.enabled(), prebuilt: V23.audio.state.prebuilt, listening: V23.audio.state.listening } : null }));
     out.errors = errors.slice();
@@ -231,8 +255,9 @@ async function session(file) {
 test('a pad-only session to its first sound: V2.3 (identity on) makes the AudioContext as V2.2 does, with the same Math.random draws', { timeout: 900000 }, async () => {
     const a = await session(V22);
     const b = await session(GAME_FILE);
-    const say = (x) => `${x.file}: boot ${x.boot.draws} draws; ${x.steps.join(', ')} (${x.steps.length} steps); LOCK IN pressed at frame ${LOCK_AT}, ${x.lock.drawsAt} draws; play ${x.play.mode} on ${x.play.map} as ${x.play.agent}; ` +
-        `the AudioContext made in frame ${x.first.k} after ${x.first.made.length ? x.first.made[0].draws : '-'} draws by ${x.first.made.length ? x.first.made[0].chain.slice(0, 7).join(' < ') : 'none'}; ${x.first.drawsAtEnd} draws at that frame's end (${x.first.rle.length} caller runs)`;
+    const say = (x) => `${x.file}: boot ${x.boot.draws} draws; ${x.steps.join(', ')} (${x.steps.length} steps); LOCK IN pressed at frame ${LOCK_AT} with ${x.lock.selected} selected, ${x.lock.drawsAt} draws; play ${x.play.mode} on ${x.play.map} as ${x.play.agent}; ` +
+        `the AudioContext made in frame ${x.first.k} after ${x.first.made.length ? x.first.made[0].draws : '-'} draws by ${x.first.made.length ? x.first.made[0].chain.slice(0, 8).join(' < ') : 'none'}; ${x.first.drawsAtEnd} draws at that frame's end (${x.first.rle.length} caller runs); ` +
+        `tones to then: ${x.first.tones.map((t) => 'frame ' + t.k + ' as ' + t.agent + ' playTone(' + t.args.join(', ') + ')').join('; ') || 'none'}`;
     console.log('# PAD ' + say(a));
     console.log('# PAD ' + say(b));
     for (const x of [a, b]) {
@@ -241,7 +266,11 @@ test('a pad-only session to its first sound: V2.3 (identity on) makes the AudioC
         assert.equal(x.boot.menu, 'start', `${x.file}: the session starts on the start screen`);
         assert.equal(x.boot.ctx, false, `${x.file}: no AudioContext at boot`);
         assert.equal(x.picker.open, true, `${x.file}: PLAY opened Agent Select`);
+        // V2.3 (EP-C, review 1): the same agent in both sessions: inspected by A on its card, still selected at LOCK IN, played
+        assert.equal(x.card.focus, true, `${x.file}: the D-pad reached ${LOCK_AGENT}'s card`);
         assert.equal(x.lock.focus, true, `${x.file}: the D-pad reached LOCK IN`);
+        assert.equal(x.lock.selected, LOCK_AGENT, `${x.file}: ${LOCK_AGENT} selected when LOCK IN is pressed (the path from its card passed no other card)`);
+        assert.equal(x.play.agent, LOCK_AGENT, `${x.file}: ${LOCK_AGENT} locked in and played`);
         assert.ok(x.lock.k <= LOCK_AT, `${x.file}: the path to LOCK IN took ${x.lock.k} frames (pressed at ${LOCK_AT})`);
         assert.deepEqual([x.play.menu, x.play.picker], [false, false], `${x.file}: LOCK IN started play`);
         assert.equal(x.first.made.length, 1, `${x.file}: one AudioContext, made by the first sound`);
@@ -261,6 +290,9 @@ test('a pad-only session to its first sound: V2.3 (identity on) makes the AudioC
     assert.equal(b.first.made[0].draws, a.first.made[0].draws, 'the same draws when the AudioContext was made');
     assert.equal(b.first.drawsAtEnd, a.first.drawsAtEnd, 'the same draws by the end of the first sound\'s frame');
     assert.equal(b.first.noise, a.first.noise, 'the shared noise buffer built (or not) as in V2.2');
+    // V2.3 (EP-C, review 1): the same tones, with the same arguments, as the same agent, in the same frames, up to the end of
+    // the first sound's frame (today one: the lock-in tone that makes the AudioContext)
+    assert.deepEqual(b.first.tones, a.first.tones, 'the same soundFX.playTone calls to the end of the first sound\'s frame');
     let at = -1;
     for (let i = 0; i < Math.max(a.first.rle.length, b.first.rle.length); i++) if (JSON.stringify(a.first.rle[i]) !== JSON.stringify(b.first.rle[i])) { at = i; break; }
     assert.equal(at, -1, at < 0 ? '' : `the draws' callers differ at run ${at}: V2.2 ${JSON.stringify(a.first.rle.slice(at, at + 3))}, V2.3 ${JSON.stringify(b.first.rle.slice(at, at + 3))}`);
