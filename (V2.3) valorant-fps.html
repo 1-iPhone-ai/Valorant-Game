@@ -9951,9 +9951,9 @@
                         float v23S = vSurf.x - 10.0 * step(9.5, vSurf.x);
                         vec3 v23G = v23S < 0.5 ? vec3(1.0) : v23S < 1.5 ? vec3(0.97, 0.97, 0.98) : v23S < 2.5 ? vec3(1.1, 1.07, 1.02)
                             : v23S < 3.5 ? vec3(0.84, 0.87, 0.92) : vec3(0.88, 0.83, 0.77);
-                        vec3 v23Grime = mix(vec3(0.8, 0.76, 0.7), vec3(1.0), smoothstep(0.05, 0.9, vWPos.y));
-                        float v23Top = 1.0 + 0.14 * smoothstep(2.6, 8.0, vWPos.y);
-                        diffuseColor.rgb *= mix(vec3(1.0), v23G * v23Grime * v23Top, uV23Tone.x);
+                        vec3 v23Band = mix(vec3(0.8, 0.76, 0.7), vec3(1.0), clamp(vWPos.y * 1.15 - 0.05, 0.0, 1.0))
+                            * (1.0 + 0.14 * clamp(vWPos.y * 0.185 - 0.48, 0.0, 1.0));
+                        diffuseColor.rgb *= mix(vec3(1.0), v23G * v23Band, uV23Tone.x);
                     }`)
                 .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                     if (uDetail > 0.0) roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.75 + 0.5 * grime, uDetail), 0.04, 1.0);
@@ -12402,7 +12402,8 @@
         //    mapPieces before it is placed (solid just behind it, open just in front), so each one sits flush on a wall and
         //    never stands in a passage; built once (inside V23.core._quiet: no draw from the game's stream), two
         //    InstancedMeshes on mapMaterial with the map batches' attributes (instanceColor, aSurf), so they draw with the
-        //    map's own program, in 25 m chunks (frustum-culled like the map's batches). No shadows (small props). They draw
+        //    map's own program, one batch per tier (on SwiftShader a draw call costs more than every frame's vertices: 25 m
+        //    chunks measured worse along the bench route). No shadows (small props). They draw
         //    before the map's batches (renderOrder -1), so the walls behind them are not shaded twice. The watch hangs on an
         //    empty batch of the same kind that is never culled and draws nothing.
         //  - uV23Tone (mapMaterial.userData.v23Tone): x the tone (1, Competitive 0.5), y the bulbs' glow (High; Competitive
@@ -12670,19 +12671,12 @@
                 freezeStaticTransform(mesh);
                 return mesh;
             }
-            // V2.3: the props in chunks of CHUNK m (each its own frustum-culled batch, as the map's batches are), so a view
-            // draws only the openings in front of it
-            const CHUNK = 25;
+            // V2.3: one batch per tier, never culled: on SwiftShader a draw call costs more than the vertices of every frame in
+            // the map (the interleaved A/B along bench.js's route: 25 m chunks +7.3% of a frame's render, one batch +1.9%)
             function chunked(list) {
-                const by = new Map();
-                for (const it of list) {
-                    const k = Math.floor(it.x / CHUNK) + ',' + Math.floor(it.z / CHUNK);
-                    if (!by.has(k)) by.set(k, []);
-                    by.get(k).push(it);
-                }
-                const out = [];
-                for (const [, l] of by) { const m = makeMesh(l); m.frustumCulled = true; out.push(m); }
-                return out;
+                const m = makeMesh(list);
+                m.frustumCulled = false;
+                return [m];
             }
             function build() {
                 const t0 = performance.now();
