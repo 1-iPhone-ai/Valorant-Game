@@ -25037,12 +25037,14 @@
         //    sting (3 voices 25 ms apart, 0.25 s each: it ends at 0.3 s) only for a bot's heaviest utility (design 12.3, open
         //    decision 7): the rusher's flash windup
         //    ('windup.flash'), the mortar arming ('arm.mortar', placed at the hazard, the third argument) and agent-mode
-        //    signature casts ('sig.<k>'). Cues beyond 50 m are skipped. V2.3 (M2): only the contract's kinds play, the
-        //    form '<event>.<k>' with the event windup, cast, arm or sig and a non-empty k; any other string makes no node
-        //    (stats.unknown), as surfAt does not guess. k only picks the root's interval (KIND_I: smoke and teleport 0,
-        //    flash and sonar 1, mortar 2, anything else 0); a 'sig.<k>' is the warning sting whatever k names, so agent
-        //    mode's verbs (sig.smokeChoke, sig.flashPeek, sig.slowEntry) and a kind (sig.flash) play alike, at the bot
-        //    (no third argument). A cue is driven by its kind string alone: AUDIO reads no BOTUTIL state.
+        //    signature casts ('sig.<k>'). Cues beyond 50 m are skipped. V2.3 (M2): only the contract's kinds play (CUE_KINDS,
+        //    BOTUTIL's protocol): 'windup.<k>' and 'cast.<k>' with k one of flash, sonar, mortar, smoke, teleport (KIND_I's
+        //    keys), 'arm.mortar' only, and 'sig.<k>' with any non-empty k; any other string ('cast.bogus', 'arm.smoke',
+        //    'sig.') makes no node (stats.unknown), as surfAt does not guess. k picks the root's interval (KIND_I: smoke and
+        //    teleport 0, flash and sonar 1, mortar 2; a sig's k outside KIND_I 0); a 'sig.<k>' is the warning sting
+        //    whatever k names, so agent mode's verbs (sig.smokeChoke, sig.flashPeek, sig.slowEntry) and a kind (sig.flash)
+        //    play alike, at the bot (no third argument). A cue is driven by its kind string alone: AUDIO reads no BOTUTIL
+        //    state.
         //  - Previews (design 6.8, 12.2): preview(agent, slot) plays 2D on a bus of its own that feeds soundFX._out (when the
         //    showroom set one) or the destination, with soundFX._out on that bus during the call (so no reverb): the slot's
         //    PREVIEW_SOUNDS calls (the cast's own soundFX methods) plus the palette layer, or the look's intro cues (Sage's
@@ -25249,8 +25251,10 @@
             });
             const SURF_IDS = { 1: 'concrete', 2: 'stone', 3: 'metal', 4: 'wood' };   // MAP_SURF ids (piece.surf % 10)
             const CUE_RANGE = 50, STEP_TONES = 3;
-            // V2.3 (M2): the bot cue events the contract lists (botCue kinds '<event>.<k>'); any other kind plays nothing
-            const CUE_EVENTS = Object.freeze({ windup: true, cast: true, arm: true, sig: true });
+            // V2.3 (M2): the bot cue kinds the contract lists ('<event>.<k>', BOTUTIL's protocol): per event, the k it takes:
+            // windup and cast a utility kind (KIND_I's keys), arm only 'mortar', sig any non-empty k (null: agent mode's
+            // signature verbs); any other kind plays nothing
+            const CUE_KINDS = Object.freeze({ windup: KIND_I, cast: KIND_I, arm: Object.freeze({ mortar: 2 }), sig: null });
 
             // ---- state -------------------------------------------------------------------------------------------------
             const S = {
@@ -25704,12 +25708,14 @@
                     if (!enemy || typeof kind !== 'string' || !_idOn()) return null;
                     const ctx = _ctx();   // V2.3: the live context: a cue on WP8's sim tick never makes one (no gesture)
                     if (!ctx) return null;
-                    // V2.3 (M2): only the contract's kinds play: '<event>.<k>' with the event windup, cast, arm or sig and a
-                    // non-empty k (no guessing: any other string makes no node, counted in stats.unknown). k is read only as
-                    // the root's interval index (KIND_I; an unknown k takes index 0): a 'sig.<k>' is the warning sting
-                    // whatever k names (agent mode sends its verbs, sig.smokeChoke, sig.flashPeek, sig.slowEntry)
+                    // V2.3 (M2): only the contract's kinds play (CUE_KINDS): 'windup.<k>' and 'cast.<k>' with k a utility kind
+                    // (KIND_I's own keys), 'arm.mortar', and 'sig.<k>' with any non-empty k (agent mode sends its verbs,
+                    // sig.smokeChoke, sig.flashPeek, sig.slowEntry); no guessing: any other string makes no node, counted in
+                    // stats.unknown. k is read only as the root's interval index (KIND_I; a sig's k outside it takes 0)
+                    const own = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
                     const dot = kind.indexOf('.'), ev = dot > 0 ? kind.slice(0, dot) : '', k = dot > 0 ? kind.slice(dot + 1) : '';
-                    if (!Object.prototype.hasOwnProperty.call(CUE_EVENTS, ev) || !k) { S.stats.unknown++; return null; }
+                    const ks = own(CUE_KINDS, ev) ? CUE_KINDS[ev] : undefined;
+                    if (ks === undefined || !k || (ks !== null && !own(ks, k))) { S.stats.unknown++; return null; }
                     const L = _look(enemy.agentId);
                     if (!L || !L.sound) return null;
                     // V2.3: the heaviest utility's 300 ms warning sting (design 12.3, open decision 7): 3 voices, the whole sting
@@ -25719,7 +25725,7 @@
                     if (!src) return null;
                     const x = src.x, y = src === hz ? (hz.y || 0) + 0.6 : src.y + 1.3, z = src.z;
                     if (Math.hypot(x - camera.position.x, z - camera.position.z) > CUE_RANGE) { S.stats.skipped++; return null; }
-                    const P = L.sound, F = _fam(P), si = Object.prototype.hasOwnProperty.call(KIND_I, k) ? KIND_I[k] : 0;
+                    const P = L.sound, F = _fam(P), si = own(KIND_I, k) ? KIND_I[k] : 0;
                     const rng = typeof soundFX._rand === 'function' ? soundFX._rand : _stream(L.lookIdx, 8 + si);   // V2.3: WP8's stream when it set one
                     if (warn) S.stats.warnings++; else S.stats.cues++;
                     A.atShared(x, y, z, () => {
