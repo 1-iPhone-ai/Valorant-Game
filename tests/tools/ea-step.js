@@ -6,9 +6,9 @@
 // the same places doing the same things in both builds: Wave on Ascent at Medium, Enhanced Animations on, the build's
 // default settings otherwise (V2.3: Agent Identity on), wingmen off, `--bots` bots alive (half of them strafing, one in
 // cover, one with a recent shot), you strafing in front of them. Boots alternate A, B, A, B ... (--boots per build);
-// each boot runs --rounds rounds of --calls calls (after 300 warm calls) with the game's own loop stopped, and reports
-// microseconds per call (the loop's own bot moves timed apart and taken off); the report gives each build's median of
-// rounds and B/A, with the machine load.
+// each boot runs --rounds rounds of --calls calls (after 300 warm calls, 3000 before the first) with the game's own loop stopped, and reports
+// microseconds per call (the loop's own bot moves timed apart and taken off); the report gives each build's minimum,
+// lower quartile and median of rounds and B/A, with the machine load.
 // Usage: NODE_PATH=tests/node_modules node tests/tools/ea-step.js [--a '(V2.2) valorant-fps.html'] [--b '(V2.3) valorant-fps.html']
 //        [--boots 2] [--rounds 5] [--calls 3000] [--bots 6] [--out <file.json>]
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -80,7 +80,7 @@ const RUN = ([calls, warm]) => {
         await g.frames(2);
         await g.evaluate(() => { window.requestAnimationFrame = () => 0; });   // the loop stops: nothing else runs between calls
         for (let k = 0; k < ROUNDS; k++) {
-            const r = await g.evaluate(RUN, [CALLS, 300]);
+            const r = await g.evaluate(RUN, [CALLS, k ? 300 : 3000]);   // the first round warms the JIT longer
             if (g.errors.length) r.errors = g.errors.slice();
             r.tag = tag; r.load = os.loadavg()[0];
             res.rounds.push(r);
@@ -88,11 +88,15 @@ const RUN = ([calls, warm]) => {
         }
     };
     for (let i = 0; i < BOOTS; i++) for (const tag of (i % 2 ? ['B', 'A'] : ['A', 'B'])) await runFor(tag);
-    const med = (xs) => { const s = xs.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
-    res.medianUs = { A: med(res.rounds.filter((r) => r.tag === 'A').map((r) => r.us)), B: med(res.rounds.filter((r) => r.tag === 'B').map((r) => r.us)) };
-    res.ratio = res.medianUs.B / res.medianUs.A;
+    // on a loaded machine a round is only ever slowed, never sped up, by other work: the minimum and the lower quartile
+    // are the steadiest estimates; the median is reported too
+    const q = (xs, f) => { const s = xs.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * f))]; };
+    const of = (t) => res.rounds.filter((r) => r.tag === t).map((r) => r.us);
+    res.us = {};
+    for (const [k, f] of [['min', 0], ['p25', 0.25], ['median', 0.5]]) res.us[k] = { A: q(of('A'), f), B: q(of('B'), f), ratio: q(of('B'), f) / q(of('A'), f) };
     res.loadEnd = os.loadavg();
-    console.log('median us per stepBots call', JSON.stringify(res.medianUs), 'B/A', res.ratio.toFixed(3), 'load', res.load.map((x) => x.toFixed(1)).join(' '), '->', res.loadEnd.map((x) => x.toFixed(1)).join(' '));
+    for (const k of Object.keys(res.us)) console.log(k, 'us per stepBots call', JSON.stringify({ A: +res.us[k].A.toFixed(3), B: +res.us[k].B.toFixed(3) }), 'B/A', res.us[k].ratio.toFixed(3));
+    console.log('load', res.load.map((x) => x.toFixed(1)).join(' '), '->', res.loadEnd.map((x) => x.toFixed(1)).join(' '));
     if (OUT) fs.writeFileSync(OUT, JSON.stringify(res, null, 1));
     await closeBrowser();
 })().catch((e) => { console.error(e); process.exit(1); });

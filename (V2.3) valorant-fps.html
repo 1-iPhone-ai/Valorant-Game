@@ -17742,9 +17742,9 @@
             const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(), _yUp = new THREE.Vector3(0, 1, 0);
             const _u = new THREE.Vector3(), _c = new THREE.Color();
             const _R = new Float64Array(9), _Q = new Float64Array(9), _A = new Float64Array(9), _B = new Float64Array(9), _T = new Float64Array(3);
-            const stats = { steps: 0, windups: 0, releases: 0, casts: 0, reloads: 0, reloadMs: [], dips: 0, reversals: 0, hits: 0, deaths: [0, 0, 0, 0, 0], embers: 0, offResets: 0, tables: 0 };
+            const stats = { windups: 0, releases: 0, casts: 0, reloads: 0, reloadMs: [], dips: 0, reversals: 0, hits: 0, deaths: [0, 0, 0, 0, 0], embers: 0, offResets: 0, tables: 0 };
             // V2.3: your velocity on the sim clock (for the 120 ms lead), and the identity state stepBots saw last
-            const PV = { x: 0, z: 0, vx: 0, vz: 0, ok: false, was: false };
+            const PV = { x: 0, z: 0, vx: 0, vz: 0, ok: false, was: false, dt: 0, kSnap: 0, kBuckle: 0, kStag: 0, kImp: 0, kV: 0, kW: 0, kR: 0, kLean: 0 };
             const _lift = new Map();
 
             const idOn = () => !!(V23.core && V23.core.enabled());
@@ -17811,7 +17811,7 @@
             // V2.3: the aim spring (see the header): targets from the rifle grip at rest to the shot's target point 120 ms
             // ahead. The yaw springs in the world (m.wy), so the group's own turn toward you (the AI's, which lags) is not
             // lagged a second time; aimY is that angle less the group's facing (V2.2's +-1.3 clamp)
-            const wrapA = (a) => a - TAU * Math.round(a / TAU);
+            const wrapA = (a) => (a > Math.PI || a < -Math.PI) ? a - TAU * Math.round(a / TAU) : a;
             function aimSpring(e, m, mesh, dt, fx, fz, rx, rz, aiming) {
                 const th = mesh.rotation.y;
                 let pt = 0, yt = th;
@@ -17819,7 +17819,7 @@
                     const P = characterController.position, p = mesh.position, s = mesh.scale;
                     const gx = p.x + rx * 0.24 * s.x + fx * 0.4 * s.z, gz = p.z + rz * 0.24 * s.x + fz * 0.4 * s.z, gy = p.y + 1.2 * s.y;
                     const dx = P.x + PV.vx * 0.12 - gx, dz = P.z + PV.vz * 0.12 - gz;
-                    const hd = Math.hypot(dx, dz) || 0.001;
+                    const hd = Math.sqrt(dx * dx + dz * dz) || 0.001;
                     pt = Math.max(-0.9, Math.min(0.9, Math.atan2(P.y - 0.18 - gy, hd)));
                     yt = th + Math.max(-1.3, Math.min(1.3, wrapA(Math.atan2(dx, dz) - th)));
                 }
@@ -17925,6 +17925,34 @@
                 if (name) {
                     if (e.animAction !== name && (e.animAction == null || EA._mine(e.animAction))) { e.animAction = name; e.animActionAt = gNow; }
                 } else if (EA._mine(e.animAction)) e.animAction = null;
+            }
+
+            // V2.3: enhancedAnim._locomote's walk, run, direction and turning steps with its per-step rates made once (begin)
+            // and square roots for its hypot: the same values (identity on only; V2.2's own function runs otherwise)
+            function locomote(st, mesh, dt, fx, fz, rx, rz, dead, climbing) {
+                const pos = mesh.position, th = mesh.rotation.y;
+                let dx = pos.x - st.eaPX, dz = pos.z - st.eaPZ;
+                st.eaPX = pos.x; st.eaPY = pos.y; st.eaPZ = pos.z;
+                let d = Math.sqrt(dx * dx + dz * dz);
+                if (dead || d > 2) { dx = 0; dz = 0; d = 0; }
+                st.eaVX += (dx / dt - st.eaVX) * PV.kV;
+                st.eaVZ += (dz / dt - st.eaVZ) * PV.kV;
+                const speed = Math.sqrt(st.eaVX * st.eaVX + st.eaVZ * st.eaVZ);
+                let dyaw = th - st.eaYaw;
+                if (dyaw > Math.PI || dyaw < -Math.PI) dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+                st.eaYaw = th;
+                if (dead || Math.abs(dyaw) > 1.2) dyaw = 0;
+                const turn = Math.abs(dyaw) / dt;
+                const walkMove = Math.min(1, speed / 3.2);
+                const shuffle = (!climbing && speed < 0.8 && turn > 0.6) ? Math.min(0.4, turn * 0.22) : 0;
+                const shuffling = shuffle > walkMove;
+                st.eaWalk += ((climbing ? 0 : Math.max(walkMove, shuffle)) - st.eaWalk) * PV.kW;
+                if (st.eaWalk < 0.002) st.eaWalk = 0;
+                const r = Math.min(1, Math.max(0, (speed - 2.8) / 2));
+                st.eaRun += (r * r * (3 - 2 * r) - st.eaRun) * PV.kR;
+                if (shuffling) st.eaMove = dyaw > 0 ? -Math.PI / 2 : Math.PI / 2;
+                else if (speed > 0.05) st.eaMove = Math.atan2(st.eaVX * rx + st.eaVZ * rz, st.eaVX * fx + st.eaVZ * fz);
+                st.eaPhase = (st.eaPhase + (d + (shuffling ? Math.abs(dyaw) * 0.3 : 0)) / (1.7 + 0.7 * st.eaRun) * TAU) % TAU;
             }
 
             // ---- the mirror: EA_SHADER_POSE's chain in JS (row-major 3x3 R, T; eaJoint: T += R (P - Q P), R = R Q) --------
@@ -18254,8 +18282,11 @@
                         PV.vz += ((P.z - PV.z) / dt - PV.vz) * k;
                     }
                     PV.x = P.x; PV.z = P.z; PV.ok = true;
-                    PV.kSnap = Math.exp(-dt * 5); PV.kBuckle = Math.exp(-dt * 3.5); PV.kStag = Math.exp(-dt * 2.8); PV.kImp = Math.exp(-dt * 4);
-                    PV.kLean = Math.min(1, dt * 6);
+                    if (dt !== PV.dt) {   // the per-bot rates, made once per step length (the sim's is fixed)
+                        PV.dt = dt;
+                        PV.kSnap = Math.exp(-dt * 5); PV.kBuckle = Math.exp(-dt * 3.5); PV.kStag = Math.exp(-dt * 2.8); PV.kImp = Math.exp(-dt * 4);
+                        PV.kV = 1 - Math.exp(-dt * 10); PV.kW = Math.min(1, dt * 10); PV.kR = Math.min(1, dt * 6); PV.kLean = PV.kR;
+                    }
                     return true;
                 },
                 // V2.3: one bot's sim tick with identity on (stepBots' loop body; see the header)
@@ -18264,7 +18295,7 @@
                     if (m.gen !== e.generation) newLife(e, m);
                     lookOf(e, m);
                     const ph0 = e.eaPhase;
-                    EA._locomote(e, mesh, dt, fx, fz, rx, rz, dead, e.animAction === 'climb');
+                    locomote(e, mesh, dt, fx, fz, rx, rz, dead, e.animAction === 'climb');
                     // strafe reversals: a planted step, a lean into the new way, a short dip (a stop of 0.35 s or more between
                     // the two ways is not a reversal)
                     const lat = e.eaVX * rx + e.eaVZ * rz, side = lat > 0.8 ? 1 : (lat < -0.8 ? -1 : 0);
@@ -18294,7 +18325,6 @@
                     if (m.stag > 0.7 && v[5] <= 0) v[5] = Math.min(v[5], -0.45 * (m.stag - 0.7));
                     v[9] += 20 * m.style;
                     e.poseDirty = true;
-                    stats.steps++;
                 },
                 // V2.3: a hit with Enhanced Animations on: mass-scaled snap and buckle, V2.2's shot direction, the stagger
                 onHit: function (EA, e, zone, label) {
