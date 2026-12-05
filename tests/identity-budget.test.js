@@ -13,7 +13,10 @@
 //    MVP, showroom open, rapid switching.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { boot, closeBrowser, programState } = require('./harness');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { boot, closeBrowser, programState, GAME_FILE } = require('./harness');
 
 after(closeBrowser);
 
@@ -22,8 +25,14 @@ const DEFAULTS = { agentIdentity: 'on', weaponAnims: 'v23', botUtility: 'classic
 // Before any game script: an older save, and a recorder around every V23 module function. `var V23 = {}` assigns
 // through the accessor below, so each module the blocks attach (and each function added to one later, as BOTMOTION
 // does to V23.bots) is wrapped. Calls made straight from the hook lines (not from inside another V23 function) are
-// recorded in order until the first frame's stage.update (H5).
-function initPage() {
+// recorded in order until the first frame's stage.update (H5). V2.3 (EP-A): opts.countRandom also counts Math.random calls
+// while window.__rand.on is set (the C2 test below).
+function initPage(opts) {
+    if (opts && opts.countRandom) {
+        const real = Math.random;
+        window.__rand = { n: 0, on: false };
+        Math.random = function () { if (window.__rand.on) window.__rand.n++; return real(); };
+    }
     try {
         localStorage.setItem('valorant_v16_ls_consent', 'true');
         // no agentIdentity or weaponAnims (saved before V2.3), and a botUtility value the build does not know
@@ -132,6 +141,66 @@ test('identity budget skeleton: programs equal the watermark, no stalls, the con
     await frames(10);
     assert.deepEqual(await programState(page), [watermark, watermark, 0], 'switching the V2.3 pills compiles nothing');
     assert.deepEqual(errors, []);
+});
+
+// V2.3 (EP-A, C2): a role block registers its custom modules at load with agentParts.define, above the entry that names
+// them. Proof on a copy of the build made here (never committed, deleted after): a neutral test module (a box at the belt)
+// defined at load in LOOKS-SENTINELS and named by Sage's entry. The boot order stays the contract's (agentParts.define
+// reaches PARTS' closure, not the recorded V23.parts.define), the module is registered and the roster validates, the
+// boot compiles nothing new, and building the look takes no Math.random draw (its objects come from the pool).
+// V2.3 (EP-A, review 1): the copy is made at one stable anchor, the start of Sage's defineAgentLook call: the probe's
+// define goes right above it, with a load-time wrapper around defineAgentLook that hands it a JSON copy of Sage's entry
+// plus one equipment row naming the probe (every other entry passes through as it is). Sage's own text is not matched,
+// so a change to her entry leaves this test alone.
+test('a custom module defined at load with agentParts.define keeps the boot order and builds quietly (C2)', { timeout: 300000 }, async () => {
+    const SRC = fs.readFileSync(GAME_FILE, 'utf8');
+    const anchor = "        defineAgentLook('sage', {\n";
+    assert.equal(SRC.split(anchor).length, 2, 'Sage\'s entry is found once');
+    const probe = "        if (!agentParts.define('zzBudgetProbe', function (cx, p, slot) { cx.add({ prim: 'box', size: [0.04, 0.04, 0.04], at: [0, 0.99, -0.2], bone: 0, slot: slot }); })) throw new Error('zzBudgetProbe taken');\n" +
+        "        defineAgentLook = (function (def0) { return function (id, def) { if (id === 'sage') { def = JSON.parse(JSON.stringify(def)); def.equipment = def.equipment.concat([{ m: 'zzBudgetProbe', at: 'belt', slot: 'trim' }]); } return def0(id, def); }; })(defineAgentLook);\n";
+    const copy = SRC.replace(anchor, probe + anchor);
+    assert.equal(copy.length, SRC.length + probe.length, 'the copy is the build plus the probe lines');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v23-c2-'));
+    const file = path.join(dir, 'game.html');
+    fs.writeFileSync(file, copy);
+    try {
+        const { errors, frames, evaluate, page } = await boot({ file, initScript: initPage, initArg: { countRandom: true } });
+        await frames(30);
+        const [programs, watermark, stalls] = await programState(page);
+        const r = await evaluate(() => {
+            const L = V23.core.resolve('sage');
+            const out = { bootOrder: V23.CONTRACT.bootOrder.slice(), calls: window.__v23Calls.slice(), registered: typeof V23.parts.library.custom.zzBudgetProbe === 'function',
+                taken: agentParts.define('zzBudgetProbe', function () {}), named: L.equipment.filter((e) => e.m === 'zzBudgetProbe').length, validate: V23.core.validate(),
+                last: JSON.stringify(AGENT_LOOKS.sage.equipment[AGENT_LOOKS.sage.equipment.length - 1]) };
+            const misses = V23.parts.stats.poolMisses;
+            window.__rand.n = 0; window.__rand.on = true;
+            const built = ['show', 'world', 'body'].map((t) => { const f = V23.parts.figure(L, t), v = f.userData.v23.stats.vertices; V23.parts._release(f); return v; });
+            out.rand = window.__rand.n;
+            window.__rand.on = false;
+            out.misses = V23.parts.stats.poolMisses - misses;
+            out.built = built;
+            out.box = V23.parts._prims(L, 'show').prims.filter((s) => s.prim === 'box' && s.size && s.size[0] === 0.04 && s.at.join() === '0,0.99,-0.2').length;
+            return out;
+        });
+        const first = [];
+        for (const k of r.calls) if (first.indexOf(k) < 0) first.push(k);
+        assert.deepEqual(first, r.bootOrder, 'boot order (V23.CONTRACT.bootOrder) with a custom module defined at load');
+        assert.ok(r.registered, 'the module is registered');
+        assert.equal(r.named, 1, 'Sage\'s entry names it once');
+        assert.equal(r.last, '{"m":"zzBudgetProbe","at":"belt","slot":"trim"}', 'as the row the wrapper added last');
+        assert.equal(r.taken, false, 'a second define of the name is refused');
+        assert.deepEqual(r.validate, [], 'the roster validates');
+        assert.equal(r.box, 1, 'the module\'s box is in the expanded look');
+        assert.ok(r.built.every((v) => v > 0), 'show, world and body built: ' + r.built.join(', '));
+        assert.equal(r.rand, 0, 'building the look takes no Math.random draw');
+        assert.equal(r.misses, 0, 'and its objects came from the pool');
+        assert.equal(programs, watermark, 'no shader compiles after the warm-up');
+        assert.equal(stalls, 0, 'no first-use stalls');
+        assert.deepEqual(errors, []);
+    } finally {
+        await closeBrowser();
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 test('draw deltas against the formula, identity off vs on in one page', { todo: 'WP12: needs the identity build (WP2, WP4, WP6)' }, () => {});

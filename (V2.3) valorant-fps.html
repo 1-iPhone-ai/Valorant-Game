@@ -28282,6 +28282,9 @@
                 'runtime colours use setHex(h).convertSRGBToLinear(); the stage has exactly one HemisphereLight and one DirectionalLight, ' +
                 'no fog, environment = scene.environment; a new program key gets a boot warm-up compile (exit rule); never bump programWatermark',
             settings: Object.freeze({ agentIdentity: ['on', 'off'], weaponAnims: ['v23', 'classic'], botUtility: ['classic', 'agent'] }),
+            // V2.3 (EP-A, C41): the bot verb vocabulary: verb -> the one pool that may carry it (design 10's rule derives each
+            // agent's verbs from its pool and look tags; no rusher verb: the rusher push is every rusher's, by pool)
+            botVerbs: Object.freeze({ flashPeek: 'sniper', slowEntry: 'armored', smokeChoke: 'standard' }),
             // shared helpers on V23 itself (not stubs)
             helpers: Object.freeze({ rand: 'rand(seed) -> fn', seeded: 'seeded(fn, rng) -> any' }),
             // the exact marker forms the static test enforces
@@ -28342,6 +28345,8 @@
         //    on a missing or malformed field, an unknown module, gesture, clip or slot, and leaves the registry unchanged.
         //    An entry with stub: true (the 27 not yet designed) carries only what the design brief fixes (codename,
         //    palette colours, bot pool and kit) and resolves from its role's defaults; resolve(id).stub is true for it.
+        //    V2.3 (EP-A): agentParts.define(name, fn) -> bool registers a custom module at load (design 3.4; C2), through
+        //    PARTS' closure like defineAgentLook (see the PARTS header for the rules a role batch follows).
         //  - resolve(id) merges LOOK_ROLE_DEFAULTS[role] <- look-tag defaults (AGENT_TUNING[id][slot].look: the gesture
         //    and preview recipe per slot) <- PREVIEW_SOUNDS ('agent.slot': the soundFX calls the cast itself makes) <- the
         //    entry, deep-freezes the result and caches it (define drops that id's cache, gives its built LODs back to the
@@ -28350,7 +28355,12 @@
         //    coverage, signature Hamming distance (>= 4 within a role, >= 3 overall), same-role sound palettes, shared
         //    themeColor Lab dE76 >= 20 on base and glow, bot pools (one pool per agent, kits >= 2 modules apart), avoid
         //    lists. Pairs with a stub entry are not compared (a stub is its role's default by construction). Silhouette IoU
-        //    and idle distance are measured in tests/agent-roster.test.js.
+        //    and idle distance are measured in tests/agent-roster.test.js. V2.3 (EP-A) adds: the roster-wide colour rules
+        //    between full entries (E5, G8: base Lab dE76 >= 10, >= 15 on a shared rig or bot pool; glow dE76 >= 10 where the
+        //    bases are within 25; V23.core._paletteRules runs them on any list), bot.verbs equal to design 10's rule for the
+        //    agent (C41: V23.CONTRACT.botVerbs; resolve fills them in), and in the schema check (define and validate): at
+        //    most 2 custom module keys counting gloves.wrist.m and fp.wrist (C39), no '.variant' or ':count' on a custom
+        //    name, and one null-at role at most per custom module (C12 a, b).
         //  - Builds: build(id, tier) returns the agent's figure for 'show' (stage, MVP), 'world' (killcam ghost) or 'body'
         //    (prototypes), building it synchronously the first time (and upload-drawing it). The staged builder
         //    (stagedStep, called each frame by V23.stage.update) builds the queue in the background with a per-frame budget
@@ -28616,6 +28626,16 @@
         // identity-budget.test starts clean) and nothing at load draws from Math.random
         let _v23DefineLook = null;
         function defineAgentLook(id, def) { return _v23DefineLook(id, def); }
+        // V2.3 (EP-A): the design's agentParts.define(name, fn) -> bool (design 3.4; C2): a role block registers a custom
+        // module with it at load, above the defineAgentLook entry that names the module. Like defineAgentLook it reaches
+        // PARTS' closure (_v23DefinePart, set by PARTS, which loads after CORE), not the V23.parts member, so loading the
+        // looks runs no V23 module function (identity-budget's boot-order record starts clean). It only stores fn: nothing
+        // at load constructs a THREE object or draws from Math.random. false when the name is not letters only or is
+        // taken (a built-in family or an earlier custom module); the briefs throw on false.
+        // (a named function, so the static test's contract scan never takes it for V23.core.define)
+        let _v23DefinePart = null;
+        function _v23AgentPartsDefine(name, fn) { return _v23DefinePart(name, fn); }
+        const agentParts = Object.freeze({ define: _v23AgentPartsDefine });
 
         (function () {
             const SLOTS = ['base', 'under', 'trim', 'dark', 'skin', 'glove', 'glow', 'visor', 'hair'];
@@ -28660,6 +28680,9 @@
                     need(!!BOT_POOLS[b.pool], 'bot.pool ' + b.pool + ' is not a pool');
                     need(Array.isArray(b.kit) && b.kit.every((k) => Number.isInteger(k) && k >= 0 && k <= 22), 'bot.kit holds kit module ids 0-22');
                     if (b.accent !== undefined) need(slot(b.accent), 'bot.accent is a palette slot');
+                    // V2.3 (EP-A, C41): verbs, when given, are distinct names from V23.CONTRACT.botVerbs, each its pool's own
+                    if (b.verbs !== undefined) need(Array.isArray(b.verbs) && new Set(b.verbs).size === b.verbs.length && b.verbs.every((v) => Object.prototype.hasOwnProperty.call(V23.CONTRACT.botVerbs, v) && V23.CONTRACT.botVerbs[v] === b.pool),
+                        'bot.verbs holds its pool\'s verbs (flashPeek sniper, slowEntry armored, smokeChoke standard)');
                 };
                 if (d.stub) {
                     for (const k of Object.keys(d)) need(STUB_FIELDS.indexOf(k) >= 0, 'stub entries carry only ' + STUB_FIELDS.join(', ') + ' (got ' + k + ')');
@@ -28705,11 +28728,25 @@
                     && ENUM.footwear.indexOf(so.footwear) >= 0, 'sound {family, wave, base, intervals, noise, attack, tail, shimmer, sub, footwear}');
                 botCheck(d.bot);
                 need(!!V23.motion.MVP[d.mvp], 'mvp clip');
-                // at most 2 custom modules per agent (design 3.4)
-                const names = [].concat((d.outfit || []).map((o) => o.m), (h && h.gear) || [], h && h.hair ? [h.hair] : [], h && h.face ? [h.face.m] : [], d.back ? [d.back.m] : [],
-                    (d.equipment || []).map((e) => e.m), d.prop ? [d.prop.m] : [], ['L', 'R'].map((s) => d.shoulders && d.shoulders[s] && d.shoulders[s].m).filter(Boolean));
-                const custom = new Set(names.filter((n) => V23.parts.library && (V23.parts.library.custom[n] || V23.parts.library.custom[famOf(n)])));
+                // at most 2 custom modules per agent (design 3.4). V2.3 (EP-A, C39): the wrist module included (gloves.wrist.m,
+                // and fp.wrist, which the first-person test runs); each counted once by the key it is registered under (the
+                // lookup _runModule makes), so a composite used in several fields counts once (G12 / C12)
+                const C = V23.parts.library ? V23.parts.library.custom : {};
+                const keyOf = (n) => (Object.prototype.hasOwnProperty.call(C, n) ? n : (Object.prototype.hasOwnProperty.call(C, famOf(n)) ? famOf(n) : null));
+                const nullAt = { outfit: (d.outfit || []).map((o) => o.m), gear: (h && h.gear) || [], hair: h && h.hair ? [h.hair] : [], face: h && h.face ? [h.face.m] : [],
+                    prop: d.prop ? [d.prop.m] : [], wrist: g && g.wrist && g.wrist.m ? [g.wrist.m] : [] };
+                const names = [].concat(nullAt.outfit, nullAt.gear, nullAt.hair, nullAt.face, d.back ? [d.back.m] : [], (d.equipment || []).map((e) => e.m), nullAt.prop,
+                    ['L', 'R'].map((s) => d.shoulders && d.shoulders[s] && d.shoulders[s].m).filter(Boolean), nullAt.wrist, fp && fp.wrist ? [fp.wrist] : []);
+                const custom = new Set(names.map(keyOf).filter(Boolean));
                 need(custom.size <= 2, 'at most 2 custom modules per agent');
+                // V2.3 (EP-A, C12 a): a custom module is named as registered, with no '.variant' or ':count' (pick a piece by
+                // `at`, or by `p`); (C12 b) a null `at` reaches the outfit, head gear, hair, face, prop and wrist calls alike, so
+                // one custom module takes at most one of those roles (the module cannot tell them apart)
+                for (const n of names) if (keyOf(n) && n !== keyOf(n)) E.push('custom module ' + n + ' takes no .variant or :count (name it ' + keyOf(n) + ')');
+                for (const k of custom) {
+                    const roles = Object.keys(nullAt).filter((r) => nullAt[r].some((n) => keyOf(n) === k));
+                    need(roles.length <= 1, 'custom module ' + k + ' takes at most one null-at role (' + roles.join(', ') + ')');
+                }
                 return E;
             }
             const clone = (v) => (Array.isArray(v) ? v.map(clone) : isObj(v) ? Object.keys(v).reduce((o, k) => { o[k] = clone(v[k]); return o; }, {}) : v);
@@ -28719,6 +28756,16 @@
             const cache = {};
             const poolOf = (id) => Object.keys(BOT_POOLS).find((p) => BOT_POOLS[p].indexOf(id) >= 0) || null;
             const tagsOf = (id, slot) => { const T = AGENT_TUNING[id] && AGENT_TUNING[id][slot]; return (T && Array.isArray(T.look)) ? T.look : []; };
+            // V2.3 (EP-A, C41): design 10's verb rule over the c, q and e casts (bots have no ultimate): a standard agent with a
+            // smoke smokeChokes, a sniper with a flash flashPeeks, an armored agent with a slowing ground zone slowEntries;
+            // [] otherwise (every rusher). A pure read of AGENT_TUNING: no draw, no object
+            const verbsOf = (id) => {
+                const p = poolOf(id), any = (f) => ['c', 'q', 'e'].some((s) => { const T = AGENT_TUNING[id] && AGENT_TUNING[id][s]; return !!T && Array.isArray(T.look) && f(T); });
+                if (p === 'standard' && any((T) => T.look.indexOf('smoke') >= 0)) return ['smokeChoke'];
+                if (p === 'sniper' && any((T) => T.look.indexOf('flash') >= 0)) return ['flashPeek'];
+                if (p === 'armored' && any((T) => T.look.indexOf('groundZone') >= 0 && T.slowMs > 0)) return ['slowEntry'];
+                return [];
+            };
             // V2.3: a preview's reach from the slot's tuning numbers x 0.35, clamped to the 2.2 m stage
             const reachOf = (id, slot) => {
                 const T = (AGENT_TUNING[id] && AGENT_TUNING[id][slot]) || {};
@@ -28745,6 +28792,8 @@
                         sound: PREVIEW_SOUNDS[id + '.' + s] || { calls: [], from: null, note: 'no row' } };
                 }
                 L.bot.pool = poolOf(id) || L.bot.pool;
+                // V2.3 (EP-A, C41): the verbs default to design 10's rule (stubs resolve them too; an entry's own merge over it)
+                L.bot.verbs = verbsOf(id);
                 const entry = AGENT_LOOKS[id];
                 if (entry) {
                     const e = clone(entry);
@@ -28775,6 +28824,25 @@
                 return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
             };
             const dE76 = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+            // V2.3 (EP-A, E5: G8 over C49): the roster-wide colour rules, for every pair in list ({ id, rig, pool, base, glow }:
+            // sRGB hex colours; validate passes the full entries, stubs are exempt). palette.base Lab dE76 >= 10, or >= 15
+            // where the two share a rig or a bot pool; palette.glow dE76 >= 10 for a pair whose bases are within 25. Pure data:
+            // no THREE object, no Math.random. Returns problems { id: 'a/b', rule: 'palette', msg }
+            const LOOK_BASE_DE = 10, LOOK_BASE_DE_SHARED = 15, LOOK_GLOW_DE = 10, LOOK_GLOW_NEAR = 25;
+            function paletteRules(list) {
+                const P = [];
+                for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+                    const a = list[i], b = list[j], pair = a.id + '/' + b.id;
+                    const shared = [a.rig === b.rig ? 'rig ' + a.rig : null, a.pool === b.pool ? 'pool ' + a.pool : null].filter(Boolean);
+                    const min = shared.length ? LOOK_BASE_DE_SHARED : LOOK_BASE_DE, d = dE76(a.base, b.base);
+                    if (d < min) P.push({ id: pair, rule: 'palette', msg: 'base Lab dE76 ' + d.toFixed(1) + ' < ' + min + (shared.length ? ' (shared ' + shared.join(' and ') + ')' : '') });
+                    if (d < LOOK_GLOW_NEAR) {
+                        const e = dE76(a.glow, b.glow);
+                        if (e < LOOK_GLOW_DE) P.push({ id: pair, rule: 'palette', msg: 'glow Lab dE76 ' + e.toFixed(1) + ' < ' + LOOK_GLOW_DE + ' (bases ' + d.toFixed(1) + ' apart, within ' + LOOK_GLOW_NEAR + ')' });
+                    }
+                }
+                return P;
+            }
 
             // V2.3: resolve with the cache: one frozen object per agent until define() drops it (callers compare by identity)
             function resolveImpl(agentId) {
@@ -29047,6 +29115,9 @@
                 },
                 enabled: function () { return enabledNow(); },
                 _quiet: quiet,   // V2.3 (coordinator): run fn with Math.random swapped for a V23.rand stream (private; PARTS' pool)
+                // V2.3 (EP-A, E5): the roster-wide colour rules validate() applies to the full entries, on any list of { id, rig,
+                // pool, base, glow } (private: the tests plant a failing pair here without touching the roster)
+                _paletteRules: function (list) { return paletteRules(list); },
                 // V2.3: the agent's frozen LookSpec (role defaults <- look tags <- PREVIEW_SOUNDS <- entry), cached
                 resolve: function (agentId) { return resolveImpl(agentId); },
                 // V2.3: validate and store an entry (throws, leaving the registry unchanged, on any problem)
@@ -29088,6 +29159,8 @@
                         const n = Object.keys(BOT_POOLS).filter((p) => BOT_POOLS[p].indexOf(id) >= 0).length;
                         if (n !== 1) bad(id, 'pools', 'in ' + n + ' pools');
                         if (looks[id] && looks[id].bot.pool !== poolOf(id)) bad(id, 'pools', 'entry pool ' + looks[id].bot.pool + ' is not its BOT_POOLS pool ' + poolOf(id));
+                        // V2.3 (EP-A, C41): an entry's verbs are design 10's for it (no helper hands a sniper slowEntry)
+                        if (looks[id] && looks[id].bot.verbs.join() !== verbsOf(id).join()) bad(id, 'verbs', 'bot.verbs ' + JSON.stringify(looks[id].bot.verbs) + ' is not design 10\'s ' + JSON.stringify(verbsOf(id)));
                     }
                     for (const p of Object.keys(BOT_POOLS)) {
                         const m = BOT_POOLS[p];
@@ -29109,6 +29182,8 @@
                         if (h < (sameRole ? 4 : 3)) bad(a.id + '/' + b.id, 'signature', 'Hamming ' + h + (sameRole ? ' < 4 within ' + a.role : ' < 3'));
                         if (sameRole && a.sound.wave === b.sound.wave && a.sound.intervals.join() === b.sound.intervals.join()) bad(a.id + '/' + b.id, 'sound', 'same wave and intervals');
                     }
+                    // V2.3 (EP-A, E5): the roster-wide colour rules between full entries (G8)
+                    for (const q of paletteRules(full.map((id) => ({ id: id, rig: looks[id].rig, pool: looks[id].bot.pool, base: looks[id].palette.base.c, glow: looks[id].palette.glow.c })))) bad(q.id, q.rule, q.msg);
                     // shared themeColor pairs: base and glow at least dE76 20 apart (when both define their palettes)
                     for (const [x, y] of LOOK_SHARED_THEME) {
                         const a = looks[x], b = looks[y], ea = AGENT_LOOKS[x], eb = AGENT_LOOKS[y];
@@ -29311,6 +29386,38 @@
         //   scale.x -1. World: one Mesh baked in the stance pose with at most 6 groups (6 world material slots); world and
         //   body bake a simplified hand on the forearm. Feet at y 0, facing -Z, right +X, the root scaled by look.height.
         //   V23.motion.sample(agentId, clip, t, root) poses a show or body root directly (bones, nodes, hand shapes, glow).
+        // V2.3 (EP-A): custom modules, for the role batches (design 3.4; coordinator items C2, C12, C39, C48, G12):
+        //   - Register at load with agentParts.define(name, fn) (CORE, next to defineAgentLook), above the entry that names
+        //     the module; throw if it returns false. Never call V23.parts.define at load (it is the run-time form, and a call
+        //     at load breaks identity-budget's boot order), and never write into V23.parts.library.custom by hand.
+        //   - The name is letters only, with no '.variant' or ':count' anywhere it is used (choose a piece by `at`, or by
+        //     `p` for outfit, equipment, back and shoulders). At most 2 custom names per agent, counted once each by the key
+        //     they are registered under, wherever used: outfit, head gear, hair, face, back, shoulders, equipment, prop,
+        //     gloves.wrist.m and fp.wrist (CORE's check). One custom module may draw several pieces in several fields (a
+        //     composite counts once) when: (a) its name follows the rule above; (b) it takes at most one of the null-`at`
+        //     roles (outfit, head gear, hair, face, prop, gloves.wrist), which its calls cannot tell apart (CORE checks a
+        //     and b); (c) its prop call (at null) draws only the prop: the body LOD skips the prop call, so anything worn
+        //     comes from an equipment, back or shoulder entry; (d) a module that draws everything from one call is listed
+        //     once; (e) its define carries a `// V2.3:` comment naming each piece per `at`, with its bone, slot and the
+        //     avoid-list item it keeps clear of.
+        //   - fn(cx, p, slot, at, side, variant, n) runs inside builds only, for each tier: 'show' (cx.show), 'world' and
+        //     'body' (cx.world; the body LOD skips the prop call), and 'fp' via the show expansion for the first-person arm
+        //     set (forearm parts on bones 4 and 6). It emits primitive specs and never constructs a THREE object or calls
+        //     Math.random (a build takes its objects from the pool, made inside _quiet; agent-roster counts the calls).
+        //   - Emit through the cx helpers (prototype methods; Object.keys(cx) is unchanged): cx.add(spec) applies the world
+        //     rules (no hand-written tier rules); cx.propNode(hold?) gives the 'prop' node, its parent bone, its point (the
+        //     cradle point for a float prop carried in the cradle) and o to merge into each prop spec (P.bone, P.o); and
+        //     cx.module(name, p, slot, at, side) runs a built-in at the look's own rig sizes, with its nodes and flags (a
+        //     custom name throws). Call prop built-ins and cx.propNode only from the look's prop module.
+        //   - tanksPair takes p.lie: the pair lies horizontal and low across the back (G15); without it, the upright pair.
+        //   - compassDial draws its dial on the left wrist only, so used alone as the wrist module it fails fp-identity's
+        //     right-wrist check (C40): the briefs use 'band' or 'toolBracer' and draw a dial in their own custom module.
+        //   - The tabard preset (front not parted) draws four skirt panels, two in front and two behind, and leaves the sides
+        //     open (C21).
+        //   - On a rolled-sleeve look (a coat with sleeves 'rolled': fieldJacket's p.sleeves, or the smock preset), no custom
+        //     part is centred on an elbow pivot (AGENT_RIG.rest.elbowR / elbowL): no dome (sph hemi 0.5) on bones 3 or 5 and
+        //     no whole sphere on bones 4 or 6. The roll leaves out the body's elbow joint, and the seam test in
+        //     agent-roster.test takes such a part for that joint ('an elbow joint under a rolled sleeve'; C46).
 
         // ---- AGENT_RIG: the EA_SHADER_POSE skeleton (same ids and pivots) ------------------------------------------------
         // V2.3: bot kits use these pivots exactly (EA_SHADER_POSE); the show and world LODs keep the same ids, parents and
@@ -29504,6 +29611,39 @@
 
             // ---- the part context: modules emit primitives {prim, size, at, rot, bone | node, slot, kit?, zone?} -----------
             const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _e4 = new THREE.Euler(), _v4 = new THREE.Vector3(), _s4 = new THREE.Vector3(1, 1, 1);
+            // V2.3 (EP-A, C48): the helpers a custom module calls on its cx. They sit on the context's prototype, so
+            // Object.keys(cx) stays the same 11 keys, and built-in modules never call them (their figures are unchanged).
+            //  - cx.add(spec) -> the spec it emitted: one primitive { prim, size, at, rot?, bone | node, slot, r?, seg?, ... }
+            //    through _add, so the world and body tiers apply the world rules (sharp or small-radius rboxes become boxes,
+            //    segments drop to 0.6x with the minimums, a tiny part is dropped: it is returned but not emitted);
+            //  - cx.propNode(hold?) -> { node, hold, parent, at, bone, o }: the 'prop' node (show tier; null elsewhere) for
+            //    the hold (default the look's prop.hold, then 'float'), the bone it rides, its point in figure space (the
+            //    cradle point for a floating prop carried in the cradle), bone (the parent bone when there is no node) and
+            //    o ({ node } or null) to merge into a spec; call it from the look's prop module only (one 'prop' node);
+            //  - cx.module(name, p, slot, at, side) -> the specs it emitted (live): a built-in module run in this cx, at the
+            //    look's own rig sizes, with its nodes and flags (V23.parts.module is a look-free copy that drops both). A
+            //    custom name, 'body' or 'hand' throws (no recursion; the 2-custom-module limit holds).
+            const _CX_API = {
+                add: function (spec) {
+                    const x = Object.assign({}, spec);
+                    if (!x.rot) delete x.rot;
+                    return _add(this, x.prim, x.size, x.at, x.rot, x.bone, x.slot, x);
+                },
+                propNode: function (hold) {
+                    const h = hold || (this.look && this.look.prop && this.look.prop.hold) || 'float';
+                    const node = _propNode(this, h), parent = _propParent(h);
+                    return { node: node, hold: h, parent: parent, at: _propAt(this.look, h), bone: node ? undefined : parent, o: node ? { node: node } : null };
+                },
+                // (a named function: the static test's contract scan takes the first `module: function` for V23.parts.module)
+                module: _cxModule
+            };
+            function _cxModule(name, p, slot, at, side) {
+                const q = _parseName(name);
+                if (!q || !Object.prototype.hasOwnProperty.call(_MODULES, q.fam) || q.fam === 'body' || q.fam === 'hand' || _CUSTOM[name] || _CUSTOM[q.fam]) throw new Error('V23.parts: cx.module runs a built-in module, not ' + name);
+                const n0 = this.out.length;
+                _runModule(this, name, p || null, slot, at || null, side || null);
+                return this.out.slice(n0);
+            }
             // V2.3: everything a module needs to place parts: the rig's sizes for this look, its anchors, the tier and flags
             function _ctx(look, tier) {
                 const D = Object.assign({}, _RIG_DIMS[(look && look.rig) || 'std'] || _RIG_DIMS.std);
@@ -29518,7 +29658,8 @@
                     shoulderL: [5, -0.42, 1.56, 0], shoulderR: [3, 0.42, 1.56, 0], wristL: [6, -0.45, 0.97, -0.02], wristR: [4, 0.45, 0.97, -0.02],
                     belt: [0, 0, 0.99, -D.waistW * 0.36], face: [2, 0, 1.88, -0.165], head: [2, 0, 2.06, 0]
                 };
-                return { look: look || null, tier: tier, D: D, A: A, out: [], nodes: [], flags: {}, show: tier === 'show', world: tier === 'world' || tier === 'body', kit: tier === 'kit', fp: tier === 'fp' };
+                // V2.3 (EP-A, C48): on the helpers' prototype (the own keys are unchanged)
+                return Object.assign(Object.create(_CX_API), { look: look || null, tier: tier, D: D, A: A, out: [], nodes: [], flags: {}, show: tier === 'show', world: tier === 'world' || tier === 'body', kit: tier === 'kit', fp: tier === 'fp' });
             }
             // V2.3: add one primitive (bone or node, palette slot); detail drops for the world tier (boxes for rounded boxes,
             // fewer segments)
@@ -29573,8 +29714,8 @@
 
             // ---- the module library ----------------------------------------------------------------------------------------
             // V2.3: name -> fn(cx, p, slot, at, side). Families take a variant after a dot ('boot.soft', 'crop.swept') and a
-            // count after a colon ('segVisor:5'); p are the entry's params. ~44 families; V23.parts.define adds custom ones
-            // (at most 2 per agent, inside its role block).
+            // count after a colon ('segVisor:5'); p are the entry's params. ~44 families; agentParts.define (V2.3 (EP-A): at
+            // load; V23.parts.define at run time) adds custom ones (at most 2 per agent, inside its role block).
             const _MODULES = {};
             const _CUSTOM = {};
             const _parseName = (name) => {
@@ -29764,7 +29905,9 @@
                 robeCoat: { len: 1.05, open: true, panels: 8, flare: 0.16, sleeves: 'full', thick: 0.025 },
                 smock: { len: 0.5, open: false, panels: 6, flare: 0.12, sleeves: 'rolled', thick: 0.03 },
                 oilskin: { len: 1.0, open: true, panels: 6, flare: 0.13, sleeves: 'full', thick: 0.03, belt: true },
-                tabard: { len: 0.75, open: false, panels: 2, flare: 0.03, sleeves: 'none', thick: 0.02, tabard: true }
+                // V2.3 (EP-A, C21): panels 8 (was 2: both panels centred on the sides, at +-90 deg, where the tabard drops every
+                // panel, so the preset drew no skirt); see the epsilon in _coat
+                tabard: { len: 0.75, open: false, panels: 8, flare: 0.03, sleeves: 'none', thick: 0.02, tabard: true }
             };
             function _coat(cx, p, slot, preset) {
                 const D = cx.D, P = Object.assign({}, preset, p || {}), F = cx.flags;
@@ -29799,7 +29942,10 @@
                         if (P.open && a0 < gh && a1 > -gh) { if (a0 + a1 >= 0) a0 = Math.max(a0, gh); else a1 = Math.min(a1, -gh); }
                         if (a1 - a0 < 0.12) continue;
                         const th = (a0 + a1) / 2;
-                        if (P.tabard && Math.abs(Math.sin(th)) > 0.5) continue;
+                        // V2.3 (EP-A, C21): a tabard keeps the front and back panels and leaves the sides open: panels 8 keeps two
+                        // front panels (-45..45 deg) and two back (135..225 deg); the epsilon keeps panels 6 symmetric (the float
+                        // sines at +-30 / 150 deg straddle 0.5, so one side kept a panel the other dropped)
+                        if (P.tabard && Math.abs(Math.sin(th)) > 0.5 + 1e-6) continue;
                         const w = (a1 - a0) * rAvg * 1.06;
                         const x = rx * Math.sin(th), z = -rz * Math.cos(th);
                         const flare = P.flare, yc = top - H / 2, nx = Math.sin(th), nz = -Math.cos(th);
@@ -29971,7 +30117,20 @@
             };
             // V2.3: a pair of capped tanks; a pole with a glowing tip; a spool; an orrery ring with three glowing beads; a
             // small pack; two pistons; an instrument case; a wind-key pack; an alembic
-            _MODULES.tanksPair = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.065; for (const s of [-1, 1]) { _CY(cx, 0.055, 0.055, 0.36, [s * 0.09, 1.3, z], null, 1, slot, 12); _SP(cx, 0.055, [s * 0.09, 1.48, z], null, 1, slot, [10, 5]); } };
+            // V2.3 (EP-A, G15 / C27): p.lie: the pair lies horizontal and low across the back, stacked at 1.08 and 1.2 m around
+            // backLow, capped at both ends (full width +-0.205 m, inside the lean waist), at the upright pair's standoff;
+            // without p.lie the upright pair is drawn exactly as before
+            _MODULES.tanksPair = function (cx, p, slot) {
+                const z = cx.D.chestD / 2 + 0.065;
+                if (p && p.lie) {
+                    for (const y of [1.08, 1.2]) {
+                        _CY(cx, 0.055, 0.055, 0.3, [0, y, z], [0, 0, Math.PI / 2], 1, slot, 12);
+                        for (const s of [-1, 1]) _SP(cx, 0.055, [s * 0.15, y, z], null, 1, slot, [10, 5]);
+                    }
+                    return;
+                }
+                for (const s of [-1, 1]) { _CY(cx, 0.055, 0.055, 0.36, [s * 0.09, 1.3, z], null, 1, slot, 12); _SP(cx, 0.055, [s * 0.09, 1.48, z], null, 1, slot, [10, 5]); }
+            };
             _MODULES.backPole = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.05; _CY(cx, 0.016, 0.016, 1.05, [0.13, 1.6, z], [0, 0, -0.08], 1, slot, 8); _OC(cx, [0.03, 0.07, 0.03], [0.17, 2.14, z], null, 1, 'glow'); };
             _MODULES.spool = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.1; _CY(cx, 0.15, 0.15, 0.32, [0, 1.36, z], [0, 0, Math.PI / 2], 1, slot, 16); _CY(cx, 0.1, 0.1, 0.33, [0, 1.36, z], [0, 0, Math.PI / 2], 1, 'trim', 16); };
             _MODULES.orreryRing = function (cx, p, slot) { const z = cx.D.chestD / 2 + 0.07; _TO(cx, 0.24, 0.012, [0, 1.42, z], null, 1, slot, [4, 24]); for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4; _SP(cx, 0.035, [Math.cos(a) * 0.24, 1.42 + Math.sin(a) * 0.24, z], null, 1, 'glow', [8, 6]); } };
@@ -30142,6 +30301,9 @@
                     if (name === 'capacitor') _RB(cx, [0.03, 0.05, 0.03], 0.01, [c[0] + s * (r + 0.016), c[1], c[2]], ax.rot, fo, slotAcc);
                     if (name === 'beadString') for (let k = 0; k < 6; k++) { const an = k / 6 * Math.PI * 2; _SP(cx, 0.008, [c[0] + Math.sin(an) * (r + 0.002), c[1], c[2] + Math.cos(an) * (r + 0.002)], null, fo, slotAcc, [6, 4], { tiny: true }); }
                     if (name === 'cableCuff') _limb(cx, [c[0] + s * (r + 0.006), c[1], c[2]], [c[0] + s * (r + 0.014), c[1] + 0.14, c[2] + 0.02], 0.006, 0.006, fo, slotAcc, 6);
+                    // V2.3 (EP-A, C40): the dial is drawn on the left wrist only (nothing on the right), so as a look's wrist
+                    // module alone it fails fp-identity's right-wrist detail check; the briefs use 'band' or 'toolBracer' as
+                    // the wrist and draw any dial in their own custom module (decided: no change here)
                     if (name === 'compassDial' && side === 'L') _CY(cx, 0.024, 0.024, 0.014, [c[0], c[1], c[2] - (_baseR(ax, a) + 0.013)], [Math.PI / 2, 0, 0], fo, slotAcc, 12);
                     if (name === 'toolBracer') { const rb = _baseR(ax, a + 0.01) + 0.01; _RB(cx, [rb * 2, 0.1, rb * 2], 0.02, _axAt(ax, a + 0.01), ax.rot, fo, slotBand); }
                 }
@@ -30179,10 +30341,12 @@
                 _propCache.set(look, a);
                 return a;
             }
+            // a floating prop rides the spine, like the arms that carry it; an orbiting one rides the forearm it circles.
+            // V2.3 (EP-A, C48): one expression, shared by _propNode and cx.propNode (the same values as before)
+            const _propParent = (hold) => (hold === 'handL' ? 6 : (hold === 'handR' || hold === 'orbitR' ? 4 : hold === 'float' ? 1 : 0));
             function _propNode(cx, hold) {
                 const at = _propAt(cx.look, hold);
-                // a floating prop rides the spine, like the arms that carry it; an orbiting one rides the forearm it circles
-                const parent = hold === 'handL' ? 6 : (hold === 'handR' || hold === 'orbitR' ? 4 : hold === 'float' ? 1 : 0);
+                const parent = _propParent(hold);
                 return cx.show ? _node(cx, 'prop', parent, at, { hold: hold }) : null;
             }
             // V2.3: Sage's crystal: six shards that lock into an octahedral lattice floating between and above the cupped
@@ -31421,23 +31585,31 @@
                 if (gm) { if (info.glowBase === undefined) info.glowBase = gm.emissiveIntensity; gm.emissiveIntensity = info.glowBase * (o.glow === undefined ? 1 : o.glow); }
             }
 
+            // V2.3 (EP-A): the closure behind agentParts.define (CORE, at load) and V23.parts.define (at run time; C2). The name
+            // must be letters only (no '.variant' or ':count': C12 condition a, and a dotted name could shadow a built-in
+            // variant) and free (no built-in family, no earlier custom module), else false and nothing changes. fn(cx, p, slot,
+            // at, side, variant, n) runs only inside builds (_expand), never here; it emits primitive specs (cx.add, cx.module,
+            // cx.propNode) and constructs no THREE object: the figure's objects come from the pool, made inside _quiet
+            _v23DefinePart = function (name, fn) {
+                if (typeof name !== 'string' || !/^[A-Za-z]+$/.test(name) || typeof fn !== 'function' || _MODULES[name] || _CUSTOM[name]) return false;
+                _CUSTOM[name] = fn;
+                return true;
+            };
             // ---- the public modules (V23.CONTRACT.api.parts / .motion) ---------------------------------------------------------
             V23.parts = {
                 // V2.3: one primitive's raw arrays { p, n, i, v } (shared and cached: read only)
                 prim: function (spec) { return spec && spec.prim ? _primData(spec) : null; },
-                // V2.3: the primitives one module emits (figure space, no look: std rig sizes)
+                // V2.3: the primitives one module emits (figure space, no look: std rig sizes). V2.3 (EP-A, C48): a look-free
+                // copy outside any build: it drops the nodes and flags the module sets; inside a custom module use cx.module
                 module: function (name, params, tier) {
                     const cx = _ctx(null, tier || 'show');
                     _runModule(cx, name, params || null, (params && params.slot) || 'base', (params && params.at) || null, (params && params.side) || 'R');
                     return cx.out.map((s) => Object.assign({}, s));
                 },
-                // V2.3: a custom module for one agent (at most 2 per agent, inside its role block); fn(cx, p, slot, at, side)
-                // may call V23.parts.module for the shared shapes and push its own primitives to cx.out
-                define: function (name, fn) {
-                    if (typeof name !== 'string' || typeof fn !== 'function' || _MODULES[name] || _CUSTOM[name]) return false;
-                    _CUSTOM[name] = fn;
-                    return true;
-                },
+                // V2.3: a custom module for one agent (at most 2 per agent, inside its role block). V2.3 (EP-A, C2): the run-time
+                // form of agentParts.define (the same closure, the same rules: letters only, false when taken); a role block
+                // calls agentParts.define at load, never this (it would enter identity-budget's boot-order record)
+                define: function (name, fn) { return _v23DefinePart(name, fn); },
                 // V2.3: a figure built now (uncached: CORE's build() caches; give it back with _release when done with it)
                 figure: function (look, tier) { return _build(look, tier, look && look.id); },
                 // V2.3: the agent's first-person arm set, cached per agent (one sleeve and one detail geometry)
