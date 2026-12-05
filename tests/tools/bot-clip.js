@@ -20,12 +20,26 @@
 //                   the orb only on a bot whose agent has a built look: on a stub look it shows nothing.)
 //   --anim on|off   Enhanced Animations (game.userSettings.animDetail, through enhancedAnim.set; the game's default is
 //                   off): BOTMOTION draws a windup's arm gesture with it on, the windup orb (kit module 23) with it off.
-// Output (<out>): NNN-<phase>-<ms>.png (the vantage; ms from the decision), eye-<phase>.png (your view at the decision,
-// the throw, the pop, mid-push and after the push) and clip.json (the events, their game times and the positions, the
-// wash's opacity in each eye frame, the windup pose calls).
+//                   Record the acceptance clip once with each: 'off' is what a player sees by default.
+//   --build-note s  a line saying where the build came from (for a scratch merge: the branches and commits merged);
+//                   it goes into clip.json's build record with the file's own identity (below).
+// The build: clip.json's 'build' names the game file the frames come from (its path, size, SHA-256 and git blob id,
+// so `git rev-parse <commit or tree>:'(V2.3) valorant-fps.html'` can be compared with it) and, when the file sits in
+// a git checkout, that checkout's HEAD, branch and whether the file equals HEAD's; the note above. The console prints it.
+// The windup shown: clip.json's 'windupShown' says what the frames can show during the windup: 'gesture' (Enhanced
+// Animations on and BOTMOTION's windup is not the WP1 stub), 'orb' (BOTKIT's windup orb, enemy.v23Orb, was on a tick
+// into the windup), else 'none' (the tool warns: the clip then shows no windup).
+// Your eye frames: one at the decision ('windup'), the throw, the pop, mid-push and after the push. The 'throw' frame is
+// taken at the first frame after the release where the flash's orb is in your sight (a clear wall line from your eye
+// to the orb and inside your view): from the release the orb is still in the bot's hand behind the wall. When it never
+// is before the pop, there is no eye-throw.png and clip.json's eyeThrow says so.
+// Output (<out>): NNN-<phase>-<ms>.png (the vantage; ms from the decision), bot-NNN-<phase>-<ms>.png (the windup and
+// throw frames cropped to the bot, so the hand and its orb can be seen), eye-<phase>.png (your view) and clip.json (the
+// build, the events, their game times and the positions, the wash's opacity in each eye frame, the orb's place and
+// sight in each throw frame, the crops' boxes, the windup pose calls).
 // Usage: NODE_PATH=tests/node_modules node tests/tools/bot-clip.js [--out <dir>] [--size 640x360] [--every 3]
-//        [--orb-standin] [--anim on|off] [--quality medium]
-const path = require('path'), fs = require('fs');
+//        [--orb-standin] [--anim on|off] [--quality medium] [--build-note <text>]
+const path = require('path'), fs = require('fs'), crypto = require('crypto'), { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
 const GAME = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.html');
@@ -40,6 +54,29 @@ const EVERY = Math.max(1, +arg('every', 3));
 const STANDIN = flag('orb-standin');
 const QUALITY = arg('quality', 'medium');
 const ANIM = arg('anim', null);
+const NOTE = arg('build-note', null);
+
+// The build the frames come from: the file's identity and, when it is in a git checkout, that checkout's state
+function buildRecord(file) {
+    const buf = fs.readFileSync(file);
+    const rec = {
+        file: path.basename(file), path: file, bytes: buf.length,
+        sha256: crypto.createHash('sha256').update(buf).digest('hex'),
+        // git's blob id (sha1 of 'blob <size>\0' + content): equal to `git rev-parse <rev>:<path>` for the same file
+        blob: crypto.createHash('sha1').update('blob ' + buf.length + '\0').update(buf).digest('hex'),
+        git: null, note: NOTE
+    };
+    const git = (args) => execFileSync('git', ['-C', path.dirname(file)].concat(args), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    try {
+        const top = git(['rev-parse', '--show-toplevel']);
+        const rel = path.relative(top, file);
+        let headBlob = null;
+        try { headBlob = git(['rev-parse', 'HEAD:' + rel]); } catch (e) { headBlob = null; }
+        rec.git = { top, head: git(['rev-parse', 'HEAD']), branch: git(['rev-parse', '--abbrev-ref', 'HEAD']), path: rel, headBlob, equalsHead: headBlob === rec.blob };
+    } catch (e) { rec.git = null; }
+    return rec;
+}
+const BUILD = buildRecord(GAME);
 
 // In the page: the stepped driver, the scene, the vantage and the event record
 const PAGE = () => {
@@ -130,6 +167,8 @@ const PAGE = () => {
         // the windup pose calls [tick, code, t] (V23.bots.windup, what BOTMOTION draws), and the windup-orb stand-in (see
         // the header): BOTKIT's protocol, set from those calls
         const realWindup = V23.bots.windup;
+        // BOTMOTION's windup before the wrap: the WP1 stub draws no gesture (WP7 lands the real one)
+        S.motionStub = /^function\s*\(\s*enemy\s*,\s*code\s*,\s*t\s*\)\s*\{\s*return null;\s*\}$/.test(String(realWindup).trim());
         S.poses = [];
         V23.bots.windup = function (en, code, t) {
             if (en === S.e) S.poses.push([S.k, code, +t.toFixed(3)]);
@@ -192,6 +231,40 @@ const PAGE = () => {
         for (let i = 0; i < 40; i++) { const u = (lo + hi) / 2, bx = 3 * u * u * (1 - u) * 0.58 + u * u * u; if (bx < x) lo = u; else hi = u; }
         const u = (lo + hi) / 2;
         return 3 * u * u * (1 - u) + u * u * u;
+    };
+    // the bot's flash orb (its hazard, before the pop) and whether it is in your sight: a clear wall line from your eye
+    // (where __draw puts the camera) to the orb's world place, and inside your view; null with no orb in the air or down
+    window.__orb = () => {
+        const e = S.e;
+        let hz = null;
+        for (const h of tacticalDirector.botHazardsPool) if (h.inUse && h.owner === e && h.type === 'flash' && !h.detonated && h.orbMesh.visible) { hz = h; break; }
+        if (!hz) return null;
+        const w = new THREE.Vector3();
+        hz.orbMesh.getWorldPosition(w);
+        camera.position.copy(characterController.position);
+        camera.updateMatrixWorld();
+        const eye = camera.position, d = eye.distanceTo(w);
+        const los = agentSystem.hasWallLineOfSight(eye, w, d);
+        const ndc = w.clone().project(camera);
+        const inView = ndc.z < 1 && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1;
+        const off = hz.orbMesh.position;
+        return { k: S.k, pos: [+w.x.toFixed(3), +w.y.toFixed(3), +w.z.toFixed(3)], flying: off.lengthSq() > 1e-8, dist: +d.toFixed(2), los, inView, seen: los && inView };
+    };
+    // the bot's box on the page from the vantage (CSS pixels, padded, inside the viewport): the windup orb in its hand is
+    // a few pixels across in a whole frame, so the windup and throw frames also get a crop of the bot
+    window.__botBox = () => {
+        const p = S.e.mesh.position, cam = S.cam, v = new THREE.Vector3();
+        cam.updateMatrixWorld();
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const dx of [-0.7, 0.7]) for (const dy of [0, 2.1]) for (const dz of [-0.7, 0.7]) {
+            v.set(p.x + dx, p.y + dy, p.z + dz).project(cam);
+            const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
+            x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+        }
+        const pad = 0.25 * Math.max(x1 - x0, y1 - y0);
+        x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad));
+        x1 = Math.min(innerWidth, Math.ceil(x1 + pad)); y1 = Math.min(innerHeight, Math.ceil(y1 + pad));
+        return x1 - x0 >= 8 && y1 - y0 >= 8 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
     };
     // the wash's opacity at the game time now (1 when it began, 0 after its fade), 0 with no wash
     window.__washAt = () => {
@@ -271,25 +344,50 @@ const PAGE = () => {
         return 'windup';
     };
     const eyes = {};
+    // the orb in each throw frame ({frame, k, pos, flying, dist, los, inView, seen}) and the eye-throw frame's own
+    const orbs = [], crops = [];
+    let eyeThrow = null;
     const sh = async () => {
         const info = await page.evaluate(() => ({ k: __clip.k, ev: __clip.events, el: __clip.el }));
         const ph = phase(info.k, info.ev);
         const ms = Math.round((info.k - kd) * 1000 / 60);
-        const f = await shot(String(n++).padStart(3, '0') + '-' + ph + '-' + (ms >= 0 ? '+' : '') + ms + 'ms', 'vantage');
-        if (!eyes[ph]) { eyes[ph] = true; await shot('eye-' + ph, 'eye'); }
+        const name = String(n++).padStart(3, '0') + '-' + ph + '-' + (ms >= 0 ? '+' : '') + ms + 'ms';
+        const f = await shot(name, 'vantage');
+        // the windup and the throw: the bot cropped from that same vantage frame (bot-NNN-...png, at the frame's density)
+        if (ph === 'windup' || ph === 'throw') {
+            const box = await page.evaluate(() => __botBox());
+            if (box) { await page.screenshot({ path: path.join(OUT, 'bot-' + name + '.png'), clip: box, timeout: 600000 }); crops.push([name, box]); }
+        }
+        // the throw from your eye: only once the orb has cleared the corner into your sight (from the release it is in
+        // the bot's hand, behind the wall, and the frame would show the windup's view again)
+        let take = !eyes[ph];
+        if (ph === 'throw') {
+            const o = await page.evaluate(() => __orb());
+            if (o) orbs.push(Object.assign({ frame: name }, o));
+            take = take && !!(o && o.seen);
+            if (take) eyeThrow = Object.assign({ frame: name, ms }, o);
+        }
+        if (take) { eyes[ph] = true; await shot('eye-' + ph, 'eye'); }
         return f;
     };
     await sh();
     for (let t = 0; t < 110; t += EVERY) { await page.evaluate((e) => __step(e), EVERY); await sh(); }
     const rec = await page.evaluate(() => ({ events: __clip.events, rows: __clip.rows, T0: __clip.T0, kit: __clip.kit, stats: V23.util._stats, poses: __clip.poses,
         wash: __clip.wash ? { at: +(__clip.wash.at - __clip.T0).toFixed(1), ms: __clip.wash.ms, css: __clip.wash.css } : null,
-        anim: game.userSettings.animDetail, agentId: __clip.e.agentId, motion: !!(V23.bots && V23.bots.windup && !/stub/.test(String(V23.bots.windup))),
+        anim: game.userSettings.animDetail, agentId: __clip.e.agentId, motionStub: __clip.motionStub,
         programs: [renderer.info.programs.length, perfTelemetry.programWatermark, perfTelemetry.firstUseStalls] }));
     delete rec.stats.log;
-    fs.writeFileSync(path.join(OUT, 'clip.json'), JSON.stringify({ build: path.basename(GAME), scene, decisionTick: kd, standin: STANDIN, anim: rec.anim, agentId: rec.agentId, size: [W * 2, H * 2], quality: QUALITY, every: EVERY,
-        events: rec.events, poses: rec.poses, wash: rec.wash, eyeWash: washes, kit: rec.kit, stats: rec.stats, programs: rec.programs, rows: rec.rows, errors }, null, 1));
+    // what the frames can show during the windup (see the header)
+    const windupShown = rec.anim === 'on' && !rec.motionStub && rec.poses.length ? 'gesture' : (rec.kit && rec.kit.orb ? 'orb' : 'none');
+    if (!eyeThrow) eyeThrow = { frame: null, why: orbs.length ? 'the orb was never in your sight before the pop' : 'no flash orb from this bot between the release and the pop' };
+    fs.writeFileSync(path.join(OUT, 'clip.json'), JSON.stringify({ build: BUILD, scene, decisionTick: kd, standin: STANDIN, anim: rec.anim, motionStub: rec.motionStub, windupShown,
+        agentId: rec.agentId, size: [W * 2, H * 2], quality: QUALITY, every: EVERY,
+        events: rec.events, poses: rec.poses, wash: rec.wash, eyeWash: washes, eyeThrow, orbs, botCrops: crops, kit: rec.kit, stats: rec.stats, programs: rec.programs, rows: rec.rows, errors }, null, 1));
+    console.log('build', JSON.stringify(BUILD));
     console.log('events', JSON.stringify(rec.events));
     console.log('wash', JSON.stringify(rec.wash), 'eye frames', JSON.stringify(washes), 'anim', rec.anim, 'agent', rec.agentId, 'poses', rec.poses.length);
+    console.log('windup shown', windupShown, 'motion stub', rec.motionStub, 'kit', JSON.stringify(rec.kit), 'eye-throw', JSON.stringify(eyeThrow));
+    if (windupShown === 'none') console.warn('WARNING: no windup in these frames (BOTMOTION stub with --anim on, or no windup orb with it off; --orb-standin shows the orb protocol)');
     console.log(n, 'frames in', OUT, 'programs', JSON.stringify(rec.programs), 'errors', JSON.stringify(errors));
     await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
