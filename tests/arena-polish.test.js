@@ -198,7 +198,7 @@ test('what reaches the screen: frames and tone on Medium; contact shading, pools
         out.ao = [lum(aoOn, pa, 3), lum(aoOff, pa, 3), diff(aoOn, aoOff)];
         Fl.copy(f0);
         // a lamp's bulb from 2.5 m in front of its wall, glow on and off (the first lamps; the best of them)
-        out.bulb = [0, 0, 0];
+        out.bulb = null;
         const lamps = V23.arena._lamps();
         for (let i = 0; i < Math.min(6, lamps.length); i++) {
             const [x, y, z, nx, nz] = lamps[i];
@@ -206,7 +206,7 @@ test('what reaches the screen: frames and tone on Medium; contact shading, pools
             const on = shot();
             T.y = 0; const off = shot(); T.copy(t0);
             const pb = proj(x, y, z, on), d = [lum(on, pb, 1), lum(off, pb, 1), diff(on, off)];
-            if (d[0] - d[1] > out.bulb[0] - out.bulb[1]) out.bulb = d;
+            if (!out.bulb || d[0] - d[1] > out.bulb[0] - out.bulb[1]) out.bulb = d;
         }
         return out;
     }, SCREEN.toString());
@@ -216,7 +216,8 @@ test('what reaches the screen: frames and tone on Medium; contact shading, pools
     assert.ok(hi.f0[0] > 0 && hi.f0[1] > 0, `the floor term on at High (${hi.f0})`);
     assert.ok(hi.pool[0] > hi.pool[1] * 1.5 && hi.pool[0] - hi.pool[1] > 20, `the floor in front of A main's arch is brighter with the pools (${hi.pool})`);
     assert.ok(hi.ao[0] < hi.ao[1] && hi.ao[2] > 1000, `the floor at the wall's foot is darker with the contact shading (${hi.ao})`);
-    assert.ok(hi.bulb[0] > 200 && hi.bulb[0] - hi.bulb[1] > 60, `a bulb glows (luminance ${hi.bulb[0].toFixed(1)} against ${hi.bulb[1].toFixed(1)} without)`);
+    assert.ok(hi.bulb, 'the High batch has lamps');
+    assert.ok(hi.bulb[0] > 200 && hi.bulb[0] - hi.bulb[1] > 60, `a bulb glows (luminance ${hi.bulb[0].toFixed(1)} against ${hi.bulb[1].toFixed(1)} without; ${hi.bulb[2]} pixels change)`);
     await g.evaluate(() => setQualitySettings('medium'));
     await g.frames(3);
     const [programs, watermark, stalls] = await programState(g.page);
