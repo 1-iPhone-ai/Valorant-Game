@@ -23,29 +23,53 @@
 // edge of an arc above the bot, say) depends on when, in real time, the hold begins, so two runs' full frames can differ
 // by up to a few hundred pixels each (as with the sheet before C17), and two other runs can match.
 // --agents given with no ids (a bare --agents, or only commas) exits 2 before the boot.
+// V2.3 (EP-C, review 2): every option is checked before the boot (no browser started, no file written), and a mistake
+// is a usage error (exit 2), never a silent default: an unknown option (--agent, --agnets), an argument that is not an
+// option's value, an option given twice, an option with no value (--out, --size, --tier; --agents as above), a --size
+// that is not WxH, or a --tier that is not low, medium or high. Each option takes its value as the next argument or
+// after '=' (--agents=jett,reyna). --help prints this header. Defaults when an option is absent: --out ./botsheet,
+// --size 960x540, the machine's own content tier, Sage and Omen.
 //
 // Usage (from the repository root): node tests/tools/botsheet.js --out <dir> [--size 960x540] [--tier medium]
 //        [--agents jett,reyna | all]
 const path = require('path'), fs = require('fs');
-const { boot, closeBrowser } = require(path.resolve(__dirname, '..', 'harness.js'));
 
-const args = {};
-for (let i = 2; i < process.argv.length; i++) { const a = process.argv[i]; if (a.startsWith('--')) { const k = a.slice(2), v = process.argv[i + 1]; if (v && !v.startsWith('--')) { args[k] = v; i++; } else args[k] = true; } }
-const OUT = path.resolve(args.out || 'botsheet');
-const [W, H] = String(args.size || '960x540').split('x').map(Number);
-const TIER = ['low', 'medium', 'high'].indexOf(args.tier) >= 0 ? args.tier : null;
-const PRE = TIER ? TIER + '-' : '';
-// V2.3 (EP-C): the agents to draw (C17): a comma list, 'all' (AGENT_ORDER, resolved in the page); Sage and Omen only when
-// --agents is absent. --agents given with no ids (bare, as `--agents $AG` with AG unset leaves it, or only commas) is a
-// usage error (exit 2, before the boot): it never falls back to Sage and Omen in silence.
-const AGENTS = (!('agents' in args) ? 'sage,omen' : args.agents === true ? '' : String(args.agents)).split(',').map((x) => x.trim()).filter(Boolean);
-if (!AGENTS.length) {
-    console.error('botsheet: --agents needs a comma list of agent ids, or all (it was given with none); leave --agents out for Sage and Omen');
-    console.error('usage: node tests/tools/botsheet.js --out <dir> [--size 960x540] [--tier medium] [--agents jett,reyna | all]');
-    process.exit(2);
+// V2.3 (EP-C, review 2): the options (parseArgs, exported for tests/botsheet-tool.test.js; no browser needed)
+class UsageError extends Error {}
+const USAGE = 'usage: node tests/tools/botsheet.js --out <dir> [--size 960x540] [--tier low|medium|high] [--agents jett,reyna | all]';
+const OPTIONS = Object.freeze(['out', 'size', 'tier', 'agents']);
+const TIERS = Object.freeze(['low', 'medium', 'high']);
+function parseArgs(argv) {
+    const args = {};
+    let help = false;
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '-h' || a === '--help') { help = true; continue; }
+        if (!a.startsWith('--')) throw new UsageError(`unexpected argument '${a}' (not an option's value; the options: --${OPTIONS.join(', --')})`);
+        const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+        if (OPTIONS.indexOf(k) < 0) throw new UsageError(`unknown option --${k} (the options: --${OPTIONS.join(', --')})`);
+        if (k in args) throw new UsageError(`--${k} given twice`);
+        // its value: after '=', else the next argument unless that is an option, else none ('')
+        args[k] = eq >= 0 ? a.slice(eq + 1) : (i + 1 < argv.length && !argv[i + 1].startsWith('--') ? argv[++i] : '');
+    }
+    for (const k of ['out', 'size', 'tier']) if (k in args && !args[k].trim()) throw new UsageError(`--${k} needs a value`);
+    const size = 'size' in args ? args.size.trim() : '960x540';
+    if (!/^[1-9]\d{0,4}x[1-9]\d{0,4}$/.test(size)) throw new UsageError(`--size is WxH in pixels (960x540), not '${args.size}'`);
+    const tier = 'tier' in args ? args.tier.trim().toLowerCase() : null;
+    if (tier !== null && TIERS.indexOf(tier) < 0) throw new UsageError(`--tier is one of ${TIERS.join(', ')}, not '${args.tier}'`);
+    // V2.3 (EP-C): the agents to draw (C17): a comma list, 'all' (AGENT_ORDER, resolved in the page); Sage and Omen only
+    // when --agents is absent. --agents given with no ids (bare, as `--agents $AG` with AG unset leaves it, or only
+    // commas) is a usage error (exit 2, before the boot): it never falls back to Sage and Omen in silence.
+    const agents = ('agents' in args ? args.agents : 'sage,omen').split(',').map((x) => x.trim()).filter(Boolean);
+    if (!agents.length) throw new UsageError('--agents needs a comma list of agent ids, or all (it was given with none); leave --agents out for Sage and Omen');
+    const [w, h] = size.split('x').map(Number);
+    return { help, out: path.resolve('out' in args ? args.out : 'botsheet'), w, h, tier, agents };
 }
 
-(async () => {
+async function main(o) {
+    const OUT = o.out, W = o.w, H = o.h, TIER = o.tier, AGENTS = o.agents;
+    const PRE = TIER ? TIER + '-' : '';
+    const { boot, closeBrowser } = require(path.resolve(__dirname, '..', 'harness.js'));
     const { evaluate, errors, page } = await boot({ viewport: { width: W, height: H }, quality: 'medium', initArg: TIER,
         initScript: (tier) => {
             Element.prototype.requestPointerLock = function () {}; document.exitPointerLock = function () {};
@@ -202,4 +226,21 @@ if (!AGENTS.length) {
     console.log('saved', written, 'images to', OUT, TIER ? '(content tier ' + TIER + ')' : '');
     console.log('errors', JSON.stringify(errors));
     await closeBrowser();
-})().catch((e) => { console.error(e); process.exit(1); });
+}
+
+module.exports = { parseArgs, UsageError, USAGE, OPTIONS };
+if (require.main === module) {
+    let o;
+    try { o = parseArgs(process.argv.slice(2)); } catch (e) {
+        if (!(e instanceof UsageError)) throw e;
+        console.error('botsheet: ' + e.message);
+        console.error(USAGE);
+        process.exit(2);
+    }
+    if (o.help) {   // V2.3 (EP-C, review 2): the header comment
+        const lines = fs.readFileSync(__filename, 'utf8').split('\n').slice(2), n = lines.findIndex((l) => !l.startsWith('//'));
+        console.log(lines.slice(0, n < 0 ? lines.length : n).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+        process.exit(0);
+    }
+    main(o).catch((e) => { console.error(e); process.exit(1); });
+}
