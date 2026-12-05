@@ -1006,7 +1006,10 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         mainMenu.show('pause');
         out.allowed = V23.core.stats.allowed;
         let n = 0;
-        for (let i = 0; i < 400 && (V23.core.stats.queue.length || V23.core.stats.job); i++) if (V23.core.stagedStep(3)) n++;
+        // V2.3 (engine prep integration): each step here stands for a frame, so the game's frame counter moves with it:
+        // EP-B's staged builder holds its uploads to 256 KB over any three frames in a row, counted by frameIndex (only
+        // V2.3's CORE reads it), and a loop that never moves it waits forever once the window is full
+        for (let i = 0; i < 400 && (V23.core.stats.queue.length || V23.core.stats.job); i++) { frameIndex++; if (V23.core.stagedStep(3)) n++; }
         out.steps = n;
         out.left = V23.core.stats.queue.length;
         out.built = V23.core.stats.built.miks || [];
@@ -1028,7 +1031,8 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         const q0 = V23.core.stats.queue.slice();
         const log = [];
         const BUDGET = 0.5;
-        for (let i = 0; i < 2000 && (V23.core.stats.queue.length || V23.core.stats.job); i++) { V23.core.stagedStep(BUDGET); log.push(Object.assign({}, V23.core.stats.lastStep)); }
+        // V2.3 (engine prep integration): a frame per step, as above (the upload window is counted by frameIndex)
+        for (let i = 0; i < 2000 && (V23.core.stats.queue.length || V23.core.stats.job); i++) { frameIndex++; V23.core.stagedStep(BUDGET); log.push(Object.assign({}, V23.core.stats.lastStep)); }
         const perKey = {};
         for (const l of log) perKey[l.key] = (perKey[l.key] || 0) + 1;
         return { q0, budget: BUDGET, steps: log.length, perKey, maxMs: Math.max(...log.map((l) => l.ms)), maxUnit: Math.max(...log.map((l) => l.maxUnitMs)),
