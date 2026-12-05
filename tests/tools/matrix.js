@@ -6,13 +6,19 @@
 // (agent-roster, agent-previews, showroom, fp-identity, agent-casts, bot-identity, replay-identity, audio-identity). The
 // rows are AGENT_ORDER with each agent's role, read from the game file; the columns are the 22 below, verbatim.
 //  - A cell is green only if every print of it says ok AND every log it was printed in ends its run with a node --test
-//    summary of 0 failures ('# fail 0', or the spec reporter's 'fail 0'): a cell printed by a run that failed later, or
-//    by a log with no summary (a crash, a tool), is not green. A cell nothing printed is not green.
+//    summary of 0 failures and 0 cancelled tests ('# fail 0' and '# cancelled 0', or the spec reporter's 'ℹ fail 0' and
+//    'ℹ cancelled 0'): a cell printed by a run that failed later, or by a log with no summary (a crash, a tool), is not
+//    green. A cell nothing printed is not green.
+//  - V2.3 (EP-C, review 2): a cancelled test fails its run. Node counts a test that exceeds its { timeout }, and one whose
+//    promise never settles, under 'cancelled', not 'fail' ('# fail 0', '# cancelled 1', exit 1), and every printer
+//    prints its cells before its assertions, so a run whose test timed out has printed cells that must not turn green.
+//    A summary passes only if it says 'fail 0' AND 'cancelled 0' (a summary with no cancelled count does not pass);
+//    in a TAP log a top-level 'not ok' line (other than a '# TODO' one) fails the run too, whatever the summary says.
 //  - One node --test run per log (V2.3 (EP-C), review 1): every summary in a log is read, not only the last. A log with
 //    V23MATRIX prints and more than one run (more than one summary, or more than one 'TAP version' header: runs appended
 //    with >>) is an error (exit 2), so an earlier run's cells are never judged by a later run's summary; a print after
 //    the log's last summary belongs to a run that never ended (not green). A log without prints is reported, not
-//    refused, and has passed only if every one of its summaries says 0 failures.
+//    refused, and has passed only if every one of its summaries says 0 failures and 0 cancelled.
 //  - A column name that is not one of the 22 is an error (exit 2), except the info column 'show LOD hand nodes swap pose
 //    geometry by reference' (agent-roster's, read and ignored) and agent-roster's pre-rename name of the programs column,
 //    'programs == watermark == V2.2, 0 stalls' (its stricter check, read as 'programs == watermark, 0 stalls'; C37 item 6
@@ -113,12 +119,12 @@ function listLogs(inputs) {
     return out;
 }
 
-// one log: its V23MATRIX prints and whether its node --test run ended with 0 failures
+// one log: its V23MATRIX prints and whether its node --test run ended with 0 failures and 0 cancelled
 // V2.3 (EP-C, review 1): every summary is collected (a log is one run: one summary, at most one TAP header); a log with
 // prints and more than one run is refused (bad, exit 2); a print after the last summary is in a run with no summary
 function readLog(file, text) {
     const prints = [], bad = [], summaries = [];
-    let headers = 0;
+    let headers = 0, notOk = 0;
     text.split('\n').forEach((line, i) => {
         const k = line.indexOf('V23MATRIX ');
         if (k >= 0) {
@@ -128,7 +134,14 @@ function readLog(file, text) {
             prints.push({ agent: r.agent, column: r.column, ok: r.ok, detail: r.detail === undefined ? '' : String(r.detail), line: i + 1 });
         }
         const f = /^(?:#|ℹ) fail (\d+)\s*$/.exec(line);
-        if (f) summaries.push({ fails: +f[1], line: i + 1 });
+        if (f) summaries.push({ fails: +f[1], cancelled: null, line: i + 1 });
+        // V2.3 (EP-C, review 2): the summary's cancelled count (node prints it after 'fail'): a timed-out test, or one
+        // whose promise never settled, is counted there and not under 'fail'
+        const c = /^(?:#|ℹ) cancelled (\d+)\s*$/.exec(line);
+        if (c && summaries.length && summaries[summaries.length - 1].cancelled === null) summaries[summaries.length - 1].cancelled = +c[1];
+        // V2.3 (EP-C, review 2): a top-level TAP result that is not ok (a test file's or a top-level test's; subtests are
+        // indented, and a test's own output is a '# ' line), unless it is a TODO
+        if (/^not ok \d+\b/.test(line) && !/#\s*TODO\b/i.test(line)) notOk++;
         if (/^TAP version \d+\s*$/.test(line)) headers++;
     });
     const runs = Math.max(summaries.length, headers);
@@ -136,7 +149,22 @@ function readLog(file, text) {
     const last = summaries.length ? summaries[summaries.length - 1].line : 0;
     const unended = prints.filter((p) => p.line > last).length;
     const fails = summaries.length ? summaries.reduce((n, x) => n + x.fails, 0) : null;
-    return { file, prints, bad, fails, summaries, unended, passed: summaries.length > 0 && summaries.every((x) => x.fails === 0) && unended === 0 };
+    const cancelled = summaries.reduce((n, x) => n + (x.cancelled || 0), 0), uncounted = summaries.filter((x) => x.cancelled === null).length;
+    // V2.3 (EP-C, review 2): passed only if every summary says fail 0 AND cancelled 0, and no top-level result is not ok
+    const passed = summaries.length > 0 && summaries.every((x) => x.fails === 0 && x.cancelled === 0) && notOk === 0 && unended === 0;
+    return { file, prints, bad, fails, cancelled, uncounted, notOk, summaries, unended, passed };
+}
+
+// V2.3 (EP-C, review 2): a log's run, in words (the 'log ...' line): 'run passed', or every reason its cells are not green
+function runStatus(L) {
+    if (!L.summaries.length) return 'no node --test summary (its cells are not green)';
+    const why = [];
+    if (L.fails > 0) why.push(L.fails + ' failed');
+    if (L.cancelled > 0) why.push(L.cancelled + ' cancelled');
+    if (L.uncounted) why.push(L.uncounted + ' summaries with no cancelled count');
+    if (L.notOk && !L.fails && !L.cancelled) why.push(L.notOk + " top-level 'not ok' results");
+    if (L.unended) why.push(L.unended + ' prints after its summary (a run with no summary)');
+    return why.length ? why.join(', ') + ' (its cells are not green)' : 'run passed';
 }
 
 function readReview(file, roster) {
@@ -218,8 +246,7 @@ function main(argv) {
     const grid = rows.map((id) => ({ id, role: roster.role[id], cells: COLUMNS.map((c) => M.cell(id, c)) }));
     const allGreen = grid.filter((r) => r.cells.every((c) => c.green));
     // the logs read and their runs
-    for (const L of logs) console.log(`log ${path.basename(L.file)}: ${L.prints.length} cells, ${L.fails === null ? 'no node --test summary (its cells are not green)' : L.fails > 0 ? L.fails + ' failed (its cells are not green)' : L.unended ? L.unended + ' prints after its summary (a run with no summary: its cells are not green)' : 'run passed'}` +
-        (L.summaries.length > 1 ? ` [${L.summaries.length} summaries]` : ''));
+    for (const L of logs) console.log(`log ${path.basename(L.file)}: ${L.prints.length} cells, ${runStatus(L)}` + (L.summaries.length > 1 ? ` [${L.summaries.length} summaries]` : ''));
     for (const [c, n] of Object.entries(M.info)) console.log(`info column '${c}': ${n} prints (not a matrix column)`);
     // V2.3 (EP-C, review 1): the stopgap alias is never used in silence (C37 item 6 renames the printer at integration)
     for (const [c, n] of Object.entries(M.aliased)) console.log(`alias used: ${n} prints of '${c}' read as '${ALIASES[c]}' (a stopgap: rename the printer, C37 item 6, and delete the alias)`);
@@ -253,7 +280,7 @@ function main(argv) {
     return allGreen.length === grid.length ? 0 : 1;
 }
 
-module.exports = { COLUMNS, REVIEW_COLUMNS, INFO_COLUMNS, ALIASES, parseArgs, readRoster, readLog, readReview, build, main, UsageError };
+module.exports = { COLUMNS, REVIEW_COLUMNS, INFO_COLUMNS, ALIASES, parseArgs, readRoster, readLog, runStatus, readReview, build, main, UsageError };
 if (require.main === module) {
     let code;
     try { code = main(process.argv.slice(2)); } catch (e) {
