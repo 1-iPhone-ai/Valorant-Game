@@ -18553,8 +18553,9 @@
         // Purpose: EA gesture codes 7-11, the aim spring, the ready dip, strafe lean and the planted step, mass-scaled hit
         //   reactions with a stacking stagger, reloads inside the shot gap, agent idle styles, the windup display, the five
         //   death styles in both the classic topple (H26) and EA's startDeath, and the seeded dissolve embers. It adds
-        //   deathStep, windup and hitFlash to V23.bots (and wraps BOTKIT's onKilled), and gives enhancedAnim its agent motion
-        //   (enhancedAnim.agentMotion, called from the WP7 region).
+        //   deathStep, windup and hitFlash to V23.bots and sets V23.bots.motionKilled, which BOTKIT's onKilled calls last,
+        //   and gives enhancedAnim its agent motion (enhancedAnim.agentMotion, called from the WP7 region).
+        //   // V2.3 (lane): motionKilled replaces the old wrap of onKilled (L5; contract v1, M2 additive): nothing wraps it.
         // Clocks: 60 Hz sim ticks (stepActorAnimation for deaths, the dissolve and the embers; enhancedAnim.stepBots for EA
         //   motion); windups arrive on V23.util's sim tick (gNow), inside V23.seeded.
         //
@@ -30870,11 +30871,17 @@
                 sim: '60 Hz sim ticks: EA bot motion, classic death styles, dissolve value',
                 replay: 'replayRec real clock: identity per recorded frame',
                 // V2.3 (lane, L7): M2 additive (coordinator ruling L7): WP11's per-frame watch
+                // V2.3 (lane): the watch's first step (the Ultra kit swap, before the gameInitialized check) and where its
+                // effects go (the game's shared pools) are stated; still M2 additive, the version stays 1
                 arena: '(M2 additive) the ARENA watch: once per drawn frame (frameIndex) from onBeforeRender of the frames batch (High ' +
                     'and up) or of an empty count-0 host batch on mapMaterial (Medium; while the Ultra kit shows), only while the polish is ' +
-                    'up (Ascent, Medium and up, V23.arena.enabled, the game initialized): castFX release keys (real clock), abilityLook\'s ' +
-                    'items and tacticalDirector.botHazardsPool pops (gameNow), read only; its lights fade on abilityLights\' clock, its ' +
-                    'marks on the decal pool\'s (performance.now), its particles on fxKit\'s'
+                    'up (Ascent, Medium and up, V23.arena.enabled). First, at the first drawn frame after an Ultra Detail switch (the ' +
+                    'Ultra kit shown or hidden: no tier or atmosphere event), it re-applies the polish (the polish batches\' visibility and ' +
+                    'ARENA\'s v23Tone and v23Floor uniforms on mapMaterial and floorMaterial), before and whether or not the game is ' +
+                    'initialized; then, with the game initialized: castFX release keys (real clock), abilityLook\'s items and ' +
+                    'tacticalDirector.botHazardsPool pops (gameNow), read only; its lights go through abilityLights.flash and fade on ' +
+                    'abilityLights\' clock, its marks are effectBatches.decals layers on the decal pool\'s clock (performance.now), its ' +
+                    'signature particles are emitted into fxKit\'s pools (fxKit.parts, fxKit.smokes) and live on fxKit\'s clock'
             }),
             materialRule: 'V23.mat is the only material factory; every signature reuses a V2.2 program; toneMapped set explicitly; ' +
                 'runtime colours use setHex(h).convertSRGBToLinear(); the stage has exactly one HemisphereLight and one DirectionalLight, ' +
@@ -31004,12 +31011,18 @@
                 windupOf: '(M2 additive) V23.util.windupOf(slot) -> { on, gen, code, kind } | null: a read-only copy of BOTUTIL\'s per-slot ' +
                     'windup record (on: a windup or agent-mode cast of that slot is running; gen: the bot generation it belongs to; code: ' +
                     'its gesture code 7-10; kind: flash, smoke, mortar, sonar, teleport, or agent mode\'s slow or peekFlash), null when the ' +
-                    'slot never had one; a new object each call (the record is never handed out); BOTMOTION reads it for a windup\'s ' +
-                    'gesture variant and never reads V23.util._w',
+                    'slot never had one; a slot whose record exists with no windup yet (agent mode\'s peek hook makes it for a sniper ' +
+                    'with flashPeek) reads { on: false, gen: 0, code: 0, kind: null }; a new object each call (the record is never ' +
+                    'handed out); BOTMOTION reads it for a windup\'s gesture variant (only when on and gen match) and never reads ' +
+                    'V23.util._w',
                 // V2.3 (lane, L7): the ARENA watch's clock (M2 additive; the text is V23.CONTRACT.clocks.arena)
+                // V2.3 (lane): the Ultra kit re-apply and the shared pools stated (still M2 additive, version 1)
                 arenaClock: '(M2 additive) V23.CONTRACT.clocks.arena: the ARENA watch runs once per drawn frame from a polish batch\'s ' +
-                    'onBeforeRender (no animate hook line); it reads castFX, abilityLook\'s registry and the bots\' hazards and writes only ' +
-                    'ARENA\'s own lights, marks and particles',
+                    'onBeforeRender (no animate hook line); at the first drawn frame after an Ultra Detail switch it re-applies the polish ' +
+                    '(the polish batches\' visibility and ARENA\'s v23Tone and v23Floor uniforms on mapMaterial and floorMaterial), before ' +
+                    'the gameInitialized check; with the game initialized it reads castFX, abilityLook\'s registry and the bots\' hazards ' +
+                    'and writes only ARENA\'s lights (abilityLights.flash), marks (effectBatches.decals layers) and signature particles ' +
+                    '(emitted into fxKit\'s pools)',
                 motionKilled: '(M2 additive) V23.bots.motionKilled(enemy, hitZone, source) -> void: BOTKIT\'s onKilled (H25.2) calls it ' +
                     'last, after its own dissolve reset; BOTKIT defines it as a no-op and BOTMOTION sets it (the kill\'s zone and shot ' +
                     'direction for the death style); nothing wraps or reassigns V23.bots.onKilled',
@@ -53362,7 +53375,8 @@
             // V2.3 (lane, L5; contract v1, M2 additive): a read-only view of a bot slot's windup record, for BOTMOTION's
             // gesture variant: a copy { on, gen, code, kind } (on: a windup or agent cast of this slot is running; gen: the
             // bot generation it belongs to; code: its gesture code; kind: its cast kind, agent mode's slow and peekFlash
-            // included), or null when the slot never had one. The record itself (_w) is never handed out
+            // included), or null when the slot never had one. The record itself (_w) is never handed out.
+            // V2.3 (lane): a record made before any windup (_rec from the peek hook) reads { on: false, gen: 0, code: 0, kind: null }
             windupOf: function (slot) {
                 const w = this._w[slot];
                 return w ? { on: !!w.on, gen: w.gen, code: w.code, kind: w.kind } : null;
