@@ -395,7 +395,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
             out.mark = counted(() => V23.arena.mark(-30, 0, 'frost'));
             const s4 = V23.arena._state();
             out.markFx = (s4.fxBursts + s4.fxQuiet) - (s3.fxBursts + s3.fxQuiet);
-            // the same with a game particle alive to ride on: the signature is emitted (on the arena's stream)
+            // the same with a game particle alive to ride on: on Medium still none (High up: design 15's fallback)
             fxKit._emit(fxKit.parts, FX_KIND.spark, -30, 1, 4, 0, 1, 0, 0xffffff, 0.5, 0.1, 0.05, 1, 1, 0);
             out.mark2 = counted(() => V23.arena.mark(-30, 4, 'scorch'));
             out.markFx2 = V23.arena._state().fxBursts - s4.fxBursts;
@@ -416,39 +416,12 @@ test('brief lights at release keys without a light of their own and at bot pops;
     assert.equal(r.ult, 0, 'the ultimate keeps its own release light');
     assert.equal(r.mark, true);
     assert.equal(r.markFx, 1, 'signature particles tried with the mark');
-    assert.deepEqual([r.mark2, r.markFx2], [true, 1], 'signature particles emitted while a game particle lives');
+    assert.deepEqual([r.mark2, r.markFx2], [true, 0], 'no signature particles on Medium (design 15\'s fallback: High up), a game particle alive or not');
     assert.equal(r.draws, 0, 'no Math.random in lights, marks or particles');
 
-    // the upload rule (design 15): fxKit uploads a pool's whole buffers every frame one of its particles lives, so the
-    // signature particles only ride on the game's own: none while nothing of the game's lives, and none outliving it
-    const fx = await g.evaluate(() => {
-        const alive = (pool) => pool.filter((p) => p.alive);
-        const horizon = (pool) => alive(pool).reduce((h, p) => Math.max(h, p.life - p.t), 0);
-        for (const p of fxKit.parts) p.alive = false;
-        for (const p of fxKit.smokes) p.alive = false;
-        const out = {};
-        const s0 = V23.arena._state();
-        V23.arena.mark(-30, 0, 'scorch');
-        const s1 = V23.arena._state();
-        out.quiet = [s1.fxQuiet - s0.fxQuiet, s1.fxBursts - s0.fxBursts, alive(fxKit.parts).length, alive(fxKit.smokes).length];
-        // one game spark of 0.5 s: the embers come, the soot does not (no game smoke alive), and none lives longer
-        const gp = fxKit._emit(fxKit.parts, FX_KIND.spark, -30, 1, 2, 0, 1, 0, 0xffffff, 0.5, 0.1, 0.05, 1, 1, 0);
-        const h0 = horizon(fxKit.parts);
-        V23.arena.mark(-30, 2, 'scorch');
-        const s2 = V23.arena._state();
-        out.ride = [s2.fxBursts - s1.fxBursts, alive(fxKit.parts).length > 1, horizon(fxKit.parts) <= h0 + 1e-9, alive(fxKit.smokes).length];
-        // they end with it: the frame its last game particle dies, the pool has nothing alive (no upload of its own)
-        let frames = 0;
-        while (gp.alive && frames < 200) { fxKit.update(1 / 60, performance.now()); frames++; }
-        out.end = [frames, alive(fxKit.parts).length, fxKit.add.count];
-        return out;
-    });
-    assert.deepEqual(fx.quiet, [1, 0, 0, 0], 'nothing of the game\'s alive: no signature particle');
-    assert.deepEqual(fx.ride, [1, true, true, 0], 'with a game spark alive: embers held to its life, no soot');
-    assert.ok(fx.end[0] >= 29 && fx.end[0] <= 31 && fx.end[1] === 0 && fx.end[2] === 0, `they end with the game's spark (${fx.end})`);
-
-    // bot pops: a flash hazard and a mortar, out of the player's reach, popped by the game's own update
-    const p0 = await g.evaluate(() => {
+    // bot pops: a flash hazard and a mortar, out of the player's reach, popped by the game's own update (pool slots 4
+    // and 5; each call pops them again with a new start)
+    const pops = () => g.evaluate(() => {
         const st = V23.arena._state();
         const now = gameNow(), pool = tacticalDirector.botHazardsPool;
         const put = (hz, type, x, z) => {
@@ -462,10 +435,62 @@ test('brief lights at release keys without a light of their own and at bot pops;
         put(pool[5], 'mortar', cc.position.x - 20, cc.position.z - 12);
         return { pops: st.pops, lights: st.lights, made: st.marksMade };
     });
-    await g.page.waitForFunction((p0) => V23.arena._state().pops >= p0.pops + 2, p0, { timeout: 300000, polling: 100 });
-    const p1 = await g.evaluate(() => { const s = V23.arena._state(); return { pops: s.pops, lights: s.lights, made: s.marksMade, kinds: s.markKinds }; });
-    assert.ok(p1.lights >= p0.lights + 2, 'a light at each pop');
+    const popped = async (p0) => {
+        await g.page.waitForFunction((p0) => V23.arena._state().pops >= p0.pops + 2, p0, { timeout: 300000, polling: 100 });
+        return g.evaluate(() => { const s = V23.arena._state(); return { pops: s.pops, lights: s.lights, made: s.marksMade, kinds: s.markKinds, tier: s.tier }; });
+    };
+    // Medium: the pops are seen and the armed mortar scorches; no light (design 15's fallback: the pops' lights from High)
+    let p0 = await pops();
+    let p1 = await popped(p0);
+    assert.equal(p1.tier, 1);
+    assert.equal(p1.lights, p0.lights, 'no pop light on Medium');
     assert.ok(p1.made >= p0.made + 1 && p1.kinds.indexOf('scorch:hazard') >= 0, `the armed mortar scorches (${JSON.stringify(p1.kinds)})`);
+
+    // High: the particles' upload rule (design 15): fxKit uploads a pool's whole buffers every frame one of its
+    // particles lives, so the signature particles only ride on the game's own: none while nothing of the game's lives,
+    // and none outliving it; and a light at each pop
+    await kit.clear(g);
+    await g.evaluate(() => setQualitySettings('high'));
+    await g.frames(3);
+    const fx = await g.evaluate(() => {
+        const alive = (pool) => pool.filter((p) => p.alive);
+        const horizon = (pool) => alive(pool).reduce((h, p) => Math.max(h, p.life - p.t), 0);
+        for (const p of fxKit.parts) p.alive = false;
+        for (const p of fxKit.smokes) p.alive = false;
+        const out = { tier: V23.arena._state().tier };
+        const s0 = V23.arena._state();
+        V23.arena.mark(-30, 0, 'scorch');
+        const s1 = V23.arena._state();
+        out.quiet = [s1.fxQuiet - s0.fxQuiet, s1.fxBursts - s0.fxBursts, alive(fxKit.parts).length, alive(fxKit.smokes).length];
+        // one game spark of 0.5 s: the embers come, the soot does not (no game smoke alive), and none lives longer
+        const gp = fxKit._emit(fxKit.parts, FX_KIND.spark, -30, 1, 2, 0, 1, 0, 0xffffff, 0.5, 0.1, 0.05, 1, 1, 0);
+        const h0 = horizon(fxKit.parts);
+        // (Math.random counted while the arena's code runs: the particles draw only from its seeded stream)
+        const mr = Math.random;
+        let draws = 0;
+        Math.random = function () { draws++; return mr(); };
+        try { V23.arena.mark(-30, 2, 'scorch'); } finally { Math.random = mr; }
+        out.draws = draws;
+        const s2 = V23.arena._state();
+        out.ride = [s2.fxBursts - s1.fxBursts, alive(fxKit.parts).length > 1, horizon(fxKit.parts) <= h0 + 1e-9, alive(fxKit.smokes).length];
+        // they end with it: the frame its last game particle dies, the pool has nothing alive (no upload of its own)
+        let frames = 0;
+        while (gp.alive && frames < 200) { fxKit.update(1 / 60, performance.now()); frames++; }
+        out.end = [frames, alive(fxKit.parts).length, fxKit.add.count];
+        return out;
+    });
+    assert.equal(fx.tier, 2);
+    assert.deepEqual(fx.quiet, [1, 0, 0, 0], 'nothing of the game\'s alive: no signature particle');
+    assert.deepEqual(fx.ride, [1, true, true, 0], 'with a game spark alive: embers held to its life, no soot');
+    assert.equal(fx.draws, 0, 'the particles are seeded (no Math.random)');
+    assert.ok(fx.end[0] >= 29 && fx.end[0] <= 31 && fx.end[1] === 0 && fx.end[2] === 0, `they end with the game's spark (${fx.end})`);
+    p0 = await pops();
+    p1 = await popped(p0);
+    assert.equal(p1.tier, 2);
+    assert.ok(p1.lights >= p0.lights + 2, 'High: a light at each pop');
+    await kit.clear(g);
+    await g.evaluate(() => setQualitySettings('medium'));
+    await g.frames(3);
     // a pop while the arena is off is not acted on when it comes back on (no late light, spark or scorch): the same
     // hazard slot pops again with the arena off, then the arena turns on
     await kit.clear(g);

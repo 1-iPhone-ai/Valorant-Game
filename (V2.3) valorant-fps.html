@@ -12397,10 +12397,13 @@
         //
         // V2.3: how it works (design 11):
         //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium tone, frames (jambs) and lintel bands, marks (2
-        //    layers), lights; High (and Ultra, Cinematic) adds the floor's contact shading and pools, the plinths and props,
-        //    3-layer marks and twice the particles. (Design 11 put the floor on Medium too; design 15's fallback moved it to
-        //    High with the plinths after the Medium A/B measured the polish over its 1% share.) In the Ultra Realism tier with its Detail feature wanted, Ultra's own map kit (its door frames,
-        //    quoins, lanterns, roofs) replaces the polish props (they would overlap), while lights, marks and particles stay.
+        //    layers), the release-key lights; High (and Ultra, Cinematic) adds the floor's contact shading and pools, the
+        //    plinths and props, 3-layer marks, the bot pops' lights and sparks and the signature particles. Design 11 put
+        //    the floor, the pops' lights and the particles on Medium too; design 15's fallback moved the floor and the
+        //    plinths to High after the builder's Medium A/B measured the polish over its 1% share, and the pops' lights and
+        //    the particles after the review round's A/B (arena off against on, under load) still did. In the Ultra Realism
+        //    tier with its Detail feature wanted, Ultra's own map kit (its door frames, quoins, lanterns, roofs) replaces
+        //    the polish props (they would overlap), while lights, marks and particles stay.
         //  - Polish: placed from the OPENINGS table on the faces of Ascent's own pieces. Every prop is checked against
         //    mapPieces before it is placed (solid just behind it, open just in front), so each one sits flush on a wall and
         //    never stands in a passage; built once (inside V23.core._quiet: no draw from the game's stream), two
@@ -12431,16 +12434,17 @@
         //  - Lights: a release key (castFX's clip at p 0.13; not the ultimate, whose release already lights) that found no
         //    light of its own (a flash born since the cast started within OWN_LIGHT_M of you: a bot's pop or a far impact is
         //    not yours) flashes abilityLights (its 6-slot pool) in the agent's palette glow (its theme colour with Agent
-        //    Identity off) for 220 ms; a bot hazard's pop (hz.detonated) within 30 m of the camera flashes in its caster's
-        //    palette glow for 240 ms (a far one would light nothing in view, yet any light runs the 6-slot loop on every map
-        //    and floor pixel while it lives).
-        //  - Signature particles: at every mark and bot pop, a few seeded fxKit particles (frost glints and mist, embers and
-        //    soot, sparks) inside V23.seeded with the arena's stream; Medium n, High 2n (at most 22 additive and 4 smoke per
-        //    event, far inside ADD_CAP 420 and SMOKE_CAP 160); Competitive alpha x0.5. They ride on the game's own
-        //    particles: fxKit uploads each whole pool (about 45 KB additive, 17 KB smoke) every frame one of its particles
-        //    lives, so the arena emits into a pool only while the game's own particles live there, and no longer than the
-        //    longest of them (design 15: steady uploads at most 1 KB a frame, at most 256 KB an event). With nothing of the
-        //    game's alive (a quiet cast), there are no signature particles: the arena never opens an upload of its own.
+        //    Identity off) for 220 ms; on High and up (design 15's fallback) a bot hazard's pop (hz.detonated) within 30 m
+        //    of the camera flashes in its caster's palette glow for 240 ms (a far one would light nothing in view, yet any
+        //    light runs the 6-slot loop on every map and floor pixel while it lives).
+        //  - Signature particles (High up: design 15's fallback): at every mark and bot pop, a few seeded fxKit particles
+        //    (frost glints and mist, embers and soot, sparks) inside V23.seeded with the arena's stream (at most 22
+        //    additive and 4 smoke per event, far inside ADD_CAP 420 and SMOKE_CAP 160); Competitive alpha x0.5. They ride
+        //    on the game's own particles: fxKit uploads each whole pool (about 45 KB additive, 17 KB smoke) every frame one
+        //    of its particles lives, so the arena emits into a pool only while the game's own particles live there, and no
+        //    longer than the longest of them (design 15: steady uploads at most 1 KB a frame, at most 256 KB an event).
+        //    With nothing of the game's alive (a quiet cast), there are no signature particles: the arena never opens an
+        //    upload of its own.
         //  - Competitive (applyAtmosphereTheme, H32.3): particle alpha x0.5, bulb glow x0.6, pools x0.5, tone x0.5; the ult
         //    vignette is FP's (at most 0.35, half in Competitive). The fog and the grade stay the theme's. The theme's fog
         //    (before weather) is recorded in scene.userData.v23AtmoFog for the single-owner 'auto' fog line, so an automatic
@@ -12485,6 +12489,9 @@
             const FLOOR_TIER = 2;
             const RELEASE_P = 0.13;                           // castFX clip progress of the release key (FP: p 0.10-0.16)
             const POP_LIGHT_M = 30;                           // a bot pop lights (and sparks) only this near the camera
+            // V2.3: design 15's fallback for the event effects (the review's Medium A/B over 1%): the bot pops' lights and
+            // sparks and the signature particles from High up; the release-key lights and the marks stay on Medium
+            const EVENT_TIER = 2;
             const OWN_LIGHT_M = 4;                            // a cast's own light is born this near you (its hand, its feet)
             const FX_MIN_LIFE = 0.15;                         // s: signature particles need the game's own to live this long
             const FROST = { ice: 1, slow: 1 }, SCORCH = { fire: 1, electric: 1, concussive: 1, toxic: 1, cosmic: 1 };
@@ -13009,10 +13016,11 @@
                     // light runs the 6-slot loop on every map and floor pixel for its life (the A/B's slowest frames)
                     const cdx = hz.x - camera.position.x, cdz = hz.z - camera.position.z;
                     const near = cdx * cdx + cdz * cdz < POP_LIGHT_M * POP_LIGHT_M;
-                    if (near) { abilityLights.flash(hz.x, hz.y + 0.6, hz.z, hex, hz.type === 'flash' ? 6 : 5, 2.0, 240); S.lights++; }
+                    const lit = near && S.tier >= EVENT_TIER;   // (High up: design 15's fallback)
+                    if (lit) { abilityLights.flash(hz.x, hz.y + 0.6, hz.z, hex, hz.type === 'flash' ? 6 : 5, 2.0, 240); S.lights++; }
                     if (hz.type === 'mortar') {
                         if (abilityLook.mode !== 'hifi') place(hz.x, groundY(hz.x, hz.y + 0.5, hz.z), hz.z, 'scorch', 0x1b140f, Math.min(3.2, (hz.radius || 3.8) * 0.75), 700, V23.core.enabled() ? hex : 0xff8a3a, hz, 'hazard', hz.startTime);
-                    } else if (near) signature('pop', hz.x, hz.y + 0.6, hz.z, 1.2, hex);
+                    } else if (lit) signature('pop', hz.x, hz.y + 0.6, hz.z, 1.2, hex);
                 }
             }
             function watch() {
@@ -13090,6 +13098,7 @@
             }
             function signature(kind, x, y, z, R, hex) {
                 if (!fxKit.enabled()) return;
+                if (S.tier < EVENT_TIER) { S.fxQuiet++; return; }   // V2.3: High up (design 15's fallback): none on Medium
                 FXP.kind = kind; FXP.x = x; FXP.y = y; FXP.z = z; FXP.R = R; FXP.hex = hex;
                 FXP.hA = liveHorizon(fxKit.parts); FXP.hS = liveHorizon(fxKit.smokes);
                 if (FXP.hA < FX_MIN_LIFE && FXP.hS < FX_MIN_LIFE) { S.fxQuiet++; return; }   // nothing of the game's alive: none
