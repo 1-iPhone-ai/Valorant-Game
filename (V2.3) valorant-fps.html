@@ -14529,9 +14529,11 @@
             //  - code 11, the ready dip: knees bend so the pelvis drops up to 0.036 m, the torso upright and the idle's bob,
             //    lean, roll, nod and looking round held; the aim is kept;
             //  - the head guard: the dip and the idle styles' head-lowering terms give way as V2.2's own pose tips the head
-            //    toward its hit box's floor (hE: the aim pitch, 2 x the lean, 0.6 x the hit reaction; the dip is gone at
-            //    hE 0.34, the idle terms at 0.3), so the drawn head stays inside its box wherever V2.2's does, and no lower
-            //    than V2.2's where V2.2's is not (tests/bot-motion.test.js sweeps aim pitch -0.3..0.3, yaw and the lean);
+            //    toward its hit box's floor (hE: the aim pitch, 2 x the lean, 0.6 x the hit reaction, V2.3 (lane): + the hit
+            //    flinch; the dip is gone at hE 0.34, the idle terms at 0.3) and, V2.3 (lane), as the bot walks (sg: gone at
+            //    walk 0.3, with every change to the sway), so the drawn head stays inside its box wherever V2.2's does, and
+            //    no lower than V2.2's where V2.2's is not (tests/bot-motion.test.js sweeps aim pitch -0.3..0.3, yaw, the lean,
+            //    the hit reactions, the flinch and walking; BOTMOTION's own lean and knee give are guarded in JS: headGuard);
             //  - the arms and the rifle take the rest of the aim yaw and pitch (the rifle line follows the aim spring).
             // enhancedAnim._headMatrix mirrors the head chain (BOTMOTION's boneMatrix for values that carry V2.3 data).
             attribute float aBone;
@@ -14583,13 +14585,17 @@
                     float iFlt = eaIs(ist, 5.0), iRst = eaIs(ist, 6.0), iPsd = eaIs(ist, 7.0), iRhy = eaIs(ist, 8.0);
                     float s23 = sin(idle * 2.0 / 3.0), bn = abs(sin(idle * 3.0));
                     // V2.3: the head guard (see above): hg scales the idle styles' head-lowering terms (gone at hE 0.3), dg
-                    // the dip's depth (gone at 0.34)
-                    float hE = abs(instanceAnim2.y) + 2.0 * abs(instanceAnim3.z) + 0.6 * abs(instanceAnim2.w);
-                    float hg = 1.0 - smoothstep(0.06, 0.3, hE);
-                    dg = 1.0 - smoothstep(0.0, 0.34, hE);
+                    // the dip's depth (gone at 0.34). V2.3 (lane): both also give way to the stride (sg: gone by walk 0.3),
+                    // as V2.2's own walk lowers the pelvis and leans the run: the dip and the idle terms are a standing pose;
+                    // and hE reads V2.2's hit flinch too (instanceAnim.z: its spine pitch tips the head as the aim does)
+                    float hE = abs(instanceAnim2.y) + 2.0 * abs(instanceAnim3.z) + 0.6 * abs(instanceAnim2.w) + abs(instanceAnim.z);
+                    float sg = 1.0 - smoothstep(0.05, 0.3, walk);
+                    float hg = (1.0 - smoothstep(0.06, 0.3, hE)) * sg;
+                    dg = (1.0 - smoothstep(0.0, 0.34, hE)) * sg;
                     // V2.3: the ready dip steadies the stance: the sway shrinks and the bob, lean, roll, nod and looking
-                    // round stop; the heavy and restless styles' wider sway gives way to the guard
-                    sway *= (1.0 + (0.8 * iHvy + 0.3 * iRst) * hg - 0.7 * iCoil - 0.6 * iPsd) * (1.0 - 0.6 * w11);
+                    // round stop; the heavy and restless styles' wider sway gives way to the guard. V2.3 (lane): every
+                    // change to the sway gives way to the stride too (V2.2's sway lifts a strafing body's pelvis)
+                    sway *= (1.0 + (0.8 * iHvy + 0.3 * iRst) * hg - (0.7 * iCoil + 0.6 * iPsd) * sg) * (1.0 - 0.6 * w11 * sg);
                     iKnee = (0.12 * iCoil + 0.09 * bn * iBnc) * still * hg;
                     iY = (0.012 * bn * iBnc + 0.008 * s23 * iFlt) * still * (1.0 - w11) * hg;
                     iSP = (0.014 * s23 * iDel - 0.05 * iCoil + 0.02 * iPsd) * still * (1.0 - w11) * hg;
@@ -18583,11 +18589,20 @@
         //      above the box's floor at aim pitch 0, 0.7 cm at -0.3; the dip about 1 cm at 0, the idle styles 3 cm or
         //      more; tests/bot-motion.test.js sweeps aim pitch -0.3..0.3, yaw, idle phase, the peek lean, every archetype
         //      and idle style);
-        //    strafe reversals (the lateral speed crossing +-0.8 m/s): a lean into the new way (0.11 rad, decaying) and a
-        //      0.12 s planted step (the stride phase held);
+        //      V2.3 (lane, review 1): the guard also reads V2.2's hit flinch (its spine pitch), and both the dip and the idle
+        //      terms give way to the stride (gone by walk 0.3): the dip and the idle styles are a standing pose, so a dip
+        //      that starts at a run (V2.2 turns 'cover' 0.3 m from the point at full speed) or in the 0.3 s after a reversal
+        //      while the bot still strafes holds code 11 with no depth until the bot slows; this block's own lean (the
+        //      reversal's and the stagger's) and the stagger's knee give, which V2.2 never draws, go through headGuard
+        //      (against V2.2's head at that moment; see there). So the drawn head stays inside its hit box wherever V2.2's
+        //      does in play too: tests/bot-motion.test.js also sweeps the hit reactions, the flinch, walking and this
+        //      block's own lean and knee give, and checks a seeded fight under fire tick by tick for every archetype;
+        //    strafe reversals (the lateral speed crossing +-0.8 m/s): a lean into the new way (0.11 rad, decaying; through
+        //      headGuard) and a 0.12 s planted step (the stride phase held);
         //    hits (onHit): a head snap and a leg buckle scaled by mass (armored x0.6) and a stagger that stacks with quick
         //      hits (0.45 head, 0.6 torso, 0.5 legs, x mass, up to 1.6, decaying at 2.8/s): a lean away from the shot and,
-        //      past 0.7, the knees giving;
+        //      past 0.7, the knees giving (both through headGuard: V2.3 (lane) the total lean kept within V2.2's peek lean,
+        //      0.13 rad, and the head no lower than V2.2's would be at that moment);
         //    reloads: after the archetype's magazine of shots (V2.2's MAGS), code 1 (the magazine bone drops and reseats)
         //      timed to end min(1.1 s, shot gap - 0.1 s) after the shot, the gap being shotDelay x the difficulty's
         //      multiplier (so it never runs into the next shot); a field of this block's record, e.reloading untouched;
@@ -18651,7 +18666,7 @@
             const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(), _yUp = new THREE.Vector3(0, 1, 0);
             const _u = new THREE.Vector3(), _c = new THREE.Color();
             const _R = new Float64Array(9), _Q = new Float64Array(9), _A = new Float64Array(9), _B = new Float64Array(9), _T = new Float64Array(3);
-            const stats = { windups: 0, releases: 0, casts: 0, reloads: 0, reloadMs: [], dips: 0, reversals: 0, hits: 0, deaths: [0, 0, 0, 0, 0], embers: 0, offResets: 0, tables: 0, liftMs: 0, geos: 0, clusters: 0, clusterMs: 0, deathsOff: 0 };
+            const stats = { windups: 0, releases: 0, casts: 0, reloads: 0, reloadMs: [], dips: 0, reversals: 0, hits: 0, deaths: [0, 0, 0, 0, 0], embers: 0, offResets: 0, tables: 0, liftMs: 0, geos: 0, clusters: 0, clusterMs: 0, deathsOff: 0, guarded: 0, cut: 0 };
             // V2.3: your velocity on the sim clock (for the 120 ms lead), and the identity state stepBots saw last
             const PV = { x: 0, z: 0, vx: 0, vz: 0, ok: false, was: false, dt: 0, kSnap: 0, kBuckle: 0, kStag: 0, kImp: 0, kV: 0, kW: 0, kR: 0, kLean: 0 };
 
@@ -18900,6 +18915,86 @@
                 } else if (EA._mine(e.animAction)) e.animAction = null;
             }
 
+            // V2.3 (lane): the head guard for this block's own values: the strafe reversal's lean (leanImp), the stagger's lean
+            // and its knee give. V2.2 never draws them, and EA_SHADER_POSE's guard reads only the summed lean and hit
+            // channels (V2.2's peek lean and leg buckle are in them too), so they are guarded here, against V2.2's own pose
+            // at the same moment: one scale s in [0, 1] for all three, the largest that keeps (1) the total lean within V2.2's
+            // own peek lean (LEAN22: the head's sides reach no further out of its hit box than V2.2's peek takes them) and
+            // (2) the drawn head's lowest point (the mirror: boneMatrix bone 2 over the head geometry's lower vertices) on or
+            // above the head proxy's floor wherever V2.2's head at that moment is, and no lower than V2.2's where it is not
+            // (V2.2's values: this tick's, with no idle style and no code 7-11). A bisection of 6 steps when the whole of
+            // them would not fit. Only while one of them is non-zero; reads only (the hit proxies and part geometry), no
+            // THREE object (the scratch matrix is made at load), no random draw
+            const LEAN22 = 0.13;
+            const HG = { geo: null, verts: null, leafGeo: null, floor: 1.6 };
+            const _gv22 = new Float32Array(12), _gv23 = new Float32Array(12), _gM = new THREE.Matrix4();
+            function guardGeo(e) {
+                const spec = enemyPartSpecs[1], leaf = e.leaves && e.leaves[1];
+                if (!spec || !spec.geometry || !leaf || !leaf.geometry) return false;
+                if (HG.geo !== spec.geometry) {
+                    // the head's lower vertices (within 0.25 m of its lowest: the lowest point for any head roll or pitch up
+                    // to 0.5 rad, or 0.9 rad front to back, is among them)
+                    const a = spec.geometry.attributes.position.array;
+                    let lo = Infinity, n = 0;
+                    for (let i = 1; i < a.length; i += 3) if (a[i] < lo) lo = a[i];
+                    for (let i = 1; i < a.length; i += 3) if (a[i] < lo + 0.25) n++;
+                    const P = new Float32Array(n * 3);
+                    for (let i = 0, j = 0; i < a.length; i += 3) if (a[i + 1] < lo + 0.25) { P[j++] = a[i]; P[j++] = a[i + 1]; P[j++] = a[i + 2]; }
+                    HG.geo = spec.geometry; HG.verts = P;
+                }
+                if (HG.leafGeo !== leaf.geometry) {
+                    // the head proxy's floor in the group's frame (the leaf sits at the group's origin, unrotated)
+                    const a = leaf.geometry.attributes.position.array;
+                    let lo = Infinity;
+                    for (let i = 1; i < a.length; i += 3) if (a[i] < lo) lo = a[i];
+                    HG.leafGeo = leaf.geometry; HG.floor = lo * leaf.scale.y + leaf.position.y;
+                }
+                return true;
+            }
+            function headLow(vals) {
+                const m = boneMatrix(vals, 2, _gM).elements, P = HG.verts;
+                let lo = Infinity;
+                for (let i = 0; i < P.length; i += 3) {
+                    const y = m[1] * P[i] + m[5] * P[i + 1] + m[9] * P[i + 2] + m[13];
+                    if (y < lo) lo = y;
+                }
+                return lo;
+            }
+            // v: this tick's values (EA._values: V2.2's, with this block's gesture codes); style: the idle style (1-8); lean:
+            // this block's lean (rad, + as V2.2's v[8]); knee: its knee give (<= 0, the hit channel's buckle side). Writes the
+            // guarded lean and knee give and the idle style into v; returns s
+            function headGuard(e, v, style, lean, knee) {
+                if ((lean === 0 && knee === 0) || !guardGeo(e)) {
+                    if (!(lean === 0 && knee === 0)) { v[8] += lean; if (knee < 0 && v[5] <= 0) v[5] = Math.min(v[5], knee); }
+                    v[9] += 20 * style;
+                    return 1;
+                }
+                stats.guarded++;
+                const l22 = v[8], h22 = v[5], i22 = v[9], gc = Math.floor(v[6] + 0.005);
+                _gv22.set(v);
+                if (gc >= 7) { _gv22[6] = 0; _gv22[7] = 0; }
+                const floor = Math.min(HG.floor, headLow(_gv22));
+                const fits = (s) => {
+                    _gv23.set(v);
+                    _gv23[8] = l22 + s * lean;
+                    if (knee < 0 && h22 <= 0) _gv23[5] = Math.min(h22, s * knee);
+                    _gv23[9] = i22 + 20 * style;
+                    return headLow(_gv23) >= floor;
+                };
+                let s = 1;
+                if (lean !== 0) s = Math.max(0, Math.min(1, (LEAN22 + (lean > 0 ? -l22 : l22)) / Math.abs(lean)));
+                if (!fits(s)) {
+                    let a = 0, b = s;
+                    for (let k = 0; k < 6; k++) { const c = (a + b) / 2; if (fits(c)) a = c; else b = c; }
+                    s = a > 0 && fits(a) ? a : 0;
+                }
+                if (s < 1) stats.cut++;
+                v[8] = l22 + s * lean;
+                if (knee < 0 && h22 <= 0) v[5] = Math.min(h22, s * knee);
+                v[9] = i22 + 20 * style;
+                return s;
+            }
+
             // V2.3: enhancedAnim._locomote's walk, run, direction and turning steps with its per-step rates made once (begin)
             // and square roots for its hypot: the same values, the stride direction's atan2 within 1e-5 rad (fatan2; identity
             // on only; V2.2's own function runs otherwise)
@@ -18976,11 +19071,12 @@
                     const iDel = isC(ist, 1), iCoil = isC(ist, 2), iBnc = isC(ist, 3), iHvy = isC(ist, 4);
                     const iFlt = isC(ist, 5), iRst = isC(ist, 6), iPsd = isC(ist, 7), iRhy = isC(ist, 8);
                     const s23 = Math.sin(idle * 2 / 3), bn = Math.abs(Math.sin(idle * 3));
-                    // V2.3: the head guard (EA_SHADER_POSE's hE, hg, dg)
-                    const hE = Math.abs(v[3]) + 2 * Math.abs(v[8]) + 0.6 * Math.abs(v[5]);
-                    const hg = 1 - ss(0.06, 0.3, hE);
-                    dg = 1 - ss(0, 0.34, hE);
-                    sway *= (1 + (0.8 * iHvy + 0.3 * iRst) * hg - 0.7 * iCoil - 0.6 * iPsd) * (1 - 0.6 * w11);
+                    // V2.3: the head guard (EA_SHADER_POSE's hE, hg, dg; V2.3 (lane): and its stride guard sg)
+                    const hE = Math.abs(v[3]) + 2 * Math.abs(v[8]) + 0.6 * Math.abs(v[5]) + Math.abs(v[10]);   // V2.3 (lane): + the flinch
+                    const sg = 1 - ss(0.05, 0.3, walk);
+                    const hg = (1 - ss(0.06, 0.3, hE)) * sg;
+                    dg = (1 - ss(0, 0.34, hE)) * sg;
+                    sway *= (1 + (0.8 * iHvy + 0.3 * iRst) * hg - (0.7 * iCoil + 0.6 * iPsd) * sg) * (1 - 0.6 * w11 * sg);   // V2.3 (lane): sg
                     iKnee = (0.12 * iCoil + 0.09 * bn * iBnc) * still * hg;
                     iY = (0.012 * bn * iBnc + 0.008 * s23 * iFlt) * still * (1 - w11) * hg;
                     iSP = (0.014 * s23 * iDel - 0.05 * iCoil + 0.02 * iPsd) * still * (1 - w11) * hg;
@@ -19432,11 +19528,9 @@
                     // the V2.3 values: the strafe and stagger lean, the stacked knee give, the idle style above the phase; a
                     // falling body has no idle style (V2.2's chain) and takes its death style's pose (deadBlend)
                     const v = e.eaV;
-                    if (!dead) {
-                        v[8] += m.leanImp + m.stagSide * 0.16 * Math.min(1, m.stag);
-                        if (m.stag > 0.7 && v[5] <= 0) v[5] = Math.min(v[5], -0.45 * (m.stag - 0.7));
-                        v[9] += 20 * m.style;
-                    } else deadBlend(e, m, v);
+                    // V2.3 (lane): the lean and knee give through headGuard (the drawn head kept to V2.2's at this moment)
+                    if (!dead) headGuard(e, v, m.style, m.leanImp + m.stagSide * 0.16 * Math.min(1, m.stag), m.stag > 0.7 ? -0.45 * (m.stag - 0.7) : 0);
+                    else deadBlend(e, m, v);
                     e.poseDirty = true;
                 },
                 // V2.3: a hit with Enhanced Animations on: mass-scaled snap and buckle, V2.2's shot direction, the stagger
@@ -19531,7 +19625,9 @@
                 _motion: stats,
                 _styleOf: styleOf,
                 _styles: STYLES.map((s) => s.name),
-                _boneMatrix: boneMatrix
+                _boneMatrix: boneMatrix,
+                // V2.3 (lane): the head guard on given values (tests: headGuard(e, v, style, lean, knee) -> s, v written)
+                _headGuard: headGuard
             });
         })();
         // ===== END V2.3 BLOCK BOTMOTION =====

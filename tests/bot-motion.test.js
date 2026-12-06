@@ -204,6 +204,16 @@ test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, 
         };
         for (const [code, variant] of [[7, 0], [7, 1], [8, 0], [9, 0], [9, 1], [10, 0]]) for (const ph of [0.3, 0.45, 0.56, 0.75]) headCase({ code, variant, ph, style: 2 }, vals(2, 7.3, code, ph + 2 * variant, 0.08, 0.25));
         for (let style = 1; style <= 8; style++) for (const code of [11, 0]) headCase({ code, variant: 0, ph: 0, style }, vals(style, style % 2 ? 7.3 : 13.9, code, 0, 0.08, 0.25));
+        // V2.3 (lane, review 1): the head where the guard acts (EA_SHADER_POSE's hg, dg and sg against the mirror's): the aim
+        // pitch +-0.2 and +-0.3, the peek lean 0.13, a head snap and a leg buckle (v[5] +-0.6), a hit flinch (v[10] 0.7) and a
+        // stride (v[1] 0.15 and 0.6), dipped (code 11) and at rest, for the styles whose idle terms move the head most
+        // (coiled and restless look round, deliberate and poised nod, bouncy bobs and flexes)
+        const GUARD = [{ 3: 0.2 }, { 3: -0.2 }, { 3: 0.3 }, { 3: -0.3 }, { 8: 0.13 }, { 5: 0.6 }, { 5: -0.6 }, { 10: 0.7 }, { 1: 0.15, 2: Math.PI / 2, 0: 1.2 }, { 1: 0.6, 2: 0, 0: 2.4 }];
+        for (const g of GUARD) for (const style of [1, 2, 3, 6, 7]) for (const code of [11, 0]) {
+            const v = vals(style, style % 2 ? 7.3 : 13.9, code, 0, 0.05, 0.25);
+            for (const k of Object.keys(g)) v[+k] = g[k];
+            headCase({ code, variant: 0, ph: 0, style, guard: JSON.stringify(g) }, v);
+        }
         // the rifle (bones 7 and 8) through the same check for the aim yaw and pitch the arms carry, for every idle style
         // (the arms take back the style's spine lean): the torso part drawn over the index range of its rifle pieces only
         // (receiver, barrel, stock, magazine, scope: contiguous)
@@ -269,12 +279,16 @@ test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, 
         window.updateEnemyAnimation = real;
         return { res, rifle, wb, arms, runs: runs.map((x) => [x.bone, x.start, x.end]) };
     });
+    // V2.3 (lane, review 1): the head IoU bound tightened from 0.93 to 0.98 (the mirror and the shader agree to 0.99 and
+    // more; a shader-only change to the guard, the dip's depth unguarded, say, measured 0.958), over the guard cases too
+    assert.ok(r.res.filter((c) => c.guard).length === 10 * 5 * 2, 'the head through every guard case');
     for (const c of r.res) {
         assert.ok(c.px > 150, `head drawn (${JSON.stringify(c)})`);
-        assert.ok(c.head >= 0.93, `code ${c.code}${c.variant ? 'b' : ''} at ${c.ph}, style ${c.style}: the mirror's head matches the shader's (IoU ${c.head})`);
+        assert.ok(c.head >= 0.98, `code ${c.code}${c.variant ? 'b' : ''} at ${c.ph}, style ${c.style}${c.guard ? ', guard case ' + c.guard : ''}: the mirror's head matches the shader's (IoU ${c.head})`);
         // the head stays in its 0.6 m hit box (centre 1.9 m): a drawn head about 0.3 m across moves at most 0.13 m down
-        // and 0.15 m out
-        assert.ok(c.drop <= 0.13 && Math.abs(c.fwd) <= 0.16 && Math.abs(c.side) <= 0.16, `code ${c.code} at ${c.ph}: the head stays in its box (${JSON.stringify(c)})`);
+        // and 0.15 m out (the guard cases carry V2.2's own aim, lean and reactions, which move V2.2's head as far: test 3
+        // bounds them against V2.2's head)
+        if (!c.guard) assert.ok(c.drop <= 0.13 && Math.abs(c.fwd) <= 0.16 && Math.abs(c.side) <= 0.16, `code ${c.code} at ${c.ph}: the head stays in its box (${JSON.stringify(c)})`);
     }
     // every code moves the head somewhere in its phases (the dip lowers it)
     for (const code of [7, 8, 9, 10, 11]) assert.ok(r.res.filter((c) => c.code === code).some((c) => c.moved > 0.08), `code ${code} moves the head`);
@@ -461,6 +475,125 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
                 }
             }
         }
+        // V2.3 (lane, review 1): the guard where V2.2's own pose tips the head, beyond the standing sweep above: (a) V2.2's
+        // hit reactions (v[5]: a head snap > 0, a leg buckle < 0) and its hit flinch (v[10]) with the aims and leans; (b) a
+        // walking body (v[1] 0.05..2 x the move direction 0, +-pi/2, pi x the stride phase): the dip and the idle terms give
+        // way to the stride, so a dip that starts at a run (V2.2 turns 'cover' 0.3 m from the point at full speed) or in
+        // the 0.3 s after a strafe reversal never takes the head lower; (c) this block's own lean and knee give (the strafe
+        // reversal's leanImp, the stagger's lean and knee give, which V2.2 never draws) through BOTMOTION's headGuard,
+        // against V2.2's head at that moment (V2.2's lean and reactions only): the head no lower than the proxy's floor or
+        // V2.2's head then (or the same V2.3 pose without them), the total lean within V2.2's own peek lean (0.13), and no
+        // further out of the proxy's sides than that pose or V2.2's head at its peek lean. (a) and (b) keep the rule above
+        // (V2.2's head over its idle cycle)
+        const HW = new THREE.Matrix4(), ho = [0, 0, 0, 0, 0], hpa = hp.array, hn = hp.count;
+        const H = (mesh, v) => {   // head() above without a vector per vertex (the same matrices, the same five numbers)
+            enhancedAnim._headMatrix(v, HM);
+            const m = HW.multiplyMatrices(mesh.matrixWorld, turn).multiply(HM).elements;
+            let y0 = Infinity, x1 = -Infinity, x0 = Infinity, z1 = -Infinity, z0 = Infinity;
+            for (let i = 0; i < hn; i++) {
+                const a = hpa[3 * i], b = hpa[3 * i + 1], c = hpa[3 * i + 2];
+                const x = m[0] * a + m[4] * b + m[8] * c + m[12], y = m[1] * a + m[5] * b + m[9] * c + m[13], z = m[2] * a + m[6] * b + m[10] * c + m[14];
+                if (y < y0) y0 = y; if (x > x1) x1 = x; if (x < x0) x0 = x; if (z > z1) z1 = z; if (z < z0) z0 = z;
+            }
+            ho[0] = y0; ho[1] = x1; ho[2] = x0; ho[3] = z1; ho[4] = z0;
+            return ho;
+        };
+        const g3 = { hitCases: 0, hitWorst: Infinity, hitAt: null, walkCases: 0, walkWorst: Infinity, walkAt: null, walkDipMax: 0,
+            xCases: 0, xWorst: Infinity, xAt: null, xLean: 0, xLeanAt: null, xSide: -Infinity, xSideAt: null, xCut: 0, xFull: 0, xMaxExtra: 0 };
+        const gv = new Float32Array(12), gw = new Float32Array(12), g0 = new Float32Array(12);
+        for (const arch of ['standard', 'rusher', 'armored', 'sniper']) {
+            activateEnemy(d, 6, 0, -8, arch);
+            d.mesh.rotation.set(0, 0, 0);
+            d.mesh.updateMatrixWorld(true);
+            const leaf = d.leaves[1];
+            leaf.updateMatrixWorld(true);
+            const pb = leaf.geometry.boundingBox.clone().applyMatrix4(leaf.matrixWorld);
+            const out1 = (q) => [q[1] - pb.max.x, pb.min.x - q[2], q[3] - pb.max.z, pb.min.z - q[4]];
+            // V2.2 at these values (no idle style, no code 7-11) over its idle cycle: its lowest point
+            const low22 = (base) => {
+                gw.set(base);
+                if (Math.floor(gw[6] + 0.005) >= 7) { gw[6] = 0; gw[7] = 0; }
+                let low = Infinity;
+                for (let k = 0; k < 12; k++) { gw[9] = k * 3 * 2 * Math.PI / 12; low = Math.min(low, H(d.mesh, gw)[0]); }
+                return low;
+            };
+            // (a) hit reactions and the flinch, standing
+            for (const aimP of [-0.3, -0.2, -0.06, 0, 0.106, 0.2, 0.3]) for (const aimY of [0, 0.45]) for (const lean of [0, 0.13]) for (const hit of [-1, -0.6, -0.3, 0, 0.3, 0.6, 1]) for (const fl of [0, 0.35, 0.7, 1]) {
+                gv.fill(0); gv[3] = aimP; gv[4] = aimY; gv[8] = lean; gv[5] = hit; gv[10] = fl;
+                const need = Math.min(0, low22(gv) - pb.min.y);
+                for (let style = 1; style <= 8; style++) for (let k = 0; k < 6; k++) {
+                    gv[9] = 20 * style + k * 3 * 2 * Math.PI / 6;
+                    for (const code of [0, 11]) {
+                        gv[6] = code ? 11.99 : 0;
+                        const m = H(d.mesh, gv)[0] - pb.min.y - need;
+                        g3.hitCases++;
+                        if (m < g3.hitWorst) { g3.hitWorst = m; g3.hitAt = [arch, aimP, aimY, lean, hit, fl, style, k, code]; }
+                    }
+                    gv[6] = 0;
+                }
+            }
+            // (b) walking: walk x direction x stride phase
+            for (const walk of [0.05, 0.1, 0.2, 0.3, 0.5, 1, 1.5, 2]) for (const dir of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) for (let pk = 0; pk < 6; pk++) for (const aimP of [-0.3, -0.126, 0, 0.106, 0.3]) for (const lean of [0, 0.13]) {
+                gv.fill(0); gv[0] = pk * Math.PI / 3; gv[1] = walk; gv[2] = dir; gv[3] = aimP; gv[4] = 0.25; gv[8] = lean;
+                const need = Math.min(0, low22(gv) - pb.min.y);
+                for (let style = 1; style <= 8; style++) for (let k = 0; k < 2; k++) {
+                    gv[9] = 20 * style + k * 3 * Math.PI + 0.7;
+                    gv[6] = 0;
+                    const rest = H(d.mesh, gv)[0];
+                    gv[6] = 11.99;
+                    const dip = H(d.mesh, gv)[0];
+                    gv[6] = 0;
+                    g3.walkCases++;
+                    const m = Math.min(rest, dip) - pb.min.y - need;
+                    if (m < g3.walkWorst) { g3.walkWorst = m; g3.walkAt = [arch, walk, +dir.toFixed(2), pk, aimP, lean, style, k]; }
+                    if (walk >= 0.3) g3.walkDipMax = Math.max(g3.walkDipMax, Math.abs(dip - rest));
+                }
+            }
+            // (c) this block's own lean and knee give through headGuard, against V2.2 at that moment
+            for (const aimP of [-0.3, -0.06, 0, 0.2]) for (const l22 of [-0.13, 0, 0.13]) for (const hit of [-0.6, 0, 0.6]) for (const fl of [0, 0.7])
+            for (const [walk, dir] of [[0, 0], [0.2, Math.PI / 2], [1, -Math.PI / 2]]) for (const code of [0, 11])
+            for (const [stag, side, imp] of [[0, 1, 0.11], [0, 1, -0.11], [0.6, 1, 0], [1.2, -1, 0], [1.6, 1, 0], [1.6, -1, 0.11]]) {
+                const lean = imp + side * 0.16 * Math.min(1, stag), knee = stag > 0.7 ? -0.45 * (stag - 0.7) : 0;
+                for (const style of [1, 2, 4, 7]) for (let k = 0; k < 2; k++) {
+                    gv.fill(0); gv[0] = 1.3 + k; gv[1] = walk; gv[2] = dir; gv[3] = aimP; gv[4] = 0.2; gv[8] = l22; gv[5] = hit; gv[10] = fl;
+                    gv[9] = k * 3 * Math.PI + 1.1;
+                    if (code) gv[6] = 11.99;
+                    // V2.2's head at that moment (this tick's values, no style, no code 7-11), the V2.3 pose without this
+                    // block's lean and knee give, then the guarded pose
+                    gw.set(gv); gw[6] = 0; gw[7] = 0;
+                    const r22 = H(d.mesh, gw)[0];
+                    g0.set(gv); g0[9] += 20 * style;
+                    const h0 = H(d.mesh, g0), r0 = h0[0], o0 = out1(h0);
+                    g0[8] = 0;
+                    const oUp = out1(H(d.mesh, g0));   // the same V2.3 pose upright (its idle terms as the guard leaves them)
+                    const s = V23.bots._headGuard(d, gv, style, lean, knee);
+                    const h = H(d.mesh, gv), hy = h[0], o = out1(h);
+                    // V2.2's head at its own peek lean (either way) with the knee give drawn (its leg buckle channel), at this
+                    // idle phase and over its idle cycle (test 3's rule for the sides), and the V2.3 pose without this block's values, upright or as it
+                    // was: the sides they reach
+                    const env = [0, 0, 0, 0];
+                    for (let j = 0; j < 4; j++) env[j] = oUp[j];
+                    for (const lp of [-0.13, 0.13]) for (let q6 = 0; q6 < 7; q6++) {
+                        gw.set(gv); gw[6] = 0; gw[7] = 0; gw[9] = q6 < 6 ? q6 * 3 * 2 * Math.PI / 6 : gv[9] - 20 * style; gw[8] = lp;
+                        const q = out1(H(d.mesh, gw));
+                        for (let j = 0; j < 4; j++) env[j] = Math.max(env[j], q[j]);
+                    }
+                    g3.xCases++;
+                    if (s >= 1) g3.xFull++; else g3.xCut++;
+                    g3.xMaxExtra = Math.max(g3.xMaxExtra, Math.abs(gv[8] - l22));
+                    const at = [arch, aimP, l22, hit, fl, walk, code, stag, side, imp, style, k, +s.toFixed(3)];
+                    const m = hy - Math.min(pb.min.y, r22, r0);
+                    if (m < g3.xWorst) { g3.xWorst = m; g3.xAt = at; }
+                    const lx = Math.max(Math.abs(gv[8]) - 0.13, -1 - gv[5]);   // (the knee give within V2.2's buckle, -1)
+                    if (lx > g3.xLean) { g3.xLean = lx; g3.xLeanAt = at; }
+                    for (let j = 0; j < 4; j++) {
+                        const over = o[j] - Math.max(0, o0[j], env[j]);
+                        if (over > g3.xSide) { g3.xSide = over; g3.xSideAt = at.concat([j]); }
+                    }
+                }
+            }
+        }
+        out.g3 = g3;
         d.isActive = false; d.hit = true; d.renderActive = false; d.mesh.visible = false;
         out.dipBox = dipBox;
         // a peek: moving out, no dip; stopped at the peek point, the dip
@@ -523,6 +656,19 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
     assert.ok(db.restFloor >= -1e-5, `so does every idle style's rest head (${JSON.stringify(db)})`);
     assert.ok(db.worstSide <= 0.005, `the dipped head reaches no further out of its hit box's sides than undipped or V2.2's own head (${JSON.stringify(db)})`);
     assert.ok(db.pelvis <= 0.08 && db.pelvisMin > 0.025, `the dip: the pelvis down at most 0.08 m, and more than 0.025 m in a level fight (${db.pelvisMin}, ${db.pelvis})`);
+    // V2.3 (lane, review 1): the guard's cases (a) to (c) (see the sweep)
+    const g3 = r.g3;
+    t.diagnostic(`guard: hits and flinch ${g3.hitCases} cases, worst ${(g3.hitWorst * 100).toFixed(2)} cm; walking ${g3.walkCases}, worst ${(g3.walkWorst * 100).toFixed(2)} cm; own lean and knee give ${g3.xCases} (${g3.xCut} cut, ${g3.xFull} whole), worst ${(g3.xWorst * 100).toFixed(2)} cm, sides ${(g3.xSide * 100).toFixed(2)} cm, largest lean drawn ${g3.xMaxExtra.toFixed(3)}`);
+    assert.equal(g3.hitCases, 4 * 7 * 2 * 2 * 7 * 4 * 8 * 6 * 2, 'every hit reaction and flinch case');
+    assert.ok(g3.hitWorst >= -1e-5, `under V2.2's hit reactions and flinch the head (dipped and at rest) stays inside its hit box wherever V2.2's does (${JSON.stringify([g3.hitWorst, g3.hitAt])})`);
+    assert.equal(g3.walkCases, 4 * 8 * 4 * 6 * 5 * 2 * 8 * 2, 'every walking case');
+    assert.ok(g3.walkWorst >= -1e-5, `walking, the head (dipped and at rest) stays inside its hit box wherever V2.2's does (${JSON.stringify([g3.walkWorst, g3.walkAt])})`);
+    assert.ok(g3.walkDipMax < 1e-4, `from walk 0.3 the dip is gone (${g3.walkDipMax})`);
+    assert.equal(g3.xCases, 4 * 4 * 3 * 3 * 2 * 3 * 2 * 6 * 4 * 2, 'every own-lean case');
+    assert.ok(g3.xWorst >= -1e-5, `this block's lean and knee give never take the head below the proxy's floor where V2.2's head at that moment is above it, nor below V2.2's (${JSON.stringify([g3.xWorst, g3.xAt])})`);
+    assert.ok(g3.xLean <= 1e-6, `the total lean stays within V2.2's peek lean, the knee give within its leg buckle (${JSON.stringify([g3.xLean, g3.xLeanAt])})`);
+    assert.ok(g3.xSide <= 0.005, `and reaches no further out of the proxy's sides than without them (upright or not) or V2.2's peek lean (${JSON.stringify([g3.xSide, g3.xSideAt])})`);
+    assert.ok(g3.xCut > 0 && g3.xFull > 0 && g3.xMaxExtra >= 0.1, `the guard cuts where it must and leaves the lean where there is room (${g3.xCut}, ${g3.xFull}, ${g3.xMaxExtra})`);
     // the drawn head (its geometry's box, posed by the mirror) keeps its centre inside the head hit box (0.6 m about
     // (0, 1.9, 0)) and moves at most 0.1 m down and 0.06 m sideways or forward from where it stands at rest
     const [x0, y0, z0, x1, y1, z1] = r.headBox, rest = r.headRest;
@@ -540,6 +686,84 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
     assert.ok(r.stagger.three > r.stagger.one * 2, `quick hits stack the stagger (${JSON.stringify(r.stagger)})`);
     assert.ok(Math.abs(r.stagger.lean) > 0.1 && r.stagger.knees < -0.1, `a stacked stagger leans and gives at the knees (${JSON.stringify(r.stagger)})`);
     assert.ok(r.settled[0] < 0.01 && Math.abs(r.settled[1]) < 0.02, `then it settles (${r.settled})`);
+    await programsNote(t);
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (lane, review 1): the head guard in play. A seeded fight with the deterministic driver (__det), Enhanced Animations
+// on, Bot Ability AI off (no windups: the dip, the idle styles, the strafe lean and the stagger), one bot engaging you at
+// 10 m for 1200 ticks per archetype: 600 as the review's probe ran them (no shot: it strafes, reverses, takes cover at a
+// run and dips), then 600 shot every 9 ticks (torso, every 5th time the legs, every 7th the head; its health kept up).
+// Each tick the drawn head (the mirror of the bot's values, posed as test 3 measures it) against V2.2's values of the
+// same tick (no idle style, no code 7-11, V2.2's lean and hit reaction): its lowest point stays on or above the head
+// proxy's floor wherever V2.2's head then (or over its idle cycle, test 3's rule) is, and no lower than V2.2's where not
+test('the drawn head in a seeded fight: every tick inside its hit box wherever V2.2\'s head at that tick is, and no lower than V2.2\'s where it is not (dips at a run, strafe reversals, the stagger under fire), for every archetype', { timeout: 600000 }, async (t) => {
+    const { evaluate, errors } = await page();
+    const r = await evaluate(() => {
+        const ai = game.botAbilityAI;
+        game.botAbilityAI = false;
+        const hg = enemyPartSpecs[1].geometry, hp = hg.attributes.position.array, hn = hg.attributes.position.count;
+        const turn = new THREE.Matrix4().makeRotationY(Math.PI), HM = new THREE.Matrix4(), W = new THREE.Matrix4();
+        let floorY = 0;
+        const headLow = (e, vv) => {   // the drawn head's lowest point over the head proxy's floor (m)
+            enhancedAnim._headMatrix(vv, HM);
+            const m = W.multiplyMatrices(e.mesh.matrixWorld, turn).multiply(HM).elements;
+            let lo = Infinity;
+            for (let i = 0; i < hn; i++) { const y = m[1] * hp[3 * i] + m[5] * hp[3 * i + 1] + m[9] * hp[3 * i + 2] + m[13]; if (y < lo) lo = y; }
+            return lo - floorY;
+        };
+        const M0 = Object.assign({}, V23.bots._motion);
+        const res = {};
+        const ref = new Float32Array(12);
+        try {
+            for (const arch of ['standard', 'rusher', 'armored', 'sniper']) {
+                __setup(4);
+                const e = enemyObjects[0];
+                activateEnemy(e, -11, 0, 4, arch);
+                e.hasSight = true; e.aiState = 'engage';
+                packEnemyBatches();
+                const o = res[arch] = { ticks: 0, bad: 0, worst: 0, at: null, dips: 0, dipRun: 0, dipRun0: 0, hits: 0, maxExtra: 0, below: 0, bad0: 0 };
+                __det((tick) => {
+                    for (let k = 0; k < 1200; k++) {
+                        if (k >= 600 && k % 9 === 4 && e.isActive) { e.health = 1e4; damageEnemyActor(e, 1, performance.now(), Date.now(), 'Vandal', k % 45 === 4 ? 'legs' : (k % 63 === 4 ? 'head' : 'torso')); o.hits++; }
+                        tick();
+                        if (!e.isActive || !e.eaV) continue;
+                        e.mesh.updateMatrixWorld(true);
+                        const leaf = e.leaves[1];
+                        leaf.updateMatrixWorld(true);
+                        const pb = leaf.geometry.boundingBox || (leaf.geometry.computeBoundingBox(), leaf.geometry.boundingBox);
+                        floorY = pb.min.y * leaf.matrixWorld.elements[5] + leaf.matrixWorld.elements[13];
+                        const v = e.eaV, code = Math.floor(v[6] + 0.005), st = Math.floor(v[9] / 20);
+                        ref.set(v); ref[9] = v[9] - 20 * st;
+                        if (code >= 7) { ref[6] = 0; ref[7] = 0; }
+                        ref[8] = e.eaLean; ref[5] = e.eaSnap >= e.eaBuckle ? e.eaSnap : -e.eaBuckle;
+                        const cur = headLow(e, v), r22 = headLow(e, ref);
+                        let cyc = Infinity;
+                        for (let q = 0; q < 12; q++) { ref[9] = q * 3 * 2 * Math.PI / 12; cyc = Math.min(cyc, headLow(e, ref)); }
+                        const lim = Math.min(0, r22, cyc);
+                        o.ticks++;
+                        if (cur < 0) o.below++;
+                        if (code === 11) { o.dips++; if (v[1] > 0.3) { o.dipRun++; if (k < 600) o.dipRun0++; } }
+                        o.maxExtra = Math.max(o.maxExtra, Math.abs(v[8] - e.eaLean));
+                        if (cur < lim - 1e-4) { o.bad++; if (k < 600) o.bad0++; if (cur - lim < o.worst) { o.worst = +(cur - lim).toFixed(4); o.at = [k, code, +v[1].toFixed(3), +v[8].toFixed(3), +e.eaLean.toFixed(3), +v[5].toFixed(3), +v[10].toFixed(3), e.aiState]; } }
+                    }
+                });
+            }
+        } finally {
+            game.botAbilityAI = ai;
+        }
+        const M1 = V23.bots._motion;
+        return { res, guarded: M1.guarded - M0.guarded, cut: M1.cut - M0.cut, reversals: M1.reversals - M0.reversals, dips: M1.dips - M0.dips };
+    });
+    for (const [arch, o] of Object.entries(r.res)) {
+        t.diagnostic(`${arch}: ${o.ticks} ticks, ${o.dips} dip ticks (${o.dipRun} at walk > 0.3, ${o.dipRun0} unshot), ${o.hits} hits, own lean drawn up to ${o.maxExtra.toFixed(3)} rad, head under the proxy floor ${o.below} ticks (V2.2's too)`);
+        assert.ok(o.ticks >= 1150, `${arch}: the bot stays up (${o.ticks})`);
+        assert.equal(o.bad, 0, `${arch}: the drawn head never below the proxy's floor where V2.2's head at that tick is above it, nor below V2.2's (${JSON.stringify(o)})`);
+        assert.ok(o.dipRun0 > 20 && o.hits > 60, `${arch}: the fight dips while still moving, unshot, then is shot (${JSON.stringify(o)})`);
+    }
+    t.diagnostic(`headGuard: ${r.guarded} guarded ticks, ${r.cut} cut; reversals ${r.reversals}`);
+    assert.ok(r.guarded > 0 && r.cut > 0 && r.reversals > 0, `the guard acted on the stagger and the strafe lean (${JSON.stringify(r)})`);
+    assert.ok(Object.values(r.res).some((o) => o.maxExtra >= 0.1), 'the stagger still leans where there is room');
     await programsNote(t);
     assert.deepEqual(errors, []);
 });
