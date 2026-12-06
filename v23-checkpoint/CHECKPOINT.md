@@ -23,7 +23,7 @@ limit, which resets **2026-12-11 13:00 UTC**. Nothing in this folder is game cod
 
 | File | Contents |
 |---|---|
-| `v23-branches.bundle` | All 26 local `v23-*` branches: every commit not already on origin/claude/brave-bohr-xhefb9. Prerequisite: commits on that branch. |
+| `v23-branches.bundle` | The 11 local `v23-*` branches with commits that are not on origin/claude/brave-bohr-xhefb9: v23-eng2, v23-laneint, v23-wp13, v23-wp14, v23-wp15, v23-wp16, v23-wp5m2, v23-wp7, v23-wp8m2, v23-wp10m2 and v23-wp11. The other 15 branches (epa, epb, epc, epint, gaps, gate, gate-partial1, hitch, hitch-partial1, wp3, wp4, wp5, wp6, wp9 and wp10) are already contained in origin's history; their tips are listed in section 4 if a name is ever needed (`git branch <name> <tip>`). Checked: the bundle verifies, and a fresh clone of the branch restores all 11 refs. |
 | `coord-docs.tar.gz` | The coordinator scratchpad `v23/`, as text: REQUEST.md (the user's request); DESIGN.md; DESIGN-extra.json; coord/notes.md (the full decision log); coord/approval/ (decisions.md with G1-G17, E1-E11, the M2 approval rulings and L1-L11; items.md; final/{duelists,initiators,controllers,sentinels}.js, the approved original looks, with all.js, the *-approvals.md files and SUMMARY.md; the cross-role analyzer in work/cross-6 and its m2-<role> copies); coord/briefs/*.md (role briefs); coord/boot-rand.js (the boot probe); coord/ep/result.json and coord/lane/result.json; epa/r3/static-draft. It also holds the role contact sheets: wp13/sheet, wp14/sheet and wp15/sheet, if present. |
 | `agent-results.tar.gz` | Every V2.3 workflow's journal results (`wf_*.json`: each agent's full structured return), the workflow result outputs (`w*.output`) and every workflow script (`scripts/*.js`). |
 
@@ -41,7 +41,7 @@ The archived documents use the old scratchpad prefix `/tmp/claude-0/-home-user-V
 Worktrees are recreated as needed with `git worktree add <dir> <branch>` followed by
 `ln -s <repo>/tests/node_modules <dir>/tests/node_modules`.
 
-## 4. Branch tips (local, all in the bundle)
+## 4. Branch tips (local; 11 in the bundle, 15 already on origin)
 
 | Branch | Tip | Last commit |
 |---|---|---|
