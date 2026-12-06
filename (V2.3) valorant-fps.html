@@ -12400,9 +12400,10 @@
         //   its marks on the decal pool's (performance.now), its particles on fxKit's.
         //
         // V2.3: how it works (design 11):
-        //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium the tone, marks (2 layers) and the release-key
-        //    lights; High (and Ultra, Cinematic) adds the frames (jambs) and lintel bands, the floor's contact shading and
-        //    pools, the plinths and props, 3-layer marks, the bot pops' lights and sparks and the signature particles.
+        //  - Tiers (applyVisualOverrides, H32.2): Low none of this; Medium the tone, marks (3 layers: V2.3 (lane, review 1),
+        //    Medium's 2 read as a faceted 16-gon at 3 m) and the release-key lights; High (and Ultra, Cinematic) adds the
+        //    frames (jambs) and lintel bands, the floor's contact shading and pools, the plinths and props, the bot pops'
+        //    lights and sparks and the signature particles.
         //    Design 11 put the frames, the floor, the pops' lights and the particles on Medium too; design 15's fallback
         //    ('anything over its share moves to High and up') moved the floor and the plinths to High after the builder's
         //    Medium A/B measured the polish over its 1% share, the pops' lights and the particles after the first review's
@@ -12435,8 +12436,8 @@
         //    noticed at the next tier change (the image identity) and gets .g again.
         //  - Marks (Classic only: High Fidelity draws its own and claims every item, so marks go when it is on): an ability
         //    item that abilityLook routes to its groundZone, blast or wall renderer, new by its stamp, gets a frost (ice,
-        //    slow) or scorch (fire, electric, concussive, toxic, cosmic) mark on the ground under it: 2 or 3 pool items of
-        //    about one size, at seeded rotations 45/n degrees apart (their overlap a 16- or 24-sided disc: round), tinted
+        //    slow) or scorch (fire, electric, concussive, toxic, cosmic) mark on the ground under it: 3 pool items of
+        //    about one size, at seeded rotations 15 degrees apart (their overlap a 24-sided disc: round), tinted
         //    (item.tint for the H32.4 colour line, valid while item.tintSeq equals its acquisition), held while the item is
         //    out (the same stamp: the layers' nextFadeAt is Infinity, so no frame gap, tab-away or hitch fades a live one)
         //    and 0.7 s after the watch sees it end (a blast 2.2 s), then faded by the pool's own fade (its real clock). At
@@ -12871,11 +12872,12 @@
                 }
                 return top;
             }
-            // V2.3: the layers of a mark (design 11 change 5: the 8-sided disc reads round): n of them (2 on Medium, 3 on High),
-            // all about the same size (no smaller core: its 8-sided edge showed plainly), each turned 45/n degrees from the
-            // one before (22.5 or 15) with a small seeded jitter. Where all n overlap they make a 16-sided (Medium) or
-            // 24-sided (High) disc, and the rim steps down through their points (n-1 layers, then one), so the edge reads
-            // round and soft. Each layer has its own tint lift (lighter frost, darker scorch).
+            // V2.3: the layers of a mark (design 11 change 5: the 8-sided disc reads round): n of them (3: V2.3 (lane, review
+            // 1) on Medium too, where 2 layers' 16-sided disc read faceted at 3 m; the cap below already counts 3 decals a
+            // mark), all about the same size (no smaller core: its 8-sided edge showed plainly), each turned 45/n degrees
+            // from the one before (15) with a small seeded jitter. Where all n overlap they make a 24-sided disc, and the
+            // rim steps down through their points (n-1 layers, then one), so the edge reads round and soft. Each layer has
+            // its own tint lift (lighter frost, darker scorch).
             const LAYERS = {
                 frost: { scale: [1, 0.98, 0.96], alpha: [0.2, 0.2, 0.2], lift: [0, 0.12, 0.3] },
                 scorch: { scale: [1, 0.98, 0.96], alpha: [0.34, 0.34, 0.34], lift: [0, -0.15, -0.35] }
@@ -12888,7 +12890,7 @@
                 const cap = Math.min(4, Math.floor((adaptiveSettings.maxDecals || 0) / 3));
                 if (cap < 1) return false;
                 while (S.marks.length >= cap) releaseMark(S.marks.shift());
-                const spec = LAYERS[kind], layers = S.tier >= 2 ? 3 : 2, now = performance.now();
+                const spec = LAYERS[kind], layers = 3, now = performance.now();   // V2.3 (lane): 3 on Medium too (was 2)
                 const m = { kind: kind, x: x, z: z, items: [], seqs: [], it: src || null, skind: skind || null, stamp: stamp, tail: tailMs };
                 const r = S.rng || (S.rng = V23.rand(0x41524e41));
                 const ang0 = r() * Math.PI * 2, step = (Math.PI / 4) / layers;   // 45/n degrees between layers

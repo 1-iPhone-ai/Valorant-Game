@@ -64,9 +64,9 @@ const SCREEN = () => {
     return { shot, look, diff, proj, lum };
 };
 
-// A mark's layers (V23.arena._state().markLayers[k]) make a round disc (design 11 change 5): n layers (2 on Medium, 3 on
-// High), all its own and tinted, each turned 45/n degrees from the first (within the seeded jitter), all about one size
-// (no small 8-sided core)
+// A mark's layers (V23.arena._state().markLayers[k]) make a round disc (design 11 change 5): n layers (3 on every tier: V2.3
+// (lane, review 1) Medium's 2 read as a faceted 16-gon at 3 m), all its own and tinted, each turned 45/n degrees from the
+// first (within the seeded jitter), all about one size (no small 8-sided core)
 const roundMark = (layers, n, what) => {
     assert.equal(layers.length, n, `${what}: ${n} layers (${JSON.stringify(layers)})`);
     assert.ok(layers.every((l) => l && typeof l.tint === 'number'), `${what}: every layer its own and tinted`);
@@ -320,7 +320,8 @@ test('frost and scorch marks in Classic: groundZone, blast and wall casts; withi
         await waitMade(m0.made + 1);
         const m = await marks();
         assert.ok(m.kinds.indexOf(kind) >= 0, `${key}: a ${kind} mark (${JSON.stringify(m.kinds)})`);
-        assert.ok(m.tinted >= 2 && m.tinted <= m.marks * 2, `${key}: 2 tinted pool items per mark on Medium (${m.tinted} for ${m.marks})`);
+        // V2.3 (lane, review 1): 3 layers a mark on Medium too (was 2)
+        assert.ok(m.tinted >= 3 && m.tinted <= m.marks * 3, `${key}: 3 tinted pool items per mark on Medium (${m.tinted} for ${m.marks})`);
         assert.ok(m.fx > m0.fx, `${key}: signature particles tried`);
         m0 = m;
     }
@@ -342,12 +343,12 @@ test('frost and scorch marks in Classic: groundZone, blast and wall casts; withi
         } finally { performance.now = real; }
     });
     assert.ok(hold.before.k >= 0 && hold.before.live === true, `the wall's mark, its wall still out (${JSON.stringify(hold.before)})`);
-    roundMark(hold.before.layers, 2, 'Medium frost');
+    roundMark(hold.before.layers, 3, 'Medium frost');   // V2.3 (lane): 3 layers on Medium (was 2)
     assert.ok(hold.before.layers.every((l) => l.fadeAt === 'hold'), 'held: no fade time while the wall is out');
     const alphas = (h) => h.layers && h.layers.map((l) => l && l.a);
     assert.deepEqual(alphas(hold.frames), alphas(hold.before), 'the layers keep their opacity through 3 s of frames');
     assert.deepEqual(alphas(hold.gap), alphas(hold.before), 'and through a 6 s gap between two frames');
-    // the wall ends (the game's own update, kit.clear): the tail (0.7 s, the second layer 140 ms later) starts at the
+    // the wall ends (the game's own update, kit.clear): the tail (0.7 s, each later layer 140 ms after the one before) starts at the
     // first watch that sees it gone, then the pool's fade takes the mark (the real clock stubbed again from there)
     await kit.clear(g);
     const fade = await g.evaluate(() => {
@@ -364,9 +365,11 @@ test('frost and scorch marks in Classic: groundZone, blast and wall casts; withi
     });
     if (fade.ended.k >= 0) {
         assert.equal(fade.ended.live, false, 'the wall is gone');
-        assert.ok(fade.ended.layers.every((l) => l === null || (typeof l.fadeAt === 'number' && l.fadeAt <= fade.t + 700 + 140 + 1)), `the tail started (${JSON.stringify(fade.ended.layers)})`);
+        // V2.3 (lane): layer j's tail 140 ms x j after the first (the bound per layer; it was 700 + 140 for both of Medium's 2)
+        assert.ok(fade.ended.layers.every((l, j) => l === null || (typeof l.fadeAt === 'number' && l.fadeAt <= fade.t + 700 + 140 * j + 1)), `the tail started (${JSON.stringify(fade.ended.layers)})`);
     }
-    // (0.7 s tail, 140 ms, then 0.2 / 0.05 steps of 200 ms: at most 2.3 s, 46 steps of 50 ms)
+    // (0.7 s tail, the last layer 2 x 140 ms later (V2.3 (lane): 3 layers), then 0.2 / 0.05 steps of 200 ms: about
+    // 1.8 s, at most 2.3 s, 46 steps of 50 ms)
     assert.ok(fade.gone && fade.steps <= 46, `the mark fades after the wall ends (${fade.steps} steps of 50 ms)`);
     m0 = await marks();
     // the cap: at most min(4, maxDecals / 3) marks, also with a lower decal setting
@@ -516,8 +519,8 @@ test('brief lights at release keys without a light of their own and at bot pops;
     assert.equal(p1.tier, 1);
     assert.equal(p1.lights, p0.lights, 'no pop light on Medium');
     assert.ok(p1.made >= p0.made + 1 && p1.kinds.indexOf('scorch:hazard') >= 0, `the armed mortar scorches (${JSON.stringify(p1.kinds)})`);
-    // its mark is held while the mortar burns, and fades after it ends: exactly the 0.7 s tail (the second layer 140 ms
-    // later) from the watch that sees it gone, then the pool's own steps (a stubbed real clock; game time stands still)
+    // its mark is held while the mortar burns, and fades after it ends: exactly the 0.7 s tail (each later layer 140 ms
+    // after the one before) from the watch that sees it gone, then the pool's own steps (a stubbed real clock; game time stands still)
     const tail = await g.evaluate(() => {
         const real = performance.now.bind(performance);
         let t = real();
@@ -542,7 +545,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
     });
     const alphas = (h) => h.layers && h.layers.map((l) => l && l.a);
     assert.ok(tail.held0.k >= 0 && tail.held0.live === true && tail.held0.layers.every((l) => l && l.fadeAt === 'hold'), `held while the mortar burns (${JSON.stringify(tail.held0)})`);
-    roundMark(tail.held0.layers, 2, 'Medium scorch');
+    roundMark(tail.held0.layers, 3, 'Medium scorch');   // V2.3 (lane): 3 layers on Medium (was 2)
     assert.deepEqual(alphas(tail.held1), alphas(tail.held0), 'the layers keep their opacity for 2 s of frames');
     assert.equal(tail.ended.live, false);
     assert.ok(tail.ended.layers.every((l, j) => typeof l.fadeAt === 'number' && Math.abs(l.fadeAt - (tail.t0 + 700 + 140 * j)) < 1e-6),
