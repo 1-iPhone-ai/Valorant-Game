@@ -18962,6 +18962,16 @@
                 }
                 return lo;
             }
+            // the pose at scale s (module state for the bisection, so a guarded tick allocates nothing): GS holds this tick's
+            // values, V2.2's lean, hit reaction and idle phase, this block's lean, knee give and style, and the floor
+            const GS = { v: null, l22: 0, h22: 0, i22: 0, lean: 0, knee: 0, style: 0, floor: 0 };
+            function fits(s) {
+                _gv23.set(GS.v);
+                _gv23[8] = GS.l22 + s * GS.lean;
+                if (GS.knee < 0 && GS.h22 <= 0) _gv23[5] = Math.min(GS.h22, s * GS.knee);
+                _gv23[9] = GS.i22 + 20 * GS.style;
+                return headLow(_gv23) >= GS.floor;
+            }
             // v: this tick's values (EA._values: V2.2's, with this block's gesture codes); style: the idle style (1-8); lean:
             // this block's lean (rad, + as V2.2's v[8]); knee: its knee give (<= 0, the hit channel's buckle side). Writes the
             // guarded lean and knee give and the idle style into v; returns s
@@ -18975,14 +18985,8 @@
                 const l22 = v[8], h22 = v[5], i22 = v[9], gc = Math.floor(v[6] + 0.005);
                 _gv22.set(v);
                 if (gc >= 7) { _gv22[6] = 0; _gv22[7] = 0; }
-                const floor = Math.min(HG.floor, headLow(_gv22));
-                const fits = (s) => {
-                    _gv23.set(v);
-                    _gv23[8] = l22 + s * lean;
-                    if (knee < 0 && h22 <= 0) _gv23[5] = Math.min(h22, s * knee);
-                    _gv23[9] = i22 + 20 * style;
-                    return headLow(_gv23) >= floor;
-                };
+                GS.v = v; GS.l22 = l22; GS.h22 = h22; GS.i22 = i22; GS.lean = lean; GS.knee = knee; GS.style = style;
+                GS.floor = Math.min(HG.floor, headLow(_gv22));
                 let s = 1;
                 if (lean !== 0) s = Math.max(0, Math.min(1, (LEAN22 + (lean > 0 ? -l22 : l22)) / Math.abs(lean)));
                 if (!fits(s)) {
@@ -18994,6 +18998,7 @@
                 v[8] = l22 + s * lean;
                 if (knee < 0 && h22 <= 0) v[5] = Math.min(h22, s * knee);
                 v[9] = i22 + 20 * style;
+                GS.v = null;
                 return s;
             }
 
