@@ -24,11 +24,16 @@
 // Modes: classic, agent, and agent-noreset: agent mode with BOTUTIL's per-life timer reset undone (onActivate's
 //   nextAbilityAt, dashUntil and nextTpAt = 0 in agent mode; the wrapper puts back what the bot had, as classic keeps
 //   it), to measure how much of agent mode's cast count that reset costs in a skirmish where bots die every few seconds.
+// V2.3 (lane, review 1): the bots' ability clocks the real-clock frames before the driver left behind (nextAbilityAt, nextTpAt,
+//   dashUntil, Enhanced Animations' eaAbil copy, tacticalDirector.lastBotAbilityCastAt) are reset when the driver takes
+//   over, in every mode, as same.js does (EP-C): agent-noreset's wrapper put back whatever a boot's real frames had written,
+//   so its row changed from run to run (one seed gave dmg/min 177.4 and 234.2). Each mode and seed now runs --repeat times
+//   (2 by default) and every row must match (wall time aside): the tool says which differ and exits 1.
 // --verbs c41 (default): the roster's bot.verbs as design 10 and the coordinator's C41 table give them (kayo, skye, fade,
 //   cypher flashPeek; sage, breach, gekko, tejo, deadlock, vyse, veto slowEntry; omen, viper, clove, harbor, astra, miks
 //   smokeChoke), through V23.core.resolve, as EP-A's verbsOf will; --verbs build: the build's own looks only.
 // Usage: NODE_PATH=tests/node_modules node tests/tools/bot-balance.js [--modes classic,agent,agent-noreset] [--seeds 20221,4242]
-//        [--minutes 5] [--verbs c41|build] [--out <file.json>]
+//        [--minutes 5] [--verbs c41|build] [--repeat 2] [--out <file.json>]
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
@@ -42,6 +47,7 @@ const SEEDS = arg('seeds', '20221,4242').split(',').map(Number);
 const MINUTES = +arg('minutes', 5);
 const VERBS = arg('verbs', 'c41');
 const OUT = arg('out', null);
+const REPEAT = Math.max(1, +arg('repeat', 2));   // V2.3 (lane): each mode and seed this many times; the rows must match
 const CHUNK = 1200;
 
 const C41 = { kayo: ['flashPeek'], skye: ['flashPeek'], fade: ['flashPeek'], cypher: ['flashPeek'],
@@ -123,6 +129,14 @@ const PAGE = (cfg) => {
     gameTime = T0; gameClock = T0;
     timingResetPending = true;
     for (const t of __timers) t.at = Math.min(t.at, T0);
+    // V2.3 (lane, review 1): the driver takes over: the bots' ability clocks the real-clock frames left (same.js's
+    // __resetBotClocks: 0 is 'never set' to tryCastBotAbility), in every mode, so agent-noreset's wrapper, which puts back
+    // what a bot had, puts back the same values in every run
+    for (const e of enemyObjects) {
+        e.nextAbilityAt = 0; e.nextTpAt = 0; e.dashUntil = 0;
+        if (typeof e.eaAbil === 'number') e.eaAbil = 0;
+    }
+    tacticalDirector.lastBotAbilityCastAt = 0;
     // the match: Wave on Ascent, gold, wingmen off, the mode
     tacticalEnhancements.toggleWingmanAI(false);
     if (game.mapPreset !== 'ascent') tacticalDirector.cycleMapPreset('ascent');
@@ -308,10 +322,20 @@ async function run(browser, mode, seed) {
 
 (async () => {
     const browser = await chromium.launch({ args: LAUNCH_ARGS });
-    const out = { build: path.basename(GAME), minutes: MINUTES, verbs: VERBS, runs: [] };
-    for (const seed of SEEDS) for (const mode of MODES) {
+    const out = { build: path.basename(GAME), minutes: MINUTES, verbs: VERBS, repeat: REPEAT, runs: [], repeats: [], mismatches: [] };
+    // V2.3 (lane): a row without its wall time (the rest must match between repeats)
+    const row = (r) => JSON.stringify(Object.assign({}, r, { wallS: undefined }));
+    for (const seed of SEEDS) for (const mode of MODES) for (let rep = 0; rep < REPEAT; rep++) {
         const r = await run(browser, mode, seed);
         r.mode = mode; r.seed = seed;
+        if (rep > 0) {
+            const first = out.runs.find((x) => x.mode === mode && x.seed === seed);
+            const same = row(first) === row(r);
+            out.repeats.push({ mode, seed, rep, same, wallS: r.wallS });
+            console.log(`${mode.padEnd(13)} seed ${seed}: repeat ${rep} ${same ? 'matches' : 'DIFFERS: dmg/min ' + r.dmgPerMin + ', ttk ' + r.ttkMean + ', kills ' + r.kills} [${r.wallS} s]`);
+            if (!same) out.mismatches.push({ mode, seed, rep, first: JSON.parse(row(first)), again: JSON.parse(row(r)) });
+            continue;
+        }
         out.runs.push(r);
         console.log(`${mode.padEnd(13)} seed ${seed}: dmg/min ${r.dmgPerMin} (${JSON.stringify(r.dmgBy)}), ttk ${r.ttkMean} s mean / ${r.ttkMedian} median (${r.ttkEpisodes}), ` +
             `kills/min ${r.killsPerMin}, your ttk ${r.yourTtkMean} s, flashed ${r.flashed} (${r.flashedS} s), slowed ${r.slowedS} s, hazards ${r.hazards} ${JSON.stringify(r.casts)}, ` +
@@ -334,4 +358,5 @@ async function run(browser, mode, seed) {
     console.log('summary', JSON.stringify(out.summary));
     if (OUT) fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
     await browser.close();
+    if (out.mismatches.length) { console.error(`rows differ between repeats: ${out.mismatches.map((m) => m.mode + ' seed ' + m.seed).join(', ')}`); process.exitCode = 1; }
 })().catch((e) => { console.error(e); process.exit(1); });

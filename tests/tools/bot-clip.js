@@ -19,7 +19,11 @@
 //                   the orb only on a bot whose agent has a built look: on a stub look it shows nothing.)
 //   --anim on|off   Enhanced Animations (game.userSettings.animDetail, through enhancedAnim.set; the game's default is
 //                   off): BOTMOTION draws a windup's arm gesture with it on, the windup orb (kit module 23) with it off.
-//                   Record the acceptance clip once with each: 'off' is what a player sees by default.
+//                   Record the acceptance clip once with each: 'off' is what a player sees by default. V2.3 (lane, review
+//                   1): the switch is made before Math.random is seeded: Enhanced Animations' first switch-on builds the
+//                   wingmen's rigs (three.js uuids: 80 draws), which put an 'on' clip's seeded stream 80 draws ahead of an
+//                   'off' one (its strafes differed from tick 1, its path from tick 130); now the two clips play the same
+//                   game and differ only in the pose drawn.
 //   --build-note s  a line saying where the build came from (for a scratch merge: the branches and commits merged);
 //                   it goes into clip.json's build record with the file's own identity (below).
 // The build: clip.json's 'build' names the game file the frames come from (its path, size, SHA-256 and git blob id,
@@ -78,8 +82,12 @@ function buildRecord(file) {
 const BUILD = buildRecord(GAME);
 
 // In the page: the stepped driver, the scene, the vantage and the event record
-const PAGE = () => {
+const PAGE = (anim) => {
     const S = window.__clip = { k: 0, events: [], T0: 0, el: 0, rows: [] };
+    // V2.3 (lane, review 1): Enhanced Animations as asked, before the seeded numbers (its first switch-on builds the wingmen's
+    // rigs: their uuids draw Math.random), so the stepped play is the same with it on and off (__scene's switch is then a
+    // no-op)
+    if (anim === 'on' || anim === 'off') { game.userSettings.animDetail = anim; enhancedAnim.set(anim === 'on'); }
     // the game's own frames stop (its next requestAnimationFrame is kept, never run): play is stepped from here
     window.requestAnimationFrame = () => 0;
     // the sound buffers made on first use take Math.random calls: made before the seeded numbers (as the tests do)
@@ -311,7 +319,7 @@ const PAGE = () => {
     const frames = async (n) => { const f0 = await page.evaluate(() => frameIndex); await page.waitForFunction(([f0, n]) => frameIndex >= f0 + n, [f0, n], { timeout: 120000, polling: 20 }); };
     await page.evaluate((q) => setQualitySettings(q), QUALITY);
     await frames(12);
-    await page.evaluate(PAGE);
+    await page.evaluate(PAGE, ANIM);   // V2.3 (lane): ANIM switched before the seed
     // only the 3D canvas and the flash's wash: every other element hidden (the HUD, the minimap, notifications)
     await page.evaluate(() => {
         renderer.domElement.setAttribute('data-clip', '1');
