@@ -33517,33 +33517,32 @@
             cx.add({ prim: 'rbox', size: [0.1, 0.07, 0.05], r: 0.01, at: [x, 1.42, z], bone: 1, slot: s });
             if (!cx.world) cx.add({ prim: 'rbox', size: [0.105, 0.015, 0.055], r: 0.004, at: [x, 1.42 + 0.035 + 0.0035, z], bone: 1, slot: 'dark' });
         })) throw new Error('V2.3 (WP14): tejoKit is taken');
-        // V2.3 (WP14): tejoBeacon (prop, hold handR, slot glow): a short marker beacon 0.31 m long held upright in the right fist
-        // (CO-2): its pole axis across the forearm (71 degrees off it, in the forearm's forward side; in the rest pose it points
-        // forward and down) so the 'ready' stance turns it plumb, lamp head up (STANCE), gripped 0.12 m above its flat dark
-        // foot, its lit head 0.17 m above the fist (below the chin in every clip): a dark pole
-        // cyl r 0.0125, a blunt trim lamp head cyl r 0.03 h 0.04 with a flat glow cap disc r 0.023 on its end and one glow band
-        // torus R 0.031 r 0.005 round it, a flat dark foot cyl r 0.022 h 0.012; no point, cone or fins at either end; never
-        // along the forearm. Show: the 'prop' node on the right forearm (cx.propNode); world: bone 4. Keeps clear of 'pointed,
-        // cone-headed, finned, rocket- or missile-shaped beacon', 'dark rod held level along the forearm (a pistol or flare-gun
-        // read)', 'drone prop' and 'missile-drone prop' (a blunt upright marker)
+        // V2.3 (WP14): tejoBeacon (prop, hold hip, slot glow): fix round 2 (critic A, the MVP): a short marker beacon 0.31 m
+        // long clipped upright at the LEFT hip, outside the belt (the map case is on the right hip), lamp head up; never in a
+        // hand, so no clip can raise it to the shoulder, lay it along a forearm or put it through an arm (C47). A dark pole
+        // cyl r 0.0125, a blunt trim lamp head cyl r 0.03 h 0.04 with a flat glow cap disc r 0.023 on its end and one glow
+        // band torus R 0.031 r 0.005 round it, a flat dark foot cyl r 0.022 h 0.012, and a small dark clip box between the
+        // pole and the belt (6 mm or more off the belt); no point, cone or fins at either end. Show: the 'prop' node
+        // (cx.propNode('hip'), the pelvis); world: bone 0. Keeps clear of 'pointed, cone-headed, finned, rocket- or
+        // missile-shaped beacon', 'lamp or beacon held in the throwing hand' and 'drone prop' (a blunt marker worn at the hip)
         if (!agentParts.define('tejoBeacon', function (cx, p, slot) {
-            // u: foot to head, the stance's up in the right forearm's rest frame (STANCE); sd: distance from the foot
-            const P = cx.propNode('handR'), c = P.at, o = P.o || {}, g = slot || 'glow';
-            const u = _wp14.unit([0.2441, -0.1712, -0.9545]), [A] = _wp14.perp(u, [1, 0, 0]), rot = _wp14.frame(u, A);
-            const at = (sd) => _wp14.along(c, u, sd - 0.12), add = (q) => cx.add(Object.assign(q, { bone: P.bone, rot: q.rot || rot }, o));
-            add({ prim: 'cyl', size: [0.022, 0.022, 0.012], seg: 12, at: at(0.006), slot: 'dark' });
-            add({ prim: 'cyl', size: [0.0125, 0.0125, 0.28], seg: 8, at: at(0.14), slot: 'dark' });
-            add({ prim: 'cyl', size: [0.03, 0.03, 0.04], seg: 14, at: at(0.29), slot: 'trim' });
-            add({ prim: 'cyl', size: [0.023, 0.023, 0.005], seg: 14, at: at(0.31 - 0.0005), slot: g });
-            add({ prim: 'torus', size: [0.031, 0.005], seg: [5, 16], at: at(0.29), rot: _wp14.frame(A, u), slot: g });
+            // x: outside the belt ring (waistW / 2 + 0.02) by 4.5 cm to the pole's axis; y: the foot's base
+            const P = cx.propNode('hip'), o = P.o || {}, g = slot || 'glow', D = cx.D, bx = D.waistW / 2 + 0.02, x = -(bx + 0.045), z = 0.04, y0 = 0.70;
+            const add = (q) => cx.add(Object.assign(q, { bone: P.bone }, o));
+            add({ prim: 'cyl', size: [0.022, 0.022, 0.012], seg: 12, at: [x, y0 + 0.006, z], slot: 'dark' });
+            add({ prim: 'cyl', size: [0.0125, 0.0125, 0.28], seg: 8, at: [x, y0 + 0.14, z], slot: 'dark' });
+            add({ prim: 'box', size: [0.022, 0.03, 0.016], at: [-(bx + 0.0205), y0 + 0.2, z], slot: 'dark' });
+            add({ prim: 'cyl', size: [0.03, 0.03, 0.04], seg: 14, at: [x, y0 + 0.29, z], slot: 'trim' });
+            add({ prim: 'cyl', size: [0.023, 0.023, 0.005], seg: 14, at: [x, y0 + 0.31 - 0.0005, z], slot: g });
+            add({ prim: 'torus', size: [0.031, 0.005], seg: [5, 16], at: [x, y0 + 0.29, z], rot: [Math.PI / 2, 0, 0], slot: g });
         })) throw new Error('V2.3 (WP14): tejoBeacon is taken');
         // V2.3 (WP14): Tejo slot, the Marker Spotter: a broad field spotter in a khaki work shirt with full sleeves under a green two-strap
         // harness and a plain short-brim khaki cap over a dark crop, a padded left shoulder, a closed binocular case on the left
-        // strap and a map case at the right hip; he holds a short marker beacon upright in his right fist, its blunt lamp head
+        // strap and a map case at the right hip; a short marker beacon is clipped upright at his left hip, its blunt lamp head
         // glowing cerise. Nothing on the back, nothing at the eyes or the mouth.
         defineAgentLook('tejo', {
             codename: 'Marker Spotter',
-            concept: 'A broad field spotter in a khaki work shirt with full sleeves under a green two-strap harness and a plain short-brim khaki cap, with a closed binocular case on the left strap and a map case at his right hip; he holds a short marker beacon upright in his right fist, its blunt lamp head glowing cerise.',
+            concept: 'A broad field spotter in a khaki work shirt with full sleeves under a green two-strap harness and a plain short-brim khaki cap, with a closed binocular case on the left strap and a map case at his right hip; a short marker beacon is clipped upright at his left hip, its blunt lamp head glowing cerise.',
             avoid: ['missile-drone prop', 'plate-carrier vest with many pouches', 'backpack launcher or missile pod', 'box pack on the back',
                 'handheld targeting tablet or screen', 'drone prop', 'grey beard', 'grey hair', 'heavyset older-veteran figure', 'sticky grenade prop',
                 'missiles or a missile salvo in a preview', 'wrist-mounted screen or tablet', 'two-hand tablet hold for the ultimate', 'blazer or tailored jacket',
@@ -33569,7 +33568,7 @@
             back: null,
             equipment: [{ m: 'beltPouches', at: 'belt', slot: 'trim' }, { m: 'medSatchel', at: 'hipR', slot: 'base' }, { m: 'tejoKit', at: 'chestL', slot: 'trim' }],
             gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
-            prop: { m: 'tejoBeacon', hold: 'handR', slot: 'glow' },
+            prop: { m: 'tejoBeacon', hold: 'hip', slot: 'glow' },
             motion: { tempo: 0.9, snap: 0.55, sway: 0.3, asym: 0.35 },
             idle: { style: 'poised', breath: [0.009, 4], shift: [6, 9], look: 0.4, hands: 'relaxed', tic: { clip: 'shakeOut', every: [6, 10] } },
             showroom: { intro: 'materialize', introMs: 1100, lockIn: 'pointOut', detail: ['chestL', 'hipR'] },
