@@ -7,8 +7,8 @@
 //    trigger frame measured, no first-use stall and no program over the watermark;
 //  - an event whose own precondition did not happen (a cast with no gesture, no new page or one not drawn, no killcam
 //    clip, no pose, highlights not one per frame, a round 1 with nothing unbuilt) fails; a control event is reported
-//    but not counted; design 15's upload bounds (the whole window and single frames) and design 2.5's staged budget are
-//    warnings, not verdicts;
+//    but not counted; design 15's upload bounds (V2.3 (E11a): the event's worst 3 frames in a row, not its total, and
+//    single frames) and design 2.5's staged budget are warnings, not verdicts;
 //  - the in-page measurement core (PRE_INIT and PAGE_LIB, run in a vm context against a stub page with perfTelemetry's
 //    own pairing): each row's interval and CPU, the baseline window, a task event's frame -1 and its task time, the
 //    chain (highlight round 1 straight after the open, its baseline before the chain), the staged builder's columns,
@@ -118,7 +118,9 @@ test('judge: the event must have happened; a control is not counted; uploads war
     assert.equal(ctl.control, true, 'the variant\'s respawn is a control');
     const up = hitch.judge(result({ bufferDataBytes: 400 * 1024, frames: [[0, 34, 6, 6, 200, 300 * 1024, 0, ''], [1, 34, 6, 6, 200, 100 * 1024, 0, '']] }), ARGS);
     assert.equal(up.pass, true, 'design 15\'s upload bound does not decide the verdict');
-    assert.match(up.warnings[0], /gl\.bufferData 400 KB in the event's frames, own 400 KB and staged builder 0 KB \(design 15: at most 256 KB per event\)/);
+    // V2.3 (E11a): the bound is read over the event's worst 3 frames in a row (here its two frames)
+    assert.match(up.warnings[0], /gl\.bufferData 400 KB in 3 frames in a row \(\+0 to \+2\), own 400 KB and staged builder 0 KB \(design 15: at most 256 KB over any 3 frames; the event's 2 frames: 400 KB, own 400 KB\)/);
+    assert.deepEqual(up.maxWindowBufferData, { bytes: 400 * 1024, staged: 0, at: 0 });
     assert.match(up.warnings[1], /over design 15's bound in 1 frame\(s\): \+0 300 KB \(own 300, staged builder 0; at most 256\)/);
     assert.deepEqual(up.maxFrameBufferData, { bytes: 300 * 1024, own: 300 * 1024, staged: 0, at: 0 });
     const od = hitch.judge(result({ kind: 'killcam', marks: [['clip', 104]], extra: { worldLodBuiltAtDeath: true }, bufferDataBytes: 400 * 1024 }), ARGS);
@@ -128,9 +130,19 @@ test('judge: the event must have happened; a control is not counted; uploads war
     // own 300 KB build is held to 512)
     const st = hitch.judge(result({ kind: 'killcam', marks: [['clip', 104]], extra: { worldLodBuiltAtDeath: true, onDemandFrames: [0] }, bufferDataBytes: 873 * 1024, stagedBufferDataBytes: 573 * 1024,
         frames: [[0, 34, 6, 6, 200, 300 * 1024, 0, 'killcam', 0, 0], [1, 34, 6, 6, 200, 573 * 1024, 0, '', 573 * 1024, 2.5]] }), ARGS);
-    assert.match(st.warnings[0], /873 KB in the event's frames, own 300 KB and staged builder 573 KB \(design 15: at most 512 KB per event with an on-demand build\)/);
+    assert.match(st.warnings[0], /873 KB in 3 frames in a row \(\+0 to \+2\), own 300 KB and staged builder 573 KB \(design 15: at most 512 KB over any 3 frames with an on-demand build; the event's 2 frames: 873 KB, own 300 KB\)/);
     assert.match(st.warnings[1], /in 1 frame\(s\): \+1 573 KB \(own 0, staged builder 573; at most 256\)$/);
     assert.equal(st.warnings.length, 2);
+    // V2.3 (E11a): an event longer than 3 frames is not capped as a whole: 8 frames of 80 KB (640 KB in all) keep every 3 in a
+    // row at 240 KB, no warning; at 100 KB a frame the worst 3 in a row, 300 KB, warn (named by its first frame); a frame with
+    // no row counts 0 (offsets 3 in a row, not 3 rows)
+    const fr = (kbs, offs) => kbs.map((k, i) => [offs ? offs[i] : i, 34, 6, 6, 200, k * 1024, 0, '', 0, 0]);
+    const long = hitch.judge(result({ kind: 'killcam', marks: [['clip', 104]], extra: {}, bufferDataBytes: 640 * 1024, frames: fr([80, 80, 80, 80, 80, 80, 80, 80]) }), ARGS);
+    assert.deepEqual([long.warnings, long.maxWindowBufferData.bytes], [[], 240 * 1024], 'an 8-frame event of 640 KB: 240 KB in any 3 frames in a row, no warning');
+    const heavy = hitch.judge(result({ extra: { started: true }, bufferDataBytes: 610 * 1024, frames: fr([100, 100, 110, 100, 100, 100]) }), ARGS);
+    assert.match(heavy.warnings.join(' | '), /gl\.bufferData 310 KB in 3 frames in a row \(\+0 to \+2\), .*the event's 6 frames: 610 KB/, 'the worst window, the first one found');
+    const gap = hitch.judge(result({ extra: { started: true }, bufferDataBytes: 360 * 1024, frames: fr([120, 120, 120], [0, 1, 3]) }), ARGS);
+    assert.deepEqual([gap.maxWindowBufferData.bytes, gap.warnings.filter((w) => /3 frames in a row/.test(w)).length], [240 * 1024, 0], 'offsets 0, 1 and 3: no 3 in a row hold 360 KB');
     // V2.3: the staged builder's time over design 2.5's budget plus one unit (2 x budget), with its longest unit
     const sb = hitch.judge(result({ frames: [[0, 34, 6, 6, 200, 0, 0, '', 0, 5.9, 0, 3, 3.2], [1, 34, 16, 16, 200, 0, 0, '', 0, 12.1, 0, 3, 9.4], [2, 34, 6, 6, 200, 0, 0, '', 0, 0, 0, null, null]] }), ARGS);
     assert.deepEqual(sb.stagedOver, [[1, 12.1, 3, 9.4]], '5.9 ms is within 2 x 3 ms, 12.1 ms is not');
@@ -546,7 +558,7 @@ test('the in-page core: rows, the baseline, a task event\'s frame -1 and task ti
     const jh = hitch.judge(h, { baseline: 4 });
     assert.equal(jh.pass, true, jh.fails.join('; '));
     assert.deepEqual(jh.stagedOver, [[0, 7.5, 3, 6.5]]);
-    assert.match(jh.warnings.join(' | '), /821 KB in the event's frames, own 520 KB and staged builder 301 KB/);
+    assert.match(jh.warnings.join(' | '), /821 KB in 3 frames in a row \(\+0 to \+2\), own 520 KB and staged builder 301 KB/);
     assert.match(jh.warnings.join(' | '), /\+0 300 KB \(own 0, staged builder 300; at most 256\), \+2 520 KB \(own 520, staged builder 0; at most 512\)/);
     assert.match(hitch.eventLine(Object.assign(jh, { label: 'highlights round 1', load1: 0 })), /round 1: staged queue 3 at its start .*2 agent\(s\) unbuilt; built in their highlight frame \(design 2\.5\): omen; built by the staged builder meanwhile: 1/);
 });

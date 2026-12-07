@@ -453,9 +453,16 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             const e = __bot(), out = {};
             const cc = characterController;
             e.mesh.position.set(cc.position.x + 6, 0, cc.position.z - 4);
-            const run = (kind, hz) => {
+            // V2.3 (E11, fix round; review 1): the warnings run on a context clock that moves on by one render quantum
+            // (128 frames) at every read, as a loaded machine's clock can between two voices built in one task. Read once
+            // per event (E11f), the span stays 0.3 s exactly; read per voice (before E11f), it widens by a quantum a voice on
+            // every run, not only under load (the instance getter is removed after the event)
+            const run = (kind, hz, tick) => {
                 __take();
-                if (hz) V23.audio.botCue(e, kind, hz); else V23.audio.botCue(e, kind);
+                const ctx = tick ? soundFX.ensureContext() : null;
+                let reads = 0;
+                if (ctx) { let t = ctx.currentTime; const q = 128 / ctx.sampleRate; Object.defineProperty(ctx, 'currentTime', { configurable: true, get() { reads++; t += q; return t; } }); }
+                try { if (hz) V23.audio.botCue(e, kind, hz); else V23.audio.botCue(e, kind); } finally { if (ctx) delete ctx.currentTime; }
                 // the event's schedule as the spy saw it: from the first gain automation to the last one's end (an
                 // envelope's final ramp, or a curve's start plus its length), in context seconds
                 let t0 = Infinity, t1 = -Infinity;
@@ -470,18 +477,18 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
                 const voices = tr.voices.length;
                 const envs = g.filter((n) => n.k === 'gain' && n.to.length && n.to.every((d) => typeof d === 'number' && g[d].k === 'gain' && g[d].to.some((x) => typeof x === 'number' && (g[x].k === 'panner' || g[x].k === 'filter'))));
                 return { kind, ev: tr.ev, voices, panners: panners.length, pos: panners.length ? panners[0][0].pos : null, envOnBus: envs.length, dest: g.filter((n) => n.to.includes('dest')).map((n) => n.k), agent: tr.agent,
-                    lens: tr.voices.map((v) => [+v.at.toFixed(4), +v.dur.toFixed(4)]), span: t1 > t0 ? +(t1 - t0).toFixed(4) : null };
+                    lens: tr.voices.map((v) => [+v.at.toFixed(4), +v.dur.toFixed(4)]), span: t1 > t0 ? +(t1 - t0).toFixed(4) : null, reads, tick: !!ctx };
             };
             out.cast = run('cast.smoke');
             out.windup = run('windup.smoke');
-            out.warnFlash = run('windup.flash');
+            out.warnFlash = run('windup.flash', null, true);
             const hz = { x: cc.position.x + 1.5, y: 0.07, z: cc.position.z - 1, type: 'mortar' };
-            out.arm = run('arm.mortar', hz);
+            out.arm = run('arm.mortar', hz, true);
             out.hz = [hz.x, hz.y + 0.6, hz.z].map((v) => +v.toFixed(3));
-            out.sig = run('sig.smokeChoke');
+            out.sig = run('sig.smokeChoke', null, true);
             // V2.3 (M2): a 'sig.<k>' is driven by its kind string alone (agent mode's verbs and the contract's kinds): each
             // the warning sting; a kind outside the contract's (below) makes no node and no event
-            out.sigs = ['sig.flash', 'sig.smoke', 'sig.mortar', 'sig.sonar', 'sig.teleport', 'sig.flashPeek', 'sig.slowEntry', 'sig.constructor'].map((k) => run(k));
+            out.sigs = ['sig.flash', 'sig.smoke', 'sig.mortar', 'sig.sonar', 'sig.teleport', 'sig.flashPeek', 'sig.slowEntry', 'sig.constructor'].map((k) => run(k, null, true));   // V2.3 (M2 base): on ENG's moving clock too
             // every windup and cast of the contract's utility kinds plays (BOTUTIL's protocol: flash, sonar, mortar, smoke,
             // teleport): the windup voice (the flash's: the warning sting) and the 2-voice cast layer
             out.kinds = [];
@@ -554,18 +561,21 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             assert.equal(x.ev, 'warn', `${x.kind}: the warning sting`);
             assert.equal(x.voices, 3, `${x.kind}: 3 voices`);
             // 300 ms in all (design 12.3, open decision 7): every voice ends by 0.3 s and the last one at it, each at least
-            // 0.2 s long; and the spied envelopes (what the context plays) span 0.3 s: exactly, since M2 schedules every
-            // voice of an event from one time base (before, each voice read ctx.currentTime, and a slow main thread
-            // stretched a sting to 0.309 s)
+            // 0.2 s long; and the spied envelopes (what the context plays) span 0.3 s: exactly, whatever the machine's load,
+            // since M2 schedules every voice of an event from one time base (WP10's S.base; ENG's E11f per-call t0 folded
+            // into it at the M2 base merge). Before, each voice read ctx.currentTime, and a slow main thread stretched a
+            // sting to 0.309 s (it was held to 0.3 s + 6 ms and still failed at load 15-19)
             const ends = x.lens.map((v) => v[0] + v[1]);
             assert.ok(ends.every((t) => t <= 0.3 + 1e-6) && Math.abs(Math.max.apply(null, ends) - 0.3) < 1e-6, `${x.kind}: the sting ends at 0.3 s (voices [at, dur] ${JSON.stringify(x.lens)})`);
             assert.ok(x.lens.every((v) => v[1] >= 0.2 && v[0] >= 0), `${x.kind}: each voice 0.2-0.3 s (${JSON.stringify(x.lens)})`);
             assert.ok(x.span !== null && x.span >= 0.29 && x.span <= 0.3 + 0.006, `${x.kind}: the scheduled envelopes span ${x.span} s (0.3 s)`);
             assert.ok(Math.abs(x.span - 0.3) < 1e-6, `${x.kind}: the scheduled envelopes span exactly 0.3 s from the event's one time base (${x.span})`);
+            assert.ok(x.tick && x.reads >= 1, `${x.kind}: run on the moving clock (${x.reads} reads)`);
+            assert.ok(x.span !== null && Math.abs(x.span - 0.3) <= 1e-4, `${x.kind}: the scheduled envelopes span ${x.span} s on a clock that moves at every read (0.3 s, from one clock reading)`);
         }
         assert.deepEqual(r.arm.pos, r.hz, 'the mortar sting is placed at the hazard');
         assert.deepEqual(r.occluded, { lp: 1, panners: 1 }, 'occluded: one low-pass and one panner for the event');
-        console.log(`# CUES bot ${r.agent}: cast ${r.cast.voices} voices, windup ${r.windup.voices}, warnings ${r.warnFlash.voices}/${r.arm.voices}/${r.sig.voices}, sig.<k> ${r.sigs.map((x) => x.kind.slice(4) + ' ' + x.voices).join('/')}, windup/cast kinds ${r.kinds.map((x) => x.kind + ' ' + x.voices).join(' ')}, one panner each; unknown kinds ${Object.keys(r.unknown).length} silent; warning spans ${r.warnFlash.span}/${r.arm.span}/${r.sig.span} s, on a moving clock (${r.slowReads} reads) ${r.slow.map((x) => x.span).join('/')} s, voices [at, dur] ${JSON.stringify(r.warnFlash.lens)}`);
+        console.log(`# CUES bot ${r.agent}: cast ${r.cast.voices} voices, windup ${r.windup.voices}, warnings ${r.warnFlash.voices}/${r.arm.voices}/${r.sig.voices}, sig.<k> ${r.sigs.map((x) => x.kind.slice(4) + ' ' + x.voices).join('/')}, windup/cast kinds ${r.kinds.map((x) => x.kind + ' ' + x.voices).join(' ')}, one panner each; unknown kinds ${Object.keys(r.unknown).length} silent; warning spans ${r.warnFlash.span}/${r.arm.span}/${r.sig.span} s (clock reads ${r.warnFlash.reads}/${r.arm.reads}/${r.sig.reads}, a quantum each), on a moving clock (${r.slowReads} reads) ${r.slow.map((x) => x.span).join('/')} s, voices [at, dur] ${JSON.stringify(r.warnFlash.lens)}`);
     });
 
     // ---- surface steps -------------------------------------------------------------------------------------------
