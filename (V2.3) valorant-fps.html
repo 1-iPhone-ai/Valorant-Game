@@ -35044,6 +35044,15 @@
             // V2.3 (E7): linemanTurn's body yaw at t s: a quarter turn (90 degrees) eased to 0 between 0.2 and 0.75 s (one
             // function, so a sample allocates nothing)
             const _quarterTurn = (x) => 1.5708 * (1 - _EASE((x - 0.2) / 0.55, 0.55));
+            // V2.3 (M2 integration, WP16 review defect 1): the folded arms of the unfold intro and the crossed fists of the
+            // guardPlant MVP sweep through a prop held in a hand or at the hip (killjoy, deadlock, veto, tejo: hundreds to
+            // thousands of prop-body crossings). While the clip's arm weight w is in play the prop node is stowed (hidden;
+            // it shows again at the clip's ends, where w is 0). Allocation-free once the pose holds a 'prop' node; only the
+            // V2.3 motion (identity on) samples these clips
+            function _stowProp(o, look, w) {
+                const h = look && look.prop && look.prop.hold;
+                if (w > 0.02 && (h === 'handR' || h === 'handL' || h === 'hip')) _nodeOf(o, 'prop')[7] = 0;
+            }
             const INTROS = {
                 // V2.3: Sage: six jade shards orbit the chest (r 0.45), converge over 900 ms between and above the cupped hands
                 // (the look's prop point) while the glow rises from 0 to 0.9, lock into the lattice at 1.0 s with a glass chime,
@@ -35088,7 +35097,7 @@
                 platesSettle: { ms: 900, fn: (o, look, t, id) => { _settlePlates(o, id, 0.1, t, 0.06); } },
                 dropIn: { ms: 900, fn: (o, look, t) => { const f = Math.min(1, t / 0.4); o.root[1] += 0.4 * (1 - f * f); const land = Math.sin(Math.PI * Math.max(0, Math.min(1, (t - 0.4) / 0.4))); o.root[1] -= 0.07 * land; _add3(o, _BONE.thR, 0.35 * land, 0, 0); _add3(o, _BONE.thL, 0.35 * land, 0, 0); _add3(o, _BONE.shR, -0.6 * land, 0, 0); _add3(o, _BONE.shL, -0.6 * land, 0, 0); _add3(o, _BONE.spine, -0.15 * land, 0, 0); } },
                 spinUp: { ms: 1000, fn: (o, look, t) => { o.root[3] -= Math.PI * 2 * (1 - _EASE(t / 0.9, 0.7)); } },
-                unfold: { ms: 1000, fn: (o, look, t) => { const f = _EASE(t / 0.8, 0.4); const c = _CARRY.folded; for (let b = 3; b <= 6; b++) for (let d = 0; d < 3; d++) o.bones[b * 3 + d] *= f; _armA(o, 'R', c.R, 1 - f); _armA(o, 'L', c.L, 1 - f); } },
+                unfold: { ms: 1000, fn: (o, look, t) => { const f = _EASE(t / 0.8, 0.4); const c = _CARRY.folded; for (let b = 3; b <= 6; b++) for (let d = 0; d < 3; d++) o.bones[b * 3 + d] *= f; _armA(o, 'R', c.R, 1 - f); _armA(o, 'L', c.L, 1 - f); _stowProp(o, look, 1 - f); } },
                 materialize: { ms: 1100, fn: (o, look, t) => { o.glow = t < 0.6 ? 1.8 * _smooth(0, 0.6, t) : 1.8 - 0.8 * _smooth(0.6, 1.1, t); o.scale = 0.96 + 0.04 * _smooth(0, 1.0, t); } },
                 // V2.3 (E7): two shared rows (additive: contract v1), generic motion only (no ability, emote or signature pose of
                 // any existing character), pure functions of t (interruptible: no state outside o, nothing allocated, no event).
@@ -35131,7 +35140,7 @@
                 heroStance: { ms: 2500, fn: (o, look, t) => { const w = _smooth(0, 0.6, t) * (1 - _smooth(2.2, 2.5, t)); _arm(o, 'R', -0.1, 0.5, 1.5, -1.2, w); _arm(o, 'L', -0.1, 0.5, 1.5, -1.2, w); _add3(o, _BONE.head, 0.08 * w, 0, 0); if (w > 0.3) { o.hands.L = 'fist'; o.hands.R = 'fist'; } } },
                 scanHorizon: { ms: 2500, fn: (o, look, t) => { const w = _smooth(0, 0.5, t) * (1 - _smooth(2.2, 2.5, t)); _arm(o, 'R', 1.9, 0.3, 2.0, 0.5, w); _add3(o, _BONE.head, 0, 0.5 * Math.sin(t * 1.6) * w, 0); if (w > 0.3) o.hands.R = 'flat'; } },
                 gatherHands: { ms: 2500, fn: (o, look, t) => { const w = _smooth(0, 0.8, t) * (1 - _smooth(2.2, 2.5, t)); _arm(o, 'R', 0.7, -0.1, 1.0, 0.8, w); _arm(o, 'L', 0.7, -0.1, 1.0, 0.8, w); o.glow = 1 + 0.5 * w; if (w > 0.3) { o.hands.L = 'cup'; o.hands.R = 'cup'; } } },
-                guardPlant: { ms: 2500, fn: (o, look, t) => { const w = _smooth(0, 0.6, t) * (1 - _smooth(2.2, 2.5, t)); _add3(o, _BONE.thR, 0, 0, 0.12 * w); _add3(o, _BONE.thL, 0, 0, -0.12 * w); _arm(o, 'R', 0.6, -0.15, 1.5, 0.9, w); _arm(o, 'L', 0.6, -0.15, 1.4, 0.9, w); if (w > 0.3) { o.hands.L = 'fist'; o.hands.R = 'fist'; } } }
+                guardPlant: { ms: 2500, fn: (o, look, t) => { const w = _smooth(0, 0.6, t) * (1 - _smooth(2.2, 2.5, t)); _add3(o, _BONE.thR, 0, 0, 0.12 * w); _add3(o, _BONE.thL, 0, 0, -0.12 * w); _arm(o, 'R', 0.6, -0.15, 1.5, 0.9, w); _arm(o, 'L', 0.6, -0.15, 1.4, 0.9, w); if (w > 0.3) { o.hands.L = 'fist'; o.hands.R = 'fist'; } _stowProp(o, look, w); } }
             };
             // V2.3: the clip's length in seconds for a look: slot clips are a fixed 1.1 s (the ultimate's 1.6 s), tempo warps
             // the gesture inside it (_warp); intros, lock-ins and MVP poses have their own lengths
