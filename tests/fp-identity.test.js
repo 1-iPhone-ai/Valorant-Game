@@ -657,7 +657,7 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
         const st = V23.fp.state;
         for (const id of budgetAgents) {
             agentSystem.selectAgent(id);
-            const look = V23.core.resolve(id), rows = [], onOff = [], glow = [];
+            const look = V23.core.resolve(id), rows = [], onOff = [], glow = [], glow1 = [];
             const P = look.palette, lin = __lin(P.glow ? P.glow.c : 0);
             let max = -99, at = '', maxOO = -99, atOO = '';
             const take = (label, r) => { rows.push(label + ' ' + r.d); if (r.d > max) { max = r.d; at = label + ' (' + r.what + ')'; } };
@@ -679,6 +679,8 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
                     const lab = label + (ps ? '@' + p : '');
                     take(lab, __budget());
                     if (o.glow && st.hand2.visible && P.glow) glow.push([lab, glowOn(castFX.sleeve), glowOn(st.hand2Fore)]);
+                    // V2.3 (Q13): the one-hand views (the casting hand alone up), for a look with no two-hand gesture
+                    else if (o.glow && castFX.active && castFX.group.visible && !st.hand2.visible && P.glow) glow1.push([lab, glowOn(castFX.sleeve)]);
                     // at mid gesture: the whole viewmodel pass, identity on minus off, the same frozen frame
                     if (o.mid !== undefined && Math.abs(p - o.mid) < 1e-9) {
                         const oo = __onOff(pose);
@@ -708,13 +710,13 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
             const oneSlot = ['c', 'q', 'e'].find((sl) => !two(sl)), twoSlot = ['c', 'q', 'e'].find((sl) => two(sl));
             for (const ea of [false, true]) for (const w of ['pistol', 'rifle']) {
                 const pre = (ea ? 'ea-' : '') + w + '-ads';
-                if (oneSlot) view(w, pre + '-cast-' + oneSlot, cast('cast', oneSlot), [0.05, 0.3, 0.5], { ads: true, ea, mid: 0.3 });
+                if (oneSlot) view(w, pre + '-cast-' + oneSlot, cast('cast', oneSlot), [0.05, 0.3, 0.5], { ads: true, ea, mid: 0.3, glow: true });
                 if (twoSlot) view(w, pre + '-cast-' + twoSlot + '[2h]', cast('cast', twoSlot), [0.05, 0.3, 0.5], { ads: true, ea, mid: 0.3, glow: true });
                 view(w, pre + '-ult[2h]', cast('ult', 'x'), [0.15, 0.5, 0.8], { ads: true, ea, mid: 0.5, glow: true });
             }
             view('rifle', 'ea-mantle', (p) => { enhancedAnim.set(true); cc.mantleT = p; eaFP.offKind = 'mantle'; eaFP.offW = 1; eaFP.offT = 0.2; }, [0.2, 0.6], { ea: true });
             cc.mantleT = -1; eaFP.offKind = null; eaFP.offW = 0; enhancedAnim.set(false); castFX.hide();
-            out[id] = { max, at, rows, maxOO, atOO, onOff, glow, two: st.two, type: look.gloves.type, glowRun: !!P.glow && V23.fp._arm(id).cf.L.userData.lv[0].some((g) => g.materialIndex === 2) };
+            out[id] = { max, at, rows, maxOO, atOO, onOff, glow, glow1, twoHand: ['c', 'q', 'e', 'x'].some((sl) => look.gestures[sl] && two(sl)), two: st.two, type: look.gloves.type, glowRun: !!P.glow && V23.fp._arm(id).cf.L.userData.lv[0].some((g) => g.materialIndex === 2) };
         }
         game.adsActive = false; game.adsProgress = 0;
         return out;
@@ -727,12 +729,17 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
         assert.ok(b.onOff.filter((r) => !/out of view/.test(r)).length >= 8, `${id}: on minus off compared in enough views (${b.onOff.join(', ')})`);
         // two-hand gestures keep the look's glow slot on the wrist module: both wrists for a fingerless agent (+6 holds
         // both hands' every run), the cast hand's for a gloved one
-        if (b.glowRun) {
+        // V2.3 (Q13, decisions.md): a look with no two-hand gesture (phoenix, waylay) is not skipped: the same assertion
+        // runs on the views where its wrist glow is drawn, the casting hand's one-hand gestures
+        if (b.glowRun && b.twoHand) {
             assert.ok(b.glow.length > 0, `${id}: two-hand views seen`);
             for (const [lab, castGlow, h2Glow] of b.glow) {
                 assert.ok(castGlow, `${id} ${lab}: the cast hand's wrist keeps its glow`);
                 if (b.two) assert.ok(h2Glow, `${id} ${lab}: hand2's wrist keeps its glow`);
             }
+        } else if (b.glowRun) {
+            assert.ok(b.glow1.length > 0, `${id}: one-hand views seen (no two-hand gesture in the look, Q13)`);
+            for (const [lab, castGlow] of b.glow1) assert.ok(castGlow, `${id} ${lab}: the cast hand's wrist keeps its glow (one-hand view)`);
         }
     }
     if (budget.sage) assert.ok(budget.sage.glowRun && budget.sage.glow.length >= 10, `Sage's jade ampoules checked in her two-hand views (${budget.sage.glow.length})`);
