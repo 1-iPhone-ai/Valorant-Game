@@ -44359,6 +44359,12 @@
                 // the material already holds it, so nothing is set)
                 const wallHex = abilityLook.liveHex('neon', 0x00f5d4);
                 if (lane.wallMat.color.getHex() !== wallHex) lane.wallMat.color.setHex(wallHex);
+                // V2.3 (M3): the walls' core reads the look's glow too. Added (V2.2's blend) over a lit map wall, a glow with
+                // any red (the mint 0x6af0c8) clips every channel and the wall's face and core render white; with identity on
+                // the walls blend over the scene at the same opacity, so their colour is the glow. Identity off (and on, for a
+                // look with no glow) keeps V2.2's additive blend: nothing changes on that path (the check is a no-op at boot)
+                const wallBlend = wallHex !== 0x00f5d4 ? THREE.NormalBlending : THREE.AdditiveBlending;
+                if (lane.wallMat.blending !== wallBlend) lane.wallMat.blending = wallBlend;
 
                 soundFX.neonSlide();
                 showNotification("FAST LANE DEPLOYED! Dual 20m Bio-Electric Firewalls Block Sight & Shock Hostiles (35 DPS)!", 1800);
