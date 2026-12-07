@@ -1000,10 +1000,14 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
         tacticalDirector.tryCastBotAbility(e, gameNow() + 54321, 12, 0, 1, 1, 0);
         abilityLook.botDash = od;
         out.dash = [got.length, got[0] === gameNow()];
-        // the flash: owner, ability id, a fresh caster record; the orb starts at the hand; V2.2's colour (stub look)
+        // the flash: owner, ability id, a fresh caster record; the orb starts at the hand; the bot look's glow. Stub-era update (M2):
+        // this expected V2.2's 0xfbbf24 while every look was a stub; every look is built now, so the orb takes the resolved look's
+        // glow (the stub case keeps V2.2's colour and is checked as stubTint below)
         let hz = cast(e);
+        const eL = V23.core.resolve(e.agentId);
+        const eHex = eL && !eL.stub && eL.palette && eL.palette.glow ? eL.palette.glow.c : 0xfbbf24;
         out.flash = [hz.type, hz.owner === e, hz.abilityId, hz.caster.enemy === e, hz.caster.slot === e.slot, hz.caster.generation === e.generation,
-            hz.orbMesh.position.length() > 1, JSON.stringify(col(hz)) === JSON.stringify(lin(0xfbbf24))];
+            hz.orbMesh.position.length() > 1, JSON.stringify(col(hz)) === JSON.stringify(lin(eHex)), !eL || !eL.stub];
         // a built look tints the orb with its glow; a stub look keeps V2.2's colour
         const realResolve = V23.core.resolve;
         try {
@@ -1143,7 +1147,7 @@ test('classic: mid-windup cancelWindups, the mortar caster, the botDash clock, p
         return out;
     });
     assert.deepEqual(r.dash, [1, true], 'botDash ages on game time');
-    assert.deepEqual(r.flash, ['flash', true, 'bot.flash', true, true, true, true, true]);
+    assert.deepEqual(r.flash, ['flash', true, 'bot.flash', true, true, true, true, true, true], 'the orb takes the built look\'s glow');
     assert.equal(r.tint, true, 'a built look tints the flash orb with its glow');
     assert.equal(r.stubTint, true, 'a stub look keeps V2.2\'s colour');
     assert.deepEqual(r.smoke, ['smoke', true, true, 3.4], 'the smoke: half the caster\'s glow, lobbed from the hand at V2.2\'s scale');
