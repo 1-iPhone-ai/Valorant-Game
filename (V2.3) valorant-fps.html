@@ -33215,14 +33215,155 @@
             bot: { pool: 'sniper', kit: [12, 13], accent: 'glow', verbs: ['flashPeek'] },
             mvp: 'gatherHands'
         });
+        // V2.3 (WP16): chamberRangefinder (head gear; custom gear is called with slot trim): a slim gunmetal bar (0.075 x 0.014 x
+        // 0.012 m) on bone 2 lying along the flat side of the close crop behind the LEFT ear, its inner face 3 mm off the hair,
+        // tipped 0.1 rad from horizontal, its top at y 1.93 (below 2.0); a small glow window (1.2 x 0.6 cm) set into its outer
+        // face toward the back end, pushed in slot glow (dropped on the world tier). No tip light, nothing forward of the ear or
+        // at the temple, nothing over the crown and no band joining it (the Sage pilot's ear-and-crown piece); not a glasses arm
+        // ('thick rectangular glasses or any lens in front of the eyes') and not upright ('antenna or upright rod on the head')
+        if (!agentParts.define('chamberRangefinder', function (cx, p, slot) {
+            const s = slot || 'trim', c = [-(0.153 + 0.003 + 0.006), 1.915, 0.0675], r = [-0.1, 0, 0], w = _wp16.ap(_wp16.m(r), [0, 0, 0.0175]);
+            cx.add({ prim: 'box', size: [0.012, 0.014, 0.075], at: c, rot: r, bone: 2, slot: s });
+            cx.add({ prim: 'box', size: [0.002, 0.006, 0.012], at: [c[0] - 0.0065, c[1] + w[1], c[2] + w[2]], rot: r, bone: 2, slot: 'glow', tiny: true });
+        })) throw new Error('V2.3 (WP16): chamberRangefinder is taken');
+        // V2.3 (WP16): chamberSpiritLevel (prop, hold hip): a steel spirit level clipped at the right hip on the pelvis (the
+        // 'prop' node, parent 0, pivot [0.3, 0.88, 0.05]; bone 0 on the world tier), lying level with its length front to back
+        // along the side of the hip: a rounded trim body (0.024 x 0.028 x 0.09 m), its inner face 3.8 cm outside the pelvis
+        // shell; a dark window (1.6 x 0.4 x 6 cm) 1 mm proud of its top face; a pale radium vial in it (a closed glow cylinder r
+        // 0.005, 5 cm long, along the level, half sunk: 3 mm clear of the window's long walls and 5 mm of its ends); a short dark
+        // clip up its inner face toward the belt, its top 1.3 cm under the belt ring (the prop clears the body by 6 mm, C47).
+        // No round case, lid, dial, ring, hands or chain ('watch, pocket watch or any timepiece'); nothing gold; nothing
+        // gun-shaped (its length runs along the hip, not out from it: 'gold firearm or gun-shaped prop'); not a lathe on bone 0
+        if (!agentParts.define('chamberSpiritLevel', function (cx) {
+            const P = cx.propNode('hip'), c = P.at, o = P.o || {}, A = (spec) => cx.add(Object.assign(spec, { bone: P.bone }, o));
+            A({ prim: 'rbox', size: [0.024, 0.028, 0.09], r: 0.006, at: [c[0], c[1], c[2]], slot: 'trim' });
+            A({ prim: 'box', size: [0.016, 0.004, 0.06], at: [c[0], c[1] + 0.013, c[2]], slot: 'dark', tiny: true });
+            A({ prim: 'cyl', size: [0.005, 0.005, 0.05], seg: 8, at: [c[0], c[1] + 0.015, c[2]], rot: [Math.PI / 2, 0, 0], slot: 'glow' });
+            A({ prim: 'box', size: [0.004, 0.077, 0.016], at: [c[0] - 0.0085, c[1] + 0.0435, c[2]], slot: 'dark' });
+        })) throw new Error('V2.3 (WP16): chamberSpiritLevel is taken');
+        // V2.3 (WP16): Chamber slot, the Rangefinder Marksman: a tall, upright marksman in an asymmetric garnet enamel chest plate with
+        // three gunmetal ribs over a warm-charcoal undersuit, a close dark crop and a flat gunmetal rangefinder bar behind the left
+        // ear; a long slim case on the back, plain gunmetal wrist bands, belt pouches, and a steel spirit level with a pale radium
+        // vial clipped at the right hip. No timepiece, no gold, no glasses and nothing rising behind the head.
+        defineAgentLook('chamber', {
+            codename: 'Rangefinder Marksman',
+            concept: 'A tall, upright long-range marksman in an asymmetric garnet enamel chest plate with three gunmetal ribs over a warm-charcoal undersuit, close-cropped dark hair and a flat gunmetal rangefinder bar lying behind the left ear; a long slim case rides on the back, plain gunmetal bands sit at the wrists, and a steel spirit level with a pale radium vial is clipped at the right hip.',
+            avoid: ['tailored suit', 'glasses', 'gold pistol', 'combed-over or slicked-back hair',
+                'thick rectangular glasses or any lens in front of the eyes', 'waistcoat with a shirt and tie', 'gold watch on the wrist',
+                'gold chain across the front', 'glowing circuit-trace marks on the face or arms', 'gold firearm or gun-shaped prop',
+                'blue, white and gold scheme', 'cream and gold scheme', 'gold rings, anchors or rounds in preview effects', 'two-hand rifle-aim pose',
+                'watch-check pose (forearm raised across the chest, wrist turned to the face)', 'one-handed aim with a beam or shot from the hand',
+                'green or black-and-green outfit under a green glow', 'antenna or upright rod on the head',
+                'full-turn twirl or spin flourish (suave entrance)', 'long pole, barrel or rod rising behind the head (slung-rifle or antenna read)',
+                'watch, pocket watch or any timepiece (wrist, belt, chain or prop)',
+                'archery bracer or forearm guard (a bow read beside the long back case)', 'any lens, plate or device in front of or beside one eye',
+                'a codename that is another game\'s character name'],
+            rig: 'tall', height: 1.04, shoulderScale: 0.98, hips: 0.96,
+            stance: { kind: 'square', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x8a183a, r: 0.5, m: 0.1 }, under: { c: 0x26222a, r: 0.85 }, trim: { c: 0x7d8288, r: 0.35, m: 0.7 },
+                dark: { c: 0x121614, r: 0.6 }, skin: { c: 0xc48e6a, r: 0.6 }, glove: { c: 0x2a2622, r: 0.6 },
+                glow: { c: 0xd4ffb8, e: 0xa6e88a, ei: 0.9 }, hair: { c: 0x1a1410, r: 0.6 } },
+            head: { hair: 'crop', gear: ['chamberRangefinder'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'plastron', slot: 'base', p: { asym: true } }, { m: 'underSuit', slot: 'under' }, { m: 'boot.hightop', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'instrumentCase', slot: 'dark' },
+            equipment: [{ m: 'beltPouches', at: 'belt', slot: 'dark' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'chamberSpiritLevel', hold: 'hip', slot: 'trim' },
+            motion: { tempo: 0.9, snap: 0.9, sway: 0.2, asym: 0.25 },
+            idle: { style: 'poised', breath: [0.007, 4.6], shift: [8, 12], look: 0.35, hands: 'relaxed', tic: { clip: 'headSnap', every: [6, 9] } },
+            showroom: { intro: 'dropIn', introMs: 900, lockIn: 'nodSquare', detail: ['head', 'hipR'] },
+            gestures: { c: 'palmPlace', q: 'palmPush.low', e: 'fingerSnap', x: 'twoHandChannel.down', e2: 'fistPull' },
+            previews: {},
+            fp: { sleeve: 'under', cuff: 'base', glove: 'glove', wrist: 'band' },
+            sound: { family: 'click', wave: 'triangle', base: 2093, intervals: [0, 12, 24], noise: { type: 'highpass', f: 7000, q: 2 },
+                attack: 0.001, tail: 0.18, shimmer: 0.3, sub: 0, footwear: 'boot' },
+            bot: { pool: 'sniper', kit: [11, 14], accent: 'glow', verbs: [] },
+            mvp: 'guardPlant'
+        });
+        // V2.3 (WP16): deadlockRigging (at 'belt', slot trim), two pieces: (a) on bone 1, two hemp suspender straps (4 cm wide,
+        // 8 mm thick, in trim) at x +-0.22, each in straight pieces that follow the smock's closed shells 1 cm or more out
+        // (waist, the chest shell's rounded lower edge, the chest), up the yoke's front, over its rounded top edge in two
+        // chords (1.8 mm clear) and across its top 6 mm up, then the same pieces down the back (clear of the cable drum's ends);
+        // (b) on bone 0, three steel carabiners (torus R 0.022, tube 0.005, in trim: the figure draws no dark on bone 0) hanging
+        // flat against the left side of the smock's skirt. No harness inside the smock, nothing glows ('glowing wire net or mesh
+        // on the body or prop'), no X of straps ('X-shaped wire barrier motif': the straps run straight up and down, front and
+        // back), not a lathe on bone 0
+        if (!agentParts.define('deadlockRigging', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', t = 0.03, fz = D.chestD / 2 + t, wz = D.chestD * 0.45 + t, yk = D.chestD / 2 + 0.035;
+            // a strap piece from a to b (y, z) at x, its thickness facing out of the y-z plane's normal to the piece
+            const seg = (x, a, b) => {
+                const dy = b[0] - a[0], dz = b[1] - a[1];
+                return cx.add({ prim: 'box', size: [0.04, Math.hypot(dy, dz), 0.008], at: [x, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2], rot: [Math.atan2(dz, dy), 0, 0], bone: 1, slot: s });
+            };
+            const ro = 0.045 + 0.004 + 0.006, yc = 1.575 + 0.005, zc = yk - 0.045, arc = (k, sz) => [yc + ro * Math.sin(k * Math.PI / 4), sz * (zc + ro * Math.cos(k * Math.PI / 4))];
+            for (const x of [-0.22, 0.22]) for (const sz of [-1, 1]) {
+                const zw = sz * (wz + 0.014), zf = sz * (fz + 0.014);
+                seg(x, [1.02, zw], [1.19, zw]);
+                seg(x, [1.19, zw], [1.26, zf]);
+                seg(x, [1.26, zf], [yc, zf]);
+                seg(x, [yc, zf], arc(1, sz));
+                seg(x, arc(1, sz), arc(2, sz));
+                if (sz > 0) seg(x, arc(2, -1), arc(2, 1));
+            }
+            // the carabiners: the skirt's left panel at the hip (the smock's skirt: an ellipse rx = hipW / 2 + 0.03, panels 2.6
+            // cm thick, flared 0.12 rad), each ring flat against it 4 mm out
+            const sx = -(D.hipW / 2 + 0.03 + 0.013 + 0.01 + 0.009);
+            for (let k = 0; k < 3; k++) cx.add({ prim: 'torus', size: [0.022, 0.005], seg: [5, 14], at: [sx, 0.955 - (k === 1 ? 0.012 : 0), -0.06 + k * 0.058], rot: [0, Math.PI / 2, 0], bone: 0, slot: s });
+        })) throw new Error('V2.3 (WP16): deadlockRigging is taken');
+        // V2.3 (WP16): deadlockTensionSpool (prop, hold handL): a dark flanged hand spool held under the left fist (its centre
+        // 4 cm under the grip point) with its axle upright (flanges level, like a small capstan in the fist): a dark core (r 0.03, 6 cm), hemp rope wound on it (trim, r
+        // 0.036: 6 mm proud of the core), two dark flanges (r 0.048, 6 mm thick, their inner faces 3.5 mm clear of the rope's
+        // ends), a short rigid rope stub (trim, r 0.006, 8 cm) leaving the drum level toward the front, and one warm glow
+        // tension mark, a thin band on the upper flange's front edge (not a round pip). No glowing rope, net or mesh ('glowing
+        // wire net or mesh on the body or prop'); held still (no motion of its own); about 330 vertices
+        const _DL_RI = [-1.8913, 0.5367, 0.2851];   // the left forearm in the stance { wide, centre, ready }
+        if (!agentParts.define('deadlockTensionSpool', function (cx) {
+            const P = cx.propNode('handL'), F = [0, 0.2, 0], A = (prim, size, d, r, slot, x) => _wp16.part(cx, P, _DL_RI, F, prim, size, [d[0], d[1] - 0.04, d[2]], r, slot, x);
+            A('cyl', [0.03, 0.03, 0.06], [0, 0, 0], null, 'dark', { seg: 12 });
+            A('cyl', [0.0365, 0.0365, 0.042], [0, 0, 0], null, 'trim', { seg: 14 });
+            for (const k of [-1, 1]) A('cyl', [0.048, 0.048, 0.006], [0, k * 0.0275, 0], null, 'dark', { seg: 16 });
+            A('cyl', [0.006, 0.006, 0.08], [0.03, 0, -0.04], [Math.PI / 2, 0, 0], 'trim', { seg: 6 });
+            A('box', [0.016, 0.004, 0.0035], [0, 0.0275, -0.04925], null, 'glow');
+        })) throw new Error('V2.3 (WP16): deadlockTensionSpool is taken');
+        // V2.3 (WP16): Deadlock slot, the Rigging Warden: a heavy, wide-set rigger in a grey canvas smock with full sleeves, a padded half
+        // helm and a dark padded yoke; hemp-rope suspenders and three steel carabiners at the belt, a cable drum wound with hemp
+        // rope on the back, matching leather rigger gloves, and a flanged hand spool under the left fist with a short rope stub
+        // and one warm tension light. No fur, no mechanical arm, no glowing net.
+        defineAgentLook('deadlock', {
+            codename: 'Rigging Warden',
+            concept: 'A heavy, wide-set rigger in a grey canvas smock with full sleeves, a padded half helm and a dark padded yoke, hemp-rope suspenders and three steel carabiners at the belt, a cable drum wound with hemp rope on the back and matching leather rigger gloves on both hands; the left hand holds a flanged hand spool with a short rope stub and one warm tension light.',
+            avoid: ['white arctic fur suit', 'prosthetic arm', 'fur-trimmed hood or collar', 'one mechanical or robotic arm',
+                'shoulder-length light blonde hair', 'white, grey and ice-blue scheme', 'glowing wire net or mesh on the body or prop',
+                'X-shaped wire barrier motif', 'wire cocoon shapes', 'arm held out straight and braced like a weapon',
+                'orange-trimmed grey heavy outfit', 'antenna, whip, rod or upright pole rising behind the head (in the show and on every bot tier)',
+                'boxing hand wraps or bandaged hands with bare fingertips', 'any lens, plate or device in front of or beside one eye',
+                'a codename that is another game\'s character name'],
+            rig: 'heavy', height: 1.02, shoulderScale: 1.1, hips: 1.05,
+            stance: { kind: 'wide', weight: 'centre', carry: 'ready' },
+            palette: { base: { c: 0x6e7a86, r: 0.85, m: 0 }, under: { c: 0x2b3036, r: 0.85 }, trim: { c: 0xb89a62, r: 0.8, m: 0 },
+                dark: { c: 0x16191c, r: 0.6 }, skin: { c: 0xf0d2bc, r: 0.6 }, glove: { c: 0x4a3a2c, r: 0.7 },
+                glow: { c: 0xffd9a8, e: 0xffb870, ei: 0.8 }, hair: { c: 0x5a4636, r: 0.6 } },
+            head: { hair: null, gear: ['helmHalf'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'smock', slot: 'base', p: { sleeves: 'full' } }, { m: 'underSuit', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: { m: 'yoke', slot: 'under' }, R: null },
+            back: { m: 'spool', slot: 'dark' },
+            equipment: [{ m: 'deadlockRigging', at: 'belt', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'tapeWrap', n: 1 } },
+            prop: { m: 'deadlockTensionSpool', hold: 'handL', slot: 'dark' },
+            motion: { tempo: 0.8, snap: 0.6, sway: 0.55, asym: 0.3 },
+            idle: { style: 'heavy', breath: [0.012, 4.6], shift: [5, 8], look: 0.3, hands: 'relaxed', tic: { clip: 'adjustGear', every: [8, 12] } },
+            showroom: { intro: 'assemble', introMs: 1000, lockIn: 'fistTap', detail: ['wristR', 'face'] },
+            gestures: { c: 'overhandThrow', q: 'palmPlace', e: 'underhandLob', x: 'twoHandChannel' },
+            previews: {},
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'tapeWrap' },
+            sound: { family: 'wire', wave: 'sawtooth', base: 147, intervals: [0, 7, 10], noise: { type: 'lowpass', f: 800, q: 4 },
+                attack: 0.001, tail: 0.6, shimmer: 0, sub: 0.4, footwear: 'heavy' },
+            bot: { pool: 'armored', kit: [0, 18], accent: 'glow', verbs: ['slowEntry'] },
+            mvp: 'guardPlant'
+        });
         // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
         // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.SENTINEL until the role batch replaces each line
-        defineAgentLook('chamber', { stub: true, codename: 'Chronometer Marksman', avoid: ['tailored suit', 'glasses', 'gold pistol'],
-            palette: { base: { c: 0xe9e1d0, r: 0.55, m: 0.15 }, trim: { c: 0xb08d57, r: 0.4, m: 0.5 }, glow: { c: 0xffb84d, e: 0xffb84d, ei: 0.9 }, skin: { c: 0xc48e6a, r: 0.55 } },
-            bot: { pool: 'sniper', kit: [9, 14, 21] } });
-        defineAgentLook('deadlock', { stub: true, codename: 'Rigging Warden', avoid: ['white arctic fur suit', 'prosthetic arm'],
-            palette: { base: { c: 0x6e7a86, r: 0.55, m: 0.15 }, trim: { c: 0xe07b39, r: 0.4, m: 0.5 }, glow: { c: 0xc9f2ff, e: 0xc9f2ff, ei: 0.9 }, skin: { c: 0xf0d2bc, r: 0.55 } },
-            bot: { pool: 'armored', kit: [18, 22] } });
         defineAgentLook('vyse', { stub: true, codename: 'Shard Weaver', avoid: ['liquid-metal thorns', 'metal rose or flower motifs'],
             palette: { base: { c: 0x4a4f5c, r: 0.55, m: 0.15 }, trim: { c: 0xd6d9e0, r: 0.4, m: 0.5 }, glow: { c: 0xff6ad5, e: 0xff6ad5, ei: 0.9 }, skin: { c: 0x8c5a43, r: 0.55 } },
             bot: { pool: 'armored', kit: [14, 16] } });
