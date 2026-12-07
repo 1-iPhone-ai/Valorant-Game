@@ -32882,7 +32882,7 @@
             idle: { style: 'poised', breath: [0.007, 4.6], shift: [7, 10], look: 0.35, hands: 'relaxed', tic: { clip: 'wristRoll', every: [6, 9] } },
             showroom: { intro: 'unfold', introMs: 1000, lockIn: 'nodSquare', detail: ['face', 'hipL'] },
             gestures: { c: 'palmPlace', q: 'wristTap', e: 'palmPush', x: 'twoHandRaise' },
-            previews: { q: { recipe: 'groundDisc' }, e: { recipe: 'groundDisc', impact: 'blastRing' }, x: { recipe: 'pulseRings' } },
+            previews: { c: { recipe: 'blastRing' }, q: { recipe: 'groundDisc' }, e: { recipe: 'groundDisc', impact: 'blastRing' }, x: { recipe: 'pulseRings' } },   // V2.3 (WP13): fix 2, c leaves the burst at the hand
             fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'beadString' },
             sound: { family: 'choir', wave: 'sine', base: 349, intervals: [0, 3, 8], noise: { type: 'lowpass', f: 1200, q: 0.8 }, attack: 0.06, tail: 0.7, shimmer: 0.25, sub: 0.1, footwear: 'boot' },
             bot: { pool: 'rusher', kit: [14, 16], accent: 'glow', verbs: [] },
@@ -33136,7 +33136,7 @@
             idle: { style: 'deliberate', breath: [0.006, 4.4], shift: [9, 13], look: 0.2, hands: 'relaxed', tic: { clip: 'wristRoll', every: [7, 10] } },
             showroom: { intro: 'materialize', introMs: 1100, lockIn: 'nodSquare', detail: ['face', 'shoulderL'] },
             gestures: { c: 'palmPush', q: 'sideFlick', e: 'palmPress', x: 'pointDirect', e2: 'wristTap' },
-            previews: { e: { recipe: 'flashBurst' }, x: { recipe: 'groundDisc', impact: null } },
+            previews: { e: { recipe: 'blastRing' }, x: { recipe: 'groundDisc', impact: null } },   // V2.3 (WP13): fix 2, e leaves the burst beside the head
             fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
             sound: { family: 'seal', wave: 'triangle', base: 55, intervals: [0, 7, 14], noise: { type: 'bandpass', f: 5200, q: 8 }, attack: 0.002, tail: 0.4, shimmer: 0.4, sub: 0.8, footwear: 'boot' },
             bot: { pool: 'rusher', kit: [15, 11], accent: 'glow', verbs: [] },
