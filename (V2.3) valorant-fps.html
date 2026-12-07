@@ -33523,8 +33523,11 @@
                     // light outward turn, and 1 cm shorter than the back shell so no top or bottom face shares its plane
                     const fF = -dz - 0.018, fB = 0.003;
                     for (const s of [-1, 1]) _RB(cx, [D.chestW * 0.4, 0.42, fB - fF], 0.015, [s * D.chestW * 0.3, 1.39, (fF + fB) / 2], [0, s * 0.05, 0], 1, slot);
-                    _RB(cx, [D.waistW + 2 * t, 0.26, D.chestD * 0.6], 0.06, [0, 1.12, dz * 0.4], null, 1, slot);
-                    for (const s of [-1, 1]) _RB(cx, [D.waistW * 0.36, 0.245, D.chestD * 0.5], 0.015, [s * D.waistW * 0.33, 1.12, -dz * 0.45 - 0.006], [0, s * 0.04, 0], 1, slot);
+                    // V2.3 (M2 integration, C26): p.waist (0.8-1, default 1) takes the open coat's waist shell and front halves in
+                    // at the sides, so a carry 'hip' fist on a heavy rig sits outside the coat (brimstone's outfit tuning)
+                    const wW = D.waistW * (P.waist || 1);
+                    _RB(cx, [wW + 2 * t, 0.26, D.chestD * 0.6], 0.06, [0, 1.12, dz * 0.4], null, 1, slot);
+                    for (const s of [-1, 1]) _RB(cx, [wW * 0.36, 0.245, D.chestD * 0.5], 0.015, [s * wW * 0.33, 1.12, -dz * 0.45 - 0.006], [0, s * 0.04, 0], 1, slot);
                 } else {
                     _RB(cx, [D.chestW + 2 * t, 0.44, D.chestD + 2 * t], 0.09, [0, 1.39, 0], null, 1, slot, { seg: _segs(cx, 2, 1) });
                     _RB(cx, [D.waistW + 2 * t, 0.26, D.chestD * 0.9 + 2 * t], 0.07, [0, 1.12, 0], null, 1, slot);
@@ -35004,6 +35007,7 @@
                 for (let d = 0; d < 3; d++) { o.bones[up * 3 + d] *= (1 - w); o.bones[fo * 3 + d] *= (1 - w); }
                 _arm(o, side, a1, a2, a3, a4, w);
             }
+            const _HIP_SWING = 0.5;
             function _gestureStage(o, g, p, look) {
                 const M = (look && look.motion) || _M_DEF, K = g.stage;
                 const q = _warp(g, p, M.tempo || 1);
@@ -35015,6 +35019,10 @@
                 const a1 = a[1] + (b[1] - a[1]) * u, a2 = a[2] + (b[2] - a[2]) * u, a3 = a[3] + (b[3] - a[3]) * u, a4 = a[4] + (b[4] - a[4]) * u;
                 _gestArm(o, 'L', a1, a2, a3, a4, w);
                 if (g.hands > 1) _gestArm(o, 'R', a1, a2, a3, a4, w);
+                // V2.3 (M2 integration, C26): with carry 'hip' a two-hand gesture's blend in and out swings the right elbow
+                // out (upper arm rz, at most _HIP_SWING at w 0.5, none at 0 or 1): the straight blend between the gesture's arm
+                // and the fist on the hip (forearm turned 1.4 in) otherwise sweeps the forearm through a coat's side
+                if (g.hands > 1 && look && look.stance && look.stance.carry === 'hip') o.bones[3 * 3 + 2] += _HIP_SWING * 4 * w * (1 - w);
                 _add3(o, _BONE.spine, (a[5] + (b[5] - a[5]) * u) * w, (a[6] + (b[6] - a[6]) * u) * w, 0);
                 const crouch = (a[7] === 'crouch' || b[7] === 'crouch') ? w : (a[7] === 'crouch0' ? w * (1 - u) * 0.3 : 0);
                 if (crouch) { o.root[1] -= 0.16 * crouch; _add3(o, _BONE.thR, 0.55 * crouch, 0, 0); _add3(o, _BONE.thL, 0.4 * crouch, 0, 0); _add3(o, _BONE.shR, -0.9 * crouch, 0, 0); _add3(o, _BONE.shL, -0.7 * crouch, 0, 0); _add3(o, _BONE.spine, -0.15 * crouch, 0, 0); }
@@ -36687,7 +36695,11 @@
                 dark: { c: 0x17130f, r: 0.7 }, skin: { c: 0xf0c8a8, r: 0.55 }, glove: { c: 0x6b4a30, r: 0.7 },
                 glow: { c: 0xff2a40, e: 0xd41a30, ei: 1 }, hair: { c: 0x3b2a1e, r: 0.8 } },
             head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },
-            outfit: [{ m: 'longCoat', slot: 'base', p: { length: 0.55, thick: 0.035 } }, { m: 'yoke', slot: 'dark' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
+            // V2.3 (M2 integration, C26): the coat is tuned to the fist on the hip (decisions E1-late: a look that uses carry 'hip'
+            // tunes its own outfit): waist 0.835 takes the waist shell in at the sides (the fist sat 43-58 mm inside it), thick
+            // 0.01 keeps the forearm off the chest shell, and panels 7 keeps a panel's flat face off the resting fist (q's throw
+            // turned the body into it at 6) while the lamp still clears the skirt by 6 mm (at 8 a panel crossed it, C47)
+            outfit: [{ m: 'longCoat', slot: 'base', p: { length: 0.55, thick: 0.01, waist: 0.835, panels: 7 } }, { m: 'yoke', slot: 'dark' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
             shoulders: { L: null, R: null },
             back: { m: 'brimstoneRig', slot: 'dark' },
             equipment: [{ m: 'brimstoneRig', at: 'hipR', slot: 'trim' }],
