@@ -33490,7 +33490,11 @@
                 fieldJacket: { len: 0.72, open: true, panels: 6, flare: 0.1, sleeves: 'full', thick: 0.025, rivets: true },
                 shortJacket: { len: 0.3, open: false, panels: 4, flare: 0.05, sleeves: 'full', thick: 0.022 },
                 longCoat: { len: 0.95, open: true, panels: 6, flare: 0.14, sleeves: 'full', thick: 0.025 },
-                tailcoat: { len: 0.25, open: true, panels: 2, flare: 0.04, sleeves: 'full', thick: 0.02, tails: 0.82 },
+                // V2.3 (M2 integration, ENG): panels 0 (was 2: an open coat's two panels each spanned about 165 deg centred on
+                // the sides and drew as two flat plates about 0.43 m wide standing out ahead of and behind the hips). A tailcoat
+                // is cut away at the front and keeps only its tails behind, so the preset draws no skirt panel (clove's p.panels
+                // 0, the WP15 workaround, now equals the preset)
+                tailcoat: { len: 0.25, open: true, panels: 0, flare: 0.04, sleeves: 'full', thick: 0.02, tails: 0.82 },
                 parka: { len: 0.45, open: false, panels: 6, flare: 0.08, sleeves: 'full', thick: 0.045, quilt: 3 },
                 gownCoat: { len: 1.0, open: true, panels: 8, flare: 0.08, sleeves: 'none', thick: 0.02, gap: 0.5 },
                 robeCoat: { len: 1.05, open: true, panels: 8, flare: 0.16, sleeves: 'full', thick: 0.025 },
@@ -33579,7 +33583,10 @@
             _MODULES.vest = function (cx, p, slot) {
                 const D = cx.D;
                 _RB(cx, [D.chestW + 0.05, 0.42, D.chestD + 0.05], 0.08, [0, 1.36, 0], null, 1, slot, { seg: _segs(cx, 2, 1) });
-                for (const s of [-1, 1]) _RB(cx, [0.12, 0.08, 0.05], 0.02, [s * 0.14, 1.26, -D.chestD / 2 - 0.035], null, 1, 'trim');
+                // V2.3 (M2 integration, ENG): the two pocket flaps are set at different heights and made flatter and squarer
+                // (were 0.12 x 0.08 x 0.05 with 2 cm rounding, level at y 1.26 either side of the centre: on gekko's sheet the
+                // pair read as a face). The left one high on the chest, the right one low by the waist; faces 2 cm proud
+                for (const s of [-1, 1]) _RB(cx, [0.13, 0.07, 0.03], 0.008, [s * 0.15, s < 0 ? 1.3 : 1.22, -D.chestD / 2 - 0.035], null, 1, 'trim');
             };
             // V2.3: a sleeveless top: bare arms unless another layer sets the sleeve slot
             _MODULES.singlet = function (cx, p, slot) { const D = cx.D; _RB(cx, [D.chestW * 0.92 + 0.02, 0.5, D.chestD + 0.02], 0.08, [0, 1.3, 0], null, 1, slot); cx.flags.sleeveSlot = cx.flags.sleeveSlot || 'skin'; };
@@ -33595,7 +33602,13 @@
             };
             // V2.3: an apron panel hanging 4 cm in front of the chest; a harness of two straps and a band
             _MODULES.apron = function (cx, p, slot) { const D = cx.D; _RB(cx, [D.chestW * 0.75, 0.95, 0.03], 0.015, [0, 1.05, -D.chestD / 2 - 0.04], [0.04, 0, 0], 1, slot); };
-            _MODULES.harness = function (cx, p, slot) { const D = cx.D; for (const s of [-1, 1]) _B(cx, [0.045, 0.5, D.chestD + 0.05], [s * 0.15, 1.36, 0], [0, 0, s * 0.08], 1, slot); _B(cx, [D.chestW + 0.04, 0.045, D.chestD + 0.05], [0, 1.3, 0], null, 1, slot); };
+            _MODULES.harness = function (cx, p, slot) { const D = cx.D; for (const s of [-1, 1]) _B(cx, [0.045, 0.5, D.chestD + 0.05], [s * 0.15, 1.36, 0], [0, 0, s * 0.08], 1, slot); 
+                // V2.3 (M2 integration, ENG): the chest band hugs the torso: an open elliptical ring 12 mm outside the torso's
+                // lathe at y 1.3 (half-width chestW * 0.474 there), was a box chestW + 4 cm wide and chestD + 5 cm deep whose
+                // corners stood about 4 cm off the body and past the upper arms on the broad rig (tejo)
+                const rb = D.chestW * 0.474 + 0.012;
+                _CY(cx, rb, rb, 0.045, [0, 1.3, 0], null, 1, slot, 14, { open: true, scl: [1, 1, (D.chestD * 0.474 + 0.012) / rb] });
+            };
             // V2.3: a chest plate centred 2 cm in front of the chest (asym: narrower, turned to one side) with three trim ribs
             _MODULES.plastron = function (cx, p, slot) {
                 const D = cx.D, asym = p && p.asym;
