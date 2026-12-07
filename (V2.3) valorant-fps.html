@@ -32703,19 +32703,29 @@
             },
             at: (c, v, r) => { const q = _wp13.rot(v, r); return [c[0] + q[0], c[1] + q[1], c[2] + q[2]]; }
         });
-        // V2.3 (WP13): jettAeroBand (head.gear; at null, slot trim): on bone 2, a rigid aerofoil brow band round the head,
-        // [0.33, 0.032, 0.345] at y 1.972 (y 1.956-1.988, above the eye strips at 1.905; 12 mm outside the crop's sides, 10 mm
-        // ahead of its cap), a 12 mm leading edge proud of its front, and two short rigid tapered tabs (each 0.12 m) sweeping
-        // back and slightly down from the rear corners like trailing-edge flaps, all in trim. Keeps clear of 'cloth headband
-        // knotted with hanging tails' (no knot, no cloth), 'respirator or any lower-face mask' (nothing below the brow), the
-        // shared single-eye item (nothing on the front but the edge) and 'eyewear raised onto the headwear' (no lens or block)
+        // V2.3 (WP13): jettAeroBand (head.gear; at null, slot trim): on bone 2, a rigid aerofoil band that is OPEN at the back
+        // (fix 1: the closed ring with a leading edge read as a cap brim): a front bar, two rounded corners of three straight
+        // chords each and two side bars that end at the ears (z 0.03), all one section 26 x 8 mm at y 1.959-1.985 (above the
+        // eye strips at 1.905), their inner faces 3 mm or more off the crop (its cap front z -0.147 and sides |x| 0.153 at
+        // that height); and two short rigid tapered tabs (each 0.12 m) rooted at the side bars' ends, sweeping back and
+        // slightly down and out like trailing-edge flaps, 3 mm outside the crop's sides. Keeps clear of 'cloth headband
+        // knotted with hanging tails' (no knot, no cloth, no closed ring), 'respirator or any lower-face mask' (nothing below
+        // the brow), the shared single-eye item (no block or lens on the front) and a cap or brim read (no crown, no lip)
         if (!agentParts.define('jettAeroBand', function (cx, p, slot) {
-            const s = slot || 'trim';
-            cx.add({ prim: 'rbox', size: [0.33, 0.032, 0.345], r: 0.014, at: [0, 1.972, 0.01], bone: 2, slot: s });
-            cx.add({ prim: 'rbox', size: [0.3, 0.012, 0.02], r: 0.005, at: [0, 1.967, -0.1685], bone: 2, slot: s });
+            const s = slot || 'trim', y = 1.972, h = 0.026, t = 0.008, cxz = [0.0976, -0.092], R = 0.0624, zEnd = 0.03;
+            const bar = (x0, z0, x1, z1) => {
+                const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz);
+                cx.add({ prim: 'rbox', size: [L + 0.004, h, t], r: 0.003, at: [(x0 + x1) / 2, y, (z0 + z1) / 2], rot: [0, Math.atan2(-dz, dx), 0], bone: 2, slot: s });
+            };
+            bar(-cxz[0], cxz[1] - R, cxz[0], cxz[1] - R);
             for (const k of [-1, 1]) {
-                // each tab in its own frame: root at the band's rear corner, swept back, tipped down 0.22 rad, splayed out 0.18
-                const r = [0.22, k * 0.18, 0], o = [k * 0.1, 1.962, 0.17];
+                for (let i = 0; i < 3; i++) {
+                    const a0 = -Math.PI / 2 + i * Math.PI / 6, a1 = a0 + Math.PI / 6;
+                    bar(k * (cxz[0] + R * Math.cos(a0)), cxz[1] + R * Math.sin(a0), k * (cxz[0] + R * Math.cos(a1)), cxz[1] + R * Math.sin(a1));
+                }
+                bar(k * (cxz[0] + R), cxz[1], k * (cxz[0] + R), zEnd);
+                // each tab in its own frame: root just behind the side bar's end, swept back, tipped down 0.22 rad, splayed out 0.18
+                const r = [0.22, k * 0.18, 0], o = [k * 0.172, y - 0.006, zEnd - 0.004];
                 cx.add({ prim: 'rbox', size: [0.032, 0.01, 0.075], r: 0.004, at: _wp13.at(o, [0, 0, 0.0375], r), rot: r, bone: 2, slot: s });
                 cx.add({ prim: 'rbox', size: [0.02, 0.007, 0.06], r: 0.003, at: _wp13.at(o, [0, 0, 0.09], r), rot: r, bone: 2, slot: s });
             }
@@ -32734,13 +32744,13 @@
                 cx.add(Object.assign({ prim: 'cyl', size: [0.047, 0.047, 0.012], seg: 12, at: [c[0] + k * 0.025, c[1], c[2]], rot: ax, bone: P.bone, slot: g }, o));
             }
         })) throw new Error('V2.3 (WP13): jettCapsule is taken');
-        // V2.3 (WP13): Jett slot, the Aero Courier: a lean air courier in a sleeveless tan flight-canvas shell with bare arms over
-        // olive-charcoal leggings, a plain dark-teal crop under a rigid teal aerofoil brow band with two short rigid tabs, two
-        // capped canisters lying low across the small of the back, and a sealed courier capsule with two signal-coral bands
-        // held still in the right hand. Nothing over the face; no blade, fan or holster anywhere.
+        // V2.3 (WP13): Jett slot, the Aero Courier: a lean air courier in a sleeveless dusk-mauve flight-canvas shell with bare arms over
+        // olive-charcoal leggings, a near-black crop under a rigid teal aerofoil band open at the back, across the brow and
+        // temples, with two short rigid tabs, two capped canisters lying low across the small of the back, and a sealed courier
+        // capsule with two signal-coral bands held still in the right hand. Nothing over the face; no blade, fan or holster.
         defineAgentLook('jett', {
             codename: 'Aero Courier',
-            concept: 'a lean air courier in a sleeveless tan flight-canvas shell with bare arms and olive-charcoal leggings, a rigid teal aerofoil brow band with two short trailing tabs, two canisters lying low across the small of the back, and a sealed courier capsule with two signal-coral bands held still in the right hand',
+            concept: 'a lean air courier in a sleeveless dusk-mauve flight-canvas shell with bare arms and olive-charcoal leggings, a near-black crop under a rigid open teal aerofoil band across the brow and temples with two short trailing tabs, two canisters lying low across the small of the back, and a sealed courier capsule with two signal-coral bands held still in the right hand',
             avoid: ['white or silver swept hair', 'short hair swept to one side', 'throwing knives or any blade prop', 'a fan of floating blades by the hands',
                 'high white collar or hood-like collar', 'white jacket over a navy bodysuit', 'white, navy and pale-blue scheme', 'wind-swirl or bird emblem',
                 'knife twirl or gliding-with-blades pose', 'pale wind swirls or rising wind streaks around the figure', 'respirator or any lower-face mask',
@@ -32750,9 +32760,9 @@
                 'a fireball, a fire pool with rising embers or flame streaks in previews'],
             rig: 'lean', height: 0.99, shoulderScale: 0.96, hips: 0.96,
             stance: { kind: 'coiled', weight: 'front', carry: 'ready' },
-            palette: { base: { c: 0xb07a4a, r: 0.6, m: 0.1 }, under: { c: 0x2b2a22, r: 0.85 }, trim: { c: 0x2a9fb0, r: 0.4, m: 0.5 },
+            palette: { base: { c: 0x7d6a8a, r: 0.6, m: 0.1 }, under: { c: 0x2b2a22, r: 0.85 }, trim: { c: 0x2a9fb0, r: 0.4, m: 0.5 },
                 dark: { c: 0x15191c, r: 0.6 }, skin: { c: 0xe9c39b, r: 0.55 }, glove: { c: 0x2e2a24, r: 0.6 },
-                glow: { c: 0xf5785a, e: 0xe55a3c, ei: 0.9 }, hair: { c: 0x1f4f55, r: 0.7 } },
+                glow: { c: 0xf5785a, e: 0xe55a3c, ei: 0.9 }, hair: { c: 0x15191c, r: 0.7 } },
             head: { hair: 'crop', gear: ['jettAeroBand'], face: { m: 'plain', slot: 'skin' } },
             outfit: [{ m: 'singlet', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.runner', slot: 'dark' }],
             shoulders: { L: null, R: null },
@@ -32767,7 +32777,7 @@
             previews: { c: { recipe: 'deviceSet', impact: 'smokeShell' }, q: { recipe: 'pulseRings' }, e: { recipe: 'groundDisc' }, x: { recipe: 'blastRing' } },
             fp: { sleeve: 'skin', cuff: 'trim', glove: 'glove', wrist: 'coilBand' },
             sound: { family: 'breeze', wave: 'sine', base: 880, intervals: [0, 5, 12], noise: { type: 'bandpass', f: 2400, q: 2.5 }, attack: 0.01, tail: 0.35, shimmer: 0.3, sub: 0, footwear: 'runner' },
-            bot: { pool: 'rusher', kit: [9, 19], accent: 'glow', verbs: [] },
+            bot: { pool: 'rusher', kit: [0, 9, 19], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
         // V2.3 (WP13): phoenixHeatSink (equipment at hipL, slot trim): on bone 0, a finned heat-sink canister hanging at the
@@ -32817,7 +32827,7 @@
             palette: { base: { c: 0x2c1c14, r: 0.75, m: 0.05 }, under: { c: 0x4a433d, r: 0.85 }, trim: { c: 0xc8732a, r: 0.4, m: 0.5 },
                 dark: { c: 0x141110, r: 0.6 }, skin: { c: 0x7a4b30, r: 0.55 }, glove: { c: 0x6e6a64, r: 0.8 },
                 glow: { c: 0xffb347, e: 0xff8c1a, ei: 0.9 }, hair: { c: 0x16110e, r: 0.7 } },
-            head: { hair: null, gear: [], face: { m: 'cheekPlates', slot: 'trim' } },
+            head: { hair: null, gear: [], face: { m: 'cheekPlates', slot: 'dark' } },
             outfit: [{ m: 'apron', slot: 'base' }, { m: 'underSuit', slot: 'under', p: { ribbed: true, side: 'R' } }, { m: 'boot.heavy', slot: 'dark' }],
             shoulders: { L: null, R: { m: 'ventFin', slot: 'trim' } },
             back: null,
@@ -32835,16 +32845,17 @@
             mvp: 'heroStance'
         });
         // V2.3 (WP13): reynaFiligree (head.face; at null, slot trim; one jewellery set, its only null-at role is face): on
-        // bone 2, six tiny trim links curving down the LEFT jaw line from under the bob to the chin, each 4.5 mm or more off
-        // the skin (nothing on the cheek above y 1.86, nothing near the eye, no glow on the face); on bone 1, a short tiny
-        // three-link trim chain from the shawl roll's front to a flat crescent pendant (a torus arc 4 cm across, opening
-        // down) 2.6 cm in front of the under layer and 5 cm inside both jacket edges. Keeps clear of 'glowing eye', 'a floating
-        // eye' and 'eye emblem' (unlit, never an eye shape: an open arc) and of 'claws or a clawed-hand pose'
+        // bone 2, one drop earring hanging below the LEFT side of the bob (fix 1: the six jaw links read as sutures): a thin
+        // trim link 3 mm below the bob's lower edge (y 1.729-1.757) and a small flat trim drop under it (y 1.707-1.727), at x
+        // -0.15, 3 cm or more outside the jaw and 7 cm off the neck (nothing on the cheek or jaw, nothing near the eye, no
+        // glow on the face); on bone 1, a short tiny three-link trim chain from the shawl roll's front to a flat crescent
+        // pendant (a torus arc 4 cm across, opening down) 2.6 cm in front of the under layer and 5 cm inside both jacket
+        // edges. Keeps clear of 'glowing eye', 'a floating eye' and 'eye emblem' (unlit, never an eye shape: an open arc) and
+        // of 'claws or a clawed-hand pose'
         if (!agentParts.define('reynaFiligree', function (cx, p, slot) {
             const s = slot || 'trim';
-            const jaw = [[-0.1308, 1.852, -0.0758, -3.142, -1.135], [-0.1234, 1.836, -0.0896, -3.142, -1.018], [-0.1138, 1.8207, -0.1029, 3.072, -0.894],
-                [-0.1022, 1.8058, -0.1136, 2.926, -0.765], [-0.0884, 1.7931, -0.1221, 2.827, -0.63], [-0.0736, 1.7836, -0.1286, 2.767, -0.499]];
-            for (const j of jaw) cx.add({ prim: 'rbox', size: [0.012, 0.02, 0.006], r: 0.002, at: [j[0], j[1], j[2]], rot: [j[3], j[4], 0], bone: 2, slot: s, tiny: true });
+            cx.add({ prim: 'box', size: [0.003, 0.028, 0.003], at: [-0.15, 1.743, -0.005], bone: 2, slot: s, tiny: true });
+            cx.add({ prim: 'rbox', size: [0.012, 0.02, 0.006], r: 0.003, at: [-0.15, 1.717, -0.005], bone: 2, slot: s, tiny: true });
             const z = -(cx.D.chestD / 2 + 0.025);
             for (let k = 0; k < 3; k++) cx.add({ prim: 'box', size: [0.004, 0.036, 0.002], at: [0, 1.529 - k * 0.034, z], rot: [0, 0, (k % 2 ? -1 : 1) * 0.25], bone: 1, slot: s, tiny: true });
             cx.add({ prim: 'torus', size: [0.018, 0.0045], seg: [5, 12], arc: 3.6, at: [0, 1.4235, z], rot: [0, 0, Math.PI / 2 - 1.8], bone: 1, slot: s });
@@ -32870,12 +32881,12 @@
             for (let k = 0; k < 3; k++) { const f = (k + 0.5) / 3; add({ prim: 'box', size: [0.005, L / 3 + 0.002, 0.003], at: [b[0] + (a[0] - b[0]) * f, b[1] + (a[1] - b[1]) * f, z], rot: [0, 0, -tl + (k % 2 ? -1 : 1) * 0.25], slot: 'trim' }); }
         })) throw new Error('V2.3 (WP13): reynaNightglass is taken');
         // V2.3 (WP13): Reyna slot, the Moonsand Duelist: a tall, composed night singer in an open waist-length wine jacket with a soft
-        // shawl collar and a silver belt cincher, a short half-cape over the right shoulder, an asymmetric dark bob with silver
-        // filigree down the left jaw and a crescent pendant, and a slim hourglass of moonlit sand hanging at the left hip.
+        // shawl collar and a silver belt cincher, a short half-cape over the right shoulder, an asymmetric dark bob with a silver
+        // drop earring below its left side and a crescent pendant, and a slim hourglass of moonlit sand hanging at the left hip.
         // Moonlight-silver glow; no tails, no standing collar, nothing held in or above a hand.
         defineAgentLook('reyna', {
             codename: 'Moonsand Duelist',
-            concept: 'a tall, composed night singer in an open waist-length wine jacket with a soft shawl collar and a silver belt cincher, a short half-cape over the right shoulder, an asymmetric dark bob with silver filigree from the left ear to the jaw, and a slim silver-framed hourglass of moonlit sand hanging at the left hip',
+            concept: 'a tall, composed night singer in an open waist-length wine jacket with a soft shawl collar and a silver belt cincher, a short half-cape over the right shoulder, an asymmetric dark bob with a silver drop earring below its left side, a crescent pendant, and a slim silver-framed hourglass of moonlit sand hanging at the left hip',
             avoid: ['long braided ponytail', 'glowing eye', 'claws or a clawed-hand pose', 'soul orbs', 'an orb crushed or held in a raised palm', 'a floating eye',
                 'stiff high collar with long dark coat tails', 'tall slender figure with long coat tails',
                 'glow cards or wisps circling the figure, or a glow pulse over the body, in any preview or pose', 'black, deep purple and magenta scheme',
@@ -32896,8 +32907,8 @@
             motion: { tempo: 0.95, snap: 0.6, sway: 0.4, asym: 0.5 },
             idle: { style: 'poised', breath: [0.007, 4.6], shift: [7, 10], look: 0.35, hands: 'relaxed', tic: { clip: 'wristRoll', every: [6, 9] } },
             showroom: { intro: 'unfold', introMs: 1000, lockIn: 'nodSquare', detail: ['face', 'hipL'] },
-            gestures: { c: 'palmPlace', q: 'wristTap', e: 'sideFlick', x: 'twoHandRaise' },
-            previews: { q: { recipe: 'groundDisc' }, e: { recipe: 'blastRing' }, x: { recipe: 'pulseRings' } },
+            gestures: { c: 'palmPlace', q: 'wristTap', e: 'palmPush', x: 'twoHandRaise' },
+            previews: { q: { recipe: 'groundDisc' }, e: { recipe: 'groundDisc', impact: 'blastRing' }, x: { recipe: 'pulseRings' } },
             fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'beadString' },
             sound: { family: 'choir', wave: 'sine', base: 349, intervals: [0, 3, 8], noise: { type: 'lowpass', f: 1200, q: 0.8 }, attack: 0.06, tail: 0.7, shimmer: 0.25, sub: 0.1, footwear: 'boot' },
             bot: { pool: 'rusher', kit: [14, 16], accent: 'glow', verbs: [] },
@@ -32929,13 +32940,14 @@
         // fist, never thrown or raised to the shoulder: built in the look's stance frame (up is up when the right forearm
         // holds raze's stance: carry ready, the palm turned up; Q is that forearm's stance rotation inverted, sampled once
         // from V23.motion's stance pose) and turned back into the forearm's rest frame, so the machine stands upright on the
-        // fist in the stance and moves with the forearm: a dark base ring in the fist 7 mm outside the squat trim body (cyl
+        // fist in the stance and moves with the forearm, its axis 9 cm ahead of the fist's centre so the heroStance MVP keeps
+        // it off the vest: a dark base ring in the fist 7 mm outside the squat trim body (cyl
         // [0.06, 0.06, 0.09]), a trim rod 4 mm clear of the body's top cap, a trim crossbar on top, and one tiny glow arming
         // lamp on its front. Show: the 'prop' node on the right forearm (cx.propNode); world: bone 4. Keeps clear of 'satchel
         // charge prop or a thrown pack', 'shoulder-fired rocket launcher' and 'robot companion' (a hand-held box, no wheels,
         // no tube pointed anywhere)
         if (!agentParts.define('razeExploder', function (cx, p, slot) {
-            const P = cx.propNode(), o = P.o || {}, s = slot || 'trim', Q = [-1.8146, -0.4975, -0.2482], b0 = [0.452, 0.895, -0.05], f = [0.01, 0, -0.06];
+            const P = cx.propNode(), o = P.o || {}, s = slot || 'trim', Q = [-1.8146, -0.4975, -0.2482], b0 = [0.452, 0.895, -0.05], f = [0.01, 0, -0.09];   // f: fix 1 (was z -0.06: the machine went into the vest in the MVP)
             const add = (sp, v) => cx.add(Object.assign(sp, { at: _wp13.at(b0, [v[0] + f[0], v[1] + f[1], v[2] + f[2]], Q), rot: Q, bone: P.bone }, o));
             add({ prim: 'cyl', size: [0.067, 0.067, 0.014], seg: 12, slot: 'dark' }, [0, 0.009, 0]);
             add({ prim: 'cyl', size: [0.06, 0.06, 0.09], seg: 12, slot: s }, [0, 0.049, 0]);
@@ -32944,11 +32956,11 @@
             add({ prim: 'box', size: [0.01, 0.01, 0.006], slot: 'glow', tiny: true }, [0, 0.06, -0.062]);
         })) throw new Error('V2.3 (WP13): razeExploder is taken');
         // V2.3 (WP13): Raze slot, the Quarry Blaster: a compact quarry blaster in an olive canvas work vest over a dark work suit, steel
-        // knee guards and an open olive half-helmet (no ear cups, no shield), a detonator reel with a rack of blasting caps at
-        // the left hip, and a squat T-handle blasting machine carried by its handle in the right hand, never thrown.
+        // knee guards and a bare-headed dark crop (no headwear), a detonator reel with a rack of blasting caps at the left hip,
+        // and a squat T-handle blasting machine carried by its handle in the right hand, never thrown.
         defineAgentLook('raze', {
             codename: 'Quarry Blaster',
-            concept: 'a compact quarry blaster in an olive canvas work vest over a dark work suit, steel knee guards and an open olive half-helmet, a detonator reel with a rack of blasting caps at the left hip, and a squat T-handle blasting machine held in the right hand',
+            concept: 'a compact quarry blaster in an olive canvas work vest over a dark work suit, steel knee guards, a bare-headed dark crop, a detonator reel with a rack of blasting caps at the left hip, and a squat T-handle blasting machine held in the right hand',
             avoid: ['goggles on a cap or beanie', 'eyewear raised onto the headwear', 'paint splatter', 'robot companion', 'launcher backpack',
                 'shoulder-fired rocket launcher', 'satchel charge prop or a thrown pack', 'rolling seeker device', 'graffiti or spray-tag motifs',
                 'orange, yellow and teal colour blocking', 'orange or yellow work jacket', 'bib overalls', 'a strap or cable across the chest',
@@ -32958,7 +32970,7 @@
             palette: { base: { c: 0x6b7f5a, r: 0.8, m: 0.05 }, under: { c: 0x2d2a26, r: 0.85 }, trim: { c: 0x9aa1a6, r: 0.35, m: 0.7 },
                 dark: { c: 0x1a1a17, r: 0.6 }, skin: { c: 0x8a5a3c, r: 0.55 }, glove: { c: 0x5a4a3a, r: 0.9 },
                 glow: { c: 0xff5a36, e: 0xff3b1f, ei: 0.9 }, hair: { c: 0x15110f, r: 0.7 } },
-            head: { hair: null, gear: ['helmHalf'], face: { m: 'plain', slot: 'skin' } },
+            head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },
             outfit: [{ m: 'vest', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
             shoulders: { L: null, R: null },
             back: null,
@@ -32967,7 +32979,7 @@
             prop: { m: 'razeExploder', hold: 'handR', slot: 'trim' },
             motion: { tempo: 1.25, snap: 0.55, sway: 0.7, asym: 0.2 },
             idle: { style: 'bouncy', breath: [0.009, 3], shift: [4, 6], look: 0.45, hands: 'fist', tic: { clip: 'wristRoll', every: [5, 8] } },
-            showroom: { intro: 'assemble', introMs: 1000, lockIn: 'fistTap', detail: ['face', 'hipL'] },
+            showroom: { intro: 'assemble', introMs: 1000, lockIn: 'nodSquare', detail: ['face', 'hipL'] },
             gestures: { c: 'palmPlace', q: 'palmPushDown', e: 'overhandThrow', x: 'twoHandChannel.brace' },
             previews: { q: { recipe: 'pulseRings', impact: 'blastRing' }, x: { recipe: 'groundDisc' } },
             fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'tapeWrap' },
@@ -32991,14 +33003,15 @@
             cx.add({ prim: 'box', size: [0.006, 0.01, 0.2], at: _wp13.at(c, [k * 0.078, 0.01, 0], r), rot: r, bone: bone, slot: s });
         })) throw new Error('V2.3 (WP13): yoruSeamGuard is taken');
         // V2.3 (WP13): yoruSeamFrame (prop, hold handL, slot glow): a small straight-edged frame hanging from the left fist by
-        // its top bars, shown half-unfolded: two 0.16 x 0.22 m leaves of four thin trim bars each, hinged on the inner side,
+        // its top bars, on the fist's outer side (its hinge 6 cm outside the hand and 13 cm below it, so it clears the torso
+        // in the e palmPress and the unfold intro), shown half-unfolded: two 0.16 x 0.22 m leaves of four thin trim bars each, hinged on the inner side,
         // the second leaf turned 30 degrees forward, with a thin glow strip along each leaf's free vertical inner edge (the
         // bars' faces never shared: the cross bars are 3 mm shallower and end 4 mm below the posts' ends). No fill, no jagged
         // or torn shape, no sphere; never orbiting. Show: the 'prop' node on the left forearm (cx.propNode); world: bone 6.
         // Keeps clear of 'jagged blue rift tears' and 'swords' (straight bars, no blade, no edge pointing out)
         if (!agentParts.define('yoruSeamFrame', function (cx, p, slot) {
             const P = cx.propNode(), c = P.at, o = P.o || {}, g = slot || 'glow';
-            const hinge = [c[0] + 0.08, c[1] - 0.11, c[2] + 0.01];
+            const hinge = [c[0] - 0.06, c[1] - 0.13, c[2] + 0.01];   // fix 1: was [+0.08, -0.11] (the frame crossed the torso in palmPress and unfold)
             cx.add(Object.assign({ prim: 'box', size: [0.012, 0.22, 0.012], at: hinge.slice(), bone: P.bone, slot: 'trim' }, o));
             for (const turn of [0, Math.PI / 6]) {
                 const r = [0, -turn, 0], put = (size, v, sl) => cx.add(Object.assign({ prim: 'box', size: size, at: _wp13.at(hinge, v, r), rot: r, bone: P.bone, slot: sl }, o));
@@ -33033,18 +33046,18 @@
             motion: { tempo: 1.15, snap: 0.8, sway: 0.3, asym: 0.55 },
             idle: { style: 'deliberate', breath: [0.006, 3.6], shift: [8, 11], look: 0.55, hands: 'relaxed', tic: { clip: 'glanceBack', every: [6, 9] } },
             showroom: { intro: 'unfold', introMs: 1000, lockIn: 'pointOut', detail: ['face', 'shoulderR'] },
-            gestures: { c: 'palmPlace', q: 'overhandThrow.long', e: 'palmPress', x: 'twoHandRaise', e2: 'wristTap' },
+            gestures: { c: 'palmPlace', q: 'overhandThrow.long', e: 'palmPress', x: 'twoHandChannel.chest', e2: 'wristTap' },
             previews: {  },
             fp: { sleeve: 'skin', cuff: 'trim', glove: 'glove', wrist: 'band' },
             sound: { family: 'glitch', wave: 'square', base: 523, intervals: [0, 1, 6], noise: { type: 'highpass', f: 3000, q: 0.7 }, attack: 0.001, tail: 0.25, shimmer: 0.15, sub: 0, footwear: 'soft' },
-            bot: { pool: 'rusher', kit: [16, 13], accent: 'glow', verbs: [] },
+            bot: { pool: 'rusher', kit: [16, 0, 11], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
         // V2.3 (WP13): neonCell (equipment at hipL, slot trim; a composite: everything it draws is worn): on bone 0, a copper
         // battery pod rbox [0.08, 0.14, 0.06] at the left hip, its inner face 1 cm outside the pelvis shell, two dark contact
         // caps seated in its top and a thin glow charge window down its front (tiny); on bone 2, the head's seam of light: a
-        // flat glow strip [0.012, 0.012, 0.2] along the top of the shaved layer from the brow to the crown, 7 mm proud of the
-        // scalp (tiny: the world tier drops it with the shaved layer, so nothing floats there). No lathe. Keeps clear of
+        // flat glow strip 12 mm square following the bare scalp's mid-line from the brow to the crown in six chords, its
+        // underside 3 mm or more off the scalp (tiny: the world tier drops it). No lathe. Keeps clear of
         // 'glowing line down the spine' (nothing on the back), 'lightning-bolt emblem' (straight strips) and the sheet's 'no
         // hair crest' (a flat seam, not the built-in ridge's 3 cm crest)
         if (!agentParts.define('neonCell', function (cx, p, slot) {
@@ -33052,7 +33065,15 @@
             cx.add({ prim: 'rbox', size: [0.08, 0.14, 0.06], r: 0.015, at: [x, y, 0], bone: 0, slot: s });
             for (const k of [-1, 1]) cx.add({ prim: 'cyl', size: [0.012, 0.012, 0.015], seg: 8, at: [x + k * 0.018, y + 0.07 + 0.0045, 0], bone: 0, slot: 'dark' });
             cx.add({ prim: 'box', size: [0.006, 0.08, 0.004], at: [x, y, -0.031], bone: 0, slot: 'glow', tiny: true });
-            cx.add({ prim: 'box', size: [0.012, 0.012, 0.2], at: [0, 2.0565, -0.01], bone: 2, slot: 'glow', tiny: true });
+            // the seam (fix 1: no hair layer now): chords of the scalp's mid-line profile offset 3 mm out (the head is a rounded
+            // box, half-height 0.18 hs, half-depth 0.15 hs, edge radius 0.13 hs), from the brow (z -0.11) to the crown (z 0.09)
+            const hs = D.head, yc = 1.875 + 0.05 * hs, zc = 0.02 * hs, R = 0.13 * hs + 0.0105;
+            const pt = (z) => { const u = Math.abs(z) <= zc ? 0 : Math.abs(z) - zc; return [z, yc + Math.sqrt(R * R - u * u)]; };
+            const zs = [-0.11, -0.086, -0.054, -zc, zc, 0.055, 0.09];
+            for (let i = 0; i + 1 < zs.length; i++) {
+                const a = pt(zs[i]), b = pt(zs[i + 1]), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                cx.add({ prim: 'box', size: [0.012, 0.012, L + 0.003], at: [0, (a[1] + b[1]) / 2, (a[0] + b[0]) / 2], rot: [Math.atan2(-(b[1] - a[1]), b[0] - a[0]), 0, 0], bone: 2, slot: 'glow', tiny: true });
+            }
         })) throw new Error('V2.3 (WP13): neonCell is taken');
         // V2.3 (WP13): neonBaton (prop, hold handR, slot glow): a short baton held still in the right hand (no orbit, no
         // spin), its axis along the grip: a dark grip rod cyl [0.014, 0.014, 0.29], two glow rings 8 mm outside it near the
@@ -33069,11 +33090,12 @@
             }
         })) throw new Error('V2.3 (WP13): neonBaton is taken');
         // V2.3 (WP13): Neon slot, the Coil Sprinter: a tall sprinter in a deep-teal runner's singlet over a dark mesh suit, enamelled-
-        // copper coil bands on both shins, a close-shaved head with a raised aqua ridge from brow to crown, a small dark pack at
-        // mid-back, a copper battery cell at the left hip, and a short baton with two aqua rings held still in the right hand.
+        // copper coil bands on both shins, a bare close-shaved scalp with a flat aqua seam of light from brow to crown, a small
+        // dark pack at mid-back, a copper battery cell at the left hip, and a short baton with two aqua rings held still in the
+        // right hand.
         defineAgentLook('neon', {
             codename: 'Coil Sprinter',
-            concept: 'a tall sprinter in a deep-teal runner\'s singlet over a dark mesh suit, enamelled-copper coil bands on both shins, a close-shaved head with a flat raised seam of light from brow to crown, a small dark pack at mid-back, a copper battery cell at the left hip, and a short baton with two glowing rings held in the right hand',
+            concept: 'a tall sprinter in a deep-teal runner\'s singlet over a dark mesh suit, enamelled-copper coil bands on both shins, a bare close-shaved scalp with a flat seam of light following it from brow to crown, a small dark pack at mid-back, a copper battery cell at the left hip, and a short baton with two glowing rings held in the right hand',
             avoid: ['twin hair buns', 'electric-blue jumpsuit', 'lightning prints', 'lightning-bolt emblem', 'beam or lightning from a pointed fingertip',
                 'finger-gun pose', 'jagged lightning walls', 'blue and yellow electric scheme', 'glowing line down the spine',
                 'any lens, plate or device in front of or beside one eye', 'a lime or yellow-green accent beside a cyan or aqua glow',
@@ -33083,7 +33105,7 @@
             palette: { base: { c: 0x0c4c48, r: 0.5, m: 0.3 }, under: { c: 0x101a1a, r: 0.7, m: 0.2 }, trim: { c: 0xa4492d, r: 0.35, m: 0.6 },
                 dark: { c: 0x0c1212, r: 0.6 }, skin: { c: 0x9b6a48, r: 0.55 }, glove: { c: 0x1f2a2a, r: 0.5, m: 0.4 },
                 glow: { c: 0x00f5d4, e: 0x00d4b4, ei: 1 }, hair: { c: 0x0f0f10, r: 0.7 } },
-            head: { hair: 'shaved', gear: [], face: { m: 'plain', slot: 'skin' } },
+            head: { hair: null, gear: [], face: { m: 'plain', slot: 'skin' } },
             outfit: [{ m: 'singlet', slot: 'base' }, { m: 'compressionSuit', slot: 'under' }, { m: 'wrapped', slot: 'trim' }, { m: 'boot.runner', slot: 'dark' }],
             shoulders: { L: null, R: null },
             back: { m: 'packSmall', slot: 'dark' },
@@ -33094,19 +33116,12 @@
             idle: { style: 'rhythmic', breath: [0.009, 2.8], shift: [3, 5], look: 0.5, hands: 'open', tic: { clip: 'shakeOut', every: [4, 7] } },
             showroom: { intro: 'dropIn', introMs: 900, lockIn: 'pointOut', detail: ['head', 'hipL'] },
             gestures: { c: 'twoHandPart', q: 'overhandThrow', e: 'wristTap', x: 'twoHandChannel' },
-            previews: { e: { recipe: 'groundDisc' }, x: { recipe: 'beamCard', impact: null } },
+            previews: { c: { recipe: 'deviceSet', impact: 'groundDisc' }, e: { recipe: 'groundDisc' }, x: { recipe: 'groundDisc', impact: 'flashBurst' } },
             fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'capacitor' },
             sound: { family: 'buzz', wave: 'square', base: 196, intervals: [0, 4, 11], noise: { type: 'bandpass', f: 3500, q: 1 }, attack: 0.002, tail: 0.28, shimmer: 0.2, sub: 0.2, footwear: 'runner' },
             bot: { pool: 'rusher', kit: [7, 12, 19], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
-        // V2.3 (WP13): isoHudStrip (head.gear; at null, slot trim, pushes slot glow itself): one level glow strip box [0.08,
-        // 0.012, 0.004] floating above the LEFT brow on bone 2, x -0.035 to -0.115, y 1.976-1.988, 2 cm ahead of the bob's
-        // fringe (z -0.158). Nothing at eye height, beside the eye, at the temple or the ear; no disc, no lens. Keeps clear of
-        // the shared single-eye item and 'a glow over or in front of one eye' (above the brow, 7 cm over the eye strips)
-        if (!agentParts.define('isoHudStrip', function (cx) {
-            cx.add({ prim: 'box', size: [0.08, 0.012, 0.004], at: [-0.075, 1.982, -0.18], bone: 2, slot: 'glow' });
-        })) throw new Error('V2.3 (WP13): isoHudStrip is taken');
         // V2.3 (WP13): isoSealDisc (prop, hold hip, slot glow): a flat seal coin worn on the RIGHT hip, its face turned out: an
         // ivory trim disc (cyl r 0.041, 8 mm thick) split by a 4 mm glow seam (a box 1 mm proud of each face, inside the rim),
         // and a thin glow rim of two half-torus arcs (r 0.046, tube 2 mm) 3 mm outside the disc, parted where the seam runs;
@@ -33122,11 +33137,11 @@
             for (const k of [0, 1]) add({ prim: 'torus', size: [0.046, 0.002], seg: [4, 12], arc: Math.PI - 0.14, at: c.slice(), rot: [0, Math.PI / 2, -Math.PI / 2 + 0.07 + k * Math.PI], order: 'YZX', slot: g });
         })) throw new Error('V2.3 (WP13): isoSealDisc is taken');
         // V2.3 (WP13): Iso slot, the Seal Duelist: a composed duelist in a cropped, closed, military-cut stone-taupe jacket with ivory
-        // trim (no lapels, no tie), an ash-brown bob, a thin wax-red strip floating above the left brow, an ivory plate floating
-        // off the left shoulder, and a flat two-half seal coin with a glowing seam and rim worn at the right hip.
+        // trim (no lapels, no tie), an ash-brown bob with nothing on the face or brow, an ivory plate floating off the left
+        // shoulder, and a flat two-half seal coin with a glowing seam and rim worn at the right hip.
         defineAgentLook('iso', {
             codename: 'Seal Duelist',
-            concept: 'a composed duelist in a cropped, closed, military-cut stone-taupe jacket with ivory trim, an ash-brown bob, a thin wax-red glow strip floating above the left brow, an ivory plate floating off the left shoulder, and a flat two-half seal coin with a glowing seam at the right hip',
+            concept: 'a composed duelist in a cropped, closed, military-cut stone-taupe jacket with ivory trim, an ash-brown bob with nothing on the face or brow, an ivory plate floating off the left shoulder, and a flat two-half seal coin with a glowing seam at the right hip',
             avoid: ['hexagonal shields', 'hexagon motifs anywhere', 'an undercut or close-cropped sides, with or without a high collar', 'slicked-back black hair',
                 'slicked hair gathered at the back', 'black and violet jacket scheme', 'violet or purple glow on the figure or in previews',
                 'a duel arena or a ring of walls', 'tailored suit with lapels and tie', 'a glow over or in front of one eye',
@@ -33136,7 +33151,7 @@
             palette: { base: { c: 0x787068, r: 0.55, m: 0.1 }, under: { c: 0x24211e, r: 0.8 }, trim: { c: 0xe8e0cf, r: 0.45, m: 0.2 },
                 dark: { c: 0x161412, r: 0.6 }, skin: { c: 0xe0bc9a, r: 0.55 }, glove: { c: 0x1d1b1a, r: 0.45, m: 0.2 },
                 glow: { c: 0xff4d6d, e: 0xe11d48, ei: 0.9 }, hair: { c: 0x3b3330, r: 0.7 } },
-            head: { hair: 'bob', gear: ['isoHudStrip'], face: { m: 'plain', slot: 'skin' } },
+            head: { hair: 'bob', gear: [], face: { m: 'plain', slot: 'skin' } },
             outfit: [{ m: 'shortJacket', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
             shoulders: { L: { m: 'floatingPlate', slot: 'trim' }, R: null },
             back: null,
@@ -33146,11 +33161,11 @@
             motion: { tempo: 1, snap: 0.85, sway: 0.2, asym: 0.4 },
             idle: { style: 'deliberate', breath: [0.006, 4.4], shift: [9, 13], look: 0.2, hands: 'relaxed', tic: { clip: 'wristRoll', every: [7, 10] } },
             showroom: { intro: 'materialize', introMs: 1100, lockIn: 'nodSquare', detail: ['face', 'shoulderL'] },
-            gestures: { c: 'palmPush', q: 'sideFlick', e: 'fingerSnap', x: 'pointDirect', e2: 'wristTap' },
+            gestures: { c: 'palmPush', q: 'sideFlick', e: 'palmPress', x: 'pointDirect', e2: 'wristTap' },
             previews: { e: { recipe: 'flashBurst' }, x: { recipe: 'groundDisc', impact: null } },
             fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
             sound: { family: 'seal', wave: 'triangle', base: 55, intervals: [0, 7, 14], noise: { type: 'bandpass', f: 5200, q: 8 }, attack: 0.002, tail: 0.4, shimmer: 0.4, sub: 0.8, footwear: 'boot' },
-            bot: { pool: 'rusher', kit: [15, 9], accent: 'glow', verbs: [] },
+            bot: { pool: 'rusher', kit: [15, 11], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
         // V2.3 (WP13): waylayGilet (outfit, slot base; listed after compressionSuit, so the signature torso stays the suit; its
@@ -33230,7 +33245,7 @@
             previews: {  },
             fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'beadString' },
             sound: { family: 'shimmer', wave: 'sine', base: 1046, intervals: [0, 2, 9], noise: { type: 'highpass', f: 6000, q: 0.7 }, attack: 0.008, tail: 0.4, shimmer: 0.6, sub: 0, footwear: 'runner' },
-            bot: { pool: 'rusher', kit: [9, 12], accent: 'glow', verbs: [] },
+            bot: { pool: 'rusher', kit: [11, 12], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
         // ===== END V2.3 BLOCK LOOKS-DUELISTS =====
