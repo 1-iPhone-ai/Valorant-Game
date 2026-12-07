@@ -31163,7 +31163,12 @@
                         'switch-on\'s call included: startSwitch); never by core.init (H2)',
                     'V23.core._paletteRules(list) and V23.parts._prims(look, tier): see palette and parts'
                 ]),
-                hooks: Object.freeze(['H29.9: the High Fidelity flash adapter for a bot hazard (make_flash ADAPT.hazard) adds the orb\'s flight offset ' +
+                // V2.3 (M2 integration): M2 additive (coordinator ruling on live cast effects): H35.1 and H35.2
+                hooks: Object.freeze(['H35.1 and H35.2 (M2 additive): abilityLook._idOn() reads V23.core.enabled(); abilityLook.lookGlow(agent) ' +
+                    'reads V23.core.resolve(agent).palette.glow.c (null with identity off). abilityLook.liveHex(agent, hex) gives a Classic live ' +
+                    'cast effect (neon c walls, yoru q orb) the look\'s glow with identity on, hex otherwise; styleOf resolves \'theme:agent\' ' +
+                    'style colours to the look\'s glow with identity on and drops a look\'s resolved styles when the identity state changes',
+                    'H29.9: the High Fidelity flash adapter for a bot hazard (make_flash ADAPT.hazard) adds the orb\'s flight offset ' +
                     '(orbMesh.position) to the hazard point until it detonates; the offset is 0 otherwise and with identity off']),
                 offHand: 'V23.fp.offHand(model, hidden) -> bool: hand A (gun-local x +0.08, the right hand) is the first half of a model\'s hands ' +
                     'index buffer; hidden true takes the support hand away: setDrawRange(0, half) right-handed (hand B, the left, hidden), ' +
@@ -62946,9 +62951,11 @@
             // the colour a Classic live cast effect takes: the look's glow with identity on, else hex (V2.2's) unchanged.
             // Nothing allocated, no Math.random
             _tint: false,
-            _idOn: function () { return typeof V23 !== 'undefined' && !!V23.core && !!V23.core.enabled(); },
+            _idOn: function () {
+                return !!(V23.core && V23.core.enabled());   // V2.3: H35.1 Agent Identity on (abilityLook's live cast tint)
+            },
             lookGlow: function (agent) {
-                const L = V23.core.resolve(agent);
+                const L = V23.core && V23.core.enabled() ? V23.core.resolve(agent) : null;   // V2.3: H35.2 the look of the agent (identity on)
                 return L && L.palette && L.palette.glow && typeof L.palette.glow.c === 'number' ? L.palette.glow.c : null;
             },
             liveHex: function (agent, hex) {

@@ -323,6 +323,9 @@ const HOOKS = [
     H('H29.6', 'enemyTactics.step', 'if (V23.util && V23.util.peekHook(enemy, peek, perfNow)) return true;'),
     H('H29.7', 'agentSystem.isBlockedBySmoke', 'if (V23.util && V23.util.blocksSight(origin, targetPos)) return true;'),
     H('H29.8', 'updateGunplayAndCrosshair', '* (V23.util ? V23.util.playerSpeedMult(gNow) : 1);'),
+    // V2.3 (M2 integration, coordinator ruling): the live cast tint (M2 additive in V23.CONTRACT.v1.hooks)
+    H('H35.1', 'abilityLook._idOn', 'return !!(V23.core && V23.core.enabled());'),
+    H('H35.2', 'abilityLook.lookGlow', 'const L = V23.core && V23.core.enabled() ? V23.core.resolve(agent) : null;'),
     H('H29.9', 'make_flash', 'P.x = it.x + (o ? o.x : 0); P.y = it.y + (o ? o.y : 0); P.z = it.z + (o ? o.z : 0);'),
     H('H30.1', 'replayRec.init', "V23.replay && V23.replay.alloc(this, 'init')"),
     H('H30.2', 'replayRec._eaAlloc', "V23.replay && V23.replay.alloc(this, 'ea')"),
