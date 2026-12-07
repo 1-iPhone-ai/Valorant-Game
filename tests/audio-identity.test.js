@@ -687,7 +687,7 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             V23.audio.surfAt(e);
             const st2 = V23.audio.state.stats;
             out.cache = [st1.surfCached - st0.surfCached, st1.surfLookups - st0.surfLookups, st2.surfLookups - st1.surfLookups];
-            // footwear from the look (a stub: its role default)
+            // footwear from the look (brimstone's full look since the M2 merge)
             out.foot = {};
             for (const id of ['sage', 'omen', 'jett', 'brimstone']) { e.agentId = id; out.foot[id] = V23.audio.surfAt(e).foot; }
             e.agentId = agent0;
@@ -742,7 +742,9 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
         assert.equal(r.prop.kind, 'undefined', `a ${r.propKind}: undefined (V2.2's step)`);
         assert.equal(r.prop.draws, 1, 'the prop step: one Math.random');
         assert.deepEqual(r.cache, [2, 0, 1], 'cached per 0.5 m cell');
-        assert.deepEqual(r.foot, { sage: 'soft', omen: 'plated', jett: 'runner', brimstone: 'soft' }, 'footwear from the look (stubs: role default)');
+        // V2.3 (M2 integration): stub-era expectation updated: brimstone's merged look (final/controllers.js, WP15) gives
+        // footwear 'heavy'; the stub's role default was 'soft'
+        assert.deepEqual(r.foot, { sage: 'soft', omen: 'plated', jett: 'runner', brimstone: 'heavy' }, 'footwear from the look');
         // enemyStep(): V2.2's nodes exactly (playNoise(0.07, 0.16, 0, 520) and playTone(95, 55, 0.08, 'sine', 0.07, 0), each
         // through its own panner inside soundFX.at), one Math.random
         const v22 = r.v22.map((n) => [n.k, n.type || '', n.f !== undefined ? n.f : '', n.f1 !== undefined ? n.f1 : '', n.peak !== undefined ? +n.peak.toFixed(4) : ''].join(':'));
