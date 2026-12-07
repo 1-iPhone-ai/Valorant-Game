@@ -29561,6 +29561,10 @@
                 // V2.3: a look that changes after it was built: its built LODs go back to the pool (one still attached, on the
                 // stage or as a ghost, is retired and given back once it is detached), an unfinished staged job for it is
                 // dropped, and its show and world LODs are queued again (the world first for the active agent)
+                // V2.3 (E11b; fix round 2): the boot tail's job under way for it is let go of first (a held show LOD is
+                // unregistered and retired by dropJob itself, before the built LODs below go back), and its key put back at
+                // the front of the tail, so the tail builds that LOD again with the new look
+                if (S.tailJob && S.tailJob.id === agentId) { const k = S.tailJob.key; dropJob(S.tailJob); S.tailJob = null; if (S.tail) S.tail.unshift(k); }
                 const had = S.built[agentId];
                 if (had) {
                     delete S.built[agentId];
@@ -29576,7 +29580,6 @@
                 // of and its key put back at the front of the tail, so the tail builds that LOD again with the new look; the
                 // tail's keys not started yet stay (its makeJob resolves the look when it comes to them), as before the split
                 if (S.parked && S.parked.id === agentId) { dropJob(S.parked); S.parked = null; }
-                if (S.tailJob && S.tailJob.id === agentId) { const k = S.tailJob.key; dropJob(S.tailJob); S.tailJob = null; if (S.tail) S.tail.unshift(k); }
                 if (had || (S.booted && S.queue.indexOf(agentId + '|show') >= 0)) {
                     enqueue(agentId + '|show');
                     enqueue(agentId + '|world', agentId === S.active);
@@ -29587,11 +29590,19 @@
             _v23DefineLook = defineImpl;
             // V2.3 (EP-B): a staged job let go of: an FP job lets go of the rest group, a figure built but not registered
             // (its upload draws under way) goes back to the pool, a figure still building is aborted
-            // (V2.3 (E11, fix round): the boot tail's show LOD held by tailBuild is registered, so whoever drops it retires it
-            // through S.built: here it is only shown again)
+            // (V2.3 (E11, fix round 2): the boot tail's show LOD held by tailBuild is registered with buffers still unsent: it
+            // is let go of, unregistered and retired, as a figure in its upload phase, and stays hidden, so no render sends
+            // the rest outside the window)
             function dropJob(J) {
                 if (J.kind === 'fp') J.fj.abort();
-                else if (J.held) { J.held = false; J.root.visible = true; }
+                else if (J.held) {
+                    J.held = false;
+                    unholdRoot(J.root);
+                    J.root.visible = false;
+                    const b = S.built[J.id];
+                    if (b && b[J.tier] === J.root) delete b[J.tier];
+                    retire(J.root);
+                }
                 else if (J.phase !== 'build') retire(J.root);
                 else V23.parts._jobAbort(J.j);
             }
@@ -29637,6 +29648,25 @@
             }
             // V2.3: a redefined look's old LOD goes back to the part pool now when nothing holds it; one still attached (on
             // the stage, as a ghost) is parked in S.retired instead, so its holder never draws an emptied figure
+            // V2.3 (E11, fix round 2): a held root's hold (tailBuild): its own 'visible' reads false while held, whatever a
+            // caller sets (the value set is kept and is the root's again when the hold ends); the upload draw (drawUp, S.upDrawing)
+            // reads and sets the kept value
+            function holdRoot(root) {
+                let v = root.visible;
+                const H = { on: true, get: () => v };
+                Object.defineProperty(root, 'visible', { configurable: true, enumerable: true,
+                    get: () => (H.on && !S.upDrawing ? false : v), set: (x) => { v = x; } });
+                root.userData.v23.hold = H;
+            }
+            function unholdRoot(root) {
+                const H = root.userData.v23 && root.userData.v23.hold;
+                if (!H) return;
+                H.on = false;
+                const v = H.get();
+                delete root.visible;
+                delete root.userData.v23.hold;
+                root.visible = v;
+            }
             function retire(root) { if (!root) return; if (root.parent) S.retired.push(root); else V23.parts._release(root); }
             // V2.3: give back the parked LODs that have been detached since (run by build() and each staged step)
             function sweepRetired() {
@@ -29856,6 +29886,7 @@
             // too (the right hand node alone, once per pose geometry); handsOnly: those alone
             function drawUp(object3d, only, hands, handsOnly) {
                 ensureUpload();
+                S.upDrawing = true;   // (V2.3 (E11, fix round 2): a held root's kept 'visible', see holdRoot)
                 const sc = viewmodelScene;
                 const parent = object3d.parent, at = parent ? parent.children.indexOf(object3d) : -1, wasVis = object3d.visible;
                 if (parent) parent.remove(object3d);
@@ -29907,6 +29938,7 @@
                     hidden.length = 0;
                     if (parent) { parent.children.splice(at, 0, object3d); object3d.parent = parent; }
                     object3d.visible = wasVis;
+                    S.upDrawing = false;
                     for (let i = 0; i < culled.length; i += 2) culled[i].frustumCulled = culled[i + 1];
                     for (let i = 0; i < layered.length; i += 2) layered[i].layers.mask = layered[i + 1];
                     culled.length = 0; layered.length = 0;
@@ -29957,7 +29989,7 @@
                     J.phase = 'done';
                 }
                 if (J.phase !== 'done') return false;
-                if (J.held) { J.held = false; J.root.visible = true; if (S.tailRec) S.tailRec.shown = curFrame(); }   // (V2.3 (E11, fix round): see tailBuild)
+                if (J.held) { J.held = false; unholdRoot(J.root); if (S.tailRec) S.tailRec.shown = curFrame(); }   // (V2.3 (E11, fix round): see tailBuild)
                 if (J.kind === 'fig') register(J.id, J.tier, J.root);
                 else { J.fj.drawn(); dequeue(J.key); }
                 return true;
@@ -30042,7 +30074,7 @@
                     if (!(S.tail && S.tail.length)) endTail();
                 } else {
                     J.held = true;
-                    J.root.visible = false;
+                    holdRoot(J.root);
                     register(J.id, J.tier, J.root);
                     if (R) { R.held = f; R.ms += performance.now() - t0; }
                 }
