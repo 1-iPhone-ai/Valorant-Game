@@ -62380,7 +62380,10 @@
                 if (!look) return null;
                 // V2.3 (M2 integration, coordinator ruling): with Agent Identity on, a style's 'theme:agent' colours resolve
                 // to that agent's look palette.glow (hex, below); the styles resolved under the other state are dropped when
-                // the state changes (once per change; identity off never resolves them any other way than V2.2)
+                // the state changes (once per change; identity off never resolves them any other way than V2.2). Accepted
+                // limit: a High Fidelity instance already in flight keeps the style it took (takeStyle sets p.st once) until
+                // it ends or is reacquired, so an effect live across an identity toggle finishes in the old tint; the next
+                // cast takes the new one. Identity off at boot never sets _stOn, so nothing here runs on that path
                 const on = this._idOn();
                 if (look._stOn !== on) { look._st = {}; look._stOn = on; }
                 let st = look._st[rname];
