@@ -33362,14 +33362,144 @@
             bot: { pool: 'armored', kit: [0, 18], accent: 'glow', verbs: ['slowEntry'] },
             mvp: 'guardPlant'
         });
-        // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
-        // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.SENTINEL until the role batch replaces each line
-        defineAgentLook('vyse', { stub: true, codename: 'Shard Weaver', avoid: ['liquid-metal thorns', 'metal rose or flower motifs'],
-            palette: { base: { c: 0x4a4f5c, r: 0.55, m: 0.15 }, trim: { c: 0xd6d9e0, r: 0.4, m: 0.5 }, glow: { c: 0xff6ad5, e: 0xff6ad5, ei: 0.9 }, skin: { c: 0x8c5a43, r: 0.55 } },
-            bot: { pool: 'armored', kit: [14, 16] } });
-        defineAgentLook('veto', { stub: true, codename: 'Signal Interceptor', avoid: ['reviewed against the commercial design on the contact sheet'],
-            palette: { base: { c: 0x26323a, r: 0.55, m: 0.15 }, trim: { c: 0xe8eef0, r: 0.4, m: 0.5 }, glow: { c: 0x8ff0ff, e: 0x8ff0ff, ei: 0.9 }, skin: { c: 0x4f3324, r: 0.55 } },
-            bot: { pool: 'armored', kit: [8, 17] } });
+        // V2.3 (WP16): vysePanes (composite, C12; listed once, at 'sternum', slot base), two pieces, both on bone 1: (a) three
+        // tall smoked-glass panes (6 x 20 cm, 8 mm thick, in base) side by side on the vest front above its pockets, their
+        // backs 1 cm outside the vest shell, each in a thin bronze frame of four rails (6 mm, in trim, 2 mm proud of the glass
+        // front and back so no face is shared; dropped on the world tier); (b) a capped glass-rod tube lying level across the
+        // lower back (backLow): a closed cylinder r 0.022, 35 cm long, axis along x, 3 cm off the back, with a trim end cap
+        // sleeved over each end (r 0.029: 7 mm proud of the tube, the coaxial seam rule). Three tall panes, not rows of small
+        // plates ('rows of small armour plates on the chest'); nothing glows, nothing is chrome ('chrome or mirror-finish
+        // parts'), no thorn, vine or flower shape ('thorn or vine patterns'); not a lathe on bone 0
+        if (!agentParts.define('vysePanes', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'base', zp = -(D.chestD + 0.05) / 2 - 0.01 - 0.004, yc = 1.415, w = 0.06, h = 0.2;
+            for (const x of [-0.075, 0, 0.075]) {
+                cx.add({ prim: 'box', size: [w, h, 0.008], at: [x, yc, zp], bone: 1, slot: s });
+                for (const k of [-1, 1]) {
+                    cx.add({ prim: 'box', size: [0.006, h + 0.012, 0.012], at: [x + k * (w / 2 + 0.003), yc, zp], bone: 1, slot: 'trim', tiny: true });
+                    cx.add({ prim: 'box', size: [w, 0.006, 0.012], at: [x, yc + k * (h / 2 + 0.003), zp], bone: 1, slot: 'trim', tiny: true });
+                }
+            }
+            // the tube: 3 cm behind the pelvis shell's back at the waist (its depth radius there, waistW / 2 scaled to the
+            // pelvis's depth) plus the tube's radius
+            const zb = (D.waistW * 0.5) * (D.chestD * 0.92 / D.hipW) + 0.03 + 0.022, X = [0, 0, Math.PI / 2];
+            cx.add({ prim: 'cyl', size: [0.022, 0.022, 0.35], seg: 12, at: [0, 1.08, zb], rot: X, bone: 1, slot: s });
+            for (const k of [-1, 1]) cx.add({ prim: 'cyl', size: [0.029, 0.029, 0.03], seg: 12, at: [k * 0.175, 1.08, zb], rot: X, bone: 1, slot: 'trim' });
+        })) throw new Error('V2.3 (WP16): vysePanes is taken');
+        // V2.3 (WP16): vyseTongs (prop, hold handR): bronze glassworker's tongs held in the right fist, pointing forward and
+        // 0.5 rad down in the stance: two slim trim arms (24 cm, 8 x 6 mm) crossing at a small trim hinge in the fist (offset
+        // 3 mm each side in x, so no face is shared), opening to 4 cm at the jaws; across the jaws, 4 cm from their tips, a
+        // short smoked-glass cane (a closed cylinder r 0.012, 8 cm, in base, axis along x) with one thin glow core through its
+        // axis (r 0.004, 5 mm proud of each end: 8 mm smaller in radius than the cane). No droplet, sphere, facet or disc
+        // ('faceted crystal or octahedron prop', 'liquid or molten metal anywhere'); no flower or thorn shape; held still
+        const _VY_RI = [-0.4902, -0.0893, -0.0833];   // the right forearm in the stance { relaxed, centre, low }
+        if (!agentParts.define('vyseTongs', function (cx) {
+            const P = cx.propNode('handR'), F = [-0.5, 0, 0], A = (prim, size, d, r, slot, x) => _wp16.part(cx, P, _VY_RI, F, prim, size, d, r, slot, x);
+            const L = 0.24, sp = 0.02, th = Math.atan2(sp, L), X = [0, 0, Math.PI / 2];
+            for (const k of [-1, 1]) A('box', [0.008, 0.006, L], [k * 0.003, k * sp / 2, -L / 2], [k * th, 0, 0], 'trim');
+            A('cyl', [0.007, 0.007, 0.02], [0, 0, 0], X, 'trim', { seg: 8 });
+            A('cyl', [0.012, 0.012, 0.08], [0, 0, -0.2], X, 'base', { seg: 10 });
+            A('cyl', [0.004, 0.004, 0.09], [0, 0, -0.2], X, 'glow', { seg: 6 });
+        })) throw new Error('V2.3 (WP16): vyseTongs is taken');
+        // V2.3 (WP16): Vyse slot, the Shard Weaver: a poised glassworker in a dark-brown leather vest set with three tall smoked-amber glass
+        // panes over a warm taupe work suit, a low knot of dark hair and a flat bronze heat shield tipped up over the brow; two long
+        // smoked-amber glass plates guard the right shoulder, a capped glass-rod tube lies across the lower back, and bronze tongs
+        // in the right hand hold a short glass cane with a magenta core. No chrome, thorns, flowers or sealed helm.
+        defineAgentLook('vyse', {
+            codename: 'Shard Weaver',
+            concept: 'A poised glassworker in a dark-brown leather vest set with three tall smoked-amber glass panes over a warm taupe work suit, a low knot of dark hair and a flat bronze heat shield tipped up over the brow; two long smoked-amber glass plates guard the right shoulder, a capped glass-rod tube lies across the lower back, and bronze tongs in the right hand hold a short glass cane with a magenta core.',
+            avoid: ['liquid-metal thorns', 'metal rose or flower motifs', 'liquid or molten metal anywhere', 'chrome or mirror-finish parts',
+                'bare metallic fingers', 'antennae on the head', 'closed armoured helmet', 'full-body sealed suit',
+                'rose-shaped bracelet or shoulder pads', 'thorn or vine patterns', 'rows of small armour plates on the chest',
+                'dull purple, black and chrome scheme', 'cargo trousers with pockets down the leg', 'faceted crystal or octahedron prop',
+                'goggles or eyewear raised onto the brow', 'fist driven into the floor (ground-slam pose)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'std', height: 1, shoulderScale: 0.96, hips: 1,
+            stance: { kind: 'relaxed', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x605010, r: 0.25, m: 0.2 }, under: { c: 0x6a5a4c, r: 0.85 }, trim: { c: 0x8a6a4a, r: 0.5, m: 0.35 },
+                dark: { c: 0x2e221c, r: 0.7 }, skin: { c: 0x8c5a43, r: 0.6 }, glove: { c: 0x2a2c33, r: 0.65, m: 0.1 },
+                glow: { c: 0xff6ad5, e: 0xe040b0, ei: 0.9 }, hair: { c: 0x1c1416, r: 0.6 } },
+            head: { hair: 'knotLow', gear: ['faceShieldUp'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'vest', slot: 'dark' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.plate', slot: 'dark' }],
+            shoulders: { L: null, R: { m: 'glassPauldron', slot: 'base' } },
+            back: null,
+            equipment: [{ m: 'vysePanes', at: 'sternum', slot: 'base' }],
+            gloves: { type: 'tech', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'vyseTongs', hold: 'handR', slot: 'trim' },
+            motion: { tempo: 0.9, snap: 0.75, sway: 0.5, asym: 0.25 },
+            idle: { style: 'floaty', breath: [0.008, 4.8], shift: [7, 10], look: 0.35, hands: 'relaxed', tic: { clip: 'wristRoll', every: [6, 9] } },
+            showroom: { intro: 'materialize', introMs: 1100, lockIn: 'nodSquare', detail: ['shoulderR', 'face'] },
+            gestures: { c: 'palmPlace.floor', q: 'palmPlace.wall', e: 'underhandLob', x: 'fanSpread.wide', q2: 'wristTap' },
+            previews: {},
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'scrape', wave: 'sine', base: 1760, intervals: [0, 1, 13], noise: { type: 'bandpass', f: 2200, q: 3 },
+                attack: 0.004, tail: 0.4, shimmer: 0.4, sub: 0, footwear: 'plated' },
+            bot: { pool: 'armored', kit: [16, 19], accent: 'glow', verbs: ['slowEntry'] },
+            mvp: 'gatherHands'
+        });
+        // V2.3 (WP16): vetoDock (at 'sternum', slot trim): an empty flat disc clamp on the chest, bone 1: a rectangular trim
+        // plate (12 x 7 cm, 1.2 cm thick) whose back is 1 cm in front of the bodysuit; two trim jaws along its top and bottom
+        // edges (11.4 x 1.2 cm, 1.2 cm proud of the plate face; 3 mm inside its ends and 2 mm past its edges, so no face is
+        // shared); a dark slot (9 x 2 cm, 4 mm) set into the plate between them, 1 mm proud of its face; and the two clamp
+        // lights, thin glow slits (2 cm x 4 mm) on the lower jaw's front at its left and right ends (dropped on the world tier).
+        // No torus, ring, disc or other round part, nothing centred that glows ('ring with a single glowing centre on the chest
+        // (eye emblem)', 'ring, round dock or disc emblem on the chest'); no plating on the torso beyond the clamp
+        if (!agentParts.define('vetoDock', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', y = 1.44, zb = -D.chestD / 2 - 0.01, zp = zb - 0.006, zf = zb - 0.012;
+            cx.add({ prim: 'rbox', size: [0.12, 0.07, 0.012], r: 0.004, at: [0, y, zp], bone: 1, slot: s });
+            for (const k of [-1, 1]) cx.add({ prim: 'box', size: [0.114, 0.012, 0.016], at: [0, y + k * 0.031, zf - 0.004], bone: 1, slot: s });
+            cx.add({ prim: 'box', size: [0.09, 0.02, 0.004], at: [0, y, zf + 0.001], bone: 1, slot: 'dark' });
+            for (const k of [-1, 1]) cx.add({ prim: 'box', size: [0.02, 0.004, 0.004], at: [k * 0.045, y - 0.031, zf - 0.012 - 0.001], bone: 1, slot: 'glow', tiny: true });
+        })) throw new Error('V2.3 (WP16): vetoDock is taken');
+        // V2.3 (WP16): vetoDisc (prop, hold handR): a flat, hard-edged interceptor disc held still in the right fist, edge up,
+        // its plane along the body side in the stance (axis along x), its top edge passing through the fist: a trim disc
+        // (r 0.07, 1.4 cm thick; its pale face is not emissive), a thin glow rim torus round its edge (R 0.07, tube 3 mm), and
+        // a dark hub (r 0.025, 3 mm proud of each face: 4.5 cm smaller in radius than the disc). No orb, no vortex, no organic
+        // shape ('glowing energy orb prop', 'ground vortex disc worn as gear', 'organic or fleshy device shapes'); no hover or
+        // spin, and never raised to the face ('tapping or raising a glowing wrist device to the face')
+        const _VT_RI = [-1.8146, -0.4975, -0.2482];   // the right forearm in the stance { square, front, ready }
+        if (!agentParts.define('vetoDisc', function (cx) {
+            const P = cx.propNode('handR'), F = [0, 0, 0], A = (prim, size, d, r, slot, x) => _wp16.part(cx, P, _VT_RI, F, prim, size, d, r, slot, x);
+            const c = [0, -0.065, 0], X = [0, 0, Math.PI / 2];
+            A('cyl', [0.07, 0.07, 0.014], c, X, 'trim', { seg: 24 });
+            A('torus', [0.07, 0.003], c, [0, Math.PI / 2, 0], 'glow', { seg: [4, 24] });
+            A('cyl', [0.025, 0.025, 0.02], c, X, 'dark', { seg: 12 });
+        })) throw new Error('V2.3 (WP16): vetoDisc is taken');
+        // V2.3 (WP16): Veto slot, the Signal Interceptor: an upright interceptor in a sand compression bodysuit with pale seams and a short
+        // dark cape over the left shoulder, a short dark crop with nothing on the head, an empty flat rectangular disc clamp with two
+        // slit lights on the chest and plain wrist bands; the right fist holds a flat, hard-edged interceptor disc edge up, with a
+        // dark hub and a thin lilac-white glowing rim. No halo, no round chest emblem, nothing organic.
+        defineAgentLook('veto', {
+            codename: 'Signal Interceptor',
+            concept: 'An upright signal interceptor in a sand compression bodysuit with pale seams and a short dark cape over the left shoulder, short dark hair with nothing on the head, an empty flat disc clamp with two slit lights on the chest and plain wrist bands; the right hand holds a flat, hard-edged interceptor disc with a thin glowing rim.',
+            avoid: ['warped or organic mutated body shapes', 'organic or fleshy device shapes', 'glowing energy orb prop',
+                'ground vortex disc worn as gear', 'tether or chain trap motifs on the outfit', 'armour plating on the torso or limbs',
+                'ring with a single glowing centre on the chest (eye emblem)', 'tapping or raising a glowing wrist device to the face',
+                'icy aqua or ice-blue ability effects', 'glowing cuff, box or device worn on the wrist',
+                'ring, round dock or disc emblem on the chest', 'glowing halo, ring or arc over or round the head (angel or saint read)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'std', height: 1.01, shoulderScale: 1.02, hips: 0.97,
+            stance: { kind: 'square', weight: 'front', carry: 'ready' },
+            palette: { base: { c: 0xb8a27a, r: 0.6, m: 0.05 }, under: { c: 0xae9a72, r: 0.8 }, trim: { c: 0xe8eef0, r: 0.35, m: 0.3 },
+                dark: { c: 0x22282c, r: 0.6 }, skin: { c: 0x4f3324, r: 0.6 }, glove: { c: 0x2c3236, r: 0.6 },
+                glow: { c: 0xe8e0ff, e: 0xb5a6f5, ei: 0.9 }, hair: { c: 0x120e0c, r: 0.6 } },
+            head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'compressionSuit', slot: 'base' }, { m: 'boot.hightop', slot: 'dark' }],
+            shoulders: { L: { m: 'shoulderCape', slot: 'dark' }, R: null },
+            back: null,
+            equipment: [{ m: 'vetoDock', at: 'sternum', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'vetoDisc', hold: 'handR', slot: 'trim' },
+            motion: { tempo: 1, snap: 0.7, sway: 0.4, asym: 0.25 },
+            idle: { style: 'restless', breath: [0.008, 3.8], shift: [5, 8], look: 0.55, hands: 'relaxed', tic: { clip: 'glanceBack', every: [7, 10] } },
+            showroom: { intro: 'lensRise', introMs: 1000, lockIn: 'nodSquare', detail: ['face', 'sternum'] },
+            gestures: { c: 'palmPlace', q: 'overhandThrow', e: 'palmPush', x: 'twoHandChannel.chest', c2: 'fistPull' },
+            previews: {},
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'pulse', wave: 'sine', base: 740, intervals: [0, 9, 14], noise: { type: 'bandpass', f: 1500, q: 2 },
+                attack: 0.004, tail: 0.5, shimmer: 0.1, sub: 0.2, footwear: 'boot' },
+            bot: { pool: 'armored', kit: [17], accent: 'glow', verbs: ['slowEntry'] },
+            mvp: 'guardPlant'
+        });
         // ===== END V2.3 BLOCK LOOKS-SENTINELS =====
 
         const agentSystem = {
