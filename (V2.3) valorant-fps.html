@@ -27815,7 +27815,7 @@
                 glass: ['sage', 'sine', 660, [0, 7, 12], ['bandpass', 4200, 6], 0.02, 0.5, 0.35, 0, 'soft',
                     ['fmBell', 'hiss'], ['fmBell', ['tonal', { mul: 2 }], 'hiss'], 'fmBell', { fm: [3.01, 0.9], hissDrop: 1.1 }],
                 gears: ['killjoy', 'triangle', 1568, [0, 5, 10], ['bandpass', 3400, 5], 0.001, 0.3, 0.2, 0, 'boot',
-                    ['clickTrain', 'fmBell'], ['clickTrain', 'fmBell', ['fmBell', { iv: 1 }]], 'clickTrain', { rate: 28, fm: [2.4, 1.5] }],
+                    ['clickTrain', ['fmBell', { pw: true }]], ['clickTrain', 'fmBell', ['fmBell', { iv: 1 }]], 'clickTrain', { rate: 28, fm: [2.4, 1.5] }],
                 shutter: ['cypher', 'square', 932, [0, 2, 5], ['highpass', 5000, 1.2], 0.001, 0.2, 0, 0, 'soft',
                     ['clickTrain', ['tonal', { len: 0.4 }]], ['clickTrain', 'clickTrain', 'tonal'], 'clickTrain', { rate: 12, lp: [3000, 800] }],
                 click: ['chamber', 'triangle', 2093, [0, 12, 24], ['highpass', 7000, 2], 0.001, 0.18, 0.3, 0, 'boot',
@@ -28002,7 +28002,8 @@
             const _RECIPE = {
                 tonal: (P, sh, f, g, len, o) => ({ wave: o.wave || P.wave, f0: f, f1: f * (o.glide || sh.glide || 1), glideT: len * 0.7, dur: len,
                     att: Math.max(0.002, P.attack || 0.004), gain: g, filter: _lp(sh, P), vib: sh.vib || null, pair: sh.detune || 0 }),
-                fmBell: (P, sh, f, g, len, o) => ({ wave: 'sine', f0: f * (sh.bellMul || 1), f1: 0, dur: Math.max(len, (P.tail || 0.3) * 1.4), att: 0.002, gain: g,
+                // V2.3 (M3): o.pw puts the bell's carrier on the palette's wave (killjoy's gears motif)
+                fmBell: (P, sh, f, g, len, o) => ({ wave: o.pw ? P.wave : 'sine', f0: f * (sh.bellMul || 1), f1: 0, dur: Math.max(len, (P.tail || 0.3) * 1.4), att: 0.002, gain: g,
                     fm: sh.fm || [1.41, 2] }),
                 noiseSweep: (P, sh, f, g, len, o) => { const s = o.sweep || sh.sweep || [1, 1.8], n = _nz(P), nf = o.nf || 1;
                     return { noise: true, dur: len, att: Math.max(0.004, (P.attack || 0.004) * 2), gain: g, filter: { type: n.type, f0: n.f * nf * s[0], f1: n.f * nf * s[1], q: n.q } }; },
@@ -28017,7 +28018,8 @@
                     const st = sh.step || 0.04, n = Math.max(3, Math.round(len / st)), iv = P.intervals && P.intervals.length ? P.intervals : [0], steps = [];
                     for (let i = 0; i < n; i++) {
                         // V2.3: up the intervals, an octave a turn; shape.sh (bit-stepped chirps) picks each step from the stream
-                        const k = sh.sh ? Math.floor(rng() * iv.length) + iv.length * Math.floor(rng() * 2) : i;
+                        // V2.3 (M3): the first step is the slot's root (its draws still taken, so the later steps are unchanged)
+                        const k0 = sh.sh ? Math.floor(rng() * iv.length) + iv.length * Math.floor(rng() * 2) : i, k = i === 0 ? 0 : k0;
                         steps.push(f * Math.pow(2, (iv[k % iv.length] + 12 * Math.floor(k / iv.length)) / 12));
                     }
                     return { wave: o.wave || P.wave, f0: steps[0], steps: steps, step: st, dur: n * st + 0.05, att: 0.002, gain: g, filter: _lp(sh, P) };
