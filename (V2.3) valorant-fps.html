@@ -33329,13 +33329,13 @@
             add({ prim: 'box', size: [0.015, B.len, 0.01], at: B.at, rot: B.rot, slot: 'trim' });
         })) throw new Error('V2.3 (WP15): astraArmillary is taken');
         // V2.3 (WP15): Astra slot, the Archive Astronomer: a tall, calm astronomer in a full-sleeved weathered-verdigris robe-coat with a
-        // vellum shawl collar, a head wrap held by a small plain disc above the right ear, linen fingerless gloves with cloth
-        // wrist wraps; a brass orrery ring with three unlit beads behind the shoulders, a capped scroll tube at the right hip on
-        // a dark baldric over the left shoulder, and a small armillary of three brass rings hung on a hook at the left hip, one
-        // thin edge lit gold. Nothing floats before her and nothing rises behind her head.
+        // vellum shawl collar, a head wrap held by a small plain disc above the right ear, linen fingerless gloves with plain
+        // vellum wrist bands; a brass orrery ring with three unlit beads behind the shoulders, a capped scroll tube at the
+        // right hip on a dark baldric over the left shoulder, and a small armillary of three brass rings hung on a hook at the
+        // left hip, one thin edge lit gold. Nothing floats before her and nothing rises behind her head.
         defineAgentLook('astra', {
             codename: 'Archive Astronomer',
-            concept: 'A tall, calm archive astronomer in a full-sleeved weathered-verdigris robe-coat with a vellum shawl collar, a head wrap held by a small plain disc pin above her right ear, fingerless linen gloves and cloth wrist wraps; a brass orrery ring with three unlit beads rides on her back, a capped scroll tube hangs at her right hip from a dark baldric over her left shoulder, and a small armillary of three nested brass rings hangs on a short brass hook at her left hip, one thin edge lit gold.',
+            concept: 'A tall, calm archive astronomer in a full-sleeved weathered-verdigris robe-coat with a vellum shawl collar, a head wrap held by a small plain disc pin above her right ear, fingerless linen gloves with plain vellum bands at the wrists; a brass orrery ring with three unlit beads rides on her back, a capped scroll tube hangs at her right hip from a dark baldric over her left shoulder, and a small armillary of three nested brass rings hangs on a short brass hook at her left hip, one thin edge lit gold.',
             avoid: ['star circlet', 'cosmic patterns on skin', 'purple-and-gold scheme', 'long locs or braids with gold cuffs',
                 'gold bracelets, armlets or rings on bare arms', 'star shapes anywhere (pins, beads, props, effects)', 'bare arms',
                 'hovering meditation pose or astral glow around the body', 'galaxy, nebula or starfield patterns on cloth', 'glowing star objects',
@@ -33352,14 +33352,14 @@
             shoulders: { L: null, R: null },
             back: { m: 'astraKit', slot: 'trim' },
             equipment: [{ m: 'astraKit', at: 'hipR', slot: 'dark' }, { m: 'astraKit', at: 'head', slot: 'trim' }],
-            gloves: { type: 'fingerless', slot: 'glove', tips: 'skin', wrist: { m: 'tapeWrap', n: 1 } },
+            gloves: { type: 'fingerless', slot: 'glove', tips: 'skin', wrist: { m: 'band', n: 1 } },
             prop: { m: 'astraArmillary', hold: 'hip', slot: 'glow' },
             motion: { tempo: 0.8, snap: 0.3, sway: 0.6, asym: 0.1 },
             idle: { style: 'floaty', breath: [0.009, 5.4], shift: [8, 12], look: 0.3, hands: 'flat', tic: { clip: 'adjustGear', every: [8, 11] } },
             showroom: { intro: 'unfold', introMs: 1000, lockIn: 'pointOut', detail: ['back', 'head'] },
             gestures: { c: 'palmPress', q: 'fingerSnap', e: 'palmPush', x: 'twoHandPart' },
             previews: {  },
-            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'tapeWrap' },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
             sound: { family: 'bell', wave: 'triangle', base: 392, intervals: [0, 2, 7], noise: { type: 'bandpass', f: 3000, q: 4 }, attack: 0.002, tail: 1.2, shimmer: 0.45, sub: 0.1, footwear: 'soft' },
             bot: { pool: 'standard', kit: [11, 12, 13], accent: 'glow', verbs: ['smokeChoke'] },
             mvp: 'scanHorizon'
