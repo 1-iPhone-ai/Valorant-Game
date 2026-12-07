@@ -249,7 +249,9 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         const otherRows = (list) => list.filter((p) => !isPair(p) && before.indexOf(JSON.stringify(p)) < 0);
         const twin = JSON.parse(JSON.stringify(AGENT_LOOKS.sage));
         twin.bot = { pool: 'sniper', kit: [9, 14], accent: 'glow', verbs: [] };
-        twin.palette.base.c = 0xe9e1d0;
+        // V2.3 (M2 sign-off S1): Sage's base is deep ochre 0xa0702a now (was white 0xeef1ec), so the near twin is re-picked at
+        // the same 9.0 dE76 from her (was 0xe9e1d0); the asserted rows are unchanged
+        twin.palette.base.c = 0xa27e2a;
         V23.core.define('chamber', twin);
         const near = V23.core.validate();
         out.twinNear = pairRows(near);

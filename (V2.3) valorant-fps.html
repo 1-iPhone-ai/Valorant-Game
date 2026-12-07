@@ -37078,21 +37078,25 @@
         // Purpose: data only (V23.core.define entries).
         // Clocks: none (data).
         (V23.looks = V23.looks || {}).SENTINEL = {};
-        // V2.3: Sage slot, the Crystal Medic (design 4.1; WP2's pilot entry). A knee-length white ceramic field jacket of six
-        // riveted panels, open at the front, sleeves rolled to mid-forearm; a diagonal bandolier of six jade ampoules from the
-        // right shoulder to the left hip; fingerless gloves with bare fingertips; three jade ampoules at each wrist (also the
-        // first-person wrist). In the showroom six jade shards assemble into a floating lattice between her cupped hands.
+        // V2.3: Sage slot, the Crystal Medic (design 4.1; WP2's pilot entry). A knee-length deep-ochre ceramic field jacket of
+        // six riveted panels, open at the front, sleeves rolled to mid-forearm; a diagonal bandolier of six violet ampoules from
+        // the right shoulder to the left hip; fingerless gloves with bare fingertips; three violet ampoules at each wrist (also
+        // the first-person wrist). In the showroom six violet shards assemble into a floating lattice between her cupped hands.
+        // V2.3 (M2 sign-off S1): the coat was white and the glow jade, the slot character's own white-and-jade palette, so
+        // the coat is deep ochre and every glow (ampoules, lattice, face marks, case window) violet 0x8a5cff, a hue no
+        // other agent near uses (nearest glow omen 38.0; nearest base vyse 22.1); the lattice keeps its shard shape (no cross).
+        // The module names (jadeMarks, jadeLattice) are kept as identifiers only.
         // (Design 4.1's literal names the scale 'shoulders' and the shoulder parts 'shoulders' too, so the scale is
         // shoulderScale here; design 3.1 lists no concept line for the pilots, so it is written from the 'Look' paragraph.)
         defineAgentLook('sage', {
             codename: 'Crystal Medic',
-            concept: 'a deliberate field medic in a knee-length white ceramic jacket of six riveted panels, sleeves rolled to mid-forearm, a diagonal bandolier of jade ampoules and fingerless gloves; a floating jade lattice assembles between her hands',
+            concept: 'a deliberate field medic in a knee-length deep-ochre ceramic jacket of six riveted panels, sleeves rolled to mid-forearm, a diagonal bandolier of violet ampoules and fingerless gloves; a floating violet lattice assembles between her hands',
             avoid: ['hair bun or top-knot', 'mandarin or qipao-style collar', 'orb held like a ball', 'dress silhouette'],
             rig: 'lean', height: 0.98, shoulderScale: 0.94, hips: 1.0,
             stance: { kind: 'square', weight: 'centre', carry: 'cradle' },
-            palette: { base: { c: 0xeef1ec, r: 0.22, m: 0.05 }, under: { c: 0x2c3836, r: 0.85 }, trim: { c: 0x9aa7a0, r: 0.40, m: 0.35 },
-                dark: { c: 0x1d2524, r: 0.60, m: 0.20 }, skin: { c: 0xc89f7e, r: 0.55 }, glove: { c: 0x34403d, r: 0.70 },
-                glow: { c: 0x34d399, e: 0x10b981, ei: 0.9 }, hair: { c: 0x1b1b1f, r: 0.70 } },
+            palette: { base: { c: 0xa0702a, r: 0.35, m: 0.05 }, under: { c: 0x2e2620, r: 0.85 }, trim: { c: 0x9a948a, r: 0.40, m: 0.35 },
+                dark: { c: 0x241e1a, r: 0.60, m: 0.20 }, skin: { c: 0xc89f7e, r: 0.55 }, glove: { c: 0x3a2e28, r: 0.70 },
+                glow: { c: 0x8a5cff, e: 0x6a3ee0, ei: 0.9 }, hair: { c: 0x1b1b1f, r: 0.70 } },
             head: { hair: 'crop.swept', gear: ['earGuard'], face: { m: 'jadeMarks', slot: 'glow' } },
             outfit: [{ m: 'fieldJacket', slot: 'base', p: { length: 0.72, panels: 6, open: true, sleeves: 'rolled' } },
                 { m: 'collarFold', slot: 'base' }, { m: 'underSuit', slot: 'under' },
