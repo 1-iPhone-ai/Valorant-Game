@@ -35673,8 +35673,8 @@
             }
         })) throw new Error('V2.3 (WP13): neonBaton is taken');
         // V2.3 (WP13): Neon slot, the Coil Sprinter: a tall sprinter in a deep-teal runner's singlet over a dark mesh suit, enamelled-
-        // copper coil bands on both shins, a bare close-shaved scalp with a flat aqua seam of light from brow to crown, a small
-        // dark pack at mid-back, a copper battery cell at the left hip, and a short baton with two aqua rings held still in the
+        // copper coil bands on both shins, a bare close-shaved scalp with a flat mint seam of light from brow to crown, a small
+        // dark pack at mid-back, a copper battery cell at the left hip, and a short baton with two mint rings held still in the
         // right hand.
         defineAgentLook('neon', {
             codename: 'Coil Sprinter',
@@ -35687,7 +35687,7 @@
             stance: { kind: 'bladed', weight: 'front', carry: 'ready' },
             palette: { base: { c: 0x0c4c48, r: 0.5, m: 0.3 }, under: { c: 0x101a1a, r: 0.7, m: 0.2 }, trim: { c: 0xa4492d, r: 0.35, m: 0.6 },
                 dark: { c: 0x0c1212, r: 0.6 }, skin: { c: 0x9b6a48, r: 0.55 }, glove: { c: 0x1f2a2a, r: 0.5, m: 0.4 },
-                glow: { c: 0x00f5d4, e: 0x00d4b4, ei: 1 }, hair: { c: 0x0f0f10, r: 0.7 } },
+                glow: { c: 0x6af0c8, e: 0x3ccfa0, ei: 1 }, hair: { c: 0x0f0f10, r: 0.7 } },
             head: { hair: null, gear: [], face: { m: 'plain', slot: 'skin' } },
             outfit: [{ m: 'singlet', slot: 'base' }, { m: 'compressionSuit', slot: 'under' }, { m: 'wrapped', slot: 'trim' }, { m: 'boot.runner', slot: 'dark' }],
             shoulders: { L: null, R: null },
@@ -37292,11 +37292,11 @@
         })) throw new Error('V2.3 (WP16): chamberSpiritLevel is taken');
         // V2.3 (WP16): Chamber slot, the Rangefinder Marksman: a tall, upright marksman in an asymmetric garnet enamel chest plate with
         // three gunmetal ribs over a warm-charcoal undersuit, a close dark crop and a flat gunmetal rangefinder bar behind the left
-        // ear; a long slim case on the back, plain gunmetal wrist bands, belt pouches, and a steel spirit level with a pale radium
+        // ear; nothing on the back, plain gunmetal wrist bands, belt pouches, and a steel spirit level with a pale radium
         // vial clipped at the right hip. No timepiece, no gold, no glasses and nothing rising behind the head.
         defineAgentLook('chamber', {
             codename: 'Rangefinder Marksman',
-            concept: 'A tall, upright long-range marksman in an asymmetric garnet enamel chest plate with three gunmetal ribs over a warm-charcoal undersuit, close-cropped dark hair and a flat gunmetal rangefinder bar lying behind the left ear; a long slim case rides on the back, plain gunmetal bands sit at the wrists, and a steel spirit level with a pale radium vial is clipped at the right hip.',
+            concept: 'A tall, upright long-range marksman in an asymmetric garnet enamel chest plate with three gunmetal ribs over a warm-charcoal undersuit, close-cropped dark hair and a flat gunmetal rangefinder bar lying behind the left ear; nothing rides on the back, plain gunmetal bands sit at the wrists, and a steel spirit level with a pale radium vial is clipped at the right hip.',
             avoid: ['tailored suit', 'glasses', 'gold pistol', 'combed-over or slicked-back hair',
                 'thick rectangular glasses or any lens in front of the eyes', 'waistcoat with a shirt and tie', 'gold watch on the wrist',
                 'gold chain across the front', 'glowing circuit-trace marks on the face or arms', 'gold firearm or gun-shaped prop',
@@ -37315,7 +37315,7 @@
             head: { hair: 'crop', gear: ['chamberRangefinder'], face: { m: 'plain', slot: 'skin' } },
             outfit: [{ m: 'plastron', slot: 'base', p: { asym: true } }, { m: 'underSuit', slot: 'under' }, { m: 'boot.hightop', slot: 'dark' }],
             shoulders: { L: null, R: null },
-            back: { m: 'instrumentCase', slot: 'dark' },
+            back: null,
             equipment: [{ m: 'beltPouches', at: 'belt', slot: 'dark' }],
             gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
             prop: { m: 'chamberSpiritLevel', hold: 'hip', slot: 'trim' },
@@ -37557,7 +37557,7 @@
             idle: { style: 'restless', breath: [0.008, 3.8], shift: [5, 8], look: 0.55, hands: 'relaxed', tic: { clip: 'glanceBack', every: [7, 10] } },
             showroom: { intro: 'lensRise', introMs: 1000, lockIn: 'nodSquare', detail: ['face', 'sternum'] },
             gestures: { c: 'palmPlace', q: 'overhandThrow', e: 'palmPush', x: 'twoHandChannel.chest', c2: 'fistPull' },
-            previews: {},
+            previews: { x: { recipe: 'groundDisc', impact: 'pulseRings' } },
             fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
             sound: { family: 'pulse', wave: 'sine', base: 740, intervals: [0, 9, 14], noise: { type: 'bandpass', f: 1500, q: 2 },
                 attack: 0.004, tail: 0.5, shimmer: 0.1, sub: 0.2, footwear: 'boot' },
