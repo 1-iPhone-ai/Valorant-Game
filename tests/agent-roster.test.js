@@ -677,7 +677,9 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         return out;
     });
     console.log('# carry hip: looks that use it:', probes.hipLooks.join(', ') || 'none', '| probe: hand', JSON.stringify(probes.hip[0].hand), 'elbow out', probes.hip[0].elbowOut, 'left hand y', probes.hip[0].handL);
-    assert.deepEqual(probes.hipLooks, [], 'no roster look uses carry \'hip\' yet (the row changes no shipped pose)');
+    // V2.3 (M2 integration): stub-era expectation updated: with the role looks merged, brimstone is the one look that
+    // carries 'hip' (WP15); the C26 checks below hold its stance and idle to the hip pose
+    assert.deepEqual(probes.hipLooks, ['brimstone'], 'only brimstone uses carry \'hip\' (the C26 checks below cover its pose)');
     const hipBad = probes.hip.filter((r) => !(r.hand[1] >= 0.95 && r.hand[1] <= 1.12 && Math.abs(r.hand[2]) <= 0.08 && r.elbowOut >= 0.1 && r.handL < 1.1));
     assert.deepEqual(hipBad, [], 'C26: carry \'hip\' rests the right fist on the hip, elbow out, the left arm hanging (stance and a 6 s idle)');
     assert.equal(probes.hip.length, 62, 'C26: the stance and 61 idle samples');
