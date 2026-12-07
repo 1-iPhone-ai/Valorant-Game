@@ -35838,29 +35838,681 @@
         // Purpose: data only (V23.core.define entries).
         // Clocks: none (data).
         (V23.looks = V23.looks || {}).INITIATOR = {};
-        // V2.3: stub entries (WP2): what the design 5 brief fixes (codename, the four palette colours, the bot pool and kit,
-        // the avoid list); everything else resolves from LOOK_ROLE_DEFAULTS.INITIATOR until the role batch replaces each line
-        defineAgentLook('sova', { stub: true, codename: 'Ridge Surveyor', avoid: ['bow and arrows', 'hood', 'cybernetic eye', 'braid'],
-            palette: { base: { c: 0x2f4a66, r: 0.55, m: 0.15 }, trim: { c: 0xe8e4da, r: 0.4, m: 0.5 }, glow: { c: 0x57a8ff, e: 0x57a8ff, ei: 0.9 }, skin: { c: 0xe3c2a8, r: 0.55 } },
-            bot: { pool: 'sniper', kit: [0, 11, 21] } });
-        defineAgentLook('kayo', { stub: true, codename: 'Null Lineman', avoid: ['robot body', 'face screen'],
-            palette: { base: { c: 0x3a3f4b, r: 0.55, m: 0.15 }, trim: { c: 0xf2a541, r: 0.4, m: 0.5 }, glow: { c: 0x7c83ff, e: 0x7c83ff, ei: 0.9 }, skin: { c: 0x5e3d2b, r: 0.55 } },
-            bot: { pool: 'sniper', kit: [0, 2, 19] } });
-        defineAgentLook('skye', { stub: true, codename: 'Grove Warden', avoid: ['animal companions', 'braid', 'leaf cloak'],
-            palette: { base: { c: 0x5d6b3a, r: 0.55, m: 0.15 }, trim: { c: 0xc8a46e, r: 0.4, m: 0.5 }, glow: { c: 0x7ee08a, e: 0x7ee08a, ei: 0.9 }, skin: { c: 0xb07a52, r: 0.55 } },
-            bot: { pool: 'sniper', kit: [3, 11, 17] } });
-        defineAgentLook('fade', { stub: true, codename: 'Night Tracker', avoid: ['ink tattoos', 'eye orb', 'feathered black coat', 'white-streaked hair'],
-            palette: { base: { c: 0x3d3350, r: 0.55, m: 0.15 }, trim: { c: 0xd8c7a3, r: 0.4, m: 0.5 }, glow: { c: 0xb57cff, e: 0xb57cff, ei: 0.9 }, skin: { c: 0xc59a7a, r: 0.55 } },
-            bot: { pool: 'sniper', kit: [10, 19] } });
-        defineAgentLook('breach', { stub: true, codename: 'Faultline Breaker', avoid: ['giant bionic arms'],
-            palette: { base: { c: 0x56524a, r: 0.55, m: 0.15 }, trim: { c: 0xc97b2e, r: 0.4, m: 0.5 }, glow: { c: 0xffa24a, e: 0xffa24a, ei: 0.9 }, skin: { c: 0xd6a785, r: 0.55 } },
-            bot: { pool: 'armored', kit: [0, 20] } });
-        defineAgentLook('gekko', { stub: true, codename: 'Toy Mechanic', avoid: ['hoodie with cartoon creatures'],
-            palette: { base: { c: 0x4c6b3c, r: 0.55, m: 0.15 }, trim: { c: 0xf0e6c8, r: 0.4, m: 0.5 }, glow: { c: 0xc6f06a, e: 0xc6f06a, ei: 0.9 }, skin: { c: 0x7b4a2d, r: 0.55 } },
-            bot: { pool: 'armored', kit: [19, 22] } });
-        defineAgentLook('tejo', { stub: true, codename: 'Salvo Spotter', avoid: ['missile-drone prop', 'the commercial vest design'],
-            palette: { base: { c: 0x7a6a4f, r: 0.55, m: 0.15 }, trim: { c: 0x2f5d50, r: 0.4, m: 0.5 }, glow: { c: 0xff7a45, e: 0xff7a45, ei: 0.9 }, skin: { c: 0x8d5b3a, r: 0.55 } },
-            bot: { pool: 'armored', kit: [3, 15, 21] } });
+        // V2.3 (WP14): the Initiator role batch: seven full entries (design 5 as approved in the M2 approvals and the M2 rulings,
+        // final/initiators.js), each preceded by its custom modules (agentParts.define at load, at most two per agent, letters
+        // only, each checked for a false return); every module only emits primitive specs through the cx helpers, at build time
+        // (PARTS makes the objects inside V23.core._quiet), never per frame.
+        // V2.3 (WP14): the Initiator modules' shared helper: plain arithmetic on arrays (no THREE object, no Math.random, no
+        // clock), used only inside the modules' build functions: a unit vector, the XYZ Euler of a frame (three.js's
+        // Euler.setFromRotationMatrix for order XYZ, columns X, Y, Z), the frame whose Y runs along d with its Z facing n, a
+        // point along a direction, two directions perpendicular to a unit vector, and a strap box from a to b whose thickness
+        // faces n (straps, pads and bars that follow a surface or a limb instead of floating off it or cutting into it). The
+        // hand props' STANCE vectors below are the world up in the holding forearm's rest frame in the look's stance pose (the
+        // 'prop' node rides that forearm), so a prop built along it stands or hangs plumb in the stance
+        const _wp14 = Object.freeze({
+            unit: function (v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; },
+            euler: function (X, Y, Z) {
+                if (Math.abs(Z[0]) < 0.9999999) return [Math.atan2(-Z[1], Z[2]), Math.asin(Z[0]), Math.atan2(-Y[0], X[0])];
+                return [Math.atan2(Y[2], Y[1]), Math.asin(Math.max(-1, Math.min(1, Z[0]))), 0];
+            },
+            frame: function (d, n) {
+                const Y = _wp14.unit(d), k = n[0] * Y[0] + n[1] * Y[1] + n[2] * Y[2];
+                const Z = _wp14.unit([n[0] - k * Y[0], n[1] - k * Y[1], n[2] - k * Y[2]]);
+                return _wp14.euler([Y[1] * Z[2] - Y[2] * Z[1], Y[2] * Z[0] - Y[0] * Z[2], Y[0] * Z[1] - Y[1] * Z[0]], Y, Z);
+            },
+            along: function (p, u, s) { return [p[0] + u[0] * s, p[1] + u[1] * s, p[2] + u[2] * s]; },
+            // two unit vectors perpendicular to unit U: A (the reference r made perpendicular) and B = U x A
+            perp: function (U, r) {
+                const k = r[0] * U[0] + r[1] * U[1] + r[2] * U[2], A = _wp14.unit([r[0] - k * U[0], r[1] - k * U[1], r[2] - k * U[2]]);
+                return [A, [U[1] * A[2] - U[2] * A[1], U[2] * A[0] - U[0] * A[2], U[0] * A[1] - U[1] * A[0]]];
+            },
+            strap: function (cx, a, b, w, t, n, bone, slot, x) {
+                const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                return cx.add(Object.assign({ prim: 'box', size: [w, Math.hypot(d[0], d[1], d[2]), t], at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+                    rot: _wp14.frame(d, n), bone: bone, slot: slot }, x || {}));
+            }
+        });
+        // V2.3 (WP14): sovaRig (back: at 'back', slot trim), every piece set on the parka's own shells (the parka preset: 4.5 cm
+        // thick, closed) or the head: (1) a rope coil, torus R 0.07 r 0.016 in trim on bone 1 at chestDiagL (x -0.08, y 1.30),
+        // its ring facing -Z, hung on a dark sash 5 cm wide and 1.2 cm thick, 3 mm or more off the parka, running at 0.62 rad
+        // from the right hip up over the left shoulder and down the back to the tripod case, in straight pieces that follow
+        // the chest, the waist and the shoulder's rounded edge (nothing is clipped to the coil: R5-7); (3) the folded tripod
+        // in a short horizontal case across the lower back (rbox 0.46 x 0.11 x 0.09 r 0.02, trim, with dark end caps), 3 mm
+        // off the parka, its top at y 1.135, nothing above the shoulders (A2); (4) a flat compass dial on the left wrist band
+        // (bone 6, trim: r 0.019, h 0.008, with a tiny dark needle), its axis on the forearm's outward normal toward -Z and
+        // its inner face 3 mm outside the band (C40); (5) the chin strap (L6, fix round 1): a dark bar under the chin and two
+        // dark straps from its ends back along under the jaw to below the ear, then up behind the ear to the helmet rim
+        // (bone 2), each 3 mm or more off the head and the crop, no cup; nothing runs in front of the ear (a strap down the
+        // cheek in front of the ear drew a headset's boom). World tier: the case and the sash; no dial, needle or chin strap. Keeps clear of 'quiver or upright
+        // bundle of rods on the back' and 'tall rod or stave rising behind the head' (a low horizontal case), 'any lens or
+        // device in front of or beside an eye' and 'a rangefinder, scope or other optic' (nothing at the eyes), 'archery
+        // bracer or arm guard' and 'glowing piece on the left (bow-arm) forearm' (a 4 cm flat trim disc on the band)
+        if (!agentParts.define('sovaRig', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', W = cx.world, t = 0.045, T = Math.tan(0.62);
+            // the parka's chest shell (y 1.17-1.61, rounded 9 cm) and waist shell faces, front and back
+            const fz = D.chestD / 2 + t, wz = D.chestD * 0.45 + t, zc = fz + 0.009, zw = wz + 0.009, xs = (y) => -0.08 - (y - 1.3) * T;
+            const F = [0, 0, -1], B = [0, 0, 1], st = (a, b, n) => _wp14.strap(cx, a, b, 0.05, 0.012, n, 1, 'dark');
+            // the sash: front waist piece, a slope over the chest shell's rounded lower edge, the chest piece, the shoulder's
+            // rounded edge in three chords (offset 1.25 cm), the top, the back edge, and the same pieces down the back to the case
+            st([xs(1.04), 1.04, -zw], [xs(1.175), 1.175, -zw], F);
+            st([xs(1.17), 1.17, -zw], [xs(1.255), 1.255, -zc], F);
+            st([xs(1.25), 1.25, -zc], [xs(1.52), 1.52, -zc], F);
+            const xt = xs(1.52), e0 = fz - 0.09, ro = 0.1025, arc = (k, sz) => [xt, 1.52 + ro * Math.sin(k * Math.PI / 6), sz * (e0 + ro * Math.cos(k * Math.PI / 6))];
+            for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
+                const a = arc(k, sz), b = arc(k + 1, sz), m = (k + 0.5) * Math.PI / 6;
+                st(a, b, [0, Math.sin(m), sz * Math.cos(m)]);
+            }
+            st(arc(3, -1), arc(3, 1), [0, 1, 0]);
+            st([xs(1.52), 1.52, zc], [xs(1.25), 1.25, zc], B);
+            st([xs(1.255), 1.255, zc], [xs(1.17), 1.17, zw], B);
+            st([xs(1.175), 1.175, zw], [xs(1.14), 1.14, zw], B);
+            // (1) the rope coil on the sash (the sash's front face is 3 mm + 1.2 cm off the chest shell)
+            cx.add({ prim: 'torus', size: [0.07, 0.016], seg: [6, 18], at: [-0.08, 1.3, -(zc + 0.006 + 0.002 + 0.016)], bone: 1, slot: s });
+            // (3) the tripod case across the lower back and its two dark end caps
+            const cz = wz + 0.003 + 0.045;
+            cx.add({ prim: 'rbox', size: [0.46, 0.11, 0.09], r: 0.02, at: [0, 1.08, cz], bone: 1, slot: s });
+            for (const k of [-1, 1]) cx.add({ prim: 'rbox', size: [0.012, 0.115, 0.084], r: 0.005, at: [k * 0.232, 1.08, cz], bone: 1, slot: 'dark' });
+            if (W) return;
+            // (4) the compass dial on the left band: the band module's own radius at 3 cm up the forearm (its _wrist rule)
+            const R0 = AGENT_RIG.rest, el = R0.elbowL, wr = R0.wristL, u = _wp14.unit([el[0] - wr[0], el[1] - wr[1], el[2] - wr[2]]);
+            const len = Math.hypot(el[0] - wr[0], el[1] - wr[1], el[2] - wr[2]), rB = D.fore * 0.85 + 0.15 * D.fore * 0.03 / len + 0.0078;
+            const c = _wp14.along(wr, u, 0.03), n = _wp14.unit([u[2] * u[0], u[2] * u[1], u[2] * u[2] - 1]);
+            const dr = _wp14.frame(n, [-u[0], -u[1], -u[2]]);
+            cx.add({ prim: 'cyl', size: [0.019, 0.019, 0.008], seg: 14, at: _wp14.along(c, n, rB + 0.003 + 0.004), rot: dr, bone: 6, slot: s });
+            cx.add({ prim: 'box', size: [0.016, 0.002, 0.002], at: _wp14.along(c, n, rB + 0.003 + 0.008 + 0.0005), rot: dr, bone: 6, slot: 'dark', tiny: true });
+            // V2.3 (WP14): (5) the chin strap: from the bar's end under the chin back along under the jaw to below the ear,
+            // then up behind the ear to the helmet rim (kayo's chin-strap run; nothing in front of the ear); the strap's
+            // thickness faces out from the head
+            for (const k of [-1, 1]) {
+                const P = [[k * 0.045, 1.685, -0.09], [k * 0.13, 1.72, -0.03], [k * 0.158, 1.79, 0.035], [k * 0.165, 1.88, 0.05], [k * 0.162, 1.975, 0.055]];
+                const N = [[k * 0.3, -0.9, -0.3], [k * 0.7, -0.7, 0.1], [k, 0, 0.2], [k, 0, 0.1]];
+                for (let j = 0; j + 1 < P.length; j++) _wp14.strap(cx, P[j], P[j + 1], 0.01, 0.008, N[j], 2, 'dark');
+            }
+            cx.add({ prim: 'box', size: [0.1, 0.01, 0.012], at: [0, 1.685, -0.09], bone: 2, slot: 'dark' });
+        })) throw new Error('V2.3 (WP14): sovaRig is taken');
+        // V2.3 (WP14): sovaBeacon (prop, hold handL, slot glow): a squat survey puck held in the left hand's fingers: a dark body
+        // cyl r 0.05 h 0.045 with a flat top (no dome, no lens), one horizontal glow ring torus R 0.053 r 0.006 round its middle
+        // (the only glow; 11.8 cm across) and one blunt dark peg under it (the legs folded flush, nothing standing on legs), its
+        // axis on the stance's up (STANCE), so the ring is level in the stance and the idle. Show:
+        // the 'prop' node on the left forearm (cx.propNode); world: bone 6. Keeps clear of 'round prop standing on visible legs
+        // (turret or robot helper)', 'single round lens or dome on the prop (drone eye)', 'cone-headed bolt or arrowhead prop'
+        // and 'owl or bird shapes' (a flat puck, nothing vertical on it)
+        if (!agentParts.define('sovaBeacon', function (cx, p, slot) {
+            const P = cx.propNode('handL'), c = P.at, o = P.o || {}, g = slot || 'glow';
+            const STANCE = _wp14.unit([-0.1025, 0.9488, -0.2989]), rot = _wp14.frame(STANCE, [0, 0, 1]), ring = _wp14.frame(_wp14.perp(STANCE, [1, 0, 0])[0], STANCE);
+            const m = _wp14.along(c, STANCE, -0.02);
+            cx.add(Object.assign({ prim: 'cyl', size: [0.05, 0.05, 0.045], seg: 16, at: m, rot: rot, bone: P.bone, slot: 'dark' }, o));
+            cx.add(Object.assign({ prim: 'torus', size: [0.053, 0.006], seg: [5, 20], at: m.slice(), rot: ring, bone: P.bone, slot: g }, o));
+            cx.add(Object.assign({ prim: 'cyl', size: [0.012, 0.012, 0.03], seg: 8, at: _wp14.along(m, STANCE, -0.0225 - 0.011), rot: rot, bone: P.bone, slot: 'dark' }, o));
+        })) throw new Error('V2.3 (WP14): sovaBeacon is taken');
+        // V2.3 (WP14): Sova slot, the Ridge Surveyor: a tall mountain surveyor in a berry-red quilted parka to the hips and a rounded
+        // brimless berry helmet with a dark chin strap (no cup), dark brown crop; a rope coil on a dark sash across the chest, a
+        // folded tripod in a short case low across the back, a flat compass dial on the left wrist band, and a squat survey puck
+        // with one survey-yellow ring held in the left hand. Nothing at the eyes; nothing rises behind the head.
+        defineAgentLook('sova', {
+            codename: 'Ridge Surveyor',
+            concept: 'A tall mountain surveyor in a berry-red quilted parka and a rounded brimless helmet; a rope coil on a dark strap crosses his chest, a folded tripod case rides low across his back, and he carries a squat survey beacon whose flat ring glows survey yellow.',
+            avoid: ['bow and arrows', 'hood', 'cybernetic eye', 'braid', 'bowstring or bow limbs on the back', 'quiver or upright bundle of rods on the back',
+                'owl or bird shapes, owl drone, bird emblem', 'any lens or device in front of or beside an eye', 'blond hair', 'beard or stubble',
+                'navy coat with white panels and blue glow', 'archery bracer or arm guard', 'bow-draw pose with a hand at the cheek',
+                'cone-headed bolt or arrowhead prop', 'three wall-piercing energy blasts', 'tall rod or stave rising behind the head',
+                'bolt or arrow stuck in a wall', 'glowing piece on the left (bow-arm) forearm', 'blue glow or blue preview light',
+                'round prop standing on visible legs (turret or robot helper)', 'single round lens or dome on the prop (drone eye)',
+                'a rangefinder, scope or other optic carried on the figure (the sova slot\'s recon eye; chamber\'s instrument)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'tall', height: 1.05, shoulderScale: 0.98, hips: 0.98,
+            stance: { kind: 'square', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x9a4a6a, r: 0.6, m: 0.05 }, under: { c: 0x23272b, r: 0.85 }, trim: { c: 0x2b2f33, r: 0.55, m: 0.1 },
+                dark: { c: 0x15181b, r: 0.7 }, skin: { c: 0xe3c2a8, r: 0.55 }, glove: { c: 0x3a3530, r: 0.75 },
+                glow: { c: 0xf5c518, e: 0xd9a400, ei: 1 }, hair: { c: 0x4a3a2c, r: 0.8 } },
+            head: { hair: 'crop', gear: ['helmHalf'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'parka', slot: 'base' }, { m: 'collarFold', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'cargo', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'sovaRig', slot: 'trim' },
+            equipment: [{ m: 'holsterThigh', at: 'thighR', slot: 'dark' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'sovaBeacon', hold: 'handL', slot: 'glow' },
+            motion: { tempo: 0.9, snap: 0.5, sway: 0.4, asym: 0.15 },
+            idle: { style: 'poised', breath: [0.008, 4.4], shift: [7, 10], look: 0.6, hands: 'relaxed', tic: { clip: 'glanceBack', every: [7, 10] } },
+            showroom: { intro: 'lensRise', introMs: 1000, lockIn: 'pointOut', detail: ['back', 'chestDiagL'] },
+            gestures: { c: 'overhandThrow', q: 'overhandThrow.long', e: 'overhandThrow.high', x: 'twoHandChannel' },
+            previews: { x: { recipe: 'deviceSet', impact: 'pulseRings' } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'ping', wave: 'sine', base: 1318, intervals: [0, 7, 19], noise: { type: 'bandpass', f: 2600, q: 5 }, attack: 0.002, tail: 0.6, shimmer: 0.2, sub: 0, footwear: 'boot' },
+            bot: { pool: 'sniper', kit: [0, 11, 19], accent: 'glow', verbs: [] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP14): kayoNullGear (equipment at chestL, side L; slot trim), all of the lineman's worn kit: (1) two flat amber
+        // reflective decals on the hard hat's sides (rbox 0.004 x 0.03 x 0.07, bone 2, 2 mm proud of helmHalf at x +-0.17, y
+        // 1.98; no band round the crown, nothing on its front or back); (2) a slim amber chin cup flat under the chin (rbox
+        // 0.06 x 0.025 x 0.045 r 0.008 at (0, 1.685, -0.085), bone 2, fix round 1: at the mouth, 4.5 cm higher, it read as a
+        // headset's mic) on two dark straps 1.2 cm wide that run from the cup's sides back under the jaw (below y 1.72) and up
+        // behind the ears to the shell's rim, so the face stays open from brow to chin, nothing lies level at mouth height and
+        // no strap comes forward from the ear; nothing at the ears; (3) a matte amber field
+        // dish at chestL (a closed lathe bowl r 0.055 facing -Z on a short trim housing, its rim a matte trim torus R 0.055 r
+        // 0.004, bone 1; nothing on the chest glows); (4) a thin dark cable (cyl r 0.006, tiny) from the dish up over the left
+        // shoulder to the pack; (5) amber bands round both upper arms just above the elbow (bones 3 and 5, coaxial with the
+        // sleeve, 1 cm outside it, nothing on bones 4 or 6); (6) hi-vis tape: two open amber bands round the torso at y 1.20 and
+        // 1.31 (in phase with the body shell's facets, 8 mm outside it all round; the suit is underSuit in base since fix round
+        // 1, so no seam strips stand off the chest) and one round
+        // each shin at y 0.40 (bones 10 and 12, coaxial with the shin, outside the boot shaft's radius). World tier: the cup,
+        // the dish and the torso tape; no decals, straps, cable, rim, arm or shin bands. Keeps clear of 'robot head with side
+        // pods' and 'head shell framing the face like a display' (nothing at the ears or along the face opening), 'round
+        // glowing light in the chest' and 'glowing seams on the body' (the dish and rim are matte trim), 'glowing cable or
+        // conduit along the arms' (a dark cable over the shoulder) and 'military uniform read' (no crown band, no tabs)
+        if (!agentParts.define('kayoNullGear', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', W = cx.world, ez = D.chestD / D.chestW;
+            // the body's spine shell radius at a height (its lathe profile, as the base body builds it)
+            const prof = [[D.waistW * 0.43, 0.98], [D.waistW * 0.5, 1.08], [D.chestW * 0.47, 1.28], [D.chestW * 0.5, 1.44], [D.chestW * 0.44, 1.56]];
+            const rAt = (y) => { for (let k = 1; k < prof.length; k++) if (y <= prof[k][1]) { const a = prof[k - 1], b = prof[k], f = (y - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * f; } return prof[prof.length - 1][0]; };
+            // (6) the torso tape: open bands in phase with the shell's 14 facets, 8 mm out all round
+            for (const y of [1.2, 1.31]) {
+                const r0 = Math.max(rAt(y - 0.0175), rAt(y + 0.0175)), r = r0 + 0.008;
+                cx.add({ prim: 'cyl', size: [r, r, 0.035], seg: 14, open: true, scl: [1, 1, (r0 * ez + 0.008) / r], at: [0, y, 0], bone: 1, slot: s });
+            }
+            // V2.3 (WP14): (2) the chin cup, flat under the chin (not at the mouth)
+            cx.add({ prim: 'rbox', size: [0.06, 0.025, 0.045], r: 0.008, at: [0, 1.685, -0.085], bone: 2, slot: s });
+            // (3) the dish: a short housing from the chest, a closed lathe bowl facing -Z, a matte rim
+            const dx = -0.13 * (cx.look ? cx.look.shoulderScale : 1), dy = 1.42, dzB = -0.205;
+            cx.add({ prim: 'cyl', size: [0.03, 0.03, 0.035], seg: 12, at: [dx, dy, dzB + 0.0155], rot: [Math.PI / 2, 0, 0], bone: 1, slot: s });
+            cx.add({ prim: 'lathe', pts: [[0.0, 0.0], [0.035, 0.006], [0.055, 0.02], [0.051, 0.024], [0.032, 0.012], [0.0, 0.008]], seg: 16, at: [dx, dy, dzB], rot: [-Math.PI / 2, 0, 0], bone: 1, slot: s });
+            if (W) return;
+            cx.add({ prim: 'torus', size: [0.055, 0.004], seg: [4, 20], at: [dx, dy, dzB - 0.022], bone: 1, slot: s });
+            // (1) the side decals
+            for (const k of [-1, 1]) cx.add({ prim: 'rbox', size: [0.004, 0.03, 0.07], r: 0.001, at: [k * 0.1685, 1.98, 0.01], bone: 2, slot: s, tiny: true });
+            // V2.3 (WP14): (2) the cup's straps: from the cup's sides back along under the jaw to below the ear, then up behind
+            // the ear to the shell's rim (a chin strap's run: nothing level at the mouth, nothing forward of the ear)
+            for (const k of [-1, 1]) {
+                const P = [[k * 0.03, 1.69, -0.085], [k * 0.12, 1.715, -0.03], [k * 0.158, 1.79, 0.035], [k * 0.165, 1.88, 0.05], [k * 0.162, 1.975, 0.055]];
+                const N = [[k * 0.3, -0.9, -0.3], [k * 0.7, -0.7, 0.1], [k, 0, 0.2], [k, 0, 0.1]];
+                for (let j = 0; j + 1 < P.length; j++) _wp14.strap(cx, P[j], P[j + 1], 0.012, 0.008, N[j], 2, 'dark');
+            }
+            // (4) the cable: dish, over the left shoulder, into the pack's top
+            const path = [[-0.17, 1.47, -0.2], [-0.245, 1.58, -0.13], [-0.265, 1.625, 0.0], [-0.225, 1.58, 0.15], [-0.12, 1.45, 0.24]];
+            for (let k = 0; k + 1 < path.length; k++) {
+                const a = path[k], b = path[k + 1], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]);
+                cx.add({ prim: 'cyl', size: [0.006, 0.006, l + 0.004], seg: 6, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], rot: _wp14.frame(d, [1, 0, 0]), bone: 1, slot: 'dark', tiny: true });
+            }
+            // (5) the upper-arm bands, 11 cm above the elbow on the sleeve's own axis
+            const R0 = AGENT_RIG.rest;
+            for (const k of [-1, 1]) {
+                const sh = [k * 0.41, 1.52, 0], el = k > 0 ? R0.elbowR : R0.elbowL, u = _wp14.unit([sh[0] - el[0], sh[1] - el[1], sh[2] - el[2]]);
+                const r = D.arm * 1.12;
+                cx.add({ prim: 'cyl', size: [r, r, 0.035], seg: 12, at: _wp14.along(el, u, 0.11), rot: _wp14.frame(u, [0, 0, 1]), bone: k > 0 ? 3 : 5, slot: s });
+            }
+            // (6) the shin tape, on the shin's own axis at y 0.40, outside the leg and the boot shaft's radius
+            for (const k of [-1, 1]) {
+                const kn = [k * 0.17, 0.5, 0], an = [k * 0.18, 0.1, 0], u = _wp14.unit([kn[0] - an[0], kn[1] - an[1], kn[2] - an[2]]), f = 0.1 / 0.4;
+                const r = Math.max(D.shin - (D.shin - D.shin * 0.78) * f + 0.006, D.shin * 0.9 + 0.014 + 0.006);
+                cx.add({ prim: 'cyl', size: [r, r, 0.035], seg: 12, at: [kn[0] + (an[0] - kn[0]) * f, 0.4, 0], rot: _wp14.frame(u, [0, 0, 1]), bone: k > 0 ? 10 : 12, slot: s });
+            }
+        })) throw new Error('V2.3 (WP14): kayoNullGear is taken');
+        // V2.3 (WP14): kayoInsulator (prop, hold hip, slot glow): a ceramic insulator stack hanging at the right hip from a short
+        // trim clip under the belt line: three dark discs cyl r 0.045 h 0.022, 1.2 cm apart, on a trim core rod, amber end caps
+        // cyl r 0.03 h 0.015 (flat ends: no point, no blade) and one warm-white glow ring torus R 0.047 r 0.004 between discs 2
+        // and 3 (the only glow), 0.14 m tall, its inner edge 1.9 cm outside the pelvis and the clip 9 mm under the belt band
+        // (the prop clears the body by 6 mm). Show: the 'prop' node on the pelvis (cx.propNode); world: bone 0. Keeps clear of
+        // 'kunai-style throwing knife' and 'pointed dart or blade prop' (a blunt stack), 'round glowing light in the chest'
+        // (worn at the hip) and 'energy sphere or aura around the body' (one thin ring)
+        if (!agentParts.define('kayoInsulator', function (cx, p, slot) {
+            const P = cx.propNode('hip'), o = P.o || {}, g = slot || 'glow', x = 0.36, z = 0.03;
+            const cyl = (r, h, y, sl, sg) => cx.add(Object.assign({ prim: 'cyl', size: [r, r, h], seg: sg, at: [x, y, z], bone: P.bone, slot: sl }, o));
+            cx.add(Object.assign({ prim: 'box', size: [0.018, 0.034, 0.012], at: [x, 0.949, z], bone: P.bone, slot: 'trim' }, o));
+            cyl(0.03, 0.015, 0.929, 'trim', 12);
+            for (const y of [0.9145, 0.8805, 0.8465]) cyl(0.045, 0.022, y, 'dark', 16);
+            cyl(0.03, 0.015, 0.832, 'trim', 12);
+            cyl(0.01, 0.104, 0.878, 'trim', 8);
+            cx.add(Object.assign({ prim: 'torus', size: [0.047, 0.004], seg: [4, 20], at: [x, 0.8635, z], rot: [Math.PI / 2, 0, 0], bone: P.bone, slot: g }, o));
+        })) throw new Error('V2.3 (WP14): kayoInsulator is taken');
+        // V2.3 (WP14): Kayo slot, the Grid Lineman: a broad power-line worker in one olive insulated suit taped with amber hi-vis bands round
+        // the chest, the upper arms and the shins, an open-face olive hard hat with two small amber side decals and a slim amber
+        // chin cup on thin dark straps, a dark tool belt and pack; a matte amber field dish on the left chest with a dark cable over
+        // the shoulder, and a stack of ceramic insulator discs with one warm-white ring hanging at the right hip. Nothing glows on
+        // the body; nothing at the ears.
+        defineAgentLook('kayo', {
+            codename: 'Grid Lineman',
+            concept: 'A broad power-line worker in a one-piece olive insulated suit taped with amber hi-vis bands round the chest, upper arms and shins, an open-face olive hard hat with amber reflective side decals and a slim amber chin cup on thin dark straps, and a tool belt; a matte amber field dish sits on his left chest and a stack of ceramic insulator discs with one warm-white light ring hangs at his right hip.',
+            avoid: ['robot body', 'face screen', 'visor or screen that shows symbols or expressions', 'exposed mechanical joints or pistons in the limbs',
+                'light armour plates over a dark frame', 'glowing seams on the body', 'round glowing light in the chest', 'lettering or slash glyphs',
+                'kunai-style throwing knife', 'hunched war-machine stance', 'downed kneel-and-reboot pose', 'white-and-black armour with indigo glow lines',
+                'pointed dart or blade prop', 'overhand knife-throw pose', 'glowing or overcharged body', 'energy sphere or aura around the body',
+                'glowing cable or conduit along the arms', 'segmented mechanical hands or neck rings', 'stepped mechanical head turns', 'robot head with side pods',
+                'head shell framing the face like a display', 'graphite, blue-grey, light grey or white body', 'indigo or blue-violet glow or preview light',
+                'military uniform read: olive fatigues under a dark vest with gold collar tabs or piping, a cap band, or a headset with a mic',
+                'a codename or concept word taken from the slot character\'s ability names (the replay tag and the kill recap print the codename beside the slot name)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'broad', height: 1, shoulderScale: 1.08, hips: 1.02,
+            stance: { kind: 'square', weight: 'centre', carry: 'folded' },
+            palette: { base: { c: 0x474a2a, r: 0.75, m: 0.05 }, under: { c: 0x383b22, r: 0.85 }, trim: { c: 0xf2a541, r: 0.5, m: 0.1 },
+                dark: { c: 0x121418, r: 0.6, m: 0.2 }, skin: { c: 0x5e3d2b, r: 0.55 }, glove: { c: 0x1f2228, r: 0.45 },
+                glow: { c: 0xffe8c0, e: 0xf0c890, ei: 1 } },
+            head: { hair: null, gear: ['helmHalf'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'underSuit', slot: 'base' }, { m: 'collarFold', slot: 'base' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'packSmall', slot: 'dark' },
+            equipment: [{ m: 'kayoNullGear', at: 'chestL', slot: 'trim' }, { m: 'beltPouches', at: 'belt', slot: 'dark' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'kayoInsulator', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 0.85, snap: 0.9, sway: 0.2, asym: 0.1 },
+            idle: { style: 'restless', breath: [0.007, 3.8], shift: [8, 11], look: 0.3, hands: 'fist', tic: { clip: 'checkAmpoule', every: [6, 9] } },
+            showroom: { intro: 'linemanTurn', introMs: 1000, lockIn: 'nodSquare', detail: ['head', 'chestL'] },
+            gestures: { c: 'underhandLob', q: 'overhandThrow', e: 'sideFlick', x: 'twoHandChannel.chest' },
+            previews: { x: { recipe: 'pulseRings', scale: 1 } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'digital', wave: 'square', base: 440, intervals: [0, 3, 7, 10], noise: { type: 'highpass', f: 4500, q: 1 }, attack: 0.001, tail: 0.3, shimmer: 0.1, sub: 0.1, footwear: 'heavy' },
+            bot: { pool: 'sniper', kit: [0, 15, 19], accent: 'glow', verbs: ['flashPeek'] },
+            mvp: 'guardPlant'
+        });
+        // V2.3 (WP14): skyeLantern (equipment at hipL, side L; slot trim): on bone 0, outside the smock's skirt panels: (1) a
+        // closed spore jar hanging from a dark belt hook at the left hip: a trim body cyl r 0.03 h 0.08, a dark neck and a dark
+        // cap cyl r 0.033 h 0.014, its light seen only through three thin glow slits (box 0.004 x 0.05 x 0.003, tiny) 1 mm
+        // proud of its outer (-X) face, 35 degrees apart; no posts, no open cage, no exposed core (R1-11); (2) a dark strap down
+        // the outside of the left hip (box 0.03 x 0.18 x 0.008, tilted with the skirt's flare, 6 mm off it) carrying three trim
+        // seed canisters (cyl r 0.016 h 0.07, lying across it, dark domed caps), none glowing. World tier: the jar's body and
+        // cap only (the slits are tiny), the hook, the strap and the canisters. Keeps clear of 'animal or bird shapes in any
+        // prop or effect', 'carved animal charms' and 'feathers' (plain jars and tubes) and of fade's caged lantern and the
+        // kiln core (a closed slit jar)
+        if (!agentParts.define('skyeLantern', function (cx, p, slot) {
+            const s = slot || 'trim', xj = -0.37, zj = -0.05;
+            // (1) the hook (from the smock's waist shell out over the skirt's top edge), the jar, its neck and cap
+            cx.add({ prim: 'box', size: [0.11, 0.008, 0.012], at: [-0.315, 1.015, zj], bone: 0, slot: 'dark' });
+            cx.add({ prim: 'box', size: [0.008, 0.06, 0.008], at: [xj, 0.985, zj], bone: 0, slot: 'dark' });
+            cx.add({ prim: 'cyl', size: [0.03, 0.03, 0.08], seg: 12, at: [xj, 0.9, zj], bone: 0, slot: s });
+            cx.add({ prim: 'cyl', size: [0.022, 0.022, 0.012], seg: 12, at: [xj, 0.942, zj], bone: 0, slot: 'dark' });
+            cx.add({ prim: 'cyl', size: [0.033, 0.033, 0.014], seg: 12, at: [xj, 0.951, zj], bone: 0, slot: 'dark' });
+            for (const k of [-1, 0, 1]) {
+                const ph = k * 35 * Math.PI / 180, r = 0.0295;
+                cx.add({ prim: 'box', size: [0.004, 0.05, 0.003], at: [xj - Math.cos(ph) * r, 0.9, zj + Math.sin(ph) * r], rot: [0, Math.atan2(-Math.cos(ph), Math.sin(ph)), 0], bone: 0, slot: 'glow', tiny: true });
+            }
+            // (2) the canister strap on the skirt's side panel (its flare 0.12 rad), and three canisters lying across it
+            const fl = 0.12, yc = 0.83, xs = -(0.3 + 0.021 + (0.825 - yc) * Math.tan(fl) + 0.013 + 0.006 + 0.004), zs = 0.07;
+            cx.add({ prim: 'box', size: [0.008, 0.18, 0.03], at: [xs, yc, zs], rot: [0, 0, -fl], bone: 0, slot: 'dark' });
+            for (const dy of [-0.05, 0, 0.05]) {
+                const y = yc + dy, x = xs + dy * Math.tan(fl) - 0.004 - 0.016;
+                cx.add({ prim: 'cyl', size: [0.016, 0.016, 0.07], seg: 10, at: [x, y, zs], rot: [Math.PI / 2, 0, 0], bone: 0, slot: s });
+                cx.add({ prim: 'sph', size: [0.0165, 0.01, 0.0165], seg: [10, 3], hemi: 0.5, at: [x, y, zs + 0.035], rot: [Math.PI / 2, 0, 0], bone: 0, slot: 'dark' });
+            }
+        })) throw new Error('V2.3 (WP14): skyeLantern is taken');
+        // V2.3 (WP14): skyePod (prop, hold hip, slot glow): a seed pod clipped at the right hip, never held: a closed trim lathe
+        // husk about 0.07 wide and 0.10 tall, a dark tab from its inner side up toward the belt line, and three glowing petals
+        // (rbox 0.05 x 0.012 x 0.035 r 0.005) attached at its top, opened 35 degrees and never detached (A10); the whole pod 6
+        // mm or more off the smock and the right arm. Show: the 'prop' node on the pelvis (cx.propNode); world: bone 0. Keeps
+        // clear of 'three objects flying out of the prop' (the petals are attached), 'animal or bird shapes' and 'a small charm
+        // or token held up in one hand to cast' (worn at the hip)
+        if (!agentParts.define('skyePod', function (cx, p, slot) {
+            const P = cx.propNode('hip'), o = P.o || {}, g = slot || 'glow', x = 0.39, y0 = 0.8, z = 0.03;
+            cx.add(Object.assign({ prim: 'lathe', pts: [[0.0, 0.0], [0.024, 0.012], [0.035, 0.045], [0.03, 0.078], [0.018, 0.095], [0.0, 0.1]], seg: 12, at: [x, y0, z], bone: P.bone, slot: 'trim' }, o));
+            _wp14.strap(cx, [x - 0.02, y0 + 0.08, z], [0.338, 0.985, z], 0.016, 0.01, [1, 0, 0], P.bone, 'dark', o);
+            for (let k = 0; k < 3; k++) {
+                const a = k * 2 * Math.PI / 3, op = 35 * Math.PI / 180;
+                const d = [Math.sin(op) * Math.cos(a), Math.cos(op), Math.sin(op) * Math.sin(a)], n = [Math.cos(op) * Math.cos(a), -Math.sin(op), Math.cos(op) * Math.sin(a)];
+                const base = [x + Math.cos(a) * 0.012, y0 + 0.093, z + Math.sin(a) * 0.012];
+                cx.add(Object.assign({ prim: 'rbox', size: [0.035, 0.05, 0.012], r: 0.005, at: _wp14.along(base, d, 0.025), rot: _wp14.frame(d, n), bone: P.bone, slot: g }, o));
+            }
+        })) throw new Error('V2.3 (WP14): skyePod is taken');
+        // V2.3 (WP14): Skye slot, the Grove Warden: a relaxed garden warden in a terracotta work smock with rolled sleeves, a short-brim
+        // field cap over a dark crop and brown gardening gloves with plain tan wrist bands; a closed spore jar lit through three thin
+        // slits and a strap of seed canisters at the left hip, and a seed pod clipped at the right hip whose three attached petals
+        // glow pale lilac. No animal shapes, nothing over the shoulders, nothing flies off the pod.
+        defineAgentLook('skye', {
+            codename: 'Grove Warden',
+            concept: 'A relaxed garden warden in a terracotta work smock with rolled sleeves, a short-brim field cap and brown gardening gloves; a closed spore jar lit through three thin slits and a strap of seed canisters hang at her left hip, and a seed pod clipped at her right hip opens three attached petals that glow pale lilac.',
+            avoid: ['animal companions', 'braid', 'leaf cloak', 'animal or bird shapes in any prop or effect', 'carved animal charms', 'auburn or red hair',
+                'foliage shawl, poncho or cape over the shoulders', 'green-on-green outfit with tan leather', 'organic or tribal patterns', 'feathers',
+                'three objects flying out of the prop', 'athletic nature-ranger outfit', 'a small charm or token held up in one hand to cast',
+                'green healing aura around the body', 'green glow or green preview light', 'any lens, plate or device in front of or beside one eye',
+                'a codename that is another game\'s character name'],
+            rig: 'std', height: 0.98, shoulderScale: 0.96, hips: 1,
+            stance: { kind: 'relaxed', weight: 'centre', carry: 'ready' },
+            palette: { base: { c: 0x8a5a44, r: 0.8, m: 0.05 }, under: { c: 0x3a3326, r: 0.85 }, trim: { c: 0xc8a46e, r: 0.6, m: 0.05 },
+                dark: { c: 0x1e1a14, r: 0.7 }, skin: { c: 0xb07a52, r: 0.55 }, glove: { c: 0x6b5a45, r: 0.8 },
+                glow: { c: 0xd9c2ff, e: 0xb89af0, ei: 1 }, hair: { c: 0x2b1d14, r: 0.8 } },
+            head: { hair: 'crop', gear: ['brimCap'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'smock', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: null,
+            equipment: [{ m: 'skyeLantern', at: 'hipL', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'skyePod', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 0.95, snap: 0.4, sway: 0.7, asym: 0.25 },
+            idle: { style: 'floaty', breath: [0.009, 4.8], shift: [6, 9], look: 0.35, hands: 'relaxed', tic: { clip: 'wristRoll', every: [7, 11] } },
+            showroom: { intro: 'unfold', introMs: 1000, lockIn: 'nodSquare', detail: ['hipR', 'hipL'] },
+            gestures: { c: 'twoHandChannel.low', q: 'underhandLob', e: 'overhandThrow.high', x: 'fanSpread', e2: 'fingerSnap' },
+            previews: { c: { recipe: 'groundDisc' } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'flute', wave: 'sine', base: 587, intervals: [0, 5, 9], noise: { type: 'bandpass', f: 1600, q: 2 }, attack: 0.05, tail: 0.5, shimmer: 0.15, sub: 0, footwear: 'soft' },
+            bot: { pool: 'sniper', kit: [3, 11, 13], accent: 'glow', verbs: ['flashPeek'] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP14): fadeMask (equipment at hipR, slot trim; fix round 1: the hair band is gone, so the bob is bare): a
+        // coiled tracking thread at the right hip (bone 0): a trim torus R 0.04 r 0.012 lying flat on the coat's side panel,
+        // 3 mm off it, with a short trim thread end (tiny). World tier: the coil and the end. The band over the crown joined
+        // the bob's two side lobes like a headphone band, and every earlier band (round the head) read as a knit cap's cuff, so
+        // nothing is worn in the hair. Keeps clear of 'goggles, glasses or a padded mask panel pushed up onto the brow' (nothing
+        // on the head), 'dark eye make-up' and 'eye shapes or eye emblems' (nothing at the eyes), 'dark strands wound on the
+        // hands or wrists' (the thread is a light coil at the hip)
+        if (!agentParts.define('fadeMask', function (cx, p, slot) {
+            const s = slot || 'trim';
+            // the coat's right side panel (longCoat preset with length 0.45: hip radius + 3 cm, flare 0.14 rad over the 0.315 m
+            // skirt, 2.6 cm thick): the coil lies parallel to it, 3 mm off its outer face at y 0.9
+            const D = cx.D, fl = 0.14, n = [Math.cos(fl), Math.sin(fl), 0], up = [-Math.sin(fl), Math.cos(fl), 0];
+            const x0 = D.hipW / 2 + 0.03 + fl * 0.315 * 0.5 - (0.9 - (1 - 0.315 / 2)) * Math.tan(fl) + 0.013 / Math.cos(fl);
+            const c = _wp14.along([x0, 0.9, 0.01], n, 0.003 + 0.012);
+            cx.add({ prim: 'torus', size: [0.04, 0.012], seg: [6, 16], at: c, rot: _wp14.frame(up, n), bone: 0, slot: s });
+            cx.add({ prim: 'box', size: [0.004, 0.05, 0.004], at: _wp14.along(_wp14.along(c, up, -0.04 - 0.012 - 0.02), [0, 0, 1], 0.02), rot: _wp14.frame(up, n), bone: 0, slot: s, tiny: true });
+        })) throw new Error('V2.3 (WP14): fadeMask is taken');
+        // V2.3 (WP14): fadeLantern (used twice; one name). As the prop (at null; hold handL, slot glow): an upright cage lantern
+        // hanging plumb (in the stance) from its bail in the left hand, 0.157 tall with the bail: a flat dark square cap and base (rbox 0.07 x 0.012 x
+        // 0.07), four thin trim posts (cyl r 0.004) at its corners, a trim bail (half torus R 0.03 r 0.003) above the cap, a red
+        // glow core cyl r 0.018 h 0.05 inside the posts and three tiny glow motes (box 0.008) under the cap; no sphere, no round
+        // window or lens (F-N1). Show: the 'prop' node on the left forearm (cx.propNode); world: bone 6. At backLow (bone 1): a
+        // small hooded lantern on the coat's low back, 3 mm off it: a dark body rbox 0.06 x 0.08 x 0.05, a trim hood and one flat
+        // rectangular glow window rbox 0.035 x 0.04 x 0.006 facing back (not round). Keeps clear of 'floating glowing sphere',
+        // 'orb held up to the eye' and 'eye orb' (a square post cage held low), and of phoenix's kiln core and skye's slit jar
+        if (!agentParts.define('fadeLantern', function (cx, p, slot, at) {
+            if (at === 'backLow') {
+                const D = cx.D, z = D.chestD * 0.45 + 0.025 + 0.003 + 0.025, y = 1.1;
+                cx.add({ prim: 'rbox', size: [0.06, 0.08, 0.05], r: 0.01, at: [0, y, z], bone: 1, slot: 'dark' });
+                cx.add({ prim: 'rbox', size: [0.075, 0.016, 0.062], r: 0.006, at: [0, y + 0.04 + 0.005, z + 0.008], rot: [-0.12, 0, 0], bone: 1, slot: slot || 'trim' });
+                cx.add({ prim: 'rbox', size: [0.035, 0.04, 0.006], r: 0.002, at: [0, y - 0.004, z + 0.025 + 0.001], bone: 1, slot: 'glow' });
+                return;
+            }
+            // hanging plumb from the fist in the stance (STANCE: the stance's up in the left forearm's rest frame)
+            const P = cx.propNode('handL'), c = P.at, o = P.o || {}, g = slot || 'glow';
+            const U = _wp14.unit([-0.1064, 0.9136, -0.3924]), [A, Bv] = _wp14.perp(U, [1, 0, 0]), rot = _wp14.frame(U, Bv);
+            const pt = (h, a, b) => [c[0] + U[0] * h + A[0] * a + Bv[0] * b, c[1] + U[1] * h + A[1] * a + Bv[1] * b, c[2] + U[2] * h + A[2] * a + Bv[2] * b];
+            const add = (q) => cx.add(Object.assign({ rot: rot }, q, { bone: P.bone }, o));
+            const hc = -0.035, hb = -0.147, hm = (hc + hb) / 2;
+            add({ prim: 'rbox', size: [0.07, 0.012, 0.07], r: 0.004, at: pt(hc, 0, 0), slot: 'dark' });
+            add({ prim: 'rbox', size: [0.07, 0.012, 0.07], r: 0.004, at: pt(hb, 0, 0), slot: 'dark' });
+            for (const [da, db] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add({ prim: 'cyl', size: [0.004, 0.004, 0.106], seg: 6, at: pt(hm, da * 0.027, db * 0.027), slot: 'trim' });
+            add({ prim: 'torus', size: [0.03, 0.003], seg: [4, 12], arc: Math.PI, at: pt(hc + 0.006, 0, 0), rot: _wp14.frame(U, [-Bv[0], -Bv[1], -Bv[2]]), slot: 'trim' });
+            add({ prim: 'cyl', size: [0.018, 0.018, 0.05], seg: 12, at: pt(hm, 0, 0), slot: g });
+            for (const [dh, da, db] of [[-0.012, 0.012, -0.006], [-0.02, -0.01, 0.008], [-0.026, 0.004, 0.012]]) add({ prim: 'box', size: [0.008, 0.008, 0.008], at: pt(hc + dh, da, db), slot: g, tiny: true });
+        })) throw new Error('V2.3 (WP14): fadeLantern is taken');
+        // V2.3 (WP14): Fade slot, the Lantern Tracker: a lean, still tracker in a closed oatmeal knit jacket to mid-thigh with a soft
+        // taupe shawl collar over dark umber trousers, a bare bob (no band) and a light thread coil at the right hip;
+        // a caged hand lantern with a red safelight core hangs in her left hand, and a small hooded lantern rides at her low back.
+        // No standing collar, no ragged hem, nothing at the eyes, no violet anywhere.
+        defineAgentLook('fade', {
+            codename: 'Lantern Tracker',
+            concept: 'A lean, still tracker in a closed oatmeal knit jacket to mid-thigh with a soft taupe shawl collar and dark umber trousers, a bare bob, a light thread coil at her right hip, and a caged hand lantern whose red safelight keeps her night vision; a small hooded lantern rides at her low back.',
+            avoid: ['ink tattoos', 'eye orb', 'feathered black coat', 'white-streaked hair', 'markings on the skin', 'eye shapes or eye emblems',
+                'knee-length dark coat with a high collar', 'ragged or feathered hem', 'dark eye make-up', 'shadow beasts or big-cat shapes',
+                'black ink tendrils or knots', 'black-and-charcoal palette', 'dark strands wound on the hands or wrists', 'standing high collar',
+                'orb held up to the eye', 'floating glowing sphere', 'purple or violet glow or preview light',
+                'medic or nurse-with-a-lamp read: a pale coat open over a dark layer, a lamp or glow offered in both cupped hands',
+                'goggles, glasses or a padded mask panel pushed up onto the brow or forehead (killjoy and raze slots)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'lean', height: 1, shoulderScale: 0.94, hips: 0.96,
+            stance: { kind: 'relaxed', weight: 'back', carry: 'low' },
+            palette: { base: { c: 0xd8c7a3, r: 0.9 }, under: { c: 0x3e3832, r: 0.85 }, trim: { c: 0x857b70, r: 0.8 },
+                dark: { c: 0x171513, r: 0.7 }, skin: { c: 0xc59a7a, r: 0.55 }, glove: { c: 0x2c2824, r: 0.7 },
+                glow: { c: 0xf24d4d, e: 0xd03030, ei: 1 }, hair: { c: 0x5a4030, r: 0.8 } },
+            head: { hair: 'bob', gear: [], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'longCoat', slot: 'base', p: { length: 0.45, open: false } }, { m: 'shawlCollar', slot: 'trim' }, { m: 'underSuit', slot: 'under' }, { m: 'cargo', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: null,
+            equipment: [{ m: 'fadeLantern', at: 'backLow', slot: 'trim' }, { m: 'fadeMask', at: 'hipR', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'coilBand', n: 1 } },
+            prop: { m: 'fadeLantern', hold: 'handL', slot: 'glow' },
+            motion: { tempo: 0.8, snap: 0.35, sway: 0.6, asym: 0.1 },
+            idle: { style: 'deliberate', breath: [0.009, 5.2], shift: [8, 12], look: 0.2, hands: 'open', tic: { clip: 'glanceBack', every: [6, 9] } },
+            showroom: { intro: 'assemble', introMs: 1000, lockIn: 'nodSquare', detail: ['head', 'hipR'] },
+            gestures: { c: 'palmPush.low', q: 'overhandThrow.drop', e: 'overhandThrow.high', x: 'fanSpread.wide' },
+            previews: { e: { recipe: 'deviceSet', impact: null } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'coilBand' },
+            sound: { family: 'drone', wave: 'sine', base: 73, intervals: [0, 1, 7], noise: { type: 'lowpass', f: 400, q: 2 }, attack: 0.08, tail: 0.9, shimmer: 0.05, sub: 0.5, footwear: 'soft' },
+            bot: { pool: 'sniper', kit: [12, 22], accent: 'glow', verbs: ['flashPeek'] },
+            mvp: 'scanHorizon'
+        });
+        // V2.3 (WP14): breachGear (head gear; at null, slot trim; called once, C32): a ridged slate full-brim hard hat on bone 2,
+        // all in trim except the lamp: the shell rbox 0.33 x 0.16 x 0.35 at (0, 2.0, 0.01); a raised ridge box 0.04 x 0.04 x
+        // 0.30 sunk 1 cm into its crown and 3 cm proud (fix round 1: the crest shows in the front silhouette); a narrow brim
+        // all round the shell (a closed lathe ring, outer radius 0.205, at y 1.95-1.97 where the shell clears the head), no
+        // separate peak; a lamp unit on the shell's front: a dark block housing rbox 0.07 x 0.045 x 0.065 standing 5 cm proud
+        // (its back inside the shell) at y 2.02 with a flat rectangular glow lens 0.05 x 0.022 on its face, 1 cm proud, above
+        // the brow (fix round 1: a round lens dead centre on the cap's front read as a cap badge); the twin pneumatic pistons
+        // on the back (fix round 1, in place of the built-in pistonPair, whose rods rose beside the head like ear flaps and an
+        // antenna): two short dark piston bodies cyl r 0.045-0.05 h 0.26 low on the back (bone 1, x +-0.12, centre y 1.26,
+        // 7 cm off the back like pistonPair), leaning out in a shallow V and back 0.1 rad, their tops at y 1.39 below the
+        // shoulder line, each with a short trim rod cyl r 0.024 h 0.12 coming out of its foot (pistons pointing down, nothing
+        // rising above the shoulders); and elbow pads (rbox 0.09 x 0.07 x 0.04 r 0.015, trim) on the backs of
+        // both upper arms just above the elbow (bones 3 and 5), 6 mm off the sleeve and 1.5 cm off the elbow shells. Sets
+        // hairHidden. World tier: shell, brim, lamp housing and lens, and the pads; no ridge. Keeps clear of 'yellow hard hat,
+        // or goggles worn on the hard hat' (slate, no goggles), 'police or security uniform' (no badge-like disc flat on the
+        // crown: the lamp stands 5 cm proud; no peaked cap), 'metal-plated or oversized fists and forearms' (the pads are on
+        // the upper arms; nothing on bones 4 or 6)
+        if (!agentParts.define('breachGear', function (cx, p, slot) {
+            const s = slot || 'trim', W = cx.world;
+            cx.flags.hairHidden = true;
+            cx.add({ prim: 'rbox', size: [0.33, 0.16, 0.35], r: 0.1, at: [0, 2.0, 0.01], bone: 2, slot: s });
+            if (!W) cx.add({ prim: 'box', size: [0.04, 0.04, 0.3], at: [0, 2.09, 0.01], bone: 2, slot: s });
+            cx.add({ prim: 'lathe', pts: [[0.14, 1.958], [0.205, 1.95], [0.205, 1.958], [0.14, 1.97], [0.14, 1.958]], seg: 20, at: [0, 0, 0.01], bone: 2, slot: s });
+            // V2.3 (WP14): the lamp unit, a block with a rectangular lens (not a round badge)
+            cx.add({ prim: 'rbox', size: [0.07, 0.045, 0.065], r: 0.008, at: [0, 2.02, -0.1825], bone: 2, slot: 'dark' });
+            cx.add({ prim: 'box', size: [0.05, 0.022, 0.017], at: [0, 2.02, -0.2165], bone: 2, slot: 'glow' });
+            // V2.3 (WP14): the twin pistons, low on the back, leaning out in a shallow V, rods pointing down (axis a)
+            const zb = cx.D.chestD / 2 + 0.07;
+            for (const k of [-1, 1]) {
+                const a = [k * Math.sin(0.12), Math.cos(0.12) * Math.cos(0.1), Math.cos(0.12) * Math.sin(0.1)], c0 = [k * 0.12, 1.26, zb];
+                cx.add({ prim: 'cyl', size: [0.045, 0.05, 0.26], seg: 12, at: c0, rot: [0.1, 0, -k * 0.12], bone: 1, slot: 'dark' });
+                cx.add({ prim: 'cyl', size: [0.024, 0.024, 0.12], seg: 8, at: _wp14.along(c0, a, -0.17), rot: [0.1, 0, -k * 0.12], bone: 1, slot: s });
+            }
+            // the elbow pads: on the back of each upper arm, 9 cm above the elbow, their inner face 6 mm off the sleeve
+            const D = cx.D, R0 = AGENT_RIG.rest;
+            for (const k of [-1, 1]) {
+                const sh = [k * 0.41, 1.52, 0], el = k > 0 ? R0.elbowR : R0.elbowL, len = Math.hypot(sh[0] - el[0], sh[1] - el[1], sh[2] - el[2]);
+                const u = _wp14.unit([sh[0] - el[0], sh[1] - el[1], sh[2] - el[2]]), a = 0.09, r = D.arm * 0.9 + (D.arm * 1.08 - D.arm * 0.9) * a / len;
+                const k2 = u[2], n = _wp14.unit([-k2 * u[0], -k2 * u[1], 1 - k2 * u[2]]);
+                cx.add({ prim: 'rbox', size: [0.09, 0.07, 0.04], r: 0.015, at: _wp14.along(_wp14.along(el, u, a), n, r + 0.006 + 0.02), rot: _wp14.frame(u, n), bone: k > 0 ? 3 : 5, slot: s });
+            }
+        })) throw new Error('V2.3 (WP14): breachGear is taken');
+        // V2.3 (WP14): breachStake (prop, hold handL, slot glow): a finned slate-steel seismic stake gripped near its top in the
+        // left fist and held angled down, its foot out to the side (in the stance: 37 degrees off plumb, toward the outside, so
+        // the forearm's twists swing it away from the body; in the MVP it points forward): a trim shaft cyl r 0.024 h 0.42, its top 4 cm above
+        // the grip, a blunt dark driving cap cyl r 0.031 h 0.04 on the top, four flat trim fins (box 0.06 x 0.10 x 0.006) near the
+        // lower end and glow only on the fins' outer edges (box 0.006 x 0.10 x 0.008 strips capping each edge); the shaft and cap never glow,
+        // nothing at the knuckles. Show: the 'prop' node on the left forearm (cx.propNode); world: bone 6. Keeps clear of
+        // 'police or security uniform: ... a dark baton held at the side' (slate steel, 4.8 cm thick, finned), 'glowing fist or
+        // a glow at the knuckles' and 'orange glow' (magenta fin edges only)
+        if (!agentParts.define('breachStake', function (cx, p, slot) {
+            // u: foot to top, in the left forearm's rest frame: chosen so the stake hangs 37 degrees off plumb toward the
+            // outside in the stance and the idle (the forearm's twists in the tic swing it away from the body) and points
+            // forward, away from the chest, in the crossed-arms MVP pose (it crossed the body when it hung plumb)
+            const P = cx.propNode('handL'), c = P.at, o = P.o || {}, g = slot || 'glow';
+            const u = _wp14.unit([0.46, 0.737, -0.495]);
+            const [A, Bv] = _wp14.perp(u, [1, 0, 0]), rot = _wp14.frame(u, Bv), add = (q) => cx.add(Object.assign(q, { bone: P.bone, rot: q.rot || rot }, o));
+            // the shaft from 0.04 above the grip to 0.38 below it; the cap on the top end, 1 cm over the shaft
+            add({ prim: 'cyl', size: [0.024, 0.024, 0.42], seg: 12, at: _wp14.along(c, u, 0.04 - 0.21), slot: 'trim' });
+            add({ prim: 'cyl', size: [0.031, 0.031, 0.04], seg: 12, at: _wp14.along(c, u, 0.04 + 0.01), slot: 'dark' });
+            // four fins near the lower end (their inner edge 4 mm into the shaft) and a glow strip on each outer edge
+            const lo = _wp14.along(c, u, -0.38 + 0.07);
+            for (let k = 0; k < 4; k++) {
+                const a = k * Math.PI / 2, rd = [A[0] * Math.cos(a) + Bv[0] * Math.sin(a), A[1] * Math.cos(a) + Bv[1] * Math.sin(a), A[2] * Math.cos(a) + Bv[2] * Math.sin(a)];
+                const fr = _wp14.frame(u, [Bv[0] * Math.cos(a) - A[0] * Math.sin(a), Bv[1] * Math.cos(a) - A[1] * Math.sin(a), Bv[2] * Math.cos(a) - A[2] * Math.sin(a)]);
+                add({ prim: 'box', size: [0.06, 0.1, 0.006], at: _wp14.along(lo, rd, 0.024 - 0.004 + 0.03), rot: fr, slot: 'trim' });
+                add({ prim: 'box', size: [0.006, 0.1, 0.008], at: _wp14.along(lo, rd, 0.024 - 0.004 + 0.06 + 0.0025), rot: fr, slot: g });
+            }
+        })) throw new Error('V2.3 (WP14): breachStake is taken');
+        // V2.3 (WP14): Breach slot, the Bedrock Breaker: a heavy quarry breaker in dark navy padded coveralls with thigh pockets, a ridged
+        // slate full-brim hard hat with a lamp unit standing proud on its front, slate knee and elbow pads and leather work gloves;
+        // twin pneumatic pistons on his back and a finned slate-steel seismic stake in his left fist, its fins edged in magenta.
+        // Plain gloved hands and forearms; nothing glows on the arms.
+        defineAgentLook('breach', {
+            codename: 'Bedrock Breaker',
+            concept: 'A heavy quarry breaker in dark navy padded coveralls with thigh pockets, a ridged slate hard hat with a lamp, slate knee and elbow pads and leather work gloves, with twin pneumatic pistons on his back and a finned slate-steel seismic stake in his left hand whose fins glow magenta.',
+            avoid: ['giant bionic arms', 'prosthetic or mechanical arms', 'metal-plated or oversized fists and forearms',
+                'orange plating, vents or pistons on the arms', 'sleeveless top that shows the arms', 'beard', 'red-blond hair', 'two-fist ground slam pose',
+                'punch-through-the-wall pose', 'glowing vents on the arms', 'grey-brown body with rust-orange metal', 'arm thrust forward into a wall',
+                'cone of rolling quake waves in a preview', 'orange glow or orange preview light', 'glowing fist or a glow at the knuckles',
+                'black-and-green body with twin tanks on the back (a gas-tank wearer read; viper slot)',
+                'white or pale-blue jacket, panels or trim over the navy (a navy-and-white scheme; jett and sova slots)',
+                'yellow hard hat, or goggles worn on the hard hat (a blue-clad cartoon builder or engineer read)',
+                'police or security uniform: a peaked cap in the uniform colour with a badge at its front, a holstered sidearm, a dark baton held at the side',
+                'a codename or concept word taken from the slot character\'s ability names (the replay tag and the kill recap print the codename beside the slot name)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'heavy', height: 1.02, shoulderScale: 1.06, hips: 1.06,
+            stance: { kind: 'wide', weight: 'centre', carry: 'low' },
+            palette: { base: { c: 0x0a2454, r: 0.8, m: 0.05 }, under: { c: 0x3a3833, r: 0.85 }, trim: { c: 0x4f6470, r: 0.8, m: 0.05 },
+                dark: { c: 0x1a1916, r: 0.7 }, skin: { c: 0xd6a785, r: 0.55 }, glove: { c: 0x5a4632, r: 0.75 },
+                glow: { c: 0xf220d4, e: 0xc810ae, ei: 1 }, hair: { c: 0x2a2420, r: 0.8 } },
+            head: { hair: null, gear: ['breachGear'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'shortJacket', slot: 'base', p: { quilt: 2 } }, { m: 'underSuit', slot: 'base' }, { m: 'cargo', slot: 'base' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: null,
+            equipment: [{ m: 'kneeGuard', at: 'kneeL', slot: 'trim' }, { m: 'kneeGuard', at: 'kneeR', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'toolBracer', n: 1 } },
+            prop: { m: 'breachStake', hold: 'handL', slot: 'glow' },
+            motion: { tempo: 0.85, snap: 0.7, sway: 0.35, asym: 0.2 },
+            idle: { style: 'heavy', breath: [0.012, 4.6], shift: [5, 8], look: 0.3, hands: 'relaxed', tic: { clip: 'shakeOut', every: [7, 10] } },
+            showroom: { intro: 'dropIn', introMs: 900, lockIn: 'nodSquare', detail: ['back', 'thighL'] },
+            gestures: { c: 'underhandLob', q: 'sideFlick', e: 'palmPlace.floor', x: 'twoHandChannel.down' },
+            previews: { e: { recipe: 'riseSlabs' } },
+            fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'toolBracer' },
+            sound: { family: 'hissThump', wave: 'sine', base: 60, intervals: [0, 5, 7], noise: { type: 'highpass', f: 3800, q: 0.7 }, attack: 0.003, tail: 0.35, shimmer: 0, sub: 0.9, footwear: 'heavy' },
+            bot: { pool: 'armored', kit: [0, 20], accent: 'glow', verbs: ['slowEntry'] },
+            mvp: 'scanHorizon'
+        });
+        // V2.3 (WP14): gekkoLamp (head gear; at null, slot trim), on bone 2: a dark headlamp strap 1.8 cm tall round the head at
+        // y 1.98 (one rounded slab, rbox r 0.05 squashed, its plan 4 mm or more outside the twists' crown); a trim lamp housing
+        // cyl r 0.022 on the forehead front at (0, 1.99, -0.166), its back on the strap, faced by a flat dark lens disc r 0.029
+        // that covers it (unlit: no emissive part on the forehead, G-N1; no ring-and-dot that could read as a glyph); and a pencil tucked over the right ear: a trim cyl r 0.004 h 0.09 at (0.148,
+        // 1.92, 0.02), tilted 0.5 rad off the front-back line, with a dark cone tip. World tier: the strap and the lamp; no
+        // pencil. Keeps clear of 'hood or hoodie hood' (a strap over bare twists), the shared single-eye item (the lamp sits on
+        // the forehead above the brow, unlit) and any mic or headset (G5)
+        if (!agentParts.define('gekkoLamp', function (cx, p, slot) {
+            const s = slot || 'trim';
+            cx.add({ prim: 'rbox', size: [0.312, 0.1, 0.332], r: 0.05, scl: [1, 0.18, 1], at: [0, 1.98, 0.01], bone: 2, slot: 'dark' });
+            cx.add({ prim: 'cyl', size: [0.022, 0.022, 0.024], seg: 12, at: [0, 1.99, -0.166], rot: [Math.PI / 2, 0, 0], bone: 2, slot: s });
+            cx.add({ prim: 'cyl', size: [0.029, 0.029, 0.014], seg: 14, at: [0, 1.99, -0.182], rot: [Math.PI / 2, 0, 0], bone: 2, slot: 'dark' });
+            if (cx.world) return;
+            const u = [0, Math.sin(0.5), -Math.cos(0.5)], rot = _wp14.frame(u, [1, 0, 0]), c = [0.148, 1.92, 0.02];
+            cx.add({ prim: 'cyl', size: [0.004, 0.004, 0.09], seg: 6, at: c, rot: rot, bone: 2, slot: s });
+            cx.add({ prim: 'cone', size: [0.004, 0.012], seg: 6, at: _wp14.along(c, u, 0.045 + 0.005), rot: rot, bone: 2, slot: 'dark' });
+        })) throw new Error('V2.3 (WP14): gekkoLamp is taken');
+        // V2.3 (WP14): gekkoTop (prop, hold stage, slot glow): a clockwork spring top spinning on the floor by his right foot, built
+        // only from cone, cylinder and torus (G-N2): a trim cone body r 0.06 h 0.07 point down, its tip 4.5 cm above the floor
+        // (3.3 cm at the bottom of the stage bob), a dark cyl crown r 0.02 h 0.04 on top with a small trim wind-up key stub, a
+        // trim spring coil (two tori R 0.025 r 0.004 round the crown) and one thin glow band torus R 0.06 r 0.004 at the widest
+        // point (the only glow). Show: the 'prop' node on the pelvis at the stage point (cx.propNode); world: bone 0. Keeps clear
+        // of 'creature-shaped props with eyes, faces or limbs', 'glowing rounded blob or creature-like prop' and 'small walking
+        // robot toys' (a plain top: no eyes, face or limbs; nothing rounded glows)
+        if (!agentParts.define('gekkoTop', function (cx, p, slot) {
+            const P = cx.propNode('stage'), c = P.at, o = P.o || {}, g = slot || 'glow', x = c[0], z = c[2];
+            const add = (q) => cx.add(Object.assign(q, { bone: P.bone }, o));
+            add({ prim: 'cone', size: [0.06, 0.07], seg: 16, at: [x, 0.08, z], rot: [Math.PI, 0, 0], slot: 'trim' });
+            add({ prim: 'cyl', size: [0.02, 0.02, 0.04], seg: 10, at: [x, 0.111 + 0.02, z], slot: 'dark' });
+            add({ prim: 'box', size: [0.03, 0.018, 0.005], at: [x, 0.151 + 0.007, z], slot: 'trim' });
+            for (const y of [0.125, 0.135]) add({ prim: 'torus', size: [0.025, 0.004], seg: [4, 14], at: [x, y, z], rot: [Math.PI / 2, 0, 0], slot: 'trim' });
+            add({ prim: 'torus', size: [0.06, 0.004], seg: [4, 20], at: [x, 0.113, z], rot: [Math.PI / 2, 0, 0], slot: g });
+        })) throw new Error('V2.3 (WP14): gekkoTop is taken');
+        // V2.3 (WP14): Gekko slot, the Toy Mechanic: a compact toy mechanic with short dark twists, a dark headlamp strap with an unlit
+        // lamp and a pencil over his right ear, a denim-blue many-pocket vest over work trousers and rubber shop boots, bare hands
+        // with cream tape at the wrists and a cream tool pack; his clockwork spring top spins on the floor by his right foot with one
+        // sky-cyan band. No hood, no creatures, nothing that glows on the head.
+        defineAgentLook('gekko', {
+            codename: 'Toy Mechanic',
+            concept: 'A compact toy mechanic with short twists, a headlamp strap and a pencil behind his ear, a denim-blue many-pocket vest over work trousers and rubber shop boots, bare hands with cream tape at the wrists and a cream tool pack; his clockwork spring top spins on the floor by his feet with one sky-cyan light band.',
+            avoid: ['hoodie with cartoon creatures', 'oversized hoodie or jacket', 'baggy jeans and sneakers', 'creature-shaped props with eyes, faces or limbs',
+                'a creature in the palm or on the shoulder', 'blob or globule pickups', 'lime-green outfit', 'small walking robot toys', 'hood or hoodie hood',
+                'glowing rounded blob or creature-like prop', 'lime or green glow or preview light', 'any lens, plate or device in front of or beside one eye',
+                'a codename that is another game\'s character name'],
+            rig: 'compact', height: 0.96, shoulderScale: 1, hips: 0.98,
+            stance: { kind: 'hipCocked', weight: 'centre', carry: 'ready' },
+            palette: { base: { c: 0x2f5f8a, r: 0.55, m: 0.15 }, under: { c: 0x2a2f36, r: 0.85 }, trim: { c: 0xf0e6c8, r: 0.6 },
+                dark: { c: 0x16181b, r: 0.7 }, skin: { c: 0x7b4a2d, r: 0.55 }, glove: { c: 0xf0e6c8, r: 0.7 },
+                glow: { c: 0x20c5f2, e: 0x0a9ad0, ei: 1 }, hair: { c: 0x16120f, r: 0.8 } },
+            head: { hair: 'twists', gear: ['gekkoLamp'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'vest', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'cargo', slot: 'under' }, { m: 'boot.rubber', slot: 'dark' }],
+            shoulders: { L: null, R: null },
+            back: { m: 'packSmall', slot: 'trim' },
+            equipment: [{ m: 'beltPouches', at: 'belt', slot: 'under' }],
+            gloves: { type: 'bare', slot: 'glove', tips: 'skin', wrist: { m: 'tapeWrap', n: 1 } },
+            prop: { m: 'gekkoTop', hold: 'stage', slot: 'glow' },
+            motion: { tempo: 1.1, snap: 0.5, sway: 0.6, asym: 0.3 },
+            idle: { style: 'rhythmic', breath: [0.007, 3.6], shift: [5, 8], look: 0.4, hands: 'open', tic: { clip: 'wristRoll', every: [6, 9] } },
+            showroom: { intro: 'spinUp', introMs: 1000, lockIn: 'fistTap', detail: ['back', 'head'] },
+            gestures: { c: 'underhandLob', q: 'palmPlace.floor', e: 'overhandThrow', x: 'twoHandChannel' },
+            previews: { x: { impact: 'pulseRings' } },
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'tapeWrap' },
+            sound: { family: 'clockwork', wave: 'triangle', base: 784, intervals: [0, 4, 9], noise: { type: 'bandpass', f: 5000, q: 6 }, attack: 0.001, tail: 0.3, shimmer: 0.1, sub: 0, footwear: 'runner' },
+            bot: { pool: 'armored', kit: [19, 22], accent: 'glow', verbs: ['slowEntry'] },
+            mvp: 'heroStance'
+        });
+        // V2.3 (WP14): tejoKit (equipment at chestL, side L; slot trim): a closed binocular case clipped to the left harness
+        // strap (CO-2): a trim case rbox 0.10 x 0.07 x 0.05 r 0.01 at the chestL anchor (x -0.13 x shoulderScale, y 1.42), its
+        // back face 2.5 mm in front of the strap's front face, with a dark lid rbox 0.105 x 0.015 x 0.055 r 0.004 on top (4 mm
+        // into the case, overhanging it on every side), bone 1; no cord, no antenna, nothing raised to the face. World tier:
+        // the case alone. Keeps clear of 'handheld targeting tablet or screen', 'headset, earpiece or throat mic', 'tube or
+        // launcher on the shoulder' and 'capped canister or cylinder at the hip' (a closed box on the chest strap, T-N1)
+        if (!agentParts.define('tejoKit', function (cx, p, slot) {
+            const D = cx.D, s = slot || 'trim', x = -0.13 * (cx.look ? cx.look.shoulderScale : 1), z = -(D.chestD / 2 + 0.025 + 0.0025 + 0.025);
+            cx.add({ prim: 'rbox', size: [0.1, 0.07, 0.05], r: 0.01, at: [x, 1.42, z], bone: 1, slot: s });
+            if (!cx.world) cx.add({ prim: 'rbox', size: [0.105, 0.015, 0.055], r: 0.004, at: [x, 1.42 + 0.035 + 0.0035, z], bone: 1, slot: 'dark' });
+        })) throw new Error('V2.3 (WP14): tejoKit is taken');
+        // V2.3 (WP14): tejoBeacon (prop, hold hip, slot glow): fix round 2 (critic A, the MVP): a short marker beacon 0.31 m
+        // long clipped upright at the LEFT hip, outside the belt (the map case is on the right hip), lamp head up; never in a
+        // hand, so no clip can raise it to the shoulder, lay it along a forearm or put it through an arm (C47). A dark pole
+        // cyl r 0.0125, a blunt trim lamp head cyl r 0.03 h 0.04 with a flat glow cap disc r 0.023 on its end and one glow
+        // band torus R 0.031 r 0.005 round it, a flat dark foot cyl r 0.022 h 0.012, and a small dark clip box between the
+        // pole and the belt (6 mm or more off the belt); no point, cone or fins at either end. Show: the 'prop' node
+        // (cx.propNode('hip'), the pelvis); world: bone 0. Keeps clear of 'pointed, cone-headed, finned, rocket- or
+        // missile-shaped beacon', 'lamp or beacon held in the throwing hand' and 'drone prop' (a blunt marker worn at the hip)
+        if (!agentParts.define('tejoBeacon', function (cx, p, slot) {
+            // x: outside the belt ring (waistW / 2 + 0.02) by 4.5 cm to the pole's axis; y: the foot's base
+            const P = cx.propNode('hip'), o = P.o || {}, g = slot || 'glow', D = cx.D, bx = D.waistW / 2 + 0.02, x = -(bx + 0.045), z = 0.04, y0 = 0.70;
+            const add = (q) => cx.add(Object.assign(q, { bone: P.bone }, o));
+            add({ prim: 'cyl', size: [0.022, 0.022, 0.012], seg: 12, at: [x, y0 + 0.006, z], slot: 'dark' });
+            add({ prim: 'cyl', size: [0.0125, 0.0125, 0.28], seg: 8, at: [x, y0 + 0.14, z], slot: 'dark' });
+            add({ prim: 'box', size: [0.022, 0.03, 0.016], at: [-(bx + 0.0205), y0 + 0.2, z], slot: 'dark' });
+            add({ prim: 'cyl', size: [0.03, 0.03, 0.04], seg: 14, at: [x, y0 + 0.29, z], slot: 'trim' });
+            add({ prim: 'cyl', size: [0.023, 0.023, 0.005], seg: 14, at: [x, y0 + 0.31 - 0.0005, z], slot: g });
+            add({ prim: 'torus', size: [0.031, 0.005], seg: [5, 16], at: [x, y0 + 0.29, z], rot: [Math.PI / 2, 0, 0], slot: g });
+        })) throw new Error('V2.3 (WP14): tejoBeacon is taken');
+        // V2.3 (WP14): Tejo slot, the Marker Spotter: a broad field spotter in a khaki work shirt with full sleeves under a green two-strap
+        // harness and a plain short-brim khaki cap over a dark crop, a padded left shoulder, a closed binocular case on the left
+        // strap and a map case at the right hip; a short marker beacon is clipped upright at his left hip, its blunt lamp head
+        // glowing cerise. Nothing on the back, nothing at the eyes or the mouth.
+        defineAgentLook('tejo', {
+            codename: 'Marker Spotter',
+            concept: 'A broad field spotter in a khaki work shirt with full sleeves under a green two-strap harness and a plain short-brim khaki cap, with a closed binocular case on the left strap and a map case at his right hip; a short marker beacon is clipped upright at his left hip, its blunt lamp head glowing cerise.',
+            avoid: ['missile-drone prop', 'plate-carrier vest with many pouches', 'backpack launcher or missile pod', 'box pack on the back',
+                'handheld targeting tablet or screen', 'drone prop', 'grey beard', 'grey hair', 'heavyset older-veteran figure', 'sticky grenade prop',
+                'missiles or a missile salvo in a preview', 'wrist-mounted screen or tablet', 'two-hand tablet hold for the ultimate', 'blazer or tailored jacket',
+                'gold, yellow, mustard or cream jacket', 'rolled-up sleeves', 'gold belt or buckle', 'slicked-back hair',
+                'sunglasses, goggles, shades or AR lenses, or any band or lens across the eyes', 'eyewear used as a targeting screen',
+                'insignia on the shoulders or back', 'bracer or device on the forearm', 'raising, reading or tapping a wrist device',
+                'pointed, cone-headed, finned, rocket- or missile-shaped beacon', 'tube or launcher on the shoulder', 'capped canister or cylinder at the hip',
+                'amber or orange glow or preview light', 'headset, earpiece or throat mic (radio comms gear)',
+                'antenna, whip or upright pole rising behind the head', 'lamp or beacon held in the throwing hand', 'thrown beacon device as a prop',
+                'olive-drab military fatigues or camouflage', 'field cap with a neck flap or sun curtain (a WWII desert-infantry read)',
+                'dark rod held level along the forearm (a pistol or flare-gun read)',
+                'handheld device raised to the chest or mouth with the head bent to it (a radio-call read)',
+                'a codename or concept word taken from the slot character\'s ability names (the replay tag and the kill recap print the codename beside the slot name)',
+                'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
+            rig: 'broad', height: 0.99, shoulderScale: 1.06, hips: 1.08,
+            stance: { kind: 'wide', weight: 'centre', carry: 'ready' },
+            palette: { base: { c: 0x7a6a4f, r: 0.75, m: 0.05 }, under: { c: 0x5c5444, r: 0.85 }, trim: { c: 0x2f5d50, r: 0.6, m: 0.1 },
+                dark: { c: 0x1c1a16, r: 0.7 }, skin: { c: 0x8d5b3a, r: 0.55 }, glove: { c: 0x3b3328, r: 0.75 },
+                glow: { c: 0xf23e7a, e: 0xd02058, ei: 1 }, hair: { c: 0x2a2622, r: 0.8 } },
+            head: { hair: 'crop', gear: ['brimCap'], face: { m: 'plain', slot: 'skin' } },
+            outfit: [{ m: 'harness', slot: 'trim' }, { m: 'underSuit', slot: 'under' }, { m: 'cargo', slot: 'under' }, { m: 'boot.heavy', slot: 'dark' }],
+            shoulders: { L: { m: 'capRound', slot: 'trim' }, R: null },
+            back: null,
+            equipment: [{ m: 'beltPouches', at: 'belt', slot: 'trim' }, { m: 'medSatchel', at: 'hipR', slot: 'base' }, { m: 'tejoKit', at: 'chestL', slot: 'trim' }],
+            gloves: { type: 'full', slot: 'glove', tips: 'glove', wrist: { m: 'band', n: 1 } },
+            prop: { m: 'tejoBeacon', hold: 'hip', slot: 'glow' },
+            motion: { tempo: 0.9, snap: 0.55, sway: 0.3, asym: 0.35 },
+            idle: { style: 'poised', breath: [0.009, 4], shift: [6, 9], look: 0.4, hands: 'relaxed', tic: { clip: 'shakeOut', every: [6, 10] } },
+            showroom: { intro: 'materialize', introMs: 1100, lockIn: 'pointOut', detail: ['chestL', 'hipR'] },
+            gestures: { c: 'palmPlace', q: 'overhandThrow', e: 'pointDirect', x: 'twoHandChannel.chest', c2: 'palmPress' },
+            previews: { x: { impact: 'pulseRings' } },
+            fp: { sleeve: 'under', cuff: 'trim', glove: 'glove', wrist: 'band' },
+            sound: { family: 'spotter', wave: 'square', base: 988, intervals: [0, 8, 12], noise: { type: 'bandpass', f: 1400, q: 9 }, attack: 0.002, tail: 0.3, shimmer: 0, sub: 0, footwear: 'boot' },
+            bot: { pool: 'armored', kit: [0, 11, 15], accent: 'glow', verbs: ['slowEntry'] },
+            mvp: 'gatherHands'
+        });
         // ===== END V2.3 BLOCK LOOKS-INITIATORS =====
 
         // ===== V2.3 BLOCK LOOKS-CONTROLLERS [WP2,WP15] =====
