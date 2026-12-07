@@ -28034,6 +28034,8 @@
             // a preview, else the destination and V2.2's reverb). Master volume and the threshold as playTone; null when silent.
             // V2.3 (M2 base): E11f's per-call t0 is folded into WP10's S.base (one time base per event, set in _event), the
             // one mechanism: every _layer runs inside an _event, previews and positional cues included
+            // (a nested _event, such as a cast method run inside a preview, takes its own ctx.currentTime reading as its base and
+            // restores the outer base after, so its voices can sit up to a render quantum off the outer event's; as in E11f)
             function _voice(ctx, rng, v) {
                 const g0 = Math.min(0.45, Math.max(0, v.gain * _master()));
                 if (g0 <= 0.0002) return null;
