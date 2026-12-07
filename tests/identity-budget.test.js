@@ -293,12 +293,21 @@ test('staged builder (EP-B): H2 and the boot tail; the menu builds every first-p
     // V2.3 (EP-B, review 1): the tail's frame sends at most 256 KB too (design 15)
     assert.ok(h2.tailBytes > 0 && h2.tailBytes <= 256 * 1024, `the boot tail's frame sent ${h2.tailBytes} B through gl.bufferData (at most 256 KB)`);
     // V2.3 (E11b): the tail split: frame 1 holds the world LOD whole, the show LOD follows within the upload window (every tail
-    // step at most 256 KB as gl.bufferData saw it; three frames in a row: the window check below). Jett's role-default look fits
-    // 256 KB in all, so its tail ends in frame 1 and the start screen's stage found its show LOD built (nothing forced)
+    // step at most 256 KB as gl.bufferData saw it; three frames in a row: the window check below). V2.3 (M2 integration):
+    // stub-era expectation updated: jett's role-default stub fit 256 KB in all (225,972 B), so its tail ended in frame 1 with
+    // nothing forced; jett's full look (WP13) sends 264,720 B, so the tail splits as Omen's does (the E11 test below): the
+    // start screen's stage takes the show LOD in frame 1's task, held hidden until the window sends its rest. Either way every
+    // tail frame and every three tail frames in a row stay at most 256 KB
     const T = h2.tailRec;
     assert.ok(T.done && T.world > 0 && T.frames[0][0] === T.frame && T.frames[0][1] >= T.world && T.world + T.show === T.bytes, `the world LOD whole in the tail's first frame, then the show LOD (${JSON.stringify(T)})`);
     assert.deepEqual(h2.tailSteps.filter(([, b]) => b > 256 * 1024), [], `every boot tail step at most 256 KB (${JSON.stringify(h2.tailSteps)})`);
-    assert.deepEqual([T.frames.length, T.forced, T.bytes <= 256 * 1024], [1, null, true], `${h2.active}'s tail fits frame 1 (${T.bytes} B): nothing waited or was forced`);
+    if (T.bytes <= 256 * 1024) assert.deepEqual([T.frames.length, T.forced], [1, null], `${h2.active}'s tail fits frame 1 (${T.bytes} B): nothing waited or was forced`);
+    else {
+        assert.ok(T.frames.length > 1 && T.forced === h2.active + '|show' && T.held === T.frame && T.shown > T.held,
+            `${h2.active}'s tail passes 256 KB (${T.bytes} B): split over the window, the stage's show LOD held until its last chunk (${JSON.stringify(T)})`);
+    }
+    assert.deepEqual(T.frames.filter(([, b]) => b > 256 * 1024), [], `every boot tail frame at most 256 KB (${JSON.stringify(T.frames)})`);
+    assert.deepEqual(windows(T.frames).filter(([, b]) => b > 256 * 1024), [], `every three boot tail frames in a row at most 256 KB (${JSON.stringify(T.frames)})`);
     assert.equal(h2.tailSteps.filter(([, b]) => b > 0).reduce((a, [, b]) => a + b, 0), T.bytes, 'gl.bufferData in the tail steps equals the tail\'s own count');
     // the menu: every queued first-person set and show LOD built by the staged builder (no flush: play has not started)
     await page.waitForFunction(() => V23.core.stats.queue.length === 0 && !V23.core.stats.job, null, { timeout: 480000, polling: 200 });
@@ -384,12 +393,19 @@ test('staged builder (EP-B): a boot that skips the start screen draws every firs
     const { errors, evaluate, frames, page } = await boot({ initScript: initStaged });
     await frames(20);
     const r = await evaluate(() => ({ flush: V23.core.stats.flush, tail: V23.core.stats.tail, tailBytes: __staged.tailBytes, sets: V23.fp.state.setsDrawn.length, n: AGENT_ORDER.length, left: V23.core.stats.fpLeft,
-        late: V23.fp.state.lateSets, play: __staged.play.slice(), steps: __staged.steps.length, state: V23.core.stats.state, started: mainMenu.started, open: mainMenu.open }));
+        late: V23.fp.state.lateSets, glTail: __staged.tail.filter(([, b]) => b > 0), play: __staged.play.slice(), steps: __staged.steps.length, state: V23.core.stats.state, started: mainMenu.started, open: mainMenu.open }));
     assert.deepEqual([r.started, r.open, r.state], [true, false, 0], 'in play');
     assert.deepEqual([r.flush && r.flush.why, r.flush && r.flush.frame, r.flush && r.flush.sets, r.sets, r.left, r.late], ['boot', 0, r.n - 1, r.n, 0, 0], `the warm-up built and drew the other agents' sets, before the first frame (${JSON.stringify(r.flush)})`);
     assert.ok(r.tail && r.tail.frame === 1 && r.tailBytes > 0 && r.tailBytes <= 256 * 1024, `the boot tail in frame 1, at most 256 KB (${r.tailBytes} B, ${JSON.stringify(r.tail)})`);
-    // V2.3 (E11b): in play as well, the world LOD first and whole; jett's tail fits frame 1
-    assert.ok(r.tail.done && r.tail.world > 0 && r.tail.frames.length === 1 && r.tail.world + r.tail.show === r.tail.bytes && r.tail.bytes === r.tailBytes, `the split tail, all in frame 1 (${JSON.stringify(r.tail)})`);
+    // V2.3 (E11b): in play as well, the world LOD first and whole. V2.3 (M2 integration): stub-era expectation updated:
+    // jett's role-default stub fit frame 1; its full look (264,720 B) does not, so the show LOD's rest follows within the
+    // window (no stage here: nothing forced). Every tail frame and every three in a row at most 256 KB, as GL saw them
+    const KB = 256 * 1024, TF = r.tail.frames;
+    assert.ok(r.tail.done && r.tail.world > 0 && r.tail.world + r.tail.show === r.tail.bytes && TF[0][0] === 1 && TF[0][1] === r.tailBytes && TF[0][1] >= r.tail.world
+        && (r.tail.bytes <= KB ? TF.length === 1 : TF.length > 1) && r.tail.forced === null, `the split tail: the world LOD whole in frame 1, the show LOD within the window (${JSON.stringify(r.tail)})`);
+    assert.equal(r.glTail.reduce((a, [, b]) => a + b, 0), r.tail.bytes, `gl.bufferData in the tail steps equals the tail's own count (${JSON.stringify(r.glTail)})`);
+    assert.deepEqual(TF.filter(([, b]) => b > KB), [], `every boot tail frame at most 256 KB (${JSON.stringify(TF)})`);
+    assert.deepEqual(windows(r.glTail).filter(([, b]) => b > KB), [], `every three boot tail frames in a row at most 256 KB, as GL saw them (${JSON.stringify(r.glTail)})`);
     assert.ok(r.play.length >= 10 && r.play.every((b) => b === 0), `play's first frames: no staged step sends anything (${r.play.length} steps, ${r.play.filter((b) => b).length} sending)`);
     assert.equal(r.steps, 0, 'and none runs a unit');
     const [programs, watermark, stalls] = await programState(page);
