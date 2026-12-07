@@ -18596,9 +18596,15 @@
         //      that starts at a run (V2.2 turns 'cover' 0.3 m from the point at full speed) or in the 0.3 s after a reversal
         //      while the bot still strafes holds code 11 with no depth until the bot slows; this block's own lean (the
         //      reversal's and the stagger's) and the stagger's knee give, which V2.2 never draws, go through headGuard
-        //      (against V2.2's head at that moment; see there). So the drawn head stays inside its hit box wherever V2.2's
-        //      does in play too: tests/bot-motion.test.js also sweeps the hit reactions, the flinch, walking and this
-        //      block's own lean and knee give, and checks a seeded fight under fire tick by tick for every archetype;
+        //      (against V2.2's head at that moment; see there). So in play too the drawn head's lowest point stays inside
+        //      its hit box wherever V2.2's does, and no lower than V2.2's where it does not; its sides (V2.3 (lane, review
+        //      2)) follow V2.2's peek-lean envelope, not V2.2's head at that moment: the total lean stays within V2.2's peek
+        //      lean (0.13 rad), so the head reaches no further out of the proxy's sides than V2.2's head would at its peek
+        //      lean either way at that moment (or the same V2.3 pose without this block's values), + 5 mm, but it can reach
+        //      up to about 16 cm further out than V2.2's head at that moment (a stagger leaning against V2.2's own lean; the
+        //      hit volumes are V2.2's): tests/bot-motion.test.js also sweeps the hit reactions, the flinch, walking and this
+        //      block's own lean and knee give, and checks a seeded fight under fire tick by tick (the floor, and the sides
+        //      against that envelope) for every archetype;
         //    strafe reversals (the lateral speed crossing +-0.8 m/s): a lean into the new way (0.11 rad, decaying; through
         //      headGuard) and a 0.12 s planted step (the stride phase held);
         //    hits (onHit): a head snap and a leg buckle scaled by mass (armored x0.6) and a stagger that stacks with quick

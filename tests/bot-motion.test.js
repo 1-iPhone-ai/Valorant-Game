@@ -697,7 +697,7 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
 // Each tick the drawn head (the mirror of the bot's values, posed as test 3 measures it) against V2.2's values of the
 // same tick (no idle style, no code 7-11, V2.2's lean and hit reaction): its lowest point stays on or above the head
 // proxy's floor wherever V2.2's head then (or over its idle cycle, test 3's rule) is, and no lower than V2.2's where not
-test('the drawn head in a seeded fight: every tick inside its hit box wherever V2.2\'s head at that tick is, and no lower than V2.2\'s where it is not (dips at a run, strafe reversals, the stagger under fire), for every archetype', { timeout: 600000 }, async (t) => {
+test('the drawn head in a seeded fight: every tick its lowest point inside its hit box wherever V2.2\'s head at that tick is, and no lower than V2.2\'s where it is not; its sides within V2.2\'s peek-lean envelope at that tick (dips at a run, strafe reversals, the stagger under fire), for every archetype', { timeout: 600000 }, async (t) => {
     const { evaluate, errors } = await page();
     const r = await evaluate(() => {
         const ai = game.botAbilityAI;
@@ -712,9 +712,27 @@ test('the drawn head in a seeded fight: every tick inside its hit box wherever V
             for (let i = 0; i < hn; i++) { const y = m[1] * hp[3 * i] + m[5] * hp[3 * i + 1] + m[9] * hp[3 * i + 2] + m[13]; if (y < lo) lo = y; }
             return lo - floorY;
         };
+        // V2.3 (lane, review 2): the drawn head's sides in the bot's own frame (the head proxy is centred on its x = 0): how
+        // far its vertices reach along +x (side[0]) and along -x (side[1])
+        const side = [0, 0];
+        const headSide = (e, vv) => {
+            enhancedAnim._headMatrix(vv, HM);
+            const m = W.multiplyMatrices(e.mesh.matrixWorld, turn).multiply(HM).elements, g = e.mesh.matrixWorld.elements;
+            const n2 = g[0] * g[0] + g[2] * g[2];
+            let hi = -Infinity, lo = Infinity;
+            for (let i = 0; i < hn; i++) {
+                const a = hp[3 * i], b = hp[3 * i + 1], c = hp[3 * i + 2];
+                const x = m[0] * a + m[4] * b + m[8] * c + m[12] - g[12], z = m[2] * a + m[6] * b + m[10] * c + m[14] - g[14];
+                const lx = (x * g[0] + z * g[2]) / n2;
+                if (lx > hi) hi = lx; if (lx < lo) lo = lx;
+            }
+            side[0] = hi; side[1] = -lo;
+            return side;
+        };
         const M0 = Object.assign({}, V23.bots._motion);
         const res = {};
-        const ref = new Float32Array(12);
+        const ref = new Float32Array(12), own0 = new Float32Array(12), env22 = new Float32Array(12);
+        const s23 = [0, 0], s22 = [0, 0], env = [0, 0];
         try {
             for (const arch of ['standard', 'rusher', 'armored', 'sniper']) {
                 __setup(4);
@@ -722,7 +740,8 @@ test('the drawn head in a seeded fight: every tick inside its hit box wherever V
                 activateEnemy(e, -11, 0, 4, arch);
                 e.hasSight = true; e.aiState = 'engage';
                 packEnemyBatches();
-                const o = res[arch] = { ticks: 0, bad: 0, worst: 0, at: null, dips: 0, dipRun: 0, dipRun0: 0, hits: 0, maxExtra: 0, below: 0, bad0: 0 };
+                const o = res[arch] = { ticks: 0, bad: 0, worst: 0, at: null, dips: 0, dipRun: 0, dipRun0: 0, hits: 0, maxExtra: 0, below: 0, bad0: 0,
+                    sideBad: 0, sideWorst: -Infinity, sideAt: null, past22: 0, past22x5: 0, past22x10: 0 };
                 __det((tick) => {
                     for (let k = 0; k < 1200; k++) {
                         if (k >= 600 && k % 9 === 4 && e.isActive) { e.health = 1e4; damageEnemyActor(e, 1, performance.now(), Date.now(), 'Vandal', k % 45 === 4 ? 'legs' : (k % 63 === 4 ? 'head' : 'torso')); o.hits++; }
@@ -738,6 +757,31 @@ test('the drawn head in a seeded fight: every tick inside its hit box wherever V
                         if (code >= 7) { ref[6] = 0; ref[7] = 0; }
                         ref[8] = e.eaLean; ref[5] = e.eaSnap >= e.eaBuckle ? e.eaSnap : -e.eaBuckle;
                         const cur = headLow(e, v), r22 = headLow(e, ref);
+                        // the sides, each on its own (metres as drawn: the bot's units times its scale): the drawn head against
+                        // V2.2's peek-lean envelope at this tick (V2.2's head at its peek lean either way with the knee give
+                        // drawn, at this idle phase and over its idle cycle; test 3 (c)'s rule) and the same V2.3 pose without
+                        // this block's lean and knee give; and, as a reading, against V2.2's head at this tick
+                        const sc = Math.hypot(e.mesh.matrixWorld.elements[0], e.mesh.matrixWorld.elements[2]);
+                        const half = pb.max.x * leaf.scale.x;
+                        headSide(e, v); s23[0] = side[0]; s23[1] = side[1];
+                        headSide(e, ref); s22[0] = side[0]; s22[1] = side[1];
+                        own0.set(v); own0[8] = ref[8]; own0[5] = ref[5];
+                        headSide(e, own0); env[0] = Math.max(half, side[0]); env[1] = Math.max(half, side[1]);
+                        for (const lp of [-0.13, 0.13]) for (let q6 = 0; q6 < 7; q6++) {
+                            env22.set(ref); env22[8] = lp; env22[5] = v[5]; if (q6 < 6) env22[9] = q6 * 3 * 2 * Math.PI / 6;
+                            headSide(e, env22);
+                            env[0] = Math.max(env[0], side[0]); env[1] = Math.max(env[1], side[1]);
+                        }
+                        let past = -Infinity;
+                        for (let j = 0; j < 2; j++) {
+                            const over = (s23[j] - env[j]) * sc;
+                            if (over > o.sideWorst) { o.sideWorst = +over.toFixed(4); o.sideAt = [k, j, code, +v[8].toFixed(3), +e.eaLean.toFixed(3), +v[5].toFixed(3)]; }
+                            if (over > 0.005) o.sideBad++;
+                            past = Math.max(past, (s23[j] - Math.max(half, s22[j])) * sc);
+                        }
+                        o.past22 = Math.max(o.past22, +past.toFixed(4));
+                        if (past > 0.05) o.past22x5++;
+                        if (past > 0.10) o.past22x10++;
                         let cyc = Infinity;
                         for (let q = 0; q < 12; q++) { ref[9] = q * 3 * 2 * Math.PI / 12; cyc = Math.min(cyc, headLow(e, ref)); }
                         const lim = Math.min(0, r22, cyc);
@@ -759,6 +803,10 @@ test('the drawn head in a seeded fight: every tick inside its hit box wherever V
         t.diagnostic(`${arch}: ${o.ticks} ticks, ${o.dips} dip ticks (${o.dipRun} at walk > 0.3, ${o.dipRun0} unshot), ${o.hits} hits, own lean drawn up to ${o.maxExtra.toFixed(3)} rad, head under the proxy floor ${o.below} ticks (V2.2's too)`);
         assert.ok(o.ticks >= 1150, `${arch}: the bot stays up (${o.ticks})`);
         assert.equal(o.bad, 0, `${arch}: the drawn head never below the proxy's floor where V2.2's head at that tick is above it, nor below V2.2's (${JSON.stringify(o)})`);
+        // V2.3 (lane, review 2): the sides follow V2.2's peek-lean envelope (an accepted design trade-off: the strafe and
+        // stagger leans); how far past V2.2's head at that very tick they reach is reported
+        t.diagnostic(`${arch}: sides: worst past V2.2's peek-lean envelope ${(o.sideWorst * 100).toFixed(2)} cm; past V2.2's head at that tick up to ${(o.past22 * 100).toFixed(1)} cm (${o.past22x5} ticks > 5 cm, ${o.past22x10} > 10 cm)`);
+        assert.equal(o.sideBad, 0, `${arch}: the drawn head's sides never further out than V2.2's head at its peek lean at that tick, or the pose without BOTMOTION's own lean and knee give, + 5 mm (${JSON.stringify([o.sideWorst, o.sideAt])})`);
         assert.ok(o.dipRun0 > 20 && o.hits > 60, `${arch}: the fight dips while still moving, unshot, then is shot (${JSON.stringify(o)})`);
     }
     t.diagnostic(`headGuard: ${r.guarded} guarded ticks, ${r.cut} cut; reversals ${r.reversals}`);
