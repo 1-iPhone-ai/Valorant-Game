@@ -10,7 +10,8 @@
 //    two TAP headers) is an error (exit 2), so an earlier failed run's cells never turn green by a later run's summary;
 //    a print after the last summary is not green; a log without prints passes only if every summary says 0 failures;
 //  - an unknown column or agent, a malformed print and a printed originality cell are errors (exit 2); the info column
-//    and agent-roster's pre-rename programs column are read as documented, and each use of the alias is printed;
+//    is read as documented; V2.3 (E11e, C37 item 6): agent-roster's programs column has its own name, the stopgap alias
+//    for its pre-rename name is gone, and that name is an error like any other;
 //  - --review fills only the originality column (alone) and the bot variant's readability half (with bot-identity's
 //    printed cell), and an entry signed off needs its evidence;
 //  - --role narrows the rows; --md prints one table row per agent; exit 0 only when every selected row is green.
@@ -168,16 +169,20 @@ test('a cancelled test fails its run: a timeout or a never-settling test turns n
     assert.match(r.stdout, /^ 1 cells,  0 green \| preview Q  \[only: aa\]  \[not green: aa \(its run did not pass \(timeout-spec\.log, timeout\.log\)\)\]$/m);
 });
 
-test('errors: an unknown column or agent, a malformed print, a printed originality cell; the info and alias columns', () => {
+test('errors: an unknown column or agent, a malformed print, a printed originality cell; the info column; the programs column by its name', () => {
     const m = M.build(ROSTER, [log('a.log', [PRINT('aa', 'preview Z', true), PRINT('zz', 'preview Q', true), '# V23MATRIX {"agent": "aa"', '# V23MATRIX {"agent": "aa", "column": "preview Q"}', PRINT('bb', ORIG, true)])], null);
     assert.equal(m.errors.length, 5, m.errors.join('\n'));
     for (const re of [/a\.log:1: 'preview Z' is not a matrix column/, /a\.log:2: unknown agent 'zz'/, /a\.log:3: not JSON/, /a\.log:4: a V23MATRIX print needs agent, column and ok/, /a\.log:5: .*only the coordinator's review fills it/])
         assert.ok(m.errors.some((e) => re.test(e)), re + ' in ' + m.errors.join(' | '));
-    const ok = M.build(ROSTER, [log('r.log', [PRINT('aa', 'show LOD hand nodes swap pose geometry by reference', true), PRINT('aa', 'programs == watermark == V2.2, 0 stalls', true)])], null);
+    const ok = M.build(ROSTER, [log('r.log', [PRINT('aa', 'show LOD hand nodes swap pose geometry by reference', true), PRINT('aa', 'programs == watermark, 0 stalls', true)])], null);
     assert.deepEqual(ok.errors, []);
     assert.equal(ok.info['show LOD hand nodes swap pose geometry by reference'], 1, 'the info column is read and set aside');
-    assert.equal(ok.cell('aa', 'programs == watermark, 0 stalls').green, true, 'agent-roster\'s pre-rename name fills the programs column');
-    assert.deepEqual(ok.aliased, { 'programs == watermark == V2.2, 0 stalls': 1 }, 'each use of the alias is counted (review 1)');
+    assert.equal(ok.cell('aa', 'programs == watermark, 0 stalls').green, true, 'agent-roster\'s printer fills the programs column by its own name');
+    // V2.3 (E11e, C37 item 6): the stopgap alias is gone with the printer's rename: the pre-rename name is an unknown column
+    assert.ok(!('ALIASES' in M) && !('aliased' in ok), 'no alias table, no alias count');
+    const old = M.build(ROSTER, [log('o.log', [PRINT('aa', 'programs == watermark == V2.2, 0 stalls', true)])], null);
+    assert.deepEqual(old.errors, ['o.log:1: \'programs == watermark == V2.2, 0 stalls\' is not a matrix column'], 'the pre-rename name is an error');
+    assert.equal(old.cell('aa', 'programs == watermark, 0 stalls').green, false, 'and fills nothing');
 });
 
 test('the review: originality from the review alone, the bot variant from both halves, evidence required', () => {
@@ -228,11 +233,12 @@ test('the command: exit 0 only when every selected row is green; 1 otherwise; 2 
     const app = run(two);
     assert.equal(app.status, 2, app.stdout + app.stderr);
     assert.match(app.stderr, /appended\.log: 2 node --test runs in one log/);
-    // V2.3 (EP-C, review 1): the stopgap alias is printed when used
+    // V2.3 (E11e, C37 item 6): the pre-rename programs column is an error now (exit 2, named), not an alias
     const al = path.join(tmp, 'alias');
     fs.mkdirSync(al);
     fs.writeFileSync(path.join(al, 'roster.log'), PRINT('aa', 'programs == watermark == V2.2, 0 stalls', true) + '\n' + TAP_OK + '\n');
     const alias = run(al);
-    assert.equal(alias.status, 1, alias.stdout + alias.stderr);
-    assert.match(alias.stdout, /alias used: 1 prints of 'programs == watermark == V2\.2, 0 stalls' read as 'programs == watermark, 0 stalls'/);
+    assert.equal(alias.status, 2, alias.stdout + alias.stderr);
+    assert.match(alias.stderr, /roster\.log:1: 'programs == watermark == V2\.2, 0 stalls' is not a matrix column/);
+    assert.doesNotMatch(alias.stdout, /alias used/);
 });

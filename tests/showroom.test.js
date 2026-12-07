@@ -998,3 +998,57 @@ test('12. the G picker\'s open: no layout read inside animate on its frame; its 
     await frames(2);
     assert.equal(await evaluate(() => V23.stage.active()), false);
 });
+
+// 13. V2.3 (E11, fix round; review 1): the two shared intros E7 added (lensRise, linemanTurn) played on the stage. Test-only
+// looks: a pilot's entry with showroom.intro set (Sage for lensRise, Omen for linemanTurn), defined for the test and given
+// back after, as agent-roster's probe does. The highlight shows that figure on the turntable with its intro playing and
+// the next frame's stage pass draws it; on the stage's own clock (held: _manual) the pelvis carries the named intro's pose
+// as V23.motion samples it at the stage's clip time (lensRise's crouch, linemanTurn's quarter turn); the intro gives way
+// to the idle by 1.6 s; Space replays it (after the 120 ms cross-fade the pose is the intro's again)
+test('13. the shared intros lensRise and linemanTurn on the stage: the intro, the idle by 1.6 s, Space replays it', { timeout: 180000 }, async () => {
+    const { evaluate, frames, page } = C;
+    // step the held stage clock by sec, then compare the pelvis with the intro's own sample at the stage's clip time
+    const stepCheck = (id, sec) => evaluate(([id, sec]) => {
+        for (let t = 0; t < sec - 1e-9; t += 1 / 60) V23.stage._step(1 / 60);
+        const s = V23.stage._state(), root = V23.core.build(id, 'show'), info = root.userData.v23, pel = info.bones[0];
+        const o = V23.motion.sample(id, 'intro', s.clipT, null), i = V23.motion.sample(id, 'idle', s.clipT, null);
+        return { clip: s.clip, t: +s.clipT.toFixed(4), yaw: pel.rotation.y, wantYaw: o.bones[1] + o.root[3], idleYaw: i.bones[1] + i.root[3],
+            y: pel.position.y - info.rest.pelvis[1], wantY: o.root[1], idleY: i.root[1] };
+    }, [id, sec]);
+    for (const [id, intro] of [['sage', 'lensRise'], ['omen', 'linemanTurn']]) {
+        const a = await evaluate(([id, intro]) => {
+            const keep = JSON.stringify(AGENT_LOOKS[id]), d = JSON.parse(keep);
+            d.showroom.intro = intro; d.showroom.introMs = 1000;
+            V23.core.define(id, d);
+            window.__keepLook = keep;
+            if (!game.agentPickerOpen) tacticalDirector.toggleAgentPicker(true);
+            tacticalDirector.inspectAgentInPicker(id === 'sage' ? 'omen' : 'sage');   // another agent first: the highlight changes
+            V23.stage._manual(true);
+            tacticalDirector.inspectAgentInPicker(id);
+            const s = V23.stage._state();
+            return { fig: s.figAgent, parent: s.figParent, clip: s.clip, t: s.clipT, named: V23.core.resolve(id).showroom.intro, introMs: V23.motion.idle(id).introMs, renders: s.stats.renders };
+        }, [id, intro]);
+        assert.deepEqual([a.fig, a.parent, a.clip, a.named, a.introMs], [id, 'holder', 'intro', intro, 1000], `${intro}: ${id}'s figure on the turntable, its intro playing`);
+        await frames(2);
+        const drawn = await evaluate(() => V23.stage._state().stats.renders);
+        assert.ok(drawn > a.renders, `${intro}: the stage pass draws the figure in the frames after the highlight (${a.renders} -> ${drawn})`);
+        for (const sec of [0.1, 0.4]) {
+            const c = await stepCheck(id, sec);
+            assert.equal(c.clip, 'intro', `${intro} at ${c.t} s: still the intro`);
+            assert.ok(Math.abs(c.yaw - c.wantYaw) < 1e-6 && Math.abs(c.y - c.wantY) < 1e-6, `${intro} at ${c.t} s: the pelvis carries the intro's own pose (yaw ${c.yaw} vs ${c.wantYaw}, y ${c.y} vs ${c.wantY})`);
+            if (intro === 'lensRise' && c.t < 0.2) assert.ok(c.y - c.idleY < -0.05, `lensRise at ${c.t} s: crouched (${(c.y - c.idleY).toFixed(3)} m under the idle)`);
+            if (intro === 'linemanTurn' && c.t < 0.2) assert.ok(c.yaw - c.idleYaw > 1.4, `linemanTurn at ${c.t} s: turned away a quarter turn (${(c.yaw - c.idleYaw).toFixed(3)} rad)`);
+        }
+        const h = await stepCheck(id, 1.6 - 0.5);
+        assert.equal(h.clip, 'idle', `${intro}: the intro gives way to the idle by 1.6 s`);
+        await page.keyboard.press('Space');
+        const sp = await evaluate(() => ({ clip: V23.stage._state().clip, space: game.keys.space, jump: jumpQueued }));
+        assert.deepEqual(sp, { clip: 'intro', space: false, jump: false }, `${intro}: Space replays the intro, no jump queued`);
+        const r = await stepCheck(id, 0.2);
+        assert.ok(r.clip === 'intro' && Math.abs(r.yaw - r.wantYaw) < 1e-6 && Math.abs(r.y - r.wantY) < 1e-6, `${intro}: replayed, the intro's own pose after the cross-fade (${JSON.stringify(r)})`);
+        await evaluate((id) => { V23.stage._manual(false); V23.core.define(id, JSON.parse(window.__keepLook)); }, id);
+    }
+    await evaluate(() => tacticalDirector.toggleAgentPicker(false));
+    await frames(2);
+    assert.equal(await evaluate(() => V23.stage.active()), false);
+});

@@ -36,6 +36,10 @@ test('bots walk, flinch, recoil and topple over; hitboxes stay put; no shader co
     await evaluate(() => { game.userSettings.charDetail = 'on'; applyVisualOverrides(); });
     await frames(3);
     const r = await evaluate(() => {
+        // V2.3 (WP7): the topple numbers below are pinned to Agent Identity off (V2.2's topple); identity on (the death
+        // styles) is checked after them
+        const setIdentity = (v) => { game.userSettings.agentIdentity = v; V23.core.applySettings(game.userSettings, 'agentIdentity'); };
+        setIdentity('off');
         const e = enemyObjects.find((x) => x.isActive && !x.hit);
         const out = {};
         // Walking: 1 m per second for 1 s of simulation ticks
@@ -80,6 +84,25 @@ test('bots walk, flinch, recoil and topple over; hitboxes stay put; no shader co
         // Respawn resets the pose
         respawnEnemy(e);
         out.respawn = [e.mesh.rotation.x, e.mesh.rotation.z, e.animAmt, e.animFlinch];
+        // V2.3 (WP7): Agent Identity on: a death style (design 9.8) still lies on the floor, keeps 90-300 ticks and leaves
+        // the scene; the respawn resets it too (its rotation is the group's, set by activateEnemy)
+        setIdentity('on');
+        const st = [];
+        for (let k = 0; k < 3; k++) {
+            e.health = 1;
+            e.armor = 0;
+            damageEnemyActor(e, 999, performance.now(), Date.now(), 'Test', ['torso', 'head', 'legs'][k]);
+            const a = actorAnimations.find((x) => x.actor === e && x.kind === 'topple');
+            let n = 0, minLie = 1e9, up = 1;
+            for (; n < 400 && e.renderActive; n++) {
+                stepActorAnimations();
+                if (a.lieT >= 0 && a.t - a.lieT < 0.9) { minLie = Math.min(minLie, e.mesh.position.y); up = Math.min(up, new THREE.Vector3(0, 1, 0).applyQuaternion(e.mesh.quaternion).y); }
+            }
+            st.push({ style: a.v23 ? a.v23.name : null, ticks: n, minLie, up, gone: !e.renderActive });
+            respawnEnemy(e);
+        }
+        out.styled = st;
+        out.respawnOn = [e.mesh.rotation.x, e.mesh.rotation.z];
         return out;
     });
     assert.ok(r.walkAmt > 0.2, `walk amount builds up (${r.walkAmt})`);
@@ -93,6 +116,13 @@ test('bots walk, flinch, recoil and topple over; hitboxes stay put; no shader co
     assert.ok(r.lyingY >= 0, 'lies on the floor, not through it');
     assert.ok(r.gone && r.deathTicks > 90 && r.deathTicks < 300, `stays down for a moment, then is cleared (${r.deathTicks} ticks)`);
     assert.deepEqual(r.respawn, [0, 0, 0, 0], 'respawn resets the pose');
+    // V2.3 (WP7): identity on: death styles
+    for (const s of r.styled) {
+        assert.ok(s.style, `identity on: a death style (${JSON.stringify(s)})`);
+        assert.ok(s.gone && s.ticks > 90 && s.ticks < 300, `identity on: stays down for a moment, then is cleared (${JSON.stringify(s)})`);
+        assert.ok(s.minLie >= 0 && s.up < 0.35, `identity on: lies on the floor (${JSON.stringify(s)})`);
+    }
+    assert.deepEqual(r.respawnOn, [0, 0], 'identity on: respawn resets the pose');
     await frames(5);
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'no new shader programs');

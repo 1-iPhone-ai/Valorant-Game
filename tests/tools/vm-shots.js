@@ -10,9 +10,11 @@
 //   <gun>-inspect@p  the inspect frozen at p (p > 0.8: the agent's flourish)
 // A clip is frozen by stretching it (vmAnim.clip.dur, and the holster ghost's own timer) so its progress stands still
 // while the game keeps rendering.
+// V2.3 (M2): --hd turns High Detail on (its kits' charging handle and bolt are moving parts of the clips); a view can be
+// limited to some guns with a gun prefix (bucky:empty@0.8 is shot for the Bucky only, empty@0.5 for every gun).
 // Usage (from the repository root, NODE_PATH=tests/node_modules):
 //   node tests/tools/vm-shots.js [--agents sage,omen] [--guns vandal,classic] [--views tac@0.3,empty@0.5,drop,draw@0.15,inspect@0.3]
-//        [--out <dir>] [--quality medium] [--width 640 --height 360] [--ea] [--lefty] [--classic]
+//        [--out <dir>] [--quality medium] [--width 640 --height 360] [--ea] [--lefty] [--classic] [--hd]
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
@@ -51,8 +53,9 @@ const W = +(args.width || 640), H = +(args.height || 360);
         const f0 = await page.evaluate(() => frameIndex);
         await page.waitForFunction(([f0, n]) => frameIndex >= f0 + n, [f0, n], { timeout: 180000, polling: 20 });
     };
-    await page.evaluate(([q, ea, lefty, classic]) => {
+    await page.evaluate(([q, ea, lefty, classic, hd]) => {
         setQualitySettings(q);
+        if (hd) { game.userSettings.charDetail = 'on'; characterDetail.set(true); }   // V2.3 (M2): High Detail's kits
         window.updateEnemies = () => {};
         Element.prototype.requestPointerLock = function () {};
         document.exitPointerLock = function () {};
@@ -65,7 +68,7 @@ const W = +(args.width || 640), H = +(args.height || 360);
         const cc = characterController;
         cc.position.set(0, cc.standHeight, 22); cc.prevSimPosition.copy(cc.position); camera.position.copy(cc.position);
         camera.rotation.set(-0.05, 0, 0, 'YXZ'); if (cc.targetRotation) { cc.targetRotation.x = -0.05; cc.targetRotation.y = 0; }
-    }, [args.quality || 'medium', !!args.ea, !!args.lefty, !!args.classic]);
+    }, [args.quality || 'medium', !!args.ea, !!args.lefty, !!args.classic, !!args.hd]);
     await frames(12);
     const shot = async (name) => { await frames(4); await page.screenshot({ path: path.join(OUT, name + '.png') }); console.log('wrote', name + '.png'); };
     const look = async (pitch) => page.evaluate((pt) => { camera.rotation.set(pt, 0, 0, 'YXZ'); const cc = characterController; if (cc.targetRotation) { cc.targetRotation.x = pt; cc.targetRotation.y = 0; } }, pitch);
@@ -83,14 +86,18 @@ const W = +(args.width || 640), H = +(args.height || 360);
         await page.evaluate((a) => agentSystem.selectAgent(a), agent);
         await frames(4);
         for (const gun of GUNS) {
-            for (const view of VIEWS) {
+            for (const v of VIEWS) {
+                // V2.3 (M2): 'gun:view' is that gun's only
+                const colon = v.indexOf(':');
+                if (colon > 0 && v.slice(0, colon) !== gun) continue;
+                const view = colon > 0 ? v.slice(colon + 1) : v;
                 const [kind, ps] = view.split('@');
                 const p = ps === undefined ? null : +ps;
                 await clear();
                 await page.evaluate((g) => { equipGun(g); }, gun);
                 await page.waitForFunction(() => !vmAnim.clip, null, { timeout: 120000, polling: 50 });
                 await frames(6);
-                const name = agent + '-' + gun + '-' + kind + (p === null ? '' : '@' + p) + (args.lefty ? '-lefty' : '') + (args.ea ? '-ea' : '') + (args.classic ? '-classic' : '');
+                const name = agent + '-' + gun + '-' + kind + (p === null ? '' : '@' + p) + (args.lefty ? '-lefty' : '') + (args.ea ? '-ea' : '') + (args.classic ? '-classic' : '') + (args.hd ? '-hd' : '');
                 if (kind === 'tac' || kind === 'empty') {
                     await page.evaluate(([k, p]) => {
                         const w = game.weapons[game.activeWeapon];
