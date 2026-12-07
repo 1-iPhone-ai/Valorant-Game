@@ -32703,33 +32703,8 @@
             },
             at: (c, v, r) => { const q = _wp13.rot(v, r); return [c[0] + q[0], c[1] + q[1], c[2] + q[2]]; }
         });
-        // V2.3 (WP13): jettAeroBand (head.gear; at null, slot trim): on bone 2, a rigid aerofoil band that is OPEN at the back
-        // (fix 1: the closed ring with a leading edge read as a cap brim): a front bar, two rounded corners of three straight
-        // chords each and two side bars that end at the ears (z 0.03), all one section 26 x 8 mm at y 1.959-1.985 (above the
-        // eye strips at 1.905), their inner faces 3 mm or more off the crop (its cap front z -0.147 and sides |x| 0.153 at
-        // that height); and two short rigid tapered tabs (each 0.12 m) rooted at the side bars' ends, sweeping back and
-        // slightly down and out like trailing-edge flaps, 3 mm outside the crop's sides. Keeps clear of 'cloth headband
-        // knotted with hanging tails' (no knot, no cloth, no closed ring), 'respirator or any lower-face mask' (nothing below
-        // the brow), the shared single-eye item (no block or lens on the front) and a cap or brim read (no crown, no lip)
-        if (!agentParts.define('jettAeroBand', function (cx, p, slot) {
-            const s = slot || 'trim', y = 1.972, h = 0.026, t = 0.008, cxz = [0.0976, -0.092], R = 0.0624, zEnd = 0.03;
-            const bar = (x0, z0, x1, z1) => {
-                const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz);
-                cx.add({ prim: 'rbox', size: [L + 0.004, h, t], r: 0.003, at: [(x0 + x1) / 2, y, (z0 + z1) / 2], rot: [0, Math.atan2(-dz, dx), 0], bone: 2, slot: s });
-            };
-            bar(-cxz[0], cxz[1] - R, cxz[0], cxz[1] - R);
-            for (const k of [-1, 1]) {
-                for (let i = 0; i < 3; i++) {
-                    const a0 = -Math.PI / 2 + i * Math.PI / 6, a1 = a0 + Math.PI / 6;
-                    bar(k * (cxz[0] + R * Math.cos(a0)), cxz[1] + R * Math.sin(a0), k * (cxz[0] + R * Math.cos(a1)), cxz[1] + R * Math.sin(a1));
-                }
-                bar(k * (cxz[0] + R), cxz[1], k * (cxz[0] + R), zEnd);
-                // each tab in its own frame: root just behind the side bar's end, swept back, tipped down 0.22 rad, splayed out 0.18
-                const r = [0.22, k * 0.18, 0], o = [k * 0.172, y - 0.006, zEnd - 0.004];
-                cx.add({ prim: 'rbox', size: [0.032, 0.01, 0.075], r: 0.004, at: _wp13.at(o, [0, 0, 0.0375], r), rot: r, bone: 2, slot: s });
-                cx.add({ prim: 'rbox', size: [0.02, 0.007, 0.06], r: 0.003, at: _wp13.at(o, [0, 0, 0.09], r), rot: r, bone: 2, slot: s });
-            }
-        })) throw new Error('V2.3 (WP13): jettAeroBand is taken');
+        // V2.3 (WP13): fix 2 (review 2, critic A): jett wears nothing on the head (the plain near-black crop). The open aerofoil
+        // band jettAeroBand is dropped: on the re-rendered sheet it still read as a flat cap with a brim (its NOTES fallback)
         // V2.3 (WP13): jettCapsule (prop, hold handR, slot glow): a sealed courier capsule held still in the right hand, its
         // axis along the grip (across the palm): a closed trim body cyl [0.04, 0.04, 0.15], dark domed end caps (r 0.036,
         // inside the body's rim, so the rims never coincide) and two thin glow bands cyl [0.047, 0.047, 0.012] at its thirds,
@@ -32745,12 +32720,11 @@
             }
         })) throw new Error('V2.3 (WP13): jettCapsule is taken');
         // V2.3 (WP13): Jett slot, the Aero Courier: a lean air courier in a sleeveless dusk-mauve flight-canvas shell with bare arms over
-        // olive-charcoal leggings, a near-black crop under a rigid teal aerofoil band open at the back, across the brow and
-        // temples, with two short rigid tabs, two capped canisters lying low across the small of the back, and a sealed courier
+        // olive-charcoal leggings, a plain near-black crop with nothing on the head (fix 2), two capped canisters lying low across the small of the back, and a sealed courier
         // capsule with two signal-coral bands held still in the right hand. Nothing over the face; no blade, fan or holster.
         defineAgentLook('jett', {
             codename: 'Aero Courier',
-            concept: 'a lean air courier in a sleeveless dusk-mauve flight-canvas shell with bare arms and olive-charcoal leggings, a near-black crop under a rigid open teal aerofoil band across the brow and temples with two short trailing tabs, two canisters lying low across the small of the back, and a sealed courier capsule with two signal-coral bands held still in the right hand',
+            concept: 'a lean air courier in a sleeveless dusk-mauve flight-canvas shell with bare arms and olive-charcoal leggings, a plain near-black crop with nothing on the head, two canisters lying low across the small of the back, and a sealed courier capsule with two signal-coral bands held still in the right hand',
             avoid: ['white or silver swept hair', 'short hair swept to one side', 'throwing knives or any blade prop', 'a fan of floating blades by the hands',
                 'high white collar or hood-like collar', 'white jacket over a navy bodysuit', 'white, navy and pale-blue scheme', 'wind-swirl or bird emblem',
                 'knife twirl or gliding-with-blades pose', 'pale wind swirls or rising wind streaks around the figure', 'respirator or any lower-face mask',
@@ -32763,7 +32737,7 @@
             palette: { base: { c: 0x7d6a8a, r: 0.6, m: 0.1 }, under: { c: 0x2b2a22, r: 0.85 }, trim: { c: 0x2a9fb0, r: 0.4, m: 0.5 },
                 dark: { c: 0x15191c, r: 0.6 }, skin: { c: 0xe9c39b, r: 0.55 }, glove: { c: 0x2e2a24, r: 0.6 },
                 glow: { c: 0xf5785a, e: 0xe55a3c, ei: 0.9 }, hair: { c: 0x15191c, r: 0.7 } },
-            head: { hair: 'crop', gear: ['jettAeroBand'], face: { m: 'plain', slot: 'skin' } },
+            head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },   // V2.3 (WP13): fix 2, jettAeroBand dropped (it read as a cap)
             outfit: [{ m: 'singlet', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.runner', slot: 'dark' }],
             shoulders: { L: null, R: null },
             back: { m: 'tanksPair', slot: 'trim', p: { lie: true } },
