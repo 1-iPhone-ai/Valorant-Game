@@ -32995,10 +32995,12 @@
             },
             at: (c, v, r) => { const q = _wp15.rot(v, r); return [c[0] + q[0], c[1] + q[1], c[2] + q[2]]; },
             mul: (r1, r2) => {
-                const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r1[0], r1[1], r1[2], 'XYZ'))
-                    .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(r2[0], r2[1], r2[2], 'XYZ')));
-                const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
-                return [e.x, e.y, e.z];
+                // V2.3 (WP15): plain-array maths (no THREE objects in module code): R = Rxyz(r1) * Rxyz(r2), columns from _wp15.rot,
+                // then the 'XYZ' Euler decomposition three.js uses (Euler.setFromRotationMatrix).
+                const c0 = _wp15.rot(_wp15.rot([1, 0, 0], r2), r1), c1 = _wp15.rot(_wp15.rot([0, 1, 0], r2), r1), c2 = _wp15.rot(_wp15.rot([0, 0, 1], r2), r1);
+                const m13 = c2[0], m11 = c0[0], m12 = c1[0], m23 = c2[1], m33 = c2[2], m32 = c1[2], m22 = c1[1];
+                const y = Math.asin(Math.max(-1, Math.min(1, m13)));
+                return Math.abs(m13) < 0.9999999 ? [Math.atan2(-m23, m33), y, Math.atan2(-m12, m11)] : [Math.atan2(m32, m22), y, 0];
             },
             held: (c, E) => (d, r) => ({ at: _wp15.at(c, d, E), rot: r ? _wp15.mul(E, r) : E.slice() }),
             hipProp: (cx, pivot) => {
@@ -33188,7 +33190,7 @@
             palette: { base: { c: 0x2a3f7a, r: 0.75, m: 0 }, under: { c: 0x7a2f45, r: 0.8 }, trim: { c: 0xe6d3a3, r: 0.4, m: 0.2 },
                 dark: { c: 0x1b2340, r: 0.7 }, skin: { c: 0xe8c0a0, r: 0.55 }, glove: { c: 0x7a2f45, r: 0.7 },
                 glow: { c: 0xffd98c, e: 0xf0b84a, ei: 1 }, hair: { c: 0x5a3a28, r: 0.8 } },
-            head: { hair: 'knotLow', gear: ['tallHatMini'], face: { m: 'plain', slot: 'skin' } },
+            head: { hair: 'knotLow', gear: [], face: { m: 'plain', slot: 'skin' } },   // V2.3 (WP15): critique 1, no hat (the banded cylinder completed the stock stage-magician costume)
             outfit: [{ m: 'tailcoat', slot: 'base', p: { panels: 0 } }, { m: 'collarFold', slot: 'under' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
             shoulders: { L: null, R: null },
             back: null,
@@ -33270,7 +33272,7 @@
                 dark: { c: 0x14181c, r: 0.5 }, skin: { c: 0x7c4d31, r: 0.55 }, glove: { c: 0x4a4f57, r: 0.9 },
                 glow: { c: 0xfff0c4, e: 0xf2d48a, ei: 1 } },
             head: { hair: null, gear: ['harborGear'], face: { m: 'plain', slot: 'skin' } },
-            outfit: [{ m: 'oilskin', slot: 'base', p: { len: 0.8 } }, { m: 'collarFold', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.rubber', slot: 'dark' }],
+            outfit: [{ m: 'oilskin', slot: 'base', p: { len: 0.8, open: false } }, { m: 'collarFold', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.rubber', slot: 'dark' }],
             shoulders: { L: null, R: null },
             back: null,
             equipment: [{ m: 'harborGear', at: 'sternum', slot: 'trim' }, { m: 'harborGear', at: 'shoulderR', slot: 'trim' }],
@@ -33280,7 +33282,7 @@
             idle: { style: 'heavy', breath: [0.012, 5.6], shift: [8, 12], look: 0.25, hands: 'relaxed', tic: { clip: 'checkAmpoule', every: [8, 11] } },
             showroom: { intro: 'lensRise', introMs: 1000, lockIn: 'pointOut', detail: ['sternum', 'head'] },
             gestures: { c: 'palmPush', q: 'overhandThrow', e: 'palmPushDown', x: 'groundSlam', c2: 'fistPull' },
-            previews: { c: { recipe: 'beamCard' } },
+            previews: { c: { recipe: 'beamCard' }, x: { recipe: 'groundDisc', impact: 'flashBurst' } },   // V2.3 (WP15): critique 1, closed oilskin above; x was the tag default disc then blastRing (a bubble round the caster)
             fp: { sleeve: 'base', cuff: 'trim', glove: 'glove', wrist: 'coilBand' },
             sound: { family: 'swell', wave: 'sine', base: 65, intervals: [0, 5, 12], noise: { type: 'lowpass', f: 600, q: 0.7 }, attack: 0.12, tail: 1, shimmer: 0.05, sub: 0.4, footwear: 'heavy' },
             bot: { pool: 'standard', kit: [3, 11, 16], accent: 'glow', verbs: ['smokeChoke'] },
