@@ -182,6 +182,10 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
         const out = {};
         out.saved = JSON.parse(localStorage.getItem('valorant_v16_user_settings') || '{}').animDetail;
         out.built = enhancedAnim.built && enemyAnimUniforms.uAnimDetail.value === 1;
+        // V2.3 (WP7): the V2.2 assertions below are pinned to Agent Identity off (V2.2's motion: the code-2 cast, V2.2's
+        // aim, reload and topple); identity on is checked after them
+        const setIdentity = (v) => { game.userSettings.agentIdentity = v; V23.core.applySettings(game.userSettings, 'agentIdentity'); };
+        setIdentity('off');
         const P = characterController.position;
         P.set(-11, 1.7, 14); characterController.prevSimPosition.copy(P);
         const e = enemyObjects.find((x) => x.isActive && !x.hit);
@@ -319,6 +323,15 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
             const c = new THREE.Vector3(0, 1.93, 0).applyMatrix4(enhancedAnim._headMatrix(hv, new THREE.Matrix4()));
             return { drop: 1.93 - c.y, forward: -c.z };
         });
+        // V2.3 (WP7): Agent Identity on: the same cast moment plays the bot's agent gesture (codes 7-10, the cast still
+        // 'cast'), and the hit proxies are still where they are with Enhanced Animations off
+        setIdentity('on');
+        fresh();
+        e.nextAbilityAt = gameNow() + 5000; step(2);
+        e.nextAbilityAt = gameNow() + 9000; step(15);
+        out.castOn = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction };
+        out.proxiesSameOn = JSON.stringify(scenario(false)) === JSON.stringify(scenario(true));
+        enhancedAnim.set(true);
         return out;
     });
     assert.equal(r.saved, 'on', 'saved');
@@ -332,6 +345,9 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
     assert.deepEqual(r.reload, { code: 1, action: 'reload' });
     assert.deepEqual(r.reloadDone, { code: 0, action: null }, 'the reload ends and the action clears');
     assert.deepEqual(r.cast, { code: 2, action: 'cast' });
+    // V2.3 (WP7): with Agent Identity on, codes 7-10 replace the code-2 cast
+    assert.ok(r.castOn.code >= 7 && r.castOn.code <= 10 && r.castOn.action === 'cast', `identity on: the agent's cast gesture (${JSON.stringify(r.castOn)})`);
+    assert.ok(r.proxiesSameOn, 'identity on: hit proxies are where they are with Enhanced Animations off');
     assert.equal(r.defuse.code, 4); assert.equal(r.defuse.action, 'defuse'); assert.ok(r.defuse.w > 0.9);
     assert.equal(r.defuseDone, null);
     assert.deepEqual(r.plant, { code: 3, action: 'plant' });

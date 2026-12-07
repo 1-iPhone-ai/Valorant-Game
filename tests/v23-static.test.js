@@ -777,6 +777,13 @@ test('V23.CONTRACT v1: version 1; the frozen v1 data matches the code (stub fiel
     assert.deepEqual(Object.keys(gest), ['flash', 'smoke', 'mortar', 'sonar', 'teleport'], 'BOTUTIL _GEST cast kinds');
     assert.deepEqual(c.v1.botCodeGestures, Object.values(gest).map((g) => g[0]), 'v1.botCodeGestures equals the names BOTUTIL passes to V23.motion.botCode');
     for (const g of Object.values(gest)) assert.ok(g[1] >= 7 && g[1] <= 10 && Number.isInteger(g[1]) && c.gestures[g[1]], `${g[0]}'s fallback code ${g[1]} is a contract gesture code (7-10)`);
+    // V2.3 (lane): agent mode's kinds (WP8 M2) sit in BOTUTIL's _GEST_AGENT and reuse v1's gesture names (no new name)
+    const gestAgent = blockLiteral('BOTUTIL', '_GEST_AGENT: {');
+    assert.deepEqual(Object.keys(gestAgent), ['slow', 'peekFlash'], 'BOTUTIL _GEST_AGENT holds agent mode\'s two kinds');
+    for (const [kind, g] of Object.entries(gestAgent)) {
+        assert.ok(c.v1.botCodeGestures.includes(g[0]), `agent kind ${kind}'s gesture ${g[0]} is one of v1.botCodeGestures`);
+        assert.ok(Number.isInteger(g[1]) && g[1] >= 7 && g[1] <= 10 && c.gestures[g[1]], `agent kind ${kind}'s fallback code ${g[1]} is a contract gesture code (7-10)`);
+    }
     // the bot verbs (C41): exactly three, each its one non-rusher pool's; v1 lists the same names
     assert.deepEqual(Object.keys(c.botVerbs).sort(), ['flashPeek', 'slowEntry', 'smokeChoke'], 'V23.CONTRACT.botVerbs holds exactly the three verbs');
     const pools = blockLiteral('CORE', 'const BOT_POOLS = Object.freeze({');
@@ -905,4 +912,70 @@ test('every V2.2 Math.random() call site is still there, in the same order (the 
         }
         assert.equal(n, 1, `${obj}.${field} starts null in the ${obj} literal`);
     }
+});
+
+// V2.3 (lane, L1): the minimap draws a cold ring only for hz.type 'slow', which only BOTUTIL writes (agent mode's slow
+// zone); classic's ring colours are V2.2's literals (tests/bot-utility.test.js draws them in both builds)
+test('lane L1: the minimap\'s slow ring; only BOTUTIL writes a bot hazard\'s type \'slow\'', () => {
+    // (strings matter here: SCAN.noComments keeps them, codeOnly blanks them)
+    const writes = [], re = /\bhz\.type\s*=(?!=)[^;\n]*'slow'/g;
+    let mw;
+    while ((mw = re.exec(SCAN.noComments))) writes.push((JS.blocks.find((b) => mw.index > b.start && mw.index < b.end) || { name: 'outside' }).name);
+    assert.deepEqual(writes, ['BOTUTIL'], 'one write of a bot hazard\'s type \'slow\' in the whole file, in BOTUTIL (_placeZone)');
+    assert.ok(SRC.includes("ctx.strokeStyle = hz.type === 'flash' ? '#fbbf24' : (hz.type === 'sonar' ? '#38bdf8' : (hz.type === 'slow' ? '#7dd3fc' : '#ff4655'));"), 'the minimap\'s ring stroke: V2.2\'s, slow cold');
+    assert.ok(SRC.includes("ctx.fillStyle = hz.type === 'mortar' ? 'rgba(255, 70, 85, 0.24)' : (hz.type === 'smoke' ? 'rgba(153, 27, 27, 0.36)' : (hz.type === 'slow' ? 'rgba(14, 165, 233, 0.22)' : 'rgba(251, 191, 36, 0.22)'));"), 'the minimap\'s ring fill: V2.2\'s, slow cold');
+});
+
+// V2.3 (lane, L5): contract v1's M2 additive entries for BOTMOTION's two reaches into other blocks (still version 1):
+// V23.util.windupOf and V23.bots.motionKilled, in api and in v1; BOTMOTION never reads V23.util._w and never wraps
+// onKilled; BOTKIT's onKilled calls motionKilled last and defines it as a no-op
+test('lane L5: V23.util.windupOf and V23.bots.motionKilled recorded (M2 additive) and BOTMOTION\'s only reaches', () => {
+    const c = loadContract();
+    assert.equal(c.version, 1, 'additive entries keep contract v1');
+    const code = (bn) => { const b = JS.blocks.find((x) => x.name === bn); assert.ok(b, bn); return SCAN.codeOnly.slice(b.start, b.end); };
+    assert.equal(c.api.util.windupOf, 'windupOf(slot) -> obj', 'api.util.windupOf');
+    assert.equal(c.api.bots.motionKilled, 'motionKilled(enemy, hitZone, source) -> void', 'api.bots.motionKilled');
+    for (const k of ['windupOf', 'motionKilled']) assert.ok(typeof c.v1[k] === 'string' && c.v1[k].startsWith('(M2 additive) '), `v1.${k} is an M2 additive entry`);
+    assert.ok(c.v1.windupOf.includes('V23.util.windupOf(slot) -> { on, gen, code, kind } | null'), 'v1.windupOf names its signature');
+    assert.ok(c.v1.motionKilled.includes('V23.bots.motionKilled(enemy, hitZone, source) -> void'), 'v1.motionKilled names its signature');
+    const of = findDef(['BOTUTIL'], 'windupOf');
+    assert.equal(of.length, 1, 'BOTUTIL defines windupOf once');
+    assert.ok(/return w \? \{ on: !!w\.on, gen: w\.gen, code: w\.code, kind: w\.kind \} : null;$/.test(of[0].body), 'windupOf returns a copy of the four fields, or null');
+    const kitKilled = findDef(['BOTKIT'], 'onKilled'), kitMotion = findDef(['BOTKIT'], 'motionKilled'), motionSet = findDef(['BOTMOTION'], 'motionKilled');
+    assert.equal(kitKilled.length, 1, 'BOTKIT defines onKilled once');
+    assert.ok(/V23\.bots\.motionKilled\(enemy, hitZone, source\);\s*return null;$/.test(kitKilled[0].body), 'BOTKIT\'s onKilled calls V23.bots.motionKilled(enemy, hitZone, source) last');
+    assert.deepEqual([kitMotion.length, kitMotion.length && kitMotion[0].body], [1, 'return null;'], 'BOTKIT\'s motionKilled is a no-op');
+    assert.equal(motionSet.length, 1, 'BOTMOTION sets motionKilled');
+    const motion = code('BOTMOTION');
+    assert.ok(!/\._w\b/.test(motion), 'BOTMOTION never reads V23.util._w');
+    assert.ok(/\.windupOf\(e\.slot\)/.test(motion), 'BOTMOTION reads a windup\'s kind through V23.util.windupOf');
+    assert.ok(!/\bonKilled\b/.test(motion), 'BOTMOTION neither wraps nor sets onKilled');
+});
+
+// V2.3 (lane, L6): v1.botCue is WP10's corrected entry; its kinds are AUDIO's (KIND_I's five for windup and cast,
+// arm.mortar alone, any sig.<k>)
+test('lane L6: v1.botCue is the corrected entry and names AUDIO\'s kinds', () => {
+    const c = loadContract();
+    assert.equal(c.version, 1, 'the correction keeps contract v1');
+    const b = JS.blocks.find((x) => x.name === 'AUDIO'), audio = SCAN.codeOnly.slice(b.start, b.end);
+    const kinds = Object.keys(blockLiteral('AUDIO', 'const KIND_I = {')).sort();
+    const m0 = /k one of ([a-z, ]+) \(no third/.exec(c.v1.botCue[0]);
+    assert.ok(m0, 'v1.botCue[0] lists the windup and cast kinds');
+    assert.deepEqual(m0[1].split(', ').sort(), kinds, 'v1.botCue\'s windup and cast kinds are AUDIO\'s KIND_I keys');
+    assert.ok(/CUE_KINDS = Object\.freeze\(\{ windup: KIND_I, cast: KIND_I, arm: Object\.freeze\(\{ mortar: 2 \}\), sig: null \}\)/.test(audio), 'AUDIO plays windup and cast for KIND_I\'s kinds, arm.mortar alone, any sig.<k>');
+    assert.ok(c.v1.botCue[1].includes('arm.mortar is the only arm kind that plays and the only kind sent with hz'), 'v1.botCue: arm.mortar alone takes hz');
+    assert.ok(c.v1.botCue[2].includes('AUDIO plays sig.<k> for any non-empty k'), 'v1.botCue: sig.<k> for any k');
+    assert.ok(c.v1.botCue[3].includes('answers windup.flash, arm.mortar and every sig.<k>, and nothing else') && c.v1.botCue[3].includes('stats.unknown'), 'v1.botCue: the sting and the unknown kinds');
+});
+
+// V2.3 (lane, L7): the ARENA watch is a recorded clock (V23.CONTRACT.clocks.arena, v1.arenaClock: M2 additive) and is
+// the onBeforeRender watch the block runs, once per frameIndex
+test('lane L7: the ARENA watch is a recorded clock (M2 additive), once per frameIndex from onBeforeRender', () => {
+    const c = loadContract();
+    assert.equal(c.version, 1, 'additive entries keep contract v1');
+    assert.ok(typeof c.clocks.arena === 'string' && c.clocks.arena.startsWith('(M2 additive) '), 'clocks.arena is an M2 additive entry');
+    assert.ok(c.clocks.arena.includes('once per drawn frame (frameIndex) from onBeforeRender'), 'clocks.arena: once per drawn frame from onBeforeRender');
+    assert.ok(typeof c.v1.arenaClock === 'string' && c.v1.arenaClock.startsWith('(M2 additive) '), 'v1.arenaClock is an M2 additive entry');
+    const b = JS.blocks.find((x) => x.name === 'ARENA'), arena = SCAN.codeOnly.slice(b.start, b.end);
+    assert.ok(/if \(S\.frame === frameIndex\) return;/.test(arena) && /\.onBeforeRender = onBeforeRender;/.test(arena), 'ARENA\'s watch is that onBeforeRender clock, once per frameIndex');
 });
