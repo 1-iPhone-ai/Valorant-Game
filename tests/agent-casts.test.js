@@ -64,6 +64,14 @@ test('in-match casts: every agent\'s C, Q, E and X consume, spawn on the same ti
             for (const k of ['neonHighGearUntil', 'isoDoubleTapUntil', 'clovePickMeUpUntil', 'waylayLightspeedUntil', 'miksHarmonizeUntil', 'reynaDismissUntil', 'brimStimUntil']) if (typeof A[k] === 'number') A[k] = 0;
             if (castFX.active) { castFX.active = null; castFX.hide(); }
         };
+        // V2.3 (M2 integration): the pooled items still out (inUse or active); __clear only sets their end times, and an
+        // update frame on game time frees them, so a pass waits for this to reach 0 before it starts (a full pool would
+        // otherwise make the next spawn reuse a busy item and the on/off counts differ by one)
+        window.__busy = () => {
+            let n = 0;
+            for (const v of Object.values(agentSystem)) if (Array.isArray(v)) for (const it of v) if (it && typeof it === 'object' && (it.inUse === true || it.active === true)) n++;
+            return n;
+        };
         // one cast from its recipe's set-up; returns the charge, the tick's changes, the Math.random draws, the gesture
         window.__castOnce = (key, r, on) => {
             const [agent, slot] = key.split('.');
@@ -132,11 +140,16 @@ test('in-match casts: every agent\'s C, Q, E and X consume, spawn on the same ti
         __identity(true);
         return out;
     }, [agent, RECIPES, on]);
+    // wait on game frames until the pooled items left by the last pass are freed (bounded: a stuck item is reported)
+    const settle = async (agent, when) => {
+        for (let i = 0; i < 300; i++) { await frames(1); if (await evaluate(() => __busy()) === 0) return; }
+        fails.push(`${agent}: pooled items still in use ${when} (${await evaluate(() => __busy())})`);
+    };
     for (const agent of agents) {
+        await settle(agent, 'before the identity-on pass');
         const onPass = await pass(agent, true);
-        await frames(3);
+        await settle(agent, 'before the identity-off pass');
         const offPass = await pass(agent, false);
-        await frames(3);
         const look = await evaluate((agent) => V23.core.resolve(agent).gestures, agent);
         const cells = [], probs = [];
         for (const slot of ['c', 'q', 'e', 'x']) {
