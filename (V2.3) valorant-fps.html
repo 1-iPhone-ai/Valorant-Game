@@ -33086,15 +33086,16 @@
             const bz = D.chestD / 2 + 0.06;
             for (const k of [-1, 1]) cx.add({ prim: 'box', size: [0.008, 0.14, 0.1], at: [k * (0.15 + 0.003 + 0.004), 1.27, bz], bone: 1, slot: 'dark' });
         })) throw new Error('V2.3 (WP16): killjoyKit is taken');
-        // V2.3 (WP16): killjoyGearCube (prop, hold handL): a steel gear cube about 9 cm across in the left hand, its top at the
-        // fist (centre 3.5 cm under the grip point), square to the world in the stance and turned 0.35 rad: an open dark frame of twelve edge bars (the x bars 9 mm thick, the y and z bars
+        // V2.3 (WP16): killjoyGearCube (prop, hold handL): a steel gear cube about 9 cm across held under the left fist (its
+        // centre 6.5 cm under the grip point, clear of the fingers), square to the world in the stance and turned 0.35 rad: an
+        // open dark frame of twelve edge bars (the x bars 9 mm thick, the y and z bars
         // 7 mm, their ends inside the x bars, so no two outer faces share a plane), three tool-steel gear discs (r 0.025, 5 mm
         // thick, each with three crossing tooth bars, six teeth) recessed in the front, outer and top faces (axes at right angles:
         // no coaxial pair), and one thin coral glow slit along the front outer edge. No round lit hub, dot, eyes or legs ('robot
         // helper or any prop with eyes or a face', 'single glowing dot centred on a small device or prop'); no motion of its own
         const _KJ_RI = [-1.8913, 0.5367, 0.2851];   // the left forearm in the stance { square, centre, ready }
         if (!agentParts.define('killjoyGearCube', function (cx) {
-            const P = cx.propNode('handL'), F = [0, 0.35, 0], h = 0.036, A = (prim, size, d, r, slot, x) => _wp16.part(cx, P, _KJ_RI, F, prim, size, [d[0], d[1] - 0.035, d[2]], r, slot, x);
+            const P = cx.propNode('handL'), F = [0, 0.35, 0], h = 0.036, A = (prim, size, d, r, slot, x) => _wp16.part(cx, P, _KJ_RI, F, prim, size, [d[0], d[1] - 0.065, d[2]], r, slot, x);
             for (const a of [-1, 1]) for (const b of [-1, 1]) {
                 A('box', [0.08, 0.009, 0.009], [0, a * h, b * h], null, 'dark');
                 A('box', [0.007, 2 * h, 0.007], [a * h, 0, b * h], null, 'dark');
@@ -33158,7 +33159,7 @@
             cx.add({ prim: 'cyl', size: [0.05, 0.05, 0.03], seg: 16, at: [x0, 0.9, 0.01], rot: [0, 0, Math.PI / 2], bone: 0, slot: s });
             cx.add({ prim: 'cyl', size: [0.012, 0.012, 0.009], seg: 8, at: [x0 - 0.0165, 0.9 + 0.022, 0.01 + 0.012], rot: [0, 0, Math.PI / 2], bone: 0, slot: s, tiny: true });
         })) throw new Error('V2.3 (WP16): cypherRig is taken');
-        // V2.3 (WP16): cypherIndex (prop, hold handR): an index drum held under the right fist (its axle 4.5 cm under the grip
+        // V2.3 (WP16): cypherIndex (prop, hold handR): an index drum held under the right fist (its axle 6.2 cm under the grip
         // point) with its axle across (along x in the stance), so it is seen across and never end-on like an aperture: a dark axle (r 0.006, 8 cm), eight thin trim card
         // plates (5 x 3.5 cm, 2 mm) in a ring round it, two trim axle caps (r 0.0135, 3 mm clear of the cards' ends), and one
         // card pulled 1 cm out at the top whose upper edge carries the only glow, a thin valve-amber strip. Never a glowing ring
@@ -33166,7 +33167,7 @@
         // 300 vertices; no motion of its own
         const _CY_RI = [-0.5502, -0.0841, -0.0885];   // the right forearm in the stance { relaxed, back, low }
         if (!agentParts.define('cypherIndex', function (cx) {
-            const P = cx.propNode('handR'), F = [0, 0, 0], A = (prim, size, d, r, slot, x) => _wp16.part(cx, P, _CY_RI, F, prim, size, [d[0], d[1] - 0.045, d[2]], r, slot, x);
+            const P = cx.propNode('handR'), F = [0, 0, 0], A = (prim, size, d, r, slot, x) => _wp16.part(cx, P, _CY_RI, F, prim, size, [d[0], d[1] - 0.062, d[2]], r, slot, x);
             const X = [0, 0, Math.PI / 2];
             A('cyl', [0.006, 0.006, 0.08], [0, 0, 0], X, 'dark', { seg: 8 });
             for (const k of [-1, 1]) A('cyl', [0.0135, 0.0135, 0.005], [k * 0.0305, 0, 0], X, 'trim', { seg: 12 });
