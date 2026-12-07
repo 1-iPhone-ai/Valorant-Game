@@ -33138,12 +33138,13 @@
             bot: { pool: 'standard', kit: [13, 19], accent: 'glow', verbs: ['smokeChoke'] },
             mvp: 'gatherHands'
         });
-        // V2.3 (WP15): cloveKit (equipment at hipL; bone 0, entry slot trim): a flat cream card case hung flat on the left hip
-        // outside the tailcoat's short skirt, with a tiny dark clasp on its outer face. Blank (no suit, pip or letter), and
+        // V2.3 (WP15): cloveKit (equipment at hipL; bone 0, entry slot trim): a flat cream card case hung flat on the left hip,
+        // 6 mm off the hip anchor (her tailcoat draws no skirt panels: p { panels: 0 }), with a tiny dark clasp on its outer
+        // face. Blank (no suit, pip or letter), and
         // nothing rod-like at the belt or on the case ('a short wand or baton at the belt or in the hand')
         if (!agentParts.define('cloveKit', function (cx, p, slot, at) {
             if (at !== 'hipL') return;
-            const D = cx.D, c = [-(D.hipW / 2 + 0.082), 0.88, 0.0];
+            const D = cx.D, c = [-(D.hipW / 2 + 0.056), 0.88, 0.0];
             cx.add({ prim: 'rbox', size: [0.03, 0.1, 0.07], r: 0.008, at: c, bone: 0, slot: slot || 'trim' });
             cx.add({ prim: 'box', size: [0.006, 0.015, 0.02], at: [c[0] - 0.017, c[1] + 0.025, c[2]], bone: 0, slot: 'dark', tiny: true });
         })) throw new Error('V2.3 (WP15): cloveKit is taken');
@@ -33165,12 +33166,12 @@
             }
         })) throw new Error('V2.3 (WP15): cloveCards is taken');
         // V2.3 (WP15): Clove slot, the Encore Illusionist: a compact stage illusionist in a royal-blue velvet tailcoat with long tails
-        // and cream lapels over a solid berry waistcoat and matching trousers, berry gloves, chestnut hair in a low knot under a
+        // and berry lapels over a solid berry waistcoat and matching trousers, berry gloves, chestnut hair in a low knot under a
         // small midnight-blue hat clipped at an angle, a flat card case at the left hip, and five blank cream cards fanned in the
         // left hand with thin champagne-lit edges. No wand or baton, no white gloves, no marks on the cards.
         defineAgentLook('clove', {
             codename: 'Encore Illusionist',
-            concept: 'A compact stage illusionist in a royal-blue velvet tailcoat with long tails and cream lapels over a solid berry waistcoat and matching trousers, berry gloves to match, chestnut hair drawn into a low knot under a small midnight-blue hat clipped at an angle; a flat card case rides at the left hip, and five blank cards fan open in the left hand with thin champagne-lit edges.',
+            concept: 'A compact stage illusionist in a royal-blue velvet tailcoat with long tails and berry lapels over a solid berry waistcoat and matching trousers, berry gloves to match, chestnut hair drawn into a low knot under a small midnight-blue hat clipped at an angle; a flat card case rides at the left hip, and five blank cards fan open in the left hand with thin champagne-lit edges.',
             avoid: ['butterflies', 'pink-and-black streetwear', 'messy or tousled hair', 'dyed hair tips or streaks',
                 'butterfly or moth wing shapes anywhere (cards, coat tails, effects)', 'hoodie, cropped jacket or casual street layers',
                 'black outfit with pink accents', 'card suits, pips, faces, letters or numbers on the cards', 'wide-brimmed hat or long duster coat',
@@ -33188,7 +33189,7 @@
                 dark: { c: 0x1b2340, r: 0.7 }, skin: { c: 0xe8c0a0, r: 0.55 }, glove: { c: 0x7a2f45, r: 0.7 },
                 glow: { c: 0xffd98c, e: 0xf0b84a, ei: 1 }, hair: { c: 0x5a3a28, r: 0.8 } },
             head: { hair: 'knotLow', gear: ['tallHatMini'], face: { m: 'plain', slot: 'skin' } },
-            outfit: [{ m: 'tailcoat', slot: 'base' }, { m: 'collarFold', slot: 'trim' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
+            outfit: [{ m: 'tailcoat', slot: 'base', p: { panels: 0 } }, { m: 'collarFold', slot: 'under' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.soft', slot: 'dark' }],
             shoulders: { L: null, R: null },
             back: null,
             equipment: [{ m: 'cloveKit', at: 'hipL', slot: 'trim' }],
