@@ -1118,6 +1118,13 @@ const COMBAT = String.raw`
             const st = agentSystem.stateByAgent[agent][slot];
             st.charges = st.maxCharges;
             out.charges0 = st.charges;
+            // Reyna's Devour (q) and Dismiss (e) consume a soul orb in range (none: no effect, the charge refunded); one is
+            // dropped 1.5 m from you first, as tests/hifi-kit.js's RECIPES orb does (the spawn only, not a kill's other rewards)
+            if (agent === 'reyna' && (slot === 'q' || slot === 'e')) {
+                const p = characterController.position;
+                agentSystem.spawnSoulOrb(new THREE.Vector3(p.x + 1.5, p.y, p.z), gameNow());
+                out.orb = !!agentSystem.findNearestSoulOrb(AGENT_TUNING.reyna.q.orbRangeM);
+            }
         }
         // spies: castAbility, the ability's own soundFX method, the motif (with the nodes it makes), the sting, ultCue
         const restore = G._castRestore = [];
@@ -1244,6 +1251,8 @@ const COMBAT = String.raw`
             const e = G._tgt && G._tgt.isActive && !G._tgt.hit ? G._tgt : enemyObjects.find((x) => x.isActive && !x.hit);
             if (e) { G._tgt = e; e.mesh.position.set(r.target[0], 0, r.target[1]); e.poseDirty = true; e.health = Math.max(e.health, 1e6); syncEnemyBroadphase(e); }
         }
+        // the recipe's soul orb (tests/hifi-kit.js RECIPES orb: Reyna's Devour and Dismiss need one in range)
+        if (r.orb) agentSystem.spawnSoulOrb(new THREE.Vector3(r.orb[0], 0, r.orb[1]), gameNow());
         const st = slot === 'x' ? null : agentSystem.stateByAgent[agent][slot];
         if (st) st.charges = st.maxCharges;
         if (slot === 'x') game.ultPoints = game.maxUltPoints;
