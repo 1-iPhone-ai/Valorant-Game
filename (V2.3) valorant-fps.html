@@ -35508,7 +35508,9 @@
                 dark: { c: 0x120d10, r: 0.6 }, skin: { c: 0x9c6b52, r: 0.55 }, glove: { c: 0x1c1619, r: 0.5 },
                 glow: { c: 0xc8dcf5, e: 0x9fb8e8, ei: 0.9 }, hair: { c: 0x1a1416, r: 0.7 } },
             head: { hair: 'bob.asym', gear: [], face: { m: 'reynaFiligree', slot: 'trim' } },
-            outfit: [{ m: 'tailcoat', slot: 'base', p: { tails: 0, belt: true } }, { m: 'shawlCollar', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.hightop', slot: 'dark' }],
+            // V2.3 (M2 integration): panels 2 explicit: the approved look (final/duelists.js) drew the tailcoat preset's two skirt
+            // panels; the preset is panels 0 since d908c9d, so without this her coat drew no skirt and no tails
+            outfit: [{ m: 'tailcoat', slot: 'base', p: { tails: 0, belt: true, panels: 2 } }, { m: 'shawlCollar', slot: 'base' }, { m: 'underSuit', slot: 'under' }, { m: 'boot.hightop', slot: 'dark' }],
             shoulders: { L: null, R: { m: 'shoulderCape', slot: 'base' } },
             back: null,
             equipment: [],
