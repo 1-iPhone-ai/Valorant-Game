@@ -36019,34 +36019,27 @@
             bot: { pool: 'sniper', kit: [0, 11, 19], accent: 'glow', verbs: [] },
             mvp: 'heroStance'
         });
-        // V2.3 (WP14): kayoNullGear (equipment at chestL, side L; slot trim), all of the lineman's worn kit: (1) two flat amber
+        // V2.3 (WP14): kayoNullGear (equipment at chestL, side L; slot trim), all of the lineman's worn kit: (1) two flat silver
         // reflective decals on the hard hat's sides (rbox 0.004 x 0.03 x 0.07, bone 2, 2 mm proud of helmHalf at x +-0.17, y
-        // 1.98; no band round the crown, nothing on its front or back); (2) a slim amber chin cup flat under the chin (rbox
+        // 1.98; no band round the crown, nothing on its front or back); (2) a slim silver chin cup flat under the chin (rbox
         // 0.06 x 0.025 x 0.045 r 0.008 at (0, 1.685, -0.085), bone 2, fix round 1: at the mouth, 4.5 cm higher, it read as a
         // headset's mic) on two dark straps 1.2 cm wide that run from the cup's sides back under the jaw (below y 1.72) and up
         // behind the ears to the shell's rim, so the face stays open from brow to chin, nothing lies level at mouth height and
-        // no strap comes forward from the ear; nothing at the ears; (3) a matte amber field
+        // no strap comes forward from the ear; nothing at the ears; (3) a matte silver field
         // dish at chestL (a closed lathe bowl r 0.055 facing -Z on a short trim housing, its rim a matte trim torus R 0.055 r
         // 0.004, bone 1; nothing on the chest glows); (4) a thin dark cable (cyl r 0.006, tiny) from the dish up over the left
-        // shoulder to the pack; (5) amber bands round both upper arms just above the elbow (bones 3 and 5, coaxial with the
-        // sleeve, 1 cm outside it, nothing on bones 4 or 6); (6) hi-vis tape: two open amber bands round the torso at y 1.20 and
-        // 1.31 (in phase with the body shell's facets, 8 mm outside it all round; the suit is underSuit in base since fix round
-        // 1, so no seam strips stand off the chest) and one round
-        // each shin at y 0.40 (bones 10 and 12, coaxial with the shin, outside the boot shaft's radius). World tier: the cup,
-        // the dish and the torso tape; no decals, straps, cable, rim, arm or shin bands. Keeps clear of 'robot head with side
+        // shoulder to the pack; (5) silver reflective bands round both upper arms just above the elbow (bones 3 and 5,
+        // coaxial with the sleeve, 1 cm outside it, nothing on bones 4 or 6); (6) reflective tape round each shin at y 0.40
+        // (bones 10 and 12, coaxial with the shin, outside the boot shaft's radius); M2 sign-off S2: no torso tape (two
+        // horizontal bands across the chest read as a military stripe band). World tier: the cup and the dish; no decals,
+        // straps, cable, rim, arm or shin bands. Keeps clear of 'robot head with side
         // pods' and 'head shell framing the face like a display' (nothing at the ears or along the face opening), 'round
         // glowing light in the chest' and 'glowing seams on the body' (the dish and rim are matte trim), 'glowing cable or
-        // conduit along the arms' (a dark cable over the shoulder) and 'military uniform read' (no crown band, no tabs)
+        // conduit along the arms' (a dark cable over the shoulder) and 'military uniform read' (no crown band, no tabs, no
+        // chest stripes, no olive)
         if (!agentParts.define('kayoNullGear', function (cx, p, slot) {
-            const D = cx.D, s = slot || 'trim', W = cx.world, ez = D.chestD / D.chestW;
-            // the body's spine shell radius at a height (its lathe profile, as the base body builds it)
-            const prof = [[D.waistW * 0.43, 0.98], [D.waistW * 0.5, 1.08], [D.chestW * 0.47, 1.28], [D.chestW * 0.5, 1.44], [D.chestW * 0.44, 1.56]];
-            const rAt = (y) => { for (let k = 1; k < prof.length; k++) if (y <= prof[k][1]) { const a = prof[k - 1], b = prof[k], f = (y - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * f; } return prof[prof.length - 1][0]; };
-            // (6) the torso tape: open bands in phase with the shell's 14 facets, 8 mm out all round
-            for (const y of [1.2, 1.31]) {
-                const r0 = Math.max(rAt(y - 0.0175), rAt(y + 0.0175)), r = r0 + 0.008;
-                cx.add({ prim: 'cyl', size: [r, r, 0.035], seg: 14, open: true, scl: [1, 1, (r0 * ez + 0.008) / r], at: [0, y, 0], bone: 1, slot: s });
-            }
+            const D = cx.D, s = slot || 'trim', W = cx.world;
+            // V2.3 (M2 sign-off S2): no torso tape (two horizontal bands across the chest read as a military stripe band)
             // V2.3 (WP14): (2) the chin cup, flat under the chin (not at the mouth)
             cx.add({ prim: 'rbox', size: [0.06, 0.025, 0.045], r: 0.008, at: [0, 1.685, -0.085], bone: 2, slot: s });
             // (3) the dish: a short housing from the chest, a closed lathe bowl facing -Z, a matte rim
@@ -36101,14 +36094,14 @@
             cyl(0.01, 0.104, 0.878, 'trim', 8);
             cx.add(Object.assign({ prim: 'torus', size: [0.047, 0.004], seg: [4, 20], at: [x, 0.8635, z], rot: [Math.PI / 2, 0, 0], bone: P.bone, slot: g }, o));
         })) throw new Error('V2.3 (WP14): kayoInsulator is taken');
-        // V2.3 (WP14): Kayo slot, the Grid Lineman: a broad power-line worker in one olive insulated suit taped with amber hi-vis bands round
-        // the chest, the upper arms and the shins, an open-face olive hard hat with two small amber side decals and a slim amber
-        // chin cup on thin dark straps, a dark tool belt and pack; a matte amber field dish on the left chest with a dark cable over
-        // the shoulder, and a stack of ceramic insulator discs with one warm-white ring hanging at the right hip. Nothing glows on
-        // the body; nothing at the ears.
+        // V2.3 (WP14): Kayo slot, the Grid Lineman: a broad power-line worker in one faded safety-orange insulated suit with silver
+        // reflective bands round the upper arms and the shins, an open-face safety-orange hard hat with two small silver side
+        // decals and a slim silver chin cup on thin dark straps, a dark tool belt and pack; a matte silver field dish on the left
+        // chest with a dark cable over the shoulder, and a stack of ceramic insulator discs with one warm-white ring hanging at
+        // the right hip. Nothing glows on the body; nothing at the ears; no olive, no stripes across the chest.
         defineAgentLook('kayo', {
             codename: 'Grid Lineman',
-            concept: 'A broad power-line worker in a one-piece olive insulated suit taped with amber hi-vis bands round the chest, upper arms and shins, an open-face olive hard hat with amber reflective side decals and a slim amber chin cup on thin dark straps, and a tool belt; a matte amber field dish sits on his left chest and a stack of ceramic insulator discs with one warm-white light ring hangs at his right hip.',
+            concept: 'A broad power-line worker in a one-piece faded safety-orange insulated suit with silver reflective bands round the upper arms and shins, an open-face safety-orange hard hat with silver reflective side decals and a slim silver chin cup on thin dark straps, and a tool belt; a matte silver field dish sits on his left chest and a stack of ceramic insulator discs with one warm-white light ring hangs at his right hip.',
             avoid: ['robot body', 'face screen', 'visor or screen that shows symbols or expressions', 'exposed mechanical joints or pistons in the limbs',
                 'light armour plates over a dark frame', 'glowing seams on the body', 'round glowing light in the chest', 'lettering or slash glyphs',
                 'kunai-style throwing knife', 'hunched war-machine stance', 'downed kneel-and-reboot pose', 'white-and-black armour with indigo glow lines',
@@ -36120,7 +36113,7 @@
                 'any lens, plate or device in front of or beside one eye', 'a codename that is another game\'s character name'],
             rig: 'broad', height: 1, shoulderScale: 1.08, hips: 1.02,
             stance: { kind: 'square', weight: 'centre', carry: 'folded' },
-            palette: { base: { c: 0x474a2a, r: 0.75, m: 0.05 }, under: { c: 0x383b22, r: 0.85 }, trim: { c: 0xf2a541, r: 0.5, m: 0.1 },
+            palette: { base: { c: 0xd8885a, r: 0.75, m: 0.05 }, under: { c: 0xb06a40, r: 0.85 }, trim: { c: 0xc8c8c0, r: 0.35, m: 0.5 },
                 dark: { c: 0x121418, r: 0.6, m: 0.2 }, skin: { c: 0x5e3d2b, r: 0.55 }, glove: { c: 0x1f2228, r: 0.45 },
                 glow: { c: 0xffe8c0, e: 0xf0c890, ei: 1 } },
             head: { hair: null, gear: ['helmHalf'], face: { m: 'plain', slot: 'skin' } },
