@@ -70581,7 +70581,9 @@
                 }
                 const rows = [...recap.taken.values()].sort((a, b) => b.dmg - a.dmg).slice(0, 4).map((r) => {
                     const rc = r.v23 && r.v23.caster;
-                    const back = r.enemy ? recap.dealt.get(r.enemy) : (rc && rc.enemy ? recap.dealt.get(rc.enemy) : null);
+                    const foe = r.enemy || (rc && rc.enemy) || null, rec = foe ? recap.dealt.get(foe) : null;
+                    // V2.3: only what you dealt the bot's current life (see recapDealt); V2.2's record when no V2.3 tally
+                    const back = rec && rec.v23 && rec.v23.life ? (rec.v23.gen === foe.generation ? rec.v23.life : null) : rec;
                     const split = r.v23 ? `<small>${r.v23.shield} shield / ${r.v23.health} health</small>` : '';
                     const zt = zoneText(back);
                     const dealt = back ? `dealt ${back.dmg}${back.hits ? ` <small>${back.hits} hit${back.hits === 1 ? '' : 's'}${zt ? ' · ' + zt : ''}</small>` : ''}` : 'dealt 0';
@@ -70914,11 +70916,17 @@
                 // V2.3 (H30.12, H25.1): the zone of a hit you dealt (weapon hits; ability damage has no location)
                 recapDealt: function (recap, row, enemy, amount, sourceLabel, hitZone) {
                     const v = row.v23 || (row.v23 = { head: 0, body: 0, legs: 0, zoned: 0, ability: 0 });
+                    // V2.3: V2.2 keys dealt by the pooled actor, so a bot that respawns into the same actor would inherit
+                    // what you dealt its earlier life; the per-killer row counts only the actor's current life (gen)
+                    const gen = enemy ? enemy.generation : 0;
+                    if (!v.life || v.gen !== gen) { v.gen = gen; v.life = { dmg: 0, hits: 0, v23: { head: 0, body: 0, legs: 0, zoned: 0 } }; }
+                    const L = v.life, lz = L.v23;
+                    L.dmg += amount; L.hits++;
                     if (zonedLabel(sourceLabel)) {
-                        v.zoned++;
-                        if (hitZone === 'head') v.head++;
-                        else if (hitZone === 'legs') v.legs++;
-                        else v.body++;
+                        v.zoned++; lz.zoned++;
+                        if (hitZone === 'head') { v.head++; lz.head++; }
+                        else if (hitZone === 'legs') { v.legs++; lz.legs++; }
+                        else { v.body++; lz.body++; }
                     } else v.ability++;
                     return null;
                 },
