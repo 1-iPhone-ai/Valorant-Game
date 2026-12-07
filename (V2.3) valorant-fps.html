@@ -44339,6 +44339,10 @@
                 lane.group.position.set(centerX, floorY, centerZ);
                 lane.group.rotation.set(0, yaw, 0);
                 lane.group.visible = true;
+                // V2.3 (M2 integration): with Agent Identity on, the walls take the look's glow (V2.2's 0x00f5d4 when off:
+                // the material already holds it, so nothing is set)
+                const wallHex = abilityLook.liveHex('neon', 0x00f5d4);
+                if (lane.wallMat.color.getHex() !== wallHex) lane.wallMat.color.setHex(wallHex);
 
                 soundFX.neonSlide();
                 showNotification("FAST LANE DEPLOYED! Dual 20m Bio-Electric Firewalls Block Sight & Shock Hostiles (35 DPS)!", 1800);
@@ -44878,7 +44882,7 @@
                 proj.gravity = AGENT_TUNING.yoru.q.gravity;
                 proj.spawnAt = now;
                 proj.detonateAt = now + AGENT_TUNING.yoru.q.fuseMs;
-                proj.mesh.material.color.setHex(0x3b82f6).convertSRGBToLinear();
+                proj.mesh.material.color.setHex(abilityLook.liveHex('yoru', 0x3b82f6)).convertSRGBToLinear();   // V2.3 (M2 integration): the look's glow with Agent Identity on
                 proj.mesh.position.copy(proj.position);
                 proj.mesh.visible = true;
                 soundFX.yoruRift();
@@ -62337,7 +62341,7 @@
             //     own adapter (all or none are drawn); hide and keep come from the first.
             //   styles: { renderer: { preset, ... } } (each renderer's parameters: the comment above its make_ function)
             defineLook: function (key, spec) {
-                const look = { key: key, routes: {}, styles: spec.styles || {}, _st: {} };
+                const look = { key: key, routes: {}, styles: spec.styles || {}, _st: {}, _stOn: false };   // V2.3: _stOn (styleOf)
                 const norm = (r) => typeof r === 'string' ? { renderer: r } : r;
                 for (const kind in (spec.routes || {})) {
                     const r = spec.routes[kind];
@@ -62367,13 +62371,19 @@
             styleOf: function (key, rname) {
                 const look = this.LOOKS[key];
                 if (!look) return null;
+                // V2.3 (M2 integration, coordinator ruling): with Agent Identity on, a style's 'theme:agent' colours resolve
+                // to that agent's look palette.glow (hex, below); the styles resolved under the other state are dropped when
+                // the state changes (once per change; identity off never resolves them any other way than V2.2)
+                const on = this._idOn();
+                if (look._stOn !== on) { look._st = {}; look._stOn = on; }
                 let st = look._st[rname];
                 if (st) return st;
                 const r = this.R[rname];
                 const raw = look.styles[rname] || {};
                 const base = (r && r.PRESETS && r.PRESETS[raw.preset || r.DEFAULT]) || {};
                 st = Object.assign({}, base, raw);
-                if (r && r.resolve) r.resolve(st);
+                this._tint = on;
+                try { if (r && r.resolve) r.resolve(st); } finally { this._tint = false; }
                 look._st[rname] = st;
                 return st;
             },
@@ -62389,7 +62399,11 @@
             problem: function (msg) { if (this.problems.indexOf(msg) < 0) this.problems.push(msg); },
             // A colour given as a number, or 'theme:agent' for an agent's theme colour
             hex: function (c) {
-                if (typeof c === 'string' && c.indexOf('theme:') === 0) return this.theme(c.slice(6));
+                if (typeof c === 'string' && c.indexOf('theme:') === 0) {
+                    // V2.3 (M2 integration): inside styleOf's resolve with Agent Identity on, the look's glow (see styleOf)
+                    if (this._tint) { const g = this.lookGlow(c.slice(6)); if (g !== null) return g; }
+                    return this.theme(c.slice(6));
+                }
                 return c === undefined || c === null ? 0xffffff : c;
             },
             supported: function () {
@@ -62927,6 +62941,21 @@
             },
             lin: function (hex, target) { return (target || new THREE.Color()).setHex(hex).convertSRGBToLinear(); },
             theme: function (agent) { const d = AGENT_DEFS[agent]; return d ? new THREE.Color(d.themeColor).getHex() : 0xffffff; },
+            // V2.3 (M2 integration, coordinator ruling: live cast effects take the look's glow with Agent Identity on):
+            // _idOn() whether identity is on; lookGlow(agent) the look's palette.glow (sRGB hex) or null; liveHex(agent, hex)
+            // the colour a Classic live cast effect takes: the look's glow with identity on, else hex (V2.2's) unchanged.
+            // Nothing allocated, no Math.random
+            _tint: false,
+            _idOn: function () { return typeof V23 !== 'undefined' && !!V23.core && !!V23.core.enabled(); },
+            lookGlow: function (agent) {
+                const L = V23.core.resolve(agent);
+                return L && L.palette && L.palette.glow && typeof L.palette.glow.c === 'number' ? L.palette.glow.c : null;
+            },
+            liveHex: function (agent, hex) {
+                if (!this._idOn()) return hex;
+                const g = this.lookGlow(agent);
+                return g === null ? hex : g;
+            },
             // fxKit particle helper (fxKit colours are written as given)
             emit: function (kind, x, y, z, vx, vy, vz, hex, life, s0, s1, a0, drag, grav) {
                 if (!fxKit.enabled()) return;

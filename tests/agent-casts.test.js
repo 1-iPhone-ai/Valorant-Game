@@ -267,3 +267,53 @@ test('in-match casts: every agent\'s C, Q, E and X consume, spawn on the same ti
     assert.equal(stalls, 0, 'no first-use stalls');
     assert.deepEqual(errors, []);
 });
+
+// V2.3 (M2 integration, coordinator ruling): with Agent Identity on, live cast effects take the look's palette.glow: the
+// Classic Fast Lane walls (neon c) and Blindside orb (yoru q), and the High Fidelity styles' 'theme:agent' colours (the same
+// two casts checked); with identity off V2.2's colours, and switching back and forth follows the setting
+test('live cast effects: neon c walls and yoru q orb take the look\'s glow with identity on, V2.2\'s colours off (Classic and High Fidelity)', { timeout: 600000 }, async () => {
+    const { evaluate, errors, page } = await boot({ quality: 'medium' });
+    const probe = () => evaluate(() => {
+        const out = [];
+        const idf = (on) => { game.userSettings.agentIdentity = on ? 'on' : 'off'; V23.core.applySettings(game.userSettings, 'agentIdentity'); };
+        const hx = (c) => c.clone().convertLinearToSRGB().getHex();
+        const real = Math.random;
+        let draws = 0;
+        for (const on of [true, false, true]) {
+            idf(on);
+            for (const l of agentSystem.fastLanes) l.inUse = false;
+            for (const x of agentSystem.projectiles) if (x.type === 'blindside') { x.inUse = false; x.type = null; }
+            agentSystem.selectAgent('neon'); agentSystem.castNeonFastLane(gameNow());
+            const lane = agentSystem.fastLanes.find((l) => l.inUse);
+            agentSystem.selectAgent('yoru'); agentSystem.castYoruBlindside(gameNow());
+            const p = agentSystem.projectiles.find((x) => x.inUse && x.type === 'blindside');
+            Math.random = function () { draws++; return real(); };
+            let hf = null;
+            try {
+                if (abilityLook.mode === 'hifi') { const st = abilityLook.styleOf('neon.c', 'wall'), sq = abilityLook.styleOf('yoru.q', 'projectile'); hf = [hx(st._b), hx(sq._b)]; }
+            } finally { Math.random = real; }
+            out.push({ on, wall: lane.wallMat.color.getHex(), orb: hx(p.mesh.material.color), hf });
+        }
+        for (const l of agentSystem.fastLanes) l.inUse = false;
+        return { out, draws, glow: [V23.core.resolve('neon').palette.glow.c, V23.core.resolve('yoru').palette.glow.c], v22: [AGENT_DEFS.neon.themeColor, AGENT_DEFS.yoru.themeColor].map((c) => new THREE.Color(c).getHex()) };
+    });
+    // within 1 in each channel: the orb's colour goes through linear and back
+    const near = (a, b) => [16, 8, 0].every((s) => Math.abs(((a >> s) & 255) - ((b >> s) & 255)) <= 1);
+    const check = (r, hf) => {
+        for (const x of r.out) {
+            const want = x.on ? r.glow : [0x00f5d4, 0x3b82f6];
+            assert.ok(near(x.wall, want[0]) && near(x.orb, want[1]), `identity ${x.on ? 'on' : 'off'}: Classic walls ${x.wall.toString(16)} and orb ${x.orb.toString(16)} (want ${want.map((h) => h.toString(16))})`);
+            if (hf) {
+                const w = x.on ? r.glow : r.v22;
+                assert.ok(x.hf && near(x.hf[0], w[0]) && near(x.hf[1], w[1]), `identity ${x.on ? 'on' : 'off'}: High Fidelity wall and orb ${x.hf && x.hf.map((h) => h.toString(16))} (want ${w.map((h) => h.toString(16))})`);
+            }
+        }
+        assert.equal(r.draws, 0, 'no Math.random while the styles resolve');
+    };
+    check(await probe(), false);
+    await evaluate(() => { game.userSettings.abilityEffects = 'hifi'; abilityLook.refresh(); });
+    await page.waitForFunction(() => abilityLook.mode === 'hifi', null, { timeout: 120000 });
+    check(await probe(), true);
+    await evaluate(() => { game.userSettings.abilityEffects = 'auto'; abilityLook.refresh(); });
+    assert.deepEqual(errors, []);
+});
