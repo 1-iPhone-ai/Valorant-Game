@@ -25,7 +25,9 @@
 // identity-off boot (the pill clicked in the start screen) sends at most 256 KB a frame, and so do the staged steps that
 // finish it (the show and world LODs, the other agents' sets).
 // V2.3 (E11b): the boot tail is split: frame 1 holds the world LOD whole and the show LOD follows within the upload window
-// (agent-roster runs every agent's tail; here the boot agent's, as the boot runs it).
+// (agent-roster runs every agent's tail; here the boot agent's, as the boot runs it). V2.3 (E11, fix round): and the start
+// screen's own path with a boot agent over 256 KB (Omen): its stage builds the show LOD in frame 1's task, and the record,
+// gl.bufferData and the window agree frame by frame.
 // V2.3 (EP-B, review 2): every frame, the switch-on's included, sends at most 256 KB (round 2 excused the cast set's
 // shared pose buffer, 423 KB in one frame: it is two vertex attributes and an index, now sent a frame apart), and so does
 // every run of three frames in a row (the window: an event's frame and the two after, design 15's 'per event');
@@ -390,6 +392,101 @@ test('staged builder (EP-B): a boot that skips the start screen draws every firs
     assert.ok(r.tail.done && r.tail.world > 0 && r.tail.frames.length === 1 && r.tail.world + r.tail.show === r.tail.bytes && r.tail.bytes === r.tailBytes, `the split tail, all in frame 1 (${JSON.stringify(r.tail)})`);
     assert.ok(r.play.length >= 10 && r.play.every((b) => b === 0), `play's first frames: no staged step sends anything (${r.play.length} steps, ${r.play.filter((b) => b).length} sending)`);
     assert.equal(r.steps, 0, 'and none runs a unit');
+    const [programs, watermark, stalls] = await programState(page);
+    assert.deepEqual([programs, stalls], [watermark, 0], 'programs == watermark, no stalls');
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (E11, fix round): the start screen's own path for a boot agent whose show and world LODs pass 256 KB together. The
+// stage opens in frame 1's task, right after the tail's first step, and builds that agent's show LOD there (review 1: the
+// rest was drawn whole outside the window and the record: Omen's frame 1 sent 366,900 B, the record said 238,884, and the
+// builder sent more in frame 3). The boot agent is set before initGame (the game's script has run by DOMContentLoaded;
+// initGame runs a second later), as a boot with that agent in the game's defaults would be. gl.bufferData is spied per
+// typed array (the frame each one was first sent in), so the agent's own bytes are read from what GL received, whoever
+// sent them (an upload draw or a render), and the staged builder's sends (in stagedStep and in build()) per frame
+function initForcedTail(agent) {
+    try { localStorage.setItem('valorant_v16_ls_consent', 'true'); } catch (e) {}
+    document.addEventListener('DOMContentLoaded', () => { game.activeAgent = agent; });
+    const R = window.__ft = { arr: new WeakMap(), builder: {}, inB: 0, vis: [] };
+    for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!C) continue;
+        const f = C.prototype.bufferData;
+        C.prototype.bufferData = function (t, data) {
+            if (data && typeof data === 'object' && data.byteLength) {
+                const fi = typeof frameIndex !== 'undefined' ? frameIndex : -1;
+                if (!R.arr.has(data)) R.arr.set(data, [fi, data.byteLength]);
+                if (R.inB) R.builder[fi] = (R.builder[fi] || 0) + data.byteLength;
+            }
+            return f.apply(this, arguments);
+        };
+    }
+    let store;
+    Object.defineProperty(window, 'V23', { configurable: true, get() { return store; }, set(v) {
+        store = new Proxy(v, { set(t, k, val) {
+            if (k === 'core' && val && typeof val.stagedStep === 'function') {
+                const step = val.stagedStep, build = val.build;
+                // (after each step: whether the agent's show LOD is registered, and then whether it is visible)
+                val.stagedStep = function () {
+                    R.inB++;
+                    try { return step.apply(this, arguments); } finally {
+                        R.inB--;
+                        const b = val.stats.built[agent];
+                        if (b && b.indexOf('show') >= 0 && R.vis.length < 40) R.vis.push([frameIndex, val.build(agent, 'show').visible, val.stats.tailPending]);
+                    }
+                };
+                val.build = function () { R.inB++; try { return build.apply(this, arguments); } finally { R.inB--; } };
+            }
+            t[k] = val; return true;
+        } });
+    } });
+}
+
+test('staged builder (E11, fix round): the start screen\'s stage builds the show LOD of a boot agent over 256 KB in frame 1\'s task: within the window, measured', { timeout: 600000 }, async () => {
+    const AGENT = 'omen';
+    const { errors, evaluate, frames, page } = await boot({ menu: true, initScript: initForcedTail, initArg: AGENT });
+    await page.waitForFunction(() => !V23.core.stats.tailPending, null, { timeout: 120000, polling: 50 });
+    await frames(6);
+    const r = await evaluate((agent) => {
+        const s = V23.core.stats, show = V23.core.build(agent, 'show'), world = V23.core.build(agent, 'world'), byF = {};
+        // the agent's own arrays (both LODs' attributes and indices, and the show LOD's hand key's pose set), each counted
+        // once, by the frame GL first received it in
+        const seen = new Set();
+        const add = (g) => {
+            if (!g) return;
+            for (const k in g.attributes) seen.add(g.attributes[k].array);
+            if (g.index) seen.add(g.index.array);
+        };
+        for (const root of [show, world]) root.traverse((o) => { if (o.isMesh) add(o.geometry); });
+        const H = show.userData.v23 && show.userData.v23.hands;
+        if (H && H.set) for (const p of V23.motion.HAND_POSES) add(H.set.geoms[p]);
+        let unsent = 0;
+        for (const a of seen) { const e = __ft.arr.get(a); if (e) byF[e[0]] = (byF[e[0]] || 0) + e[1]; else unsent++; }
+        const st = V23.stage && V23.stage._state ? V23.stage._state() : null;
+        return { active: game.activeAgent, menu: mainMenu.open, tail: s.tail, byF, unsent, builder: __ft.builder, vis: __ft.vis.slice(), visible: show.visible,
+            figParent: st ? st.figParent : null, stageAgent: st ? st.agent : null, figAgent: st ? st.figAgent : null };
+    }, AGENT);
+    const KB = 256 * 1024, T = r.tail;
+    assert.deepEqual([r.active, r.menu], [AGENT, true], 'a start-screen boot with ' + AGENT + ' as the boot agent');
+    assert.ok(T && T.done && T.world + T.show === T.bytes && T.bytes > KB, `${AGENT}'s tail passes 256 KB (${JSON.stringify(T)})`);
+    // the path: the stage took the tail's show LOD in frame 1's task, while the tail was pending
+    assert.deepEqual([T.forced, T.held, T.frame], [AGENT + '|show', 1, 1], `the stage built the show LOD in frame 1, before the tail ended (${JSON.stringify(T)})`);
+    // the record against GL: every frame the tail sent in, and nothing else of the agent's sent anywhere
+    const gl = Object.entries(r.byF).map(([f, b]) => [+f, b]).sort((x, y) => x[0] - y[0]);
+    assert.equal(r.unsent, 0, 'every buffer of the agent\'s two LODs and hand poses reached GL');
+    assert.deepEqual(gl, T.frames, `the tail's record per frame equals what GL received of the agent's buffers (record ${JSON.stringify(T.frames)}, GL ${JSON.stringify(gl)})`);
+    assert.equal(gl.reduce((a, [, b]) => a + b, 0), T.bytes, 'and in all');
+    // the window: the agent's bytes and the staged builder's sends, each frame and every three frames in a row
+    const win = (pairs) => { const by = new Map(pairs); const out = []; for (const f of by.keys()) { let b = 0; for (let k = 0; k < 3; k++) b += by.get(f + k) || 0; out.push([f, b]); } return out; };
+    const builder = Object.entries(r.builder).map(([f, b]) => [+f, b]).filter(([f]) => f >= 1 && f <= T.frames[T.frames.length - 1][0] + 3);
+    for (const [name, pairs] of [['the agent\'s buffers', gl], ['the staged builder\'s sends', builder]]) {
+        assert.deepEqual(pairs.filter(([, b]) => b > KB), [], `${name}: every frame at most 256 KB (${JSON.stringify(pairs)})`);
+        assert.deepEqual(win(pairs).filter(([, b]) => b > KB), [], `${name}: every three frames in a row at most 256 KB (${JSON.stringify(pairs)})`);
+    }
+    // the stage's figure: hidden while its rest waited for the window, shown with the last chunk, and on the stage
+    const hidden = r.vis.filter(([, v]) => !v), shown = r.vis.filter(([, v]) => v);
+    assert.ok(hidden.length > 0 && hidden.every(([f, , pend]) => pend && f < T.shown) && shown.length > 0 && shown[0][0] === T.shown, `hidden while the tail was pending, shown with its last chunk in frame ${T.shown} (${JSON.stringify(r.vis)})`);
+    assert.deepEqual([r.visible, r.stageAgent, r.figAgent, r.figParent], [true, AGENT, AGENT, 'holder'], 'the stage holds the agent\'s show LOD, visible');
+    console.log(`# E11 start-screen tail (${AGENT}): ${JSON.stringify(T)}; GL per frame ${JSON.stringify(gl)}; builder ${JSON.stringify(builder)}`);
     const [programs, watermark, stalls] = await programState(page);
     assert.deepEqual([programs, stalls], [watermark, 0], 'programs == watermark, no stalls');
     assert.deepEqual(errors, []);

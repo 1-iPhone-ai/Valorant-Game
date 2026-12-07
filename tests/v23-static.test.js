@@ -910,17 +910,21 @@ test('every V2.2 Math.random() call site is still there, in the same order (the 
 
 // V2.3 (E11d; EP-A's C2 step 3): the LOOKS blocks run at load, whatever the setting. They reach the core only through the
 // script-level defineAgentLook and agentParts.define (CORE's closures), so loading the looks runs no V23 module function
-// and identity-budget's boot-order record stays clean. A V23.<module>.<fn>( call is allowed only inside a function or
-// arrow body (a custom module's build function runs at build time); and nothing writes V23.parts.library.custom by hand,
-// which the boot-order recorder cannot see and which skips agentParts.define's false-on-taken check. (A top-level
-// expression-bodied arrow that calls V23 is flagged too: helpers use function bodies.) The bot verb half of EP-A's draft
-// is the V23.CONTRACT v1 test above.
-test('LOOKS blocks call no V23 module function at load and never write V23.parts.library.custom', () => {
-    const looks = JS.blocks.filter((b) => /^LOOKS-/.test(b.name));
-    assert.equal(looks.length, 4, 'the four LOOKS blocks');
+// and identity-budget's boot-order record stays clean. A V23 reference is allowed only inside a function or arrow body (a
+// custom module's build function runs at build time), apart from each block's own `(V23.looks = V23.looks || {}).<ROLE> =
+// {};` line; and nothing writes V23.parts.library.custom by hand, which the boot-order recorder cannot see and which skips
+// agentParts.define's false-on-taken check. (A top-level expression-bodied arrow that names V23 is flagged too: helpers use
+// function bodies.) The bot verb half of EP-A's draft is the V23.CONTRACT v1 test above.
+// V2.3 (E11, fix round; review 1): any depth and computed access (review 1 planted V23.audio.state.trial(...) and
+// V23['parts'].define(...) at load, which the two-level pattern missed), and any other load-time reference (an alias,
+// `const P = V23.parts`, would call through it unseen). The guard is a function of a scanned script, so the test below
+// also runs it on a copy of this script with those cases planted in a LOOKS block (the fixture).
+const LOOKS_ROLE_LINE = /^\s*\(V23\.looks = V23\.looks \|\| \{\}\)\.[A-Z]+ = \{\};\s*$/;
+function looksLoadProblems(src, S, line) {
+    const co = S.codeOnly, nc = S.noComments;
+    const chain = (pos) => S.braces.filter((b) => b.open < pos && (b.close < 0 || b.close > pos));
     // a function body: the scan's fn and arrow braces, and an anonymous `function (...) {` (the scan files that head
     // under CONTROL as a plain block), found by walking back over its parameter list in the code-only text
-    const co = SCAN.codeOnly;
     const isBody = (x) => {
         if (x.kind === 'fn' || x.kind === 'arrow') return true;
         let j = x.open - 1;
@@ -929,20 +933,68 @@ test('LOOKS blocks call no V23 module function at load and never write V23.parts
         for (let d = 0; j >= 0; j--) { if (co[j] === ')') d++; else if (co[j] === '(' && --d === 0) break; }
         return /\bfunction\s*\*?\s*[\w$]*\s*$/.test(co.slice(Math.max(0, j - 80), j));
     };
+    const found = findBlocks(src, JS_BLOCK, JS_END), blocks = pairBlocks(found.starts, found.ends, 'block').blocks.filter((b) => /^LOOKS-/.test(b.name));
     const bad = [];
-    for (const b of looks) {
+    for (const b of blocks) {
         const code = co.slice(b.start, b.end);
-        const call = /\bV23\s*\.\s*[\w$]+\s*\.\s*[\w$]+\s*\(/g;
+        // a call through a V23 member chain of any depth (dots, optional chaining, computed keys), then any other reference
+        const call = /\bV23\b(?:\s*(?:\??\.\s*[\w$]+|(?:\?\.)?\s*\[[^\]]*\]))+\s*(?:\?\.\s*)?\(/g, ref = /\bV23\b/g;
+        const calls = new Set();
         let m;
         while ((m = call.exec(code))) {
             const pos = b.start + m.index;
-            if (chainAt(pos).some(isBody)) continue;   // inside a body: a custom module's build function runs at build time
-            bad.push(`${b.name} line ${htmlLine(pos)}: ${m[0].replace(/\s+/g, '')} runs at load (use defineAgentLook / agentParts.define)`);
+            calls.add(pos);
+            if (chain(pos).some(isBody)) continue;   // inside a body: a custom module's build function runs at build time
+            bad.push(`${b.name} line ${line(pos)}: ${m[0].replace(/\s+/g, '')} runs at load (use defineAgentLook / agentParts.define)`);
+        }
+        while ((m = ref.exec(code))) {
+            const pos = b.start + m.index;
+            if (calls.has(pos) || chain(pos).some(isBody)) continue;
+            const ls = src.lastIndexOf('\n', pos) + 1, le = src.indexOf('\n', pos);
+            if (LOOKS_ROLE_LINE.test(src.slice(ls, le < 0 ? src.length : le))) continue;
+            bad.push(`${b.name} line ${line(pos)}: V23 named at load (only the block's own V23.looks line may: an alias would call through it)`);
         }
         // the library write, by member or by quoted key (string contents kept: noComments, not codeOnly)
-        const text = SCAN.noComments.slice(b.start, b.end);
+        const text = nc.slice(b.start, b.end);
         const lib = /\blibrary\s*(?:\.\s*custom\b|\[\s*['"`]custom['"`]\s*\])/g;
-        while ((m = lib.exec(text))) bad.push(`${b.name} line ${htmlLine(b.start + m.index)}: library.custom written by hand (use agentParts.define)`);
+        while ((m = lib.exec(text))) bad.push(`${b.name} line ${line(b.start + m.index)}: library.custom written by hand (use agentParts.define)`);
     }
-    assert.deepEqual(bad, []);
+    return { blocks: blocks.length, bad };
+}
+test('LOOKS blocks call no V23 module function at load and never write V23.parts.library.custom', () => {
+    const r = looksLoadProblems(SRC, SCAN, htmlLine);
+    assert.equal(r.blocks, 4, 'the four LOOKS blocks');
+    assert.deepEqual(r.bad, []);
+});
+// V2.3 (E11, fix round): the guard on a fixture: this script with review 1's cases (and an alias) planted at load in
+// LOOKS-INITIATORS, and the same calls inside function bodies there, which run at build time and are not reported
+test('the LOOKS load-time guard reports every planted load-time call, alias and library write, and no call inside a body', () => {
+    const anchor = '(V23.looks = V23.looks || {}).INITIATOR = {};\n';
+    const at = SRC.indexOf(anchor);
+    assert.ok(at > 0, 'the LOOKS-INITIATORS role line');
+    const planted = [
+        "V23.parts.define('zzMutA', function () { return null; });",
+        "V23.audio.state.trial(null, 'motif', 'c');",
+        "V23['parts'].define('zzMutD', function () { return null; });",
+        "V23 . parts . define ('zzMutG', function () { return null; });",
+        'V23.parts?.define(\'zzMutH\', function () { return null; });',
+        'const zzMutP = V23.parts;',
+        'V23.parts.library.custom = {};',
+        "V23.parts.library['custom'] = {};"
+    ];
+    const inBody = [
+        "agentParts.define('zzMutB', function (cx) { return V23.parts.define('zzMutC', function () { return null; }); });",
+        "agentParts.define('zzMutE', (cx) => { V23.audio.state.trial(null, 'motif', 'c'); return V23['parts']; });",
+        "function zzMutF() { const p = V23.parts; return p; }"
+    ];
+    const fixture = SRC.slice(0, at + anchor.length) + planted.concat(inBody).map((l) => '        ' + l + '\n').join('') + SRC.slice(at + anchor.length);
+    const first = SRC.slice(0, at).split('\n').length + 1;   // the fixture line of the first planted line
+    const r = looksLoadProblems(fixture, scan(fixture), (pos) => fixture.slice(0, pos).split('\n').length);
+    const lines = (list) => list.map((x) => +/line (\d+)/.exec(x)[1]);
+    const want = planted.map((l, i) => first + i);
+    assert.deepEqual([...new Set(lines(r.bad))].sort((x, y) => x - y), want, `every planted line reported, nothing else (${JSON.stringify(r.bad)})`);
+    // each planted call is reported as a call (any depth, computed, spaced, optional), the alias as a reference
+    for (let i = 0; i < 5; i++) assert.ok(r.bad.some((x) => x.indexOf('line ' + (first + i) + ':') >= 0 && /runs at load/.test(x)), `${planted[i]}: a load-time call`);
+    assert.ok(r.bad.some((x) => x.indexOf('line ' + (first + 5) + ':') >= 0 && /V23 named at load/.test(x)), 'the alias: a load-time reference');
+    for (const i of [6, 7]) assert.ok(r.bad.some((x) => x.indexOf('line ' + (first + i) + ':') >= 0 && /library\.custom written/.test(x)), `${planted[i]}: a library write`);
 });

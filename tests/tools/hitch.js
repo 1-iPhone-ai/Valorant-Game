@@ -28,9 +28,9 @@
 // highlight round 1 runs straight after the open (chained to it, no settle), while the staged builder still holds
 // unbuilt agents, and rounds 2 on run settled (cached swaps); the killcam runs after an agent change and, in a session
 // of its own, with the boot agent; the staged builder's per-frame time is held to design 2.5's budget plus one unit and
-// design 15's upload bounds to the event's whole window (its own uploads and the staged builder's), both as warnings.
-// V2.3 (E11a): the upload bound per event is read over the event's worst 3 frames in a row, not its total (the staged
-// builder's rule is 256 KB a frame and over any 3 consecutive frames; an event longer than 3 frames is not capped whole).
+// design 15's upload bound to the event's worst 3 frames in a row (its own uploads and the staged builder's), both as
+// warnings. V2.3 (E11a): the bound is read over those 3 frames, not over the event's total (the staged builder's rule is
+// 256 KB a frame and over any 3 consecutive frames; an event longer than 3 frames is not capped whole).
 // V2.3 (review round 2): --trace marks a task event's own task (console.timeStamp around its fire), so the main-thread
 // verdict adds the task's thread time to frame -1 as judge adds callMs, and the task's profile covers the task alone; a
 // task's own gl.bufferData is reported on frame -1 (the counters, sampled before the task ran, put it on frame +0); the

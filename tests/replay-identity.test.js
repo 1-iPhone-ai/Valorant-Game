@@ -1047,6 +1047,11 @@ test('gate: a picker lock-in in play queues your world LOD; the first death afte
 // pause menu so a roster job is under way, then play resumes, an agent change in play queues its world LOD (the ghost's),
 // and the player dies: every staged step from the death to the clip's third frame runs the ghost's key alone (the step's
 // keys), the roster job is parked untouched and is the first thing resumed after the hold.
+// V2.3 (E11, fix round; review 1): the pending window is 650 ms of real time, so two staged steps inside it needed frames
+// under about 325 ms; under load the clip could start at the first pending frame. The test holds the director's clock
+// instead: the death's clip keeps its start time aside (startAt Infinity) until two pending steps have run, then gets it
+// back (it starts at the next frame's beginFrame if that time has passed). The builder reads only whether a killcam is
+// pending, never its times, so the hold it is held to is the same; the two pending steps are now certain, not timed.
 test('E11c: a killcam holds the staged builder to its ghost from the death to the clip\'s third frame', { timeout: 600000 }, async () => {
     const { page, errors, evaluate } = await boot({ quality: 'medium', initScript: INIT });
     const setup = await evaluate(() => {
@@ -1071,6 +1076,8 @@ test('E11c: a killcam holds the staged builder to its ghost from the death to th
             const r = step.apply(this, arguments);
             const ran = V23.core.stats.units - u0;
             __rec.push({ f: frameIndex, pend, clip, hold: V23.core.stats.kcHold, ran, keys: ran ? V23.core.stats.lastStep.keys.slice() : [], parked: V23.core.stats.parked, job: V23.core.stats.job });
+            // (the director's clock held until two pending steps ran: see the test's header)
+            if (window.__pendAt !== undefined && replayDirector.pending && __rec.filter((x) => x.pend).length >= 2) { replayDirector.pending.startAt = window.__pendAt; window.__pendAt = undefined; }
             return r;
         };
         return { job, units, queue: V23.core.stats.queue.length, active: game.activeAgent, identity: V23.core.enabled() };
@@ -1080,7 +1087,8 @@ test('E11c: a killcam holds the staged builder to its ghost from the death to th
         agentSystem.cycleAgent();
         const id = game.activeAgent, queued = V23.core.stats.queue[0];
         __die();
-        const c = replayDirector.pending && replayDirector.pending.clip;
+        const P = replayDirector.pending, c = P && P.clip;
+        if (P) { window.__pendAt = P.startAt; P.startAt = Infinity; }
         return { id, queued, player: c && c.playerAgent, kind: c && c.kind };
     });
     assert.deepEqual([d.queued, d.player, d.kind], [d.id + '|world', d.id, 'killcam'], 'an agent change in play queues its world LOD; the death pends a killcam with that agent');
@@ -1105,6 +1113,73 @@ test('E11c: a killcam holds the staged builder to its ghost from the death to th
     const after = rec.filter((x) => x.hold === null && x.ran > 0);
     if (r.built.indexOf('world') >= 0 && after.length) assert.equal(after[0].keys[0], setup.job, 'the parked roster job resumes first after the hold');
     console.log(`# E11c: ${pend.length} pending steps and ${clip.length} clip steps recorded; units under the hold ${held.reduce((a, x) => a + x.ran, 0)} (ghost only); resumed after: ${after.length ? after[0].keys.join(',') : 'none yet'}`);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+    assert.deepEqual(errors, []);
+});
+
+// V2.3 (E11, fix round; review 1): a switch-on still pending is held too. Identity off at boot (the saved setting), turned on
+// in play with the pill's path (applySettings with its key): its phases run only in staged states, so none has run when the
+// player dies. Before the fix its phases (up to 30 ms each) ran through the pending window and the clip's first frames;
+// now no switch-on phase runs under the hold, the hold's steps run the ghost's own units only (startSwitch queued the active
+// agent's world LOD first), and the phases go on once the hold ends. The director's clock is held as in the E11c test.
+const INIT_OFF = () => {
+    Element.prototype.requestPointerLock = function () {};
+    document.exitPointerLock = function () {};
+    try { localStorage.setItem('valorant_v16_ls_consent', 'true'); const k = 'valorant_v16_user_settings', o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {}
+};
+test('E11 (fix round): a switch-on still pending at a death waits through the killcam\'s hold; the hold runs the ghost\'s units', { timeout: 600000 }, async () => {
+    const { page, errors, evaluate } = await boot({ quality: 'medium', initScript: INIT_OFF });
+    const setup = await evaluate(() => {
+        const was = V23.core.enabled();
+        tacticalEnhancements.toggleWingmanAI(false);
+        window.updateEnemies = () => {};
+        const L = enemyObjects.filter((x) => x.isActive && !x.hit), p = characterController.position;
+        window.__k = L[0];
+        __k.mesh.position.set(p.x + 3.5, 0, p.z - 8.5); __k.poseDirty = true; syncEnemyBroadphase(__k);
+        window.__die = () => { game.shield = 0; for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __k.mesh.position, { enemy: __k, weapon: V23.replay.weaponLabel(__k) }); };
+        // the pill in play: the switch-on starts, its phases wait for a staged state
+        game.userSettings.agentIdentity = 'on';
+        V23.core.applySettings(game.userSettings, 'agentIdentity');
+        window.__rec = [];
+        const step = V23.core.stagedStep;
+        V23.core.stagedStep = function () {
+            const so = V23.core.stats.switchOn, n0 = so ? so.frames.length : 0, u0 = V23.core.stats.units, pend = !!replayDirector.pending, clip = !!replayDirector.clip;
+            const r = step.apply(this, arguments);
+            const so1 = V23.core.stats.switchOn, ran = V23.core.stats.units - u0;
+            __rec.push({ f: frameIndex, pend, clip, hold: V23.core.stats.kcHold, sw: (so1 ? so1.frames.length : 0) - n0, ran, keys: ran ? V23.core.stats.lastStep.keys.slice() : [], switching: V23.core.stats.switching });
+            if (window.__pendAt !== undefined && replayDirector.pending && __rec.filter((x) => x.pend).length >= 2) { replayDirector.pending.startAt = window.__pendAt; window.__pendAt = undefined; }
+            return r;
+        };
+        return { was, now: V23.core.enabled(), switching: V23.core.stats.switching, frames: V23.core.stats.switchOn ? V23.core.stats.switchOn.frames.length : -1, queue0: V23.core.stats.queue[0], active: game.activeAgent };
+    });
+    assert.deepEqual([setup.was, setup.now, setup.switching, setup.frames, setup.queue0], [false, true, true, 0, setup.active + '|world'],
+        `identity off at boot, turned on in play: the switch-on pending, no phase run yet, the active agent's world LOD queued first (${JSON.stringify(setup)})`);
+    // a few live frames: no phase runs in live play
+    await page.waitForFunction(() => __rec.length >= 6, null, { timeout: 60000, polling: 50 });
+    const live = await evaluate(() => __rec.filter((x) => x.sw > 0).length);
+    assert.equal(live, 0, 'no switch-on phase in live play');
+    const d = await evaluate(() => {
+        __die();
+        const P = replayDirector.pending, c = P && P.clip;
+        if (P) { window.__pendAt = P.startAt; P.startAt = Infinity; }
+        return { player: c && c.playerAgent, kind: c && c.kind, switching: V23.core.stats.switching, n: __rec.length };
+    });
+    assert.deepEqual([d.player, d.kind, d.switching], [setup.active, 'killcam', true], 'the death pends a killcam while the switch-on is still pending');
+    // the clip, its first frames, and steps after the hold until a switch-on phase has run there
+    await page.waitForFunction((n) => { const r = __rec.slice(n); const i = r.findIndex((x) => x.clip && !x.pend && x.hold === null); return i >= 0 && r.slice(i).some((x) => x.sw > 0); }, d.n, { timeout: 120000, polling: 50 });
+    const rec = (await evaluate(() => __rec.slice())).slice(d.n);
+    const ghost = setup.active + '|world', held = rec.filter((x) => x.hold !== null), pend = rec.filter((x) => x.pend), clip = rec.filter((x) => x.clip && !x.pend);
+    assert.ok(pend.length >= 2, `staged steps in the pending window (${pend.length})`);
+    assert.deepEqual(held.map((x) => x.hold), held.map(() => ghost), 'every step from the death to the clip\'s third frame held to the ghost\'s world LOD');
+    assert.deepEqual(clip.slice(0, 3).map((x) => x.hold), [ghost, ghost, null], 'held in the clip\'s 2nd and 3rd frames, released in the 4th');
+    assert.deepEqual(held.filter((x) => x.sw > 0).map((x) => x.f), [], 'no switch-on phase ran under the hold');
+    assert.deepEqual(held.filter((x) => x.keys.some((k) => k !== ghost)).map((x) => x.keys), [], 'the hold\'s steps ran the ghost\'s own units only');
+    assert.ok(held.some((x) => x.ran > 0), 'the hold built the ghost\'s world LOD');
+    const after = rec.filter((x) => x.hold === null && x.clip);
+    assert.ok(after.some((x) => x.sw > 0), 'the switch-on\'s phases go on once the hold ends');
+    const st = await evaluate(() => ({ late: V23.replay._stats.ghostLate, built: (V23.core.stats.built[game.activeAgent] || []).slice() }));
+    console.log(`# E11 fix round: switch-on held: ${pend.length} pending and ${clip.length} clip steps; under the hold ${held.reduce((a, x) => a + x.ran, 0)} ghost units, 0 switch-on phases; after it ${after.filter((x) => x.sw > 0).length} phase steps; ghostLate ${st.late}, built ${JSON.stringify(st.built)}`);
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
     assert.deepEqual(errors, []);

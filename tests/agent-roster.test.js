@@ -44,7 +44,10 @@
 // V2.3 (E1-late, E7) adds, on test-only looks (a pilot's entry copied with one field changed, restored after): carry 'hip'
 //  rests the right fist on the hip (C26), and no roster look uses it yet; the Low kit holds 13 modules with backDisc (22), so
 //  no kit draws the backPole as a stand-in on any tier; the intros lensRise and linemanTurn (their rises, turns and glow,
-//  at most 1.4 s, interruptible), and braceRise is not registered.
+//  at most 1.4 s, interruptible), and braceRise is not registered. V2.3 (E11, fix round): and items.md C26's own test on probe4's
+//  heavy-rig copy of Omen (with the poised idle the hip looks use, and with Omen's coiled idle) and on every full look with
+//  carry 'hip': the hand's inner edge 3-20 mm outside the body's side in the idle's hand shape, never in the coat in a finger
+//  flex or in c, q, e and x (hand and forearm, cell by cell).
 // V2.3 (E11b, E11e): every agent's boot tail as CORE runs it at a boot (V23.core._tailFor): the world LOD whole in frame 1,
 //  the show LOD within the upload window, every tail frame and every 3 frames in a row at most 256 KB; the programs column
 //  prints under its own name, 'programs == watermark, 0 stalls'.
@@ -592,6 +595,56 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
             V23.motion.sample('omen', 'idle', 0, root);
             return rows;
         });
+        // V2.3 (E11, fix round; review 1): items.md C26's own test. Probe4's heavy-rig copy of Omen (rig heavy, hips 1.02,
+        // shoulderScale 1.04, stance wide/centre/hip, the idle's hands 'fist', the prop floating) with the idle style the hip
+        // looks use (poised: C26's note on brimstone and tejo) and with Omen's own (coiled: its finger flex), and every full
+        // look with carry 'hip' as it is: stance and idle 0-6 s by 0.1 s (the hand node's root-local y and z, the forearm
+        // pivot's x against the wrist's, the left wrist's y, and the right hand mesh's inner edge against the furthest-out
+        // pelvis, spine and outfit vertex over the hand's height and depth: probe4's measure as written), then in every
+        // sample, and 'c', 'q', 'e' and 'x'
+        // 0-1.6 s by 0.1 s: whether a vertex of the right hand or forearm lies inside the coat, cell by cell (the body's
+        // pelvis, spine and outfit vertices binned by 2 cm of height and depth, each cell taken as filled out to its
+        // furthest-out vertex; a limb vertex in a cell and short of that edge is inside by the difference: a slab over the
+        // forearm's whole height compared its wrist with the shoulder plates). Each sample also names the hand shape it shows
+        // (a finger flex swaps it)
+        const c26 = (id, mut) => withLook(id, mut, () => {
+            const root = V23.core.build(id, 'show'), v = root.userData.v23, look = V23.core.resolve(id), m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Vector3(), inv = new THREE.Matrix4();
+            const hn = v.nodes.handR || v.hands.R, hand = [], H = v.hands;
+            hn.traverse((c) => { if (c.isMesh) hand.push(c); });
+            const fore = v.bones[4] && v.bones[4].isMesh ? [v.bones[4]] : [];
+            // the coat for the inside test: the pelvis and spine meshes (each bone is a mesh of its own primitives) and the
+            // outfit nodes they carry (plates and the like), not the other bones they parent (thighs, arms, head) nor the prop
+            const bones = new Set(v.bones.filter(Boolean)), body = [];
+            for (const k of [0, 1]) { const b = v.bones[k]; if (b && b.isMesh) body.push(b); for (const c of (b ? b.children : [])) if (c.isMesh && !bones.has(c) && c !== v.nodes.prop) body.push(c); }
+            const box = (L) => { let x0 = 1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (const c of L) { m.multiplyMatrices(inv, c.matrixWorld); const g = c.geometry.attributes.position; for (let i = 0; i < g.count; i++) { p.fromBufferAttribute(g, i).applyMatrix4(m); x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); } } return { x0, y0, y1, z0, z1 }; };
+            // probe4's side, as items.md's test names it: the meshes the pelvis and spine bones parent, vertices out past 10 cm
+            // between 0.85 and 1.25 m, the furthest out over the hand's height and depth
+            const side = (b) => { let sx = -1; for (const k of [0, 1]) for (const c of v.bones[k].children) { if (!c.isMesh) continue; m.multiplyMatrices(inv, c.matrixWorld); const a = c.geometry.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(m); if (p.x > 0.1 && p.y > 0.85 && p.y < 1.25 && p.y >= b.y0 && p.y <= b.y1 && p.z >= b.z0 && p.z <= b.z1 && p.x > sx) sx = p.x; } } return sx; };
+            const at = (o) => q.setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv).toArray();
+            const CELL = 0.02, cells = new Map(), key = (y, z) => Math.floor(y / CELL) * 4096 + Math.floor(z / CELL);
+            const fill = () => { cells.clear(); for (const c of body) { m.multiplyMatrices(inv, c.matrixWorld); const a = c.geometry.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(m); if (p.x <= 0) continue; const kk = key(p.y, p.z), was = cells.get(kk); if (was === undefined || p.x > was) cells.set(kk, p.x); } } };
+            const inside = (L) => { let d = 0; for (const c of L) { m.multiplyMatrices(inv, c.matrixWorld); const g = c.geometry.attributes.position; for (let i = 0; i < g.count; i++) { p.fromBufferAttribute(g, i).applyMatrix4(m); const e = cells.get(key(p.y, p.z)); if (e !== undefined && p.x < e && e - p.x > d) d = e - p.x; } } return +(d * 1000).toFixed(1); };
+            const shapeOf = () => { const g = H && H.R && H.R.geometry, G = H && H.set && H.set.geoms; if (!G) return null; for (const k in G) if (G[k] === g) return k; return '?'; };
+            const rows = [];
+            const sample = (clip, t) => {
+                V23.motion.sample(id, clip, t, root);
+                root.updateMatrixWorld(true);
+                inv.copy(root.matrixWorld).invert();
+                const hb = box(hand), hs = side(hb);
+                const hR = at(hn), fo = at(v.bones[4]), hL = at(v.nodes.handL || v.hands.L);
+                fill();
+                rows.push({ clip, t: +t.toFixed(2), shape: shapeOf(), hand: hR.map((x) => +x.toFixed(3)), elbowOut: +(fo[0] - hR[0]).toFixed(3), handL: +hL[1].toFixed(3),
+                    gapMm: hs < 0 ? null : +((hb.x0 - hs) * 1000).toFixed(1), handIn: inside(hand), foreIn: inside(fore) });
+            };
+            sample('stance', 0);
+            for (let t = 0; t <= 6.001; t += 0.1) sample('idle', t);
+            for (const s of ['c', 'q', 'e', 'x']) for (let t = 0; t <= 1.6001; t += 0.1) sample(s, t);
+            V23.motion.sample(id, 'idle', 0, root);
+            return { id, idleHands: look.idle.hands, style: look.idle.style, rig: look.rig, fore: fore.length, rows };
+        });
+        const heavy = (style) => (d) => { d.rig = 'heavy'; d.hips = 1.02; d.shoulderScale = 1.04; d.stance = { kind: 'wide', weight: 'centre', carry: 'hip' }; d.idle.hands = 'fist'; if (style) d.idle.style = style; d.prop = { m: d.prop.m, hold: 'float', slot: d.prop.slot }; };
+        out.c26 = [Object.assign(c26('omen', heavy('poised')), { probe: 'heavy, poised' }), Object.assign(c26('omen', heavy(null)), { probe: 'heavy, Omen\'s coiled idle' })]
+            .concat(out.hipLooks.map((id) => Object.assign(c26(id, () => {}), { probe: 'roster look' })));
         // E7: each intro on a pilot's copy (Sage for the glow slot, Omen for a second rig); the pose relative to the idle
         const intro = (id, name) => withLook(id, (d) => { d.showroom.intro = name; d.showroom.introMs = 1000; }, () => {
             const r = { name, introMs: V23.motion.idle(id).introMs, rows: [], root: true, pose: true, events: 0 };
@@ -628,6 +681,25 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     const hipBad = probes.hip.filter((r) => !(r.hand[1] >= 0.95 && r.hand[1] <= 1.12 && Math.abs(r.hand[2]) <= 0.08 && r.elbowOut >= 0.1 && r.handL < 1.1));
     assert.deepEqual(hipBad, [], 'C26: carry \'hip\' rests the right fist on the hip, elbow out, the left arm hanging (stance and a 6 s idle)');
     assert.equal(probes.hip.length, 62, 'C26: the stance and 61 idle samples');
+    // V2.3 (E11, fix round): C26's test (see the probe): in stance and idle the hand node 0.95-1.12 m up and within 8 cm of
+    // the body's plane, the forearm pivot 10 cm or more further out than the wrist, the left wrist under 1.1 m, and the hand
+    // mesh's inner edge 3-20 mm outside the body's side in the hand's own shape (a finger flex, which opens the hand for
+    // 150 ms, is held to 3 mm outside: never in the coat); in the gesture clips the hand and forearm never inside the coat
+    for (const P of probes.c26) {
+        const rest = P.rows.filter((r) => r.clip === 'stance' || r.clip === 'idle'), gest = P.rows.filter((r) => r.clip !== 'stance' && r.clip !== 'idle');
+        const own = rest.filter((r) => r.shape === P.idleHands || r.clip === 'stance'), flex = rest.filter((r) => !(r.shape === P.idleHands || r.clip === 'stance'));
+        assert.equal(rest.length, 62, `C26 ${P.id} (${P.probe}): the stance and 61 idle samples`);
+        assert.equal(gest.length, 68, `C26 ${P.id} (${P.probe}): 17 samples of each gesture clip`);
+        assert.equal(P.fore, 1, `C26 ${P.id}: the forearm mesh measured`);
+        assert.deepEqual(rest.filter((r) => !(r.hand[1] >= 0.95 && r.hand[1] <= 1.12 && Math.abs(r.hand[2]) <= 0.08 && r.elbowOut >= 0.1 && r.handL < 1.1)).map((r) => r.clip + ' ' + r.t), [],
+            `C26 ${P.id} (${P.probe}): the fist on the hip, elbow out, the left arm hanging`);
+        assert.ok(own.length >= 50, `C26 ${P.id} (${P.probe}): samples in the idle's own hand shape (${own.length})`);
+        assert.deepEqual(own.filter((r) => !(r.gapMm !== null && r.gapMm >= 3 && r.gapMm <= 20)).map((r) => `${r.clip} ${r.t}: ${r.gapMm} mm`), [], `C26 ${P.id} (${P.probe}): the hand's inner edge 3-20 mm outside the body's side`);
+        assert.deepEqual(flex.filter((r) => !(r.gapMm !== null && r.gapMm >= 3)).map((r) => `${r.clip} ${r.t} (${r.shape}): ${r.gapMm} mm`), [], `C26 ${P.id} (${P.probe}): a finger flex keeps the hand outside the coat`);
+        assert.deepEqual(P.rows.filter((r) => r.handIn > 0 || r.foreIn > 0).map((r) => `${r.clip} ${r.t}: hand ${r.handIn}, forearm ${r.foreIn} mm inside`), [], `C26 ${P.id} (${P.probe}): the right hand and forearm never inside the coat (stance, idle, and c, q, e, x)`);
+        const rng = (L, k) => { const v = L.map((r) => r[k]).filter((x) => x !== null); return v.length ? Math.min(...v) + '..' + Math.max(...v) : 'none'; };
+        console.log(`# C26 ${P.id} (${P.probe}, rig ${P.rig}, idle ${P.style}): stance gap ${rest[0].gapMm} mm, idle (own shape ${P.idleHands}) ${rng(own.slice(1), 'gapMm')} mm, flex samples ${flex.length} ${rng(flex, 'gapMm')} mm; gestures: hand's inner edge ${rng(gest, 'gapMm')} mm off the side, deepest vertex inside the coat in any sample: hand ${Math.max(...P.rows.map((r) => r.handIn))} mm, forearm ${Math.max(...P.rows.map((r) => r.foreIn))} mm`);
+    }
     assert.ok(!probes.braceRise, 'E7: the retired key braceRise is not registered');
     for (const n of ['lensRise', 'linemanTurn']) assert.ok(probes.names.includes(n), 'E7: ' + n + ' is registered');
     for (const r of [probes.lens, probes.turn]) {
@@ -1198,6 +1270,31 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
         // the frames the tail took follow from its total: one frame when the two LODs fit 256 KB together
         assert.equal(R.frames.length === 1, R.bytes <= KB256, `${id}: ${R.bytes} B in ${R.frames.length} frame(s) (one when it fits 256 KB)`);
     }
+    // V2.3 (E11, fix round; review 1): define() of the tail's agent while its tail is pending. Before the tail's first step
+    // (core.init, then a define before frame 1) the tail keeps its keys and builds the new look itself, as before the split
+    // (round 1 dropped them, and nothing queued them again); with the tail's show LOD under way (after its first step), that
+    // job is let go of and its key goes back to the tail, which builds it with the new look (the world LOD it had registered
+    // is given back and queued as an ordinary unit, as a define after the tail always did). Sage: a tail of two frames
+    const redef = await evaluate(() => {
+        const id = 'sage', look = JSON.stringify(AGENT_LOOKS[id]), out = {};
+        const run = () => { let n = 0; for (; n < 30 && V23.core.stats.tailPending; n++) { frameIndex++; V23.core.stagedStep(); } return { steps: n, pending: V23.core.stats.tailPending, done: !!(V23.core.stats.tail && V23.core.stats.tail.done), built: (V23.core.stats.built[id] || []).slice().sort().join(), queued: V23.core.stats.queue.filter((k) => k.startsWith(id + '|')) }; };
+        frameIndex += 3;
+        out.a0 = V23.core._tailFor(id);
+        V23.core.define(id, JSON.parse(look));
+        out.aKept = V23.core.stats.tailPending;
+        out.a = run();
+        frameIndex += 3;
+        out.b0 = V23.core._tailFor(id);
+        frameIndex++; V23.core.stagedStep();
+        out.bMid = { pending: V23.core.stats.tailPending, built: (V23.core.stats.built[id] || []).slice().sort().join() };
+        V23.core.define(id, JSON.parse(look));
+        out.bKept = V23.core.stats.tailPending;
+        out.b = run();
+        return out;
+    });
+    assert.deepEqual([redef.a0, redef.aKept, redef.a.pending, redef.a.done, redef.a.built], [true, true, false, true, 'show,world'], `a define before the tail's first step: the tail keeps its keys and builds both LODs (${JSON.stringify(redef)})`);
+    assert.deepEqual([redef.b0, redef.bMid.pending, redef.bMid.built, redef.bKept, redef.b.pending, redef.b.done], [true, true, 'world', true, false, true], `a define with the tail's show LOD under way: the tail goes on and ends (${JSON.stringify(redef)})`);
+    assert.ok(redef.b.built.split(',').includes('show') && (redef.b.built.split(',').includes('world') || redef.b.queued.includes('sage|world')), `the show LOD built by the tail with the new look, the world LOD queued again (${JSON.stringify(redef.b)})`);
 
     // ---- programs: upload-draw every LOD, then draw each with its own materials where the game draws it ----------------
     // show (the stage: the viewmodel's light set) in every hand pose; world and body (the killcam ghost, the prototypes:

@@ -9,7 +9,9 @@
 // V2.3 (EP-C): the bots' ability clocks the real-clock frames before the driver left behind (nextAbilityAt, nextTpAt,
 // dashUntil, tacticalDirector.lastBotAbilityCastAt) are reset the same way in both builds when the driver takes over.
 // V2.3 (E11g): and the bots' hazards those frames left in use (tacticalDirector.botHazardsPool), ended and their times
-// cleared the same way in both (each scenario's log line counts the ones each build ended: preHazards).
+// cleared the same way in both. V2.3 (E11): each scenario's log line counts, per build, the bots whose ability clock each
+// reset found set (preClocks: DRIVER()'s reset + the first scenario's), the hazards it ended (preHazards) and the frames
+// that ran on the real clock between two scenarios (realFrames: always 0; nothing resets what such a frame would leave).
 //
 // Usage (from the repository root, NODE_PATH=tests/node_modules):
 //   node tests/tools/same.js --a '(V2.2) valorant-fps.html' --b '(V2.3) valorant-fps.html' [--parts defaults,game]
@@ -134,13 +136,25 @@ const DRIVER = () => {
     // bot casts). enemy.eaAbil, Enhanced Animations' copy of nextAbilityAt (its cast-gesture detector, looks only),
     // follows, so the reset is not read as a cast. Run at the end of DRIVER() and again when the driven clock starts
     // (the first __scenario), after that last real frame.
-    // V2.3 (E11g): and the bots' hazards those frames left (tacticalDirector.botHazardsPool, the same pool in both builds;
-    // V2.3's entries 6-9 included): a hazard a real frame cast is in use with real-clock times (startTime, detonateAt,
-    // endTime, lastTickAt), in one build and not the other by how many real frames each boot ran, so it is ended here as
-    // updateBotAbilities ends one (inUse false, its group hidden) and its times and detonated flag are cleared, in every
-    // entry, the same way in both builds. The flake this closes: the bot clocks alone still left wave-bind's first sample
-    // differing by one mortar 1 run in 3 (EP-B's probe; [29.85, 0.07, 6.45] on either side).
-    // (window.__preHazards counts the ones it found in use: the log's preHazards)
+    // V2.3 (E11): the wave-bind 'hazards' flake (one mortar at [29.85, 0.07, 6.45] in one build's sample 1, 3 more
+    // Math.random draws there) is this clock. On Ascent the armored bot walks into the 22 m engage range about 1.6 s
+    // after the boot (21.6 m), so the real frames' last tryCastBotAbility calls set its nextAbilityAt (now + 3.3 s, a
+    // few thousand ms) in one build and not the other, by how much real time each boot's frames covered (the load).
+    // It never reaches tryCastBotAbility in wave-ascent (out of range: no driven call touches the clock), and in
+    // wave-bind it casts at once on its first driven call (frame 1, 18 m) where the clock was set, while a clock of 0 only
+    // schedules the first cast (3.3 s later). The real frame still queued when DRIVER() runs is one of those frames, so
+    // DRIVER()'s reset alone is not enough (EP-B's single-reset probe still differed 1 run in 3): the second reset, at
+    // the first __scenario after that frame, closes it. Shown with tools/same.js variants under a forced placement (the
+    // ENG fix round's probe): without the first scenario's reset the difference comes back exactly, with or without the
+    // hazard reset below; with it there is none, with or without the hazard reset. window.__preClocks counts the bots
+    // whose nextAbilityAt each reset found set ([DRIVER()'s, the first scenario's]: the log's preClocks).
+    // V2.3 (E11g, the coordinator's ruling): and the bots' hazards those frames left (tacticalDirector.botHazardsPool, the
+    // same pool in both builds; V2.3's entries 6-9 included), ended (inUse false, its group hidden) with their times and
+    // detonated flag cleared, in every entry, the same way in both builds. A guard, not the flake's cause: a pre-driver
+    // hazard's endTime is on the real clock, so updateBotAbilities would end it at the first driven step in either build
+    // (none has been found in use: preHazards 0/0 in every run so far). (window.__preHazards counts the ones it found in
+    // use: the log's preHazards)
+    window.__preClocks = [0, 0];
     window.__preHazards = 0;
     window.__resetBotHazards = () => {
         const pool = (typeof tacticalDirector !== 'undefined' && tacticalDirector.botHazardsPool) || [];
@@ -156,6 +170,7 @@ const DRIVER = () => {
     };
     window.__resetBotClocks = () => {
         for (const e of enemyObjects) {
+            if (e.nextAbilityAt) window.__preClocks[window.__clocksPending ? 1 : 0]++;   // V2.3 (E11): a clock a real frame set
             e.nextAbilityAt = 0; e.nextTpAt = 0; e.dashUntil = 0;
             if (typeof e.eaAbil === 'number') e.eaAbil = 0;
         }
@@ -240,6 +255,9 @@ const DRIVER = () => {
             timingResetPending = true;
             // the old timers are due at once (both builds the same)
             for (const t of __timers) t.at = Math.min(t.at, T0);
+            // V2.3 (E11): frames that ran on the real clock since the last scenario ended (none: the game's frame
+            // callbacks are the driver's from the first one after DRIVER(); counted so a change there shows)
+            if (window.__fiEnd >= 0 && frameIndex !== window.__fiEnd) window.__realFrames += frameIndex - window.__fiEnd;
             // V2.3 (EP-C): the first driven run starts every bot's ability clocks afresh (__resetBotClocks)
             if (window.__clocksPending) __resetBotClocks();
             __setup(spec);
@@ -267,6 +285,7 @@ const DRIVER = () => {
             }
             trace.push(__snap());
         } finally {
+            window.__fiEnd = frameIndex;   // V2.3 (E11)
             performance.now = realPerf; Date.now = realDate; Math.random = realRandom;
             renderer.render = realRender;
             window.stepSimulation = realStep;
@@ -362,6 +381,7 @@ const DRIVER = () => {
     };
 
     // V2.3 (EP-C): the pre-driver ability clocks reset now, and once more when the driven clock starts
+    window.__fiEnd = -1; window.__realFrames = 0;   // V2.3 (E11)
     __resetBotClocks();
     window.__clocksPending = true;
 };
@@ -595,8 +615,14 @@ async function compare(SCEN, part) {
         const same = !d && JSON.stringify(errs.a) === JSON.stringify(errs.b);
         if (!same) differences++;
         const r = { part, name: s.name, samples: ra.trace.length, same, diff: d, errors: errs, realS: +((Date.now() - t0) / 1000).toFixed(1) };
-        // V2.3 (E11g): the pre-driver hazards each build's reset ended so far (in use when the driver took over)
-        r.preHazards = { a: await a.page.evaluate(() => window.__preHazards || 0), b: await b.page.evaluate(() => window.__preHazards || 0) };
+        // V2.3 (E11g): the pre-driver hazards each build's reset ended so far (in use when the driver took over); (E11) the
+        // bots whose ability clock each reset found set ([DRIVER()'s, the first scenario's]) and the real-clock frames
+        // between scenarios
+        const pre = async (x) => x.page.evaluate(() => ({ hz: window.__preHazards || 0, clocks: (window.__preClocks || [0, 0]).slice(), real: window.__realFrames || 0 }));
+        const pa = await pre(a), pb = await pre(b);
+        r.preHazards = { a: pa.hz, b: pb.hz };
+        r.preClocks = { a: pa.clocks, b: pb.clocks };
+        r.realFrames = { a: pa.real, b: pb.real };
         // what went on in it (from the first build): the most ability items out at once, bots and you moved
         const act = { itemsMax: 0, kinds: {}, youMoved: 0, botsMoved: 0, replaySamples: 0, deaths: 0 };
         for (const t of ra.trace) {
@@ -614,7 +640,8 @@ async function compare(SCEN, part) {
         if (DUMP) r.dump = { a: ra.trace.map((t) => t.items), b: rb.trace.map((t) => t.items) };
         log(r);
         say(part, s.name, ra.trace.length + ' samples', d ? 'DIFFERS at ' + d.at + ' ' + JSON.stringify(d.parts) : (same ? 'same' : 'errors differ'), 'errors', errs.a.length + '/' + errs.b.length, r.realS + ' s', 'activity', JSON.stringify(act),
-            'pre-driver hazards ended', r.preHazards.a + '/' + r.preHazards.b);
+            'pre-driver clocks reset', pa.clocks.join('+') + '/' + pb.clocks.join('+'), 'hazards ended', r.preHazards.a + '/' + r.preHazards.b,
+            'real frames', r.realFrames.a + '/' + r.realFrames.b);
         if (d) {
             say('   a', short(d.a));
             say('   b', short(d.b));
