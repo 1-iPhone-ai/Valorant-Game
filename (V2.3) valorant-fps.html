@@ -33290,8 +33290,8 @@
         });
         // V2.3 (WP15): astraKit (back, and equipment at hipR and head; one name, the piece chosen by at, C12 a-e). At 'back'
         // (bone 1, entry slot trim): the orrery ring, a brass torus (R 0.20) standing behind the shoulders 6 mm or more off the
-        // robe and the shawl collar, its top under the shoulder line, with three brass beads that never glow (A15: 'glowing
-        // star objects') and two tiny stays to the robe. At 'hipR' (entry slot dark): a capped dark scroll tube (bone 0) hung
+        // robe and the shawl collar, its top under the shoulder line, a plain hoop with no beads (critique
+        // round 2: beads spaced on it read as orbiting bodies) and two tiny stays to the robe. At 'hipR' (entry slot dark): a capped dark scroll tube (bone 0) hung
         // tilted outside the robe skirt at the right hip, its lower end outward, its brass caps 7 mm proud of it, from a dark
         // baldric (bone 1) over the left shoulder and the shawl collar diagonally across the robe front to the tube's upper
         // cap, the bot's kit-11 diagonal (never Sage's bandolier line, right shoulder to left hip); no buckle, badge or glow.
@@ -33302,7 +33302,7 @@
             if (at === 'back') {
                 const s = slot || 'trim', z = dz + 0.1;
                 cx.add({ prim: 'torus', size: [0.2, 0.012], seg: [6, 32], at: [0, 1.42, z], bone: 1, slot: s });
-                for (const a of [Math.PI / 6, Math.PI * 5 / 6, Math.PI * 1.5]) cx.add({ prim: 'sph', size: [0.025, 0.025, 0.025], seg: [10, 7], at: [Math.cos(a) * 0.2, 1.42 + Math.sin(a) * 0.2, z], bone: 1, slot: s });
+                // V2.3 (WP15): no beads on the ring (critique round 2: spaced beads read as orbiting bodies); a plain brass hoop
                 for (const k of [-1, 1]) { const a = Math.PI * 1.5 + k * 0.6; cx.add({ prim: 'box', size: [0.015, 0.015, 0.095], at: [Math.cos(a) * 0.2, 1.42 + Math.sin(a) * 0.2, z - 0.05], bone: 1, slot: s, tiny: true }); }
             } else if (at === 'hipR') {
                 const top = [0.2, 0.98, -0.235], r = [0, 0, 0.35], c = _wp15.at(top, [0, -0.16, 0], r);
@@ -33333,12 +33333,12 @@
         })) throw new Error('V2.3 (WP15): astraArmillary is taken');
         // V2.3 (WP15): Astra slot, the Archive Astronomer: a tall, calm astronomer in a full-sleeved weathered-verdigris robe-coat with a
         // vellum shawl collar, a head wrap held by a small plain disc above the right ear, linen fingerless gloves with plain
-        // vellum wrist bands; a brass orrery ring with three unlit beads behind the shoulders, a capped scroll tube at the
+        // vellum wrist bands; a plain brass orrery ring behind the shoulders, a capped scroll tube at the
         // right hip on a dark baldric over the left shoulder, and a small armillary of three brass rings hung on a hook at the
         // left hip, one thin edge lit gold. Nothing floats before her and nothing rises behind her head.
         defineAgentLook('astra', {
             codename: 'Archive Astronomer',
-            concept: 'A tall, calm archive astronomer in a full-sleeved weathered-verdigris robe-coat with a vellum shawl collar, a head wrap held by a small plain disc pin above her right ear, fingerless linen gloves with plain vellum bands at the wrists; a brass orrery ring with three unlit beads rides on her back, a capped scroll tube hangs at her right hip from a dark baldric over her left shoulder, and a small armillary of three nested brass rings hangs on a short brass hook at her left hip, one thin edge lit gold.',
+            concept: 'A tall, calm archive astronomer in a full-sleeved weathered-verdigris robe-coat with a vellum shawl collar, a head wrap held by a small plain disc pin above her right ear, fingerless linen gloves with plain vellum bands at the wrists; a plain brass orrery ring rides on her back, a capped scroll tube hangs at her right hip from a dark baldric over her left shoulder, and a small armillary of three nested brass rings hangs on a short brass hook at her left hip, one thin edge lit gold.',
             avoid: ['star circlet', 'cosmic patterns on skin', 'purple-and-gold scheme', 'long locs or braids with gold cuffs',
                 'gold bracelets, armlets or rings on bare arms', 'star shapes anywhere (pins, beads, props, effects)', 'bare arms',
                 'hovering meditation pose or astral glow around the body', 'galaxy, nebula or starfield patterns on cloth', 'glowing star objects',
@@ -33433,7 +33433,7 @@
             stance: { kind: 'square', weight: 'front', carry: 'low' },
             palette: { base: { c: 0x3a2340, r: 0.65, m: 0.05 }, under: { c: 0x2c3238, r: 0.85 }, trim: { c: 0xa9a39a, r: 0.45, m: 0.3 },
                 dark: { c: 0x121214, r: 0.7 }, skin: { c: 0xd2a47e, r: 0.55 }, glove: { c: 0x23262b, r: 0.8 },
-                glow: { c: 0xff3355, e: 0xd61f42, ei: 1 }, hair: { c: 0x2a1d17, r: 0.8 } },
+                glow: { c: 0xff2a10, e: 0xd62a0a, ei: 1 }, hair: { c: 0x2a1d17, r: 0.8 } },
             head: { hair: 'crop', gear: [], face: { m: 'plain', slot: 'skin' } },
             outfit: [{ m: 'parka', slot: 'base', p: { sleeves: 'none', len: 0.4, quilt: 0 } }, { m: 'underSuit', slot: 'under' }, { m: 'boot.runner', slot: 'dark' }],
             shoulders: { L: null, R: null },
