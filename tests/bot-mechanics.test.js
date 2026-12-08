@@ -382,7 +382,10 @@ test('ON: Bind teleporters and Lotus doors and wall: a bot takes the pad when qu
         assert.ok(Math.hypot(j.to[0] - r.tp.to[0], j.to[1] - r.tp.to[1]) < 0.2, `${name}: out at the exit (${j.to})`);
         const off = Math.abs(Math.atan2(Math.sin(j.yaw - (r.tp.yaw + Math.PI)), Math.cos(j.yaw - (r.tp.yaw + Math.PI))));
         assert.ok(off < 0.06, `${name}: facing the layout's way out (${off.toFixed(3)} rad off)`);
-        assert.ok(j.readyIn > 3000 && j.readyIn <= 3200, `${name}: a reuse wait like yours (${j.readyIn} ms)`);
+        // V2.3: readyIn is (now + 3200) - now on __det's clock, whose T0 is the real performance.now() plus 1 s, so
+        // the sum rounds by up to one ulp of now (7.3e-12 ms at 2^15-2^16 ms; about 3% of start times round up):
+        // V2.2 itself measured 3200.0000000000036 here once the page had run that long. 1e-6 ms is that rounding only.
+        assert.ok(j.readyIn > 3000 && j.readyIn <= 3200 + 1e-6, `${name}: a reuse wait like yours (${j.readyIn} ms)`);
         assert.equal(r.exitSounds, 1, `${name}: the arrival sound`);
         assert.deepEqual(r.placedAt, r.tp.to, `${name}: placed in 3D at the exit`);
         assert.ok(r.flashes >= 2, `${name}: a flash at the pad and the exit`);

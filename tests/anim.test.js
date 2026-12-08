@@ -9,9 +9,12 @@ const { boot, closeBrowser, programState } = require('./harness');
 after(closeBrowser);
 
 const onPill = (evaluate, on) => evaluate((on) => document.querySelector(`#setting-anim-detail-pills [data-animdetail="${on ? 'on' : 'off'}"]`).click(), on);
+// V2.3: a save with Agent Identity off (design 17.2: these assertions are pinned to the V2.2 picture)
+const IDENTITY_OFF = () => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} };
 
 test('Enhanced Animations is off by default: nothing of it is built and no shader program is added', { timeout: 240000 }, async () => {
-    const { page, errors, frames, evaluate } = await boot();
+    // V2.3: pinned to Agent Identity off at boot (nothing of V2.3 is built either); identity on is checked below
+    const { page, errors, frames, evaluate } = await boot({ initScript: IDENTITY_OFF });
     await frames(5);
     const s = await evaluate(() => {
         const pages = [];
@@ -34,6 +37,27 @@ test('Enhanced Animations is off by default: nothing of it is built and no shade
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'no shader programs after the warm-up');
     assert.equal(stalls, 0);
+    // V2.3: identity off at boot builds no kit and leaves uIdentity 0
+    const id0 = await evaluate(() => ({ identity: game.userSettings.agentIdentity, uIdentity: enemyAnimUniforms.uIdentity.value, kits: V23.bots._state.sets.length, built: V23.bots._state.built }));
+    assert.deepEqual(id0, { identity: 'off', uIdentity: 0, kits: 0, built: false });
+    // V2.3: switching identity on builds only V2.3 attributes: each page gains instanceKit and a kit, nothing of Enhanced
+    // Animations (instanceAnim2/3, aBone) appears, the part geometries are untouched, and nothing compiles
+    await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
+    await frames(5);
+    const id1 = await evaluate(() => {
+        const pages = [];
+        for (const c of enemyChunks.values()) for (const pg of c.pages) pages.push(pg);
+        return {
+            identity: game.userSettings.agentIdentity, uIdentity: enemyAnimUniforms.uIdentity.value, ea: enhancedAnim.built,
+            kitted: pages.length > 0 && pages.every((pg) => pg.kit && pg.meshes.every((m) => m.geometry.attributes.instanceKit === pg.kit.geometry.attributes.instanceKit)),
+            eaExtras: pages.some((pg) => pg.meshes.some((m) => m.geometry.attributes.instanceAnim2 || m.geometry.attributes.aBone)),
+            names: [...new Set([].concat(...pages.map((pg) => pg.meshes.map((m) => Object.keys(m.geometry.attributes).sort().join(',')))))],
+            bones: enemyPartSpecs.some((spec) => !!spec.geometry.attributes.aBone || !!spec.geometry.attributes.instanceKit)
+        };
+    });
+    assert.deepEqual(id1, { identity: 'on', uIdentity: 1, ea: false, kitted: true, eaExtras: false, names: id1.names, bones: false });
+    for (const n of id1.names) assert.equal(n, 'instanceAnim,instanceKit,normal,position,uv', `page attributes: ${n}`);
+    assert.deepEqual(await programState(page), [watermark, watermark, 0], 'switching identity on compiles nothing');
     assert.deepEqual(errors, []);
 });
 
@@ -44,8 +68,11 @@ test('Enhanced Animations is off by default: nothing of it is built and no shade
 // V2.2 final check: V2.1 drew each bot with its back to where the AI turns it (the figure is built facing -Z,
 // the AI turns a bot's +Z to its target); this build draws it half a turn round, facing its target. So the
 // V2.1 boot's bots are turned half a turn (turn: π) to draw what this build draws.
-const SHOOT = ({ v21Src, turn }) => {
+const SHOOT = ({ v21Src, turn, identityOn }) => {
     window.updateEnemies = () => {};
+    // V2.3: pinned to Agent Identity off (its V2.2 picture); the V2.1 boot has no V23
+    const setIdentity = (v) => { if (typeof V23 === 'undefined') return; game.userSettings.agentIdentity = v; V23.core.applySettings(game.userSettings, 'agentIdentity'); };
+    setIdentity('off');
     if (tacticalEnhancements.wingmanEnabled) tacticalEnhancements.toggleWingmanAI(false);
     while (enemyObjects.length < 5) createEnemyActor('standard');
     // phase, stride, flinch, recoil
@@ -104,6 +131,17 @@ const SHOOT = ({ v21Src, turn }) => {
     game.userSettings.charDetail = 'on'; applyVisualOverrides();
     out.detailed = look();
     out.uniform = typeof enemyAnimUniforms.uAnimDetail === 'undefined' ? null : enemyAnimUniforms.uAnimDetail.value;
+    out.identity = typeof enemyAnimUniforms.uIdentity === 'undefined' ? null : enemyAnimUniforms.uIdentity.value;
+    // V2.3: the same posed bots with Agent Identity on: drawn with their kits (other pixels), uIdentity 1
+    if (identityOn) {
+        setIdentity('on');
+        const on = look();
+        out.on = { bot: on.bot, identity: enemyAnimUniforms.uIdentity.value, kits: [...enemyChunks.values()].reduce((n, c) => n + c.pages.filter((pg) => pg.kit && pg.kit.visible && pg.kit.count > 0).length, 0) };
+        const x = atob(on.px), y = atob(out.detailed.px);
+        let diff = 0;
+        for (let i = 0; i < x.length; i++) if (x.charCodeAt(i) !== y.charCodeAt(i)) diff++;
+        out.on.diff = diff;
+    }
     return out;
 };
 
@@ -114,8 +152,12 @@ test('off, bots draw exactly as V2.1 drew them turned to face their target (same
     assert.ok(a > 0 && b > a, 'V2.1 bot animation found');
     const v21Install = src.slice(a, b) + "material.customProgramCacheKey = () => 'enemyAnimV21';\n}";
     const mine = await boot({ quality: 'high' });
-    const r = await mine.evaluate(SHOOT, { v21Src: v21Install, turn: 0 });
+    const r = await mine.evaluate(SHOOT, { v21Src: v21Install, turn: 0, identityOn: true });
     assert.deepEqual(mine.errors, []);
+    // V2.3: Agent Identity was off for the comparison below (uIdentity 0); on, the same bots draw with their kits
+    assert.equal(r.identity, 0, 'identity off: uIdentity 0');
+    assert.equal(r.on.identity, 1, 'identity on: uIdentity 1');
+    assert.ok(r.on.kits > 0 && r.on.diff > 500 && r.on.bot >= r.detailed.bot, `identity on: kits drawn (${JSON.stringify(r.on)})`);
     const v21 = await boot({ quality: 'high', file: '(V2.1) valorant-fps.html' });
     const old = await v21.evaluate(SHOOT, { v21Src: null, turn: Math.PI });
     assert.deepEqual(v21.errors, []);
@@ -140,6 +182,10 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
         const out = {};
         out.saved = JSON.parse(localStorage.getItem('valorant_v16_user_settings') || '{}').animDetail;
         out.built = enhancedAnim.built && enemyAnimUniforms.uAnimDetail.value === 1;
+        // V2.3 (WP7): the V2.2 assertions below are pinned to Agent Identity off (V2.2's motion: the code-2 cast, V2.2's
+        // aim, reload and topple); identity on is checked after them
+        const setIdentity = (v) => { game.userSettings.agentIdentity = v; V23.core.applySettings(game.userSettings, 'agentIdentity'); };
+        setIdentity('off');
         const P = characterController.position;
         P.set(-11, 1.7, 14); characterController.prevSimPosition.copy(P);
         const e = enemyObjects.find((x) => x.isActive && !x.hit);
@@ -277,6 +323,15 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
             const c = new THREE.Vector3(0, 1.93, 0).applyMatrix4(enhancedAnim._headMatrix(hv, new THREE.Matrix4()));
             return { drop: 1.93 - c.y, forward: -c.z };
         });
+        // V2.3 (WP7): Agent Identity on: the same cast moment plays the bot's agent gesture (codes 7-10, the cast still
+        // 'cast'), and the hit proxies are still where they are with Enhanced Animations off
+        setIdentity('on');
+        fresh();
+        e.nextAbilityAt = gameNow() + 5000; step(2);
+        e.nextAbilityAt = gameNow() + 9000; step(15);
+        out.castOn = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction };
+        out.proxiesSameOn = JSON.stringify(scenario(false)) === JSON.stringify(scenario(true));
+        enhancedAnim.set(true);
         return out;
     });
     assert.equal(r.saved, 'on', 'saved');
@@ -290,6 +345,9 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
     assert.deepEqual(r.reload, { code: 1, action: 'reload' });
     assert.deepEqual(r.reloadDone, { code: 0, action: null }, 'the reload ends and the action clears');
     assert.deepEqual(r.cast, { code: 2, action: 'cast' });
+    // V2.3 (WP7): with Agent Identity on, codes 7-10 replace the code-2 cast
+    assert.ok(r.castOn.code >= 7 && r.castOn.code <= 10 && r.castOn.action === 'cast', `identity on: the agent's cast gesture (${JSON.stringify(r.castOn)})`);
+    assert.ok(r.proxiesSameOn, 'identity on: hit proxies are where they are with Enhanced Animations off');
     assert.equal(r.defuse.code, 4); assert.equal(r.defuse.action, 'defuse'); assert.ok(r.defuse.w > 0.9);
     assert.equal(r.defuseDone, null);
     assert.deepEqual(r.plant, { code: 3, action: 'plant' });
@@ -362,6 +420,8 @@ test('first person on: no bob walking into a wall, a lift on a jump and a dip on
         window.updateEnemies = () => {};
         window.presentPlayerCamera = () => {};
         game.userSettings.infiniteAmmo = false;
+        // V2.3 (WP5): the V2.2 assertions below are pinned to Weapon Animations 'classic' (V2.2's clips); 'v23' is checked after
+        game.userSettings.weaponAnims = 'classic';
         const out = {};
         const cc = characterController;
         // Walking into a wall: hold W into a wall for a second of steps, the gun's height over time
@@ -436,6 +496,13 @@ test('first person on: no bob walking into a wall, a lift on a jump and a dip on
         out.off = { wall: intoWall(), jump: jumpLand(), reloads: reloads() };
         enhancedAnim.set(true);
         out.on = { wall: intoWall(), jump: jumpLand(), reloads: reloads() };
+        // V2.3 (WP5): Weapon Animations 'v23': the V2.3 reloads, Enhanced Animations on (as here) and off
+        game.userSettings.weaponAnims = 'v23';
+        out.v23 = { on: reloads() };
+        enhancedAnim.set(false);
+        out.v23.off = reloads();
+        enhancedAnim.set(true);
+        game.userSettings.weaponAnims = 'classic';
         // Breathing at rest: the gun moves a little with nothing else going on
         let t = performance.now() + 40000;
         __vm(t - 3000, t);
@@ -490,6 +557,19 @@ test('first person on: no bob walking into a wall, a lift on a jump and a dip on
     }
     // Off: every gun has the one classic reload shape (bar its bolt / slide / handle accents) and is back at rest
     for (const [gun, x] of Object.entries(r.off.reloads)) assert.ok(x.rest < 1e-6 && x.mag < 1e-9, `off ${gun}: back at rest`);
+    // V2.3 (WP5): Weapon Animations 'v23', Enhanced Animations off and on: each gun type reloads its own V2.3 way, ends, is back
+    // exactly at rest (magazine and slide too) and is not V2.2's reload
+    for (const ea of ['off', 'on']) {
+        const R = r.v23[ea];
+        assert.equal(new Set(Object.values(R).map((x) => x.path)).size, 5, `v23, EA ${ea}: each gun type reloads its own way`);
+        for (const [gun, x] of Object.entries(R)) {
+            assert.equal(x.clip, null, `v23, EA ${ea}, ${gun}: the reload ends`);
+            assert.ok(x.rest < 1e-6, `v23, EA ${ea}, ${gun}: back exactly at rest (${x.rest})`);
+            assert.ok(x.mag < 1e-9 && x.slide < 1e-9, `v23, EA ${ea}, ${gun}: magazine and slide back in place`);
+            assert.notEqual(x.path, r[ea].reloads[gun].path, `v23, EA ${ea}, ${gun}: not the V2.2 reload`);
+        }
+        if (ea === 'on') for (const gun of Object.keys(R)) assert.notEqual(R[gun].path, r.v23.off[gun].path, `v23 ${gun}: Enhanced Animations adds its secondary motion`);
+    }
     // Your body
     assert.ok(r.body.spread > 0.05, `side steps spread the legs (${r.body.spread})`);
     assert.ok(r.body.back.fwd < -0.5 && r.body.back.swing > 0.2, `walking backwards swings the legs (${JSON.stringify(r.body.back)})`);

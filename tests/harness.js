@@ -13,7 +13,7 @@ const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
 
-const GAME_FILE = path.resolve(__dirname, '..', process.env.GAME_FILE || '(V2.2) valorant-fps.html');
+const GAME_FILE = path.resolve(__dirname, '..', process.env.GAME_FILE || '(V2.3) valorant-fps.html');
 const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 
 // Autoplay is allowed so the Web Audio graph runs without a user gesture (the
@@ -41,6 +41,8 @@ async function closeBrowser() {
  * options.quality: graphics profile to force (default 'medium'); pass null to keep Auto.
  * options.menu: true to keep the start screen (it is skipped by default).
  * options.file: path (from the repository root) of another build to load.
+ * options.touch: true to open the page in a touch context (hasTouch: touch events and page.touchscreen work).
+ * options.viewport: { width, height } (default 480x270).
  * Returns { page, errors, frames, evaluate }.
  */
 // Only one game runs at a time: a page left open keeps its render loop going
@@ -50,7 +52,8 @@ let currentPage = null;
 async function boot(options = {}) {
     const browser = await getBrowser();
     if (currentPage) { await currentPage.close().catch(() => {}); currentPage = null; }
-    const page = await browser.newPage({ viewport: options.viewport || { width: 480, height: 270 } });
+    // V2.3: options.touch opens a hasTouch context (the showroom's touch input)
+    const page = await browser.newPage({ viewport: options.viewport || { width: 480, height: 270 }, hasTouch: !!options.touch });
     currentPage = page;
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
