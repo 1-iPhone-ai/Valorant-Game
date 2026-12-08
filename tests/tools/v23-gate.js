@@ -1256,6 +1256,10 @@ const COMBAT = String.raw`
         const st = slot === 'x' ? null : agentSystem.stateByAgent[agent][slot];
         if (st) st.charges = st.maxCharges;
         if (slot === 'x') game.ultPoints = game.maxUltPoints;
+        // the same set-up on both passes: the HUD's 60 ms sync throttle (agentSystem.lastHudSyncAt) is otherwise left on
+        // whatever phase the frames before the pass happened to end on, so a cast's syncHud(now) read as 'unchanged' on one
+        // pass and 'delta' on the other. A stale stamp makes every syncHud the cast runs show, on and off alike.
+        agentSystem.lastHudSyncAt = gameNow() - 1000;
         const before = G.sig(), real = Math.random;
         let draws = 0;
         Math.random = function () { draws++; return real.apply(this, arguments); };
