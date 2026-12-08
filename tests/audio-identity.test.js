@@ -760,7 +760,7 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
     // ---- step loudness ---------------------------------------------------------------------------------------------
     await t.test("step loudness: every surface step is about as loud as V2.2's enemy step, A-weighted (perceived), not only in RMS", async () => {
         // tests/tools/step-meter.js: each step rendered offline 3 m ahead of a level listener through the HRTF panner, the
-        // mean over 8 noise buffer offsets, weighed A (IEC 61672), K (BS.1770) and unweighted. V2.2's step is a low thud
+        // mean over 128 noise buffer offsets (each render with its own seeded noise buffer: the same table on every run; 8 renders of the game's page-load noise buffer moved a step by up to 1.5 dB between runs), weighed A (IEC 61672), K (BS.1770) and unweighted. V2.2's step is a low thud
         // (most of its energy below 500 Hz) and the surface steps are brighter, so equal RMS would sound louder: the check
         // is A-weighted. The game's frames are held meanwhile (each requestAnimationFrame callback kept and handed back
         // after): the renders need none, and SwiftShader's would take the CPU the offline audio rendering needs
@@ -770,7 +770,7 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             const raf = window.requestAnimationFrame, held = [];
             window.requestAnimationFrame = (cb) => { held.push(cb); return 0; };
             try {
-                const M = window.__meter, n = 8, out = { rows: [] }, db = (x, ref) => +(10 * Math.log10(x / ref)).toFixed(2);
+                const M = window.__meter, n = 128, out = { rows: [] }, db = (x, ref) => +(10 * Math.log10(x / ref)).toFixed(2);
                 const pairs = [];
                 for (const sf of Object.keys(V23.audio.state.surfSteps)) for (const fw of Object.keys(V23.audio.state.footwear)) pairs.push([sf, fw]);
                 const ref = await M.step(null, null, n);

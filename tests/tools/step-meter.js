@@ -9,7 +9,7 @@
 // the RLB high-pass, as the 48 kHz biquads' magnitude), as well as unweighted.
 //
 // install (passed to page.evaluate after the first user gesture, with soundFX.ctx live) defines window.__meter:
-//   render(seconds, fn, u)   renders what fn plays offline: soundFX.ctx is an OfflineAudioContext at the live rate,
+//   render(seconds, fn, u, seed) renders what fn plays offline: soundFX.ctx is an OfflineAudioContext at the live rate,
 //                            soundFX._out a gain on it (dry: no shared reverb), a level listener (at the camera's x and z,
 //                            1.6 m up, facing the camera's heading, up +y: the geometry does not follow the camera's
 //                            pitch, since the HRTF colours a bright step more than a dull one), no wall between
@@ -18,7 +18,9 @@
 //   weigh(chs, rate)         { plain, a, k }: the energies (sum of squares over the channels, by Parseval from one FFT
 //                            per channel, zero-padded to a power of two), unweighted, A-weighted and K-weighted
 //   energy(fn, n, seconds)   weigh(render(seconds, fn, u)) averaged over n noise offsets u = (i + 0.5) / n (the mean
-//                            over where the noise buffer is read, so one render's segment does not decide the level)
+//                            over where the noise buffer is read, so one render's segment does not decide the level),
+//                            render i with the seeded noise buffer i + 1 in place of the game's (Math.random-filled once per
+//                            page load): the mean is over the buffer's content too, and the same on every run
 //   step(surf, foot, n)      energy of an enemy step 3 m ahead of the listener (level) at y 0.1 (inside soundFX.at, HRTF):
 //                            V2.2's (surf null: enemyStep()) or the surface x footwear recipe V23.audio.state.step
 //                            builds (what surfAt returns there)
@@ -86,10 +88,31 @@ function install() {
         }
         return { plain: plain / n, a: a / n, k: k / n };   // Parseval: sum x^2 = (1/n) sum |X|^2
     }
-    async function render(seconds, fn, u) {
+    // a 1 s noise buffer from a fixed seed (mulberry32), the stand-in for the game's shared one while a render builds: the
+    // game fills its buffer with Math.random once per page load, and a 70 ms step low-passed at 520 Hz reads few enough
+    // independent samples that the buffer's draw alone moved V2.2's step by about +-1 dB between page loads (the step
+    // table flaked by that); a seeded buffer per offset makes every render, and so the table, the same on every run
+    const NCACHE = {};
+    function seededNoise(ctx, seed) {
+        const key = seed + '@' + ctx.sampleRate;
+        if (!NCACHE[key]) {
+            const len = ctx.sampleRate, buf = new AudioBuffer({ length: len, numberOfChannels: 1, sampleRate: ctx.sampleRate }), d = buf.getChannelData(0);
+            let a = (0x9E3779B9 ^ (seed * 0x85EBCA6B)) >>> 0;
+            for (let i = 0; i < len; i++) {
+                a = (a + 0x6D2B79F5) >>> 0;
+                let t = Math.imul(a ^ (a >>> 15), 1 | a);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                d[i] = (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+            }
+            NCACHE[key] = buf;
+        }
+        return NCACHE[key];
+    }
+    async function render(seconds, fn, u, seed) {
         const rate = soundFX.ctx.sampleRate, off = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate), mix = off.createGain();
         mix.connect(off.destination);
-        const keep = { ctx: soundFX.ctx, out: soundFX._out, pos: soundFX._pos, occ: soundFX.isOccluded, rnd: Math.random };
+        const keep = { ctx: soundFX.ctx, out: soundFX._out, pos: soundFX._pos, occ: soundFX.isOccluded, rnd: Math.random, nb: soundFX._noiseBuffer };
+        if (typeof seed === 'number') soundFX._noiseBuffer = seededNoise(off, seed);
         soundFX.ctx = off;
         level(off.listener);
         soundFX._out = mix;
@@ -98,6 +121,7 @@ function install() {
         if (typeof u === 'number') Math.random = () => u;
         try { fn(); } finally {
             Math.random = keep.rnd;
+            soundFX._noiseBuffer = keep.nb;
             soundFX.ctx = keep.ctx; soundFX._out = keep.out; soundFX._pos = keep.pos; soundFX.isOccluded = keep.occ;
         }
         const buf = await off.startRendering();
@@ -106,7 +130,7 @@ function install() {
     async function energy(fn, n, seconds) {
         const N = Math.max(1, n || 16), rate = soundFX.ctx.sampleRate, acc = { plain: 0, a: 0, k: 0 };
         for (let i = 0; i < N; i++) {
-            const w = weigh(await render(seconds || 0.5, fn, (i + 0.5) / N), rate);
+            const w = weigh(await render(seconds || 0.5, fn, (i + 0.5) / N, i + 1), rate);
             acc.plain += w.plain / N; acc.a += w.a / N; acc.k += w.k / N;
         }
         return acc;
