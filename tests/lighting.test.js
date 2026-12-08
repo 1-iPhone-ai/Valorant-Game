@@ -35,6 +35,9 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
     const { page, errors, frames, evaluate } = await boot({ quality: 'ultra' });
     await page.addScriptTag({ content: LUM });
     await look(evaluate);
+    // The two wingmen follow the player to this spot and shoot the bot standing 4 m ahead (tracers, hit flashes, its
+    // death) on wall-clock time, so with them on, what the floor mirrors depends on how fast the machine runs
+    await evaluate(() => tacticalEnhancements.toggleWingmanAI(false));
     const r = await evaluate(() => {
         const out = {};
         const run = (n) => { const before = reflectFX.renders; for (let i = 0; i < n; i++) reflectFX.render(); return reflectFX.renders - before; };
@@ -72,15 +75,37 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
     assert.ok(r.above > -1 && r.above < 1, `above the floor is kept (${r.above})`);
     assert.ok(r.uv.every((v) => v > 0 && v < 1), `floor point inside the reflection texture (${r.uv})`);
 
-    // The wet floor actually shows the reflection
-    const diff = await evaluate(() => {
+    // The wet floor actually shows the reflection, measured on a frame that is the same on every machine: besides the
+    // wingmen (off above), B site's beacon ring turns on frame time (about the z axis, so it sweeps up through this view
+    // as a hoop) and the rain and its ripples run on weather time; both are pinned for the measurement and put back.
+    // Then a known bright target: a white panel standing on the floor 3.5 m ahead must brighten the floor where it is
+    // mirrored. (The scene's own diff alone is not enough: it is the mean of a mix towards whatever is mirrored, so it
+    // shrinks or flips sign when the floor itself is lit brighter, as by V2.3's Ascent light pool in front of this spot,
+    // and its absolute value passes even when the pass draws nothing but the clear colour.)
+    const refl = await evaluate(() => {
+        const ring = tacticalDirector.spikeBeaconRingB, ringZ = ring.rotation.z;
+        const rain = [weatherFX.mesh, weatherFX.splash].map((m) => m.material.uniforms.uTime), times = [weatherSurf.uWTime.value].concat(rain.map((u) => u.value));
+        ring.rotation.z = 0; weatherSurf.uWTime.value = 0; rain.forEach((u) => { u.value = 0; });
+        const diff = () => {
+            reflectFX.render();
+            const on = __lum('bottom');
+            reflectU.uReflect.value = 0;
+            const off = __lum('bottom');
+            reflectU.uReflect.value = 1;
+            return on - off;
+        };
+        const out = { scene: diff() };
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        panel.position.set(camera.position.x, 1.5, camera.position.z - 3.5);
+        scene.add(panel);
+        out.panel = diff() - out.scene;
+        scene.remove(panel); panel.geometry.dispose(); panel.material.dispose();
+        ring.rotation.z = ringZ; weatherSurf.uWTime.value = times[0]; rain.forEach((u, i) => { u.value = times[i + 1]; });
         reflectFX.render();
-        const on = __lum('bottom');
-        reflectU.uReflect.value = 0;
-        const off = __lum('bottom');
-        return Math.abs(on - off);
+        return out;
     });
-    assert.ok(diff > 0.5, `reflection changes the floor (${diff})`);
+    assert.ok(Math.abs(refl.scene) > 0.5, `reflection changes the floor (${refl.scene})`);
+    assert.ok(refl.panel > 1, `a bright panel is mirrored in the floor (${refl.panel})`);
     await frames(3);
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'the reflection pass reuses every program');
