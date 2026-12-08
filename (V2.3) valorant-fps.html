@@ -32099,14 +32099,21 @@
                 S.median = b[n >> 1] || 16.7;
                 return S.median;
             }
+            // V2.3 (idoff fix): with Agent Identity off, a key the staged builder may run in the step's state (runSt, set by
+            // stagedStep: one function, nothing allocated a frame): a show LOD (the showroom's figure) while the menu or the
+            // picker is open (bits 1, 2), nothing else
+            let runSt = 0;
+            const runnable = (key) => (runSt & 3) !== 0 && key.endsWith('|show');
             // V2.3: the queue's next key: the highlighted agent, then its role-filter neighbours, then roster order (the
             // active agent's world LOD right after the highlight). V2.3 (EP-B): a pending or playing killcam's agent (the
             // player's agent at the death) first of all, its world LOD for the ghost (the pending window builds it); the
             // first-person sets ('|fp') right after the active agent's world LOD, in roster order (play needs them).
             // V2.3 (E11c): only: while a killcam holds the builder to its ghost (kcOnly), that key alone ('' or a key not
             // queued: none); every other unit is ranked out
-            function nextKey(only) {
-                if (typeof only === 'string') return only && S.queue.indexOf(only) >= 0 ? only : null;
+            // V2.3 (idoff fix): can, the step's runnable test (runnable: with identity off only the showroom's show LODs, and
+            // only while the menu or the picker shows it); keys it refuses stay queued and are ranked out
+            function nextKey(only, can) {
+                if (typeof only === 'string') return only && S.queue.indexOf(only) >= 0 && (!can || can(only)) ? only : null;
                 const td = typeof tacticalDirector !== 'undefined' ? tacticalDirector : null;
                 const hi = td && (game.agentPickerOpen || (typeof mainMenu !== 'undefined' && mainMenu.selecting)) ? td.agentPickerSelectedId : null;
                 const hiIdx = hi ? AGENT_ORDER.indexOf(hi) : -1;
@@ -32115,6 +32122,7 @@
                 const ghost = kc && kc.kind === 'killcam' ? kc.playerAgent : null;
                 let best = null, bs = 1e9;
                 S.queue.forEach((key, qi) => {
+                    if (can && !can(key)) return;
                     const bar = key.indexOf('|'), id = key.slice(0, bar), tier = key.slice(bar + 1);
                     let sc = 10 + qi / 1000;
                     if (ghost && id === ghost && tier === 'world') sc = -1;
@@ -32658,7 +32666,9 @@
                     // and the first death (the menu, the picker, a buy phase, or the death's own pending window, where it comes
                     // first of all: nextKey), never inside onPlayerDeath (SCREENS) in normal play; a Lock In, which leaves for
                     // play in the same call, no longer builds it there (the gate's synchronous build, 2-40 ms in that task)
-                    enqueue(agentId + '|world', true);
+                    // V2.3 (idoff fix): with Agent Identity off nothing draws a world LOD (V2.2's ghost), so none is queued; a
+                    // switch-on queues the active agent's (startSwitch, or applySettings once the boot set is built)
+                    if (enabledNow()) enqueue(agentId + '|world', true);
                     enqueue(agentId + '|show');
                     // (during a switch-on FP's hold keeps it unapplied until its phase, which applies the agent current then)
                     if (enabledNow()) V23.fp && V23.fp.reapply();
@@ -32680,6 +32690,7 @@
                         if (S.sw) { if (enabledNow()) S.swRec.resumed++; else S.swRec.cancelled++; }
                         V23.fp && V23.fp.reapply();   // (FP's hold: a switch-on's parts are applied only by their phase)
                         if (enabledNow() && !S.sw) queueFp();
+                        if (enabledNow()) enqueue(S.active + '|world', true);   // (V2.3 (idoff fix): not queued while off: onAgentChanged)
                         V23.bots && V23.bots._sync && V23.bots._sync();
                     }
                     return null;
@@ -32812,15 +32823,26 @@
                     if (S.sw && enabledNow() && only === null) return st ? switchStep() : false;
                     // V2.3 (EP-B, review 2): nothing in live play, first-person sets still queued or not (see flushFp)
                     if (!st) return false;
+                    // V2.3 (idoff fix): with Agent Identity off the builder makes only what the showroom draws (it shows show LODs
+                    // whatever the setting): show LODs, and only while the menu or the picker is open; nothing in a death, a
+                    // killcam, a buy phase or post-round, and no world LOD or first-person set (identity off draws V2.2's ghost and
+                    // hands). A job under way that may not run now is parked (resumed when it may), its key's others stay queued
+                    const off = !enabledNow(), can = off ? runnable : null;
+                    runSt = st;
+                    if (can && S.job && !can(S.job.key)) {
+                        if (S.parked) { const J = S.job; dropJob(J); enqueue(J.key, true); } else S.parked = S.job;
+                        S.job = null;
+                    }
+                    if (off && !(st & 3)) return false;
                     if (S.retired.length) sweepRetired();
                     if (!S.job && !S.queue.length && !(S.parked && only === null)) return false;
                     const budget = typeof budgetMs === 'number' && budgetMs > 0 ? budgetMs : Math.min(3, 0.15 * medianFrame());
                     const t0 = performance.now(), io = { bytes: 0 }, used = winUsed();
                     let units = 0, spent = 0, before = 0, maxU = 0, key = null, longest = null, waited = false, keys = null;
                     while (spent < budget) {
-                        if (!S.job && S.parked && only === null) { S.job = S.parked; S.parked = null; }
+                        if (!S.job && S.parked && only === null && (!can || can(S.parked.key))) { S.job = S.parked; S.parked = null; }
                         if (!S.job) {
-                            const k = nextKey(only === null ? undefined : only);
+                            const k = nextKey(only === null ? undefined : only, can);
                             if (!k) break;
                             const J = makeJob(k);
                             // (V2.3 (EP-B, review 2): a set built since it was queued, by FP's fallback, leaves the count too)
