@@ -638,7 +638,11 @@ test('8. in play: Space held at open; the G picker at nine viewports; the tabs a
     const views = [[480, 270], [640, 360], [800, 450], [360, 640], [390, 844], [960, 540], [1024, 600], [1280, 720], [1920, 1080]];
     for (const [w, h] of views) {
         await page.setViewportSize({ width: w, height: h });
+        // the HUD over the stage is measured on the frame after the resize and the header's hit tests (the minimap over the
+        // tabs' second line at 960x540 and 1024x600) follow one round a frame (headerClear, up to 4): wait for that designed
+        // settled state, not a fixed frame count (a slow machine reached the check before the round that hides the minimap)
         await frames(2);
+        await page.waitForFunction(() => V23.stage._state().hudSettled, null, { timeout: 60000, polling: 'raf' });
         const r = await evaluate(() => {
             const vw = innerWidth, vh = innerHeight, el = document.getElementById('agent-stage'), sr = el.getBoundingClientRect(), s = V23.stage._state();
             const grid = document.getElementById('agent-picker-grid'), gr = grid.getBoundingClientRect();

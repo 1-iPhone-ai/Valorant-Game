@@ -78374,7 +78374,10 @@
                         holderAt: S.holder ? [S.holder.position.x, S.holder.position.z] : null,
                         gunHidden: S.gunHidden, ptrs: S.ptrs.length, padRX: S.padRX, padSlot: S.padSlot, stats: Object.assign({}, S.stats), time: S.time,
                         lights: { hemi: S.hemi ? S.hemi.color.getHex() : null, sun: S.sun ? S.sun.intensity : null, count: S.scene ? S.scene.children.filter((o) => o.isLight).length : 0 },
-                        v22Kept: !!(S.v22 && S.v22.showcase && !S.v22.showcase.parent)
+                        v22Kept: !!(S.v22 && S.v22.showcase && !S.v22.showcase.parent),
+                        // V2.3: the in-play picker's HUD layout settled: the rect measured (HUD walk done) and no header hit-test
+                        // round still to come (headerClear runs them a frame apart after a resize or layout change)
+                        hudSettled: !S.rectDirty && !S.header
                     };
                 },
                 // V2.3: the pose on the figure now (bones and root), for the motion checks
