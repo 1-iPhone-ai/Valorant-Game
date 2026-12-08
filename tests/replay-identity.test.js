@@ -677,6 +677,11 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await toLive(2);
     await page.setViewportSize({ width: 1280, height: 720 });
     await frames(3);
+    // the kill cam needs history to replay: replayDirector.onPlayerDeath (V1.7) queues one only once the ring holds at
+    // least 3 samples spanning over 1 s (span = age of the oldest sample - 0.1 s >= 1). The ring was emptied by the mode
+    // change above and is sampled once a rendered frame (20 Hz at most), so on a slow runner round 2's live phase can be
+    // reached with less than that recorded: wait for that designed state (the game's own condition) before the death
+    await page.waitForFunction(() => replayRec.count >= 3 && (performance.now() - replayRec.oldest()) / 1000 - 0.1 >= 1, null, { timeout: 120000, polling: 100 });
     const lost = await evaluate(() => {
         clearInterval(__god);
         window.__start0 = V23.replay._stats.startAt;
