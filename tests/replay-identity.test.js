@@ -748,7 +748,14 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     await page.setViewportSize({ width: 1280, height: 720 });
     await frames(3);
     await killAll();
-    await page.waitForFunction(() => { replayDirector.stop(); if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now(); return matchMode.phase === 'over'; }, null, { timeout: 120000, polling: 100 });
+    // the post-round is ended only once the round-5 card's pose has been placed on the stage (posePlaced runs a frame
+    // after the card): ending it in the card's own frame (a slow machine) lets the match pose replace a pose that never
+    // reached the stage, which is (correctly) not stopped, and the stop this test counts would not exist
+    await page.waitForFunction(() => {
+        replayDirector.stop();
+        if (matchMode.phase === 'post' && document.getElementById('round-mvp').classList.contains('v23-pose')) matchMode.phaseEndsAt = performance.now();
+        return matchMode.phase === 'over';
+    }, null, { timeout: 120000, polling: 100 });
     await frames(3);   // V2.3 (EP-B): the match pose is placed a frame after the result
     const fin = await evaluate(() => {
         const el = document.getElementById('match-result');
