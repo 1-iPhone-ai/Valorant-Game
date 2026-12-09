@@ -778,6 +778,7 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             const settle = (p) => Promise.race([p.catch(() => {}), new Promise((res) => setTimeout(res, 2000))]);
             if (wasRunning) await settle(live.suspend());
             const s0 = { renders: window.__meter.stats.renders, redone: window.__meter.stats.redone };
+            const c0 = camera.position.clone();   // reported: how far the camera moved while the table was measured
             try {
                 const M = window.__meter, n = 128, out = { rows: [] }, db = (x, ref) => +(10 * Math.log10(x / ref)).toFixed(2);
                 const pairs = [];
@@ -790,6 +791,7 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
                 out.rate = soundFX.ctx.sampleRate;
                 out.renders = window.__meter.stats.renders - s0.renders;
                 out.redone = window.__meter.stats.redone - s0.redone;
+                out.moved = +camera.position.distanceTo(c0).toFixed(3);
                 return out;
             } finally {
                 if (wasRunning) await settle(live.resume());
@@ -797,7 +799,7 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             }
         });
         await frames(2);
-        console.log(`# STEPLEVELS vs V2.2's enemy step at ${r.rate} Hz (${r.renders} renders, ${r.redone} whose two copies differed and were rendered again), dB A / K / unweighted: ` + r.rows.map((x) => `${x.surf}/${x.foot} ${x.a} / ${x.k} / ${x.plain}`).join('; '));
+        console.log(`# STEPLEVELS vs V2.2's enemy step at ${r.rate} Hz (${r.renders} renders, ${r.redone} whose two copies differed and were rendered again; the camera moved ${r.moved} m meanwhile), dB A / K / unweighted: ` + r.rows.map((x) => `${x.surf}/${x.foot} ${x.a} / ${x.k} / ${x.plain}`).join('; '));
         assert.equal(r.rows.length, 35, 'every surface x footwear step (7 x 5)');
         for (const x of r.rows) {
             assert.ok(Math.abs(x.a) <= 2, `${x.surf}/${x.foot}: ${x.a} dB(A) from V2.2's step (within 2)`);

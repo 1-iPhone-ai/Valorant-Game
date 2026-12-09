@@ -168,8 +168,13 @@ function install() {
         const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), h = Math.hypot(f.x, f.z);
         return h > 1e-6 ? [f.x / h, f.z / h] : [0, -1];
     }
+    // the listener's pose for the step being measured: ahead() and level() read the same snapshot, so a camera that moves
+    // during a measurement (a respawn or round reset on a slow runner) cannot move the listener away from a step placed
+    // from where the camera was; CI once had V2.2's step, the first one measured, about 3 dB quieter in every render
+    let pose = null;
+    const snap = () => ({ x: camera.position.x, z: camera.position.z, f: heading() });
     function level(L) {
-        const p = camera.position, f = heading(), set = (prm, v) => { prm.value = v; };
+        const q = pose || snap(), p = { x: q.x, z: q.z }, f = q.f, set = (prm, v) => { prm.value = v; };
         if (L.positionX) {
             set(L.positionX, p.x); set(L.positionY, 1.6); set(L.positionZ, p.z);
             set(L.forwardX, f[0]); set(L.forwardY, 0); set(L.forwardZ, f[1]);
@@ -177,12 +182,15 @@ function install() {
         } else { L.setPosition(p.x, 1.6, p.z); L.setOrientation(f[0], 0, f[1], 0, 1, 0); }
     }
     function ahead(d) {
-        const f = heading();
-        return [camera.position.x + f[0] * d, camera.position.z + f[1] * d];
+        const q = pose || snap();
+        return [q.x + q.f[0] * d, q.z + q.f[1] * d];
     }
-    function step(surf, foot, n) {
-        const p = ahead(3), kind = surf ? V23.audio.state.step(surf, foot) : null;
-        return energy(() => soundFX.at(p[0], 0.1, p[1], () => soundFX.enemyStep(kind)), n, 0.35);   // the longest step (a metal ring) ends by 0.2 s
+    async function step(surf, foot, n) {
+        pose = snap();
+        try {
+            const p = ahead(3), kind = surf ? V23.audio.state.step(surf, foot) : null;
+            return await energy(() => soundFX.at(p[0], 0.1, p[1], () => soundFX.enemyStep(kind)), n, 0.35);   // the longest step (a metal ring) ends by 0.2 s
+        } finally { pose = null; }
     }
     async function table(n) {
         const ref = await step(null, null, n), rows = [], db = (x, r) => +(10 * Math.log10(x / r)).toFixed(2);
