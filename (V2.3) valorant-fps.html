@@ -31892,6 +31892,10 @@
             // V2.3: define: the schema check first (a problem throws and nothing changes); the entry is stored as a frozen
             // copy and resolved at once, and if resolving throws, the previous entry comes back (rollback) and the error
             // propagates, so the registry never holds an entry that does not resolve
+            // V2.3 (memory): before the core boots (the LOOKS blocks' calls at load) that resolve is a fresh one that is not
+            // kept (resolveFresh: pure data, no Math.random), so no LookSpec is held from load: the cache fills on the
+            // first real resolve(), one frozen object per agent from then on (with Agent Identity off, nothing at boot
+            // resolves a look). The value define returns at load is not stored by any LOOKS block
             function defineImpl(agentId, def) {
                 const errs = check(agentId, def);
                 if (errs.length) throw new Error('V23.core.define(' + agentId + '): ' + errs.join('; '));
@@ -31899,7 +31903,7 @@
                 AGENT_LOOKS[agentId] = freeze(clone(def));
                 delete cache[agentId];
                 let out;
-                try { out = resolveImpl(agentId); } catch (e) { if (prev) AGENT_LOOKS[agentId] = prev; else delete AGENT_LOOKS[agentId]; delete cache[agentId]; throw e; }
+                try { out = S.booted ? resolveImpl(agentId) : resolveFresh(agentId); } catch (e) { if (prev) AGENT_LOOKS[agentId] = prev; else delete AGENT_LOOKS[agentId]; delete cache[agentId]; throw e; }
                 // V2.3: a look that changes after it was built: its built LODs go back to the pool (one still attached, on the
                 // stage or as a ghost, is retired and given back once it is detached), an unfinished staged job for it is
                 // dropped, and its show and world LODs are queued again (the world first for the active agent)
