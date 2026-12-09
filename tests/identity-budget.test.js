@@ -679,3 +679,49 @@ test('staged builder (EP-B): a switch-on whose staged state ends early builds no
     assert.deepEqual([programs, stalls], [watermark, 0], 'programs == watermark, no stalls');
     assert.deepEqual(errors, []);
 });
+
+// V2.3 (idoff fix): with Agent Identity off the staged builder builds only what the showroom draws (its show LODs, in the
+// menu or the picker): an agent change in play queues no world LOD, and a death and its killcam (the dead, pending and
+// clip states, all staged states) build nothing: no world LOD (identity off draws V2.2's ghost), no first-person set (V2.2's
+// hands), no show LOD, and no staged step sends a byte (the bench's Mode D, identity off, built all 29 show LODs and Omen's
+// and Sage's world LODs there: 531 units, about 4.5 MB of uploads in the death/killcam window)
+test('staged builder (idoff fix): identity off, an agent change and a death with its killcam build no world LOD or first-person set and upload nothing', { timeout: 600000 }, async () => {
+    const { errors, evaluate, page, frames } = await boot({ initScript: initStaged, initArg: true });
+    await evaluate(() => { Element.prototype.requestPointerLock = function () {}; document.exitPointerLock = function () {}; });
+    await frames(30);
+    const setup = await evaluate(() => {
+        tacticalEnhancements.toggleWingmanAI(false);
+        window.updateEnemies = () => {};
+        const L = enemyObjects.filter((x) => x.isActive && !x.hit), p = characterController.position;
+        window.__k = L[0];
+        __k.mesh.position.set(p.x + 3.5, 0, p.z - 8.5); __k.poseDirty = true; syncEnemyBroadphase(__k);
+        agentSystem.cycleAgent();   // (an agent change in play: V2.3 queued its world LOD whatever the setting)
+        const s = V23.core.stats;
+        window.__i0 = { units: s.units, uploads: s.uploads, steps: __staged.steps.length, all: __staged.all.length, sets: V23.fp.state.setsDrawn.length };
+        window.__seen = 0;
+        const step = V23.core.stagedStep;
+        V23.core.stagedStep = function () { __seen |= V23.core.stats.state; return step.apply(this, arguments); };
+        game.shield = 0;
+        for (let i = 0; i < 8 && game.health > 0; i++) takeDamage(25, __k.mesh.position, { enemy: __k, weapon: V23.replay.weaponLabel(__k) });
+        const c = replayDirector.pending && replayDirector.pending.clip;
+        return { enabled: V23.core.enabled(), n: L.length, active: game.activeAgent, queue: s.queue, dead: game.health <= 0, kind: c && c.kind, sets: V23.fp.state.setsDrawn.length };
+    });
+    assert.deepEqual([setup.enabled, setup.n >= 1, setup.dead, setup.kind, setup.sets], [false, true, true, 'killcam', 0], 'identity off from boot; the death pends a killcam; no first-person set drawn');
+    assert.deepEqual(setup.queue.filter((k) => !k.endsWith('|show')), [], `identity off: an agent change in play queues no world LOD and no first-person set (${JSON.stringify(setup.queue.filter((k) => !k.endsWith('|show')))})`);
+    await page.waitForFunction(() => !!replayDirector.clip, null, { timeout: 30000 });
+    await frames(20);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 30000 });
+    await frames(5);
+    const r = await evaluate(() => {
+        const s = V23.core.stats, b = s.built;
+        return { seen: __seen, units: s.units - __i0.units, uploads: s.uploads - __i0.uploads, steps: __staged.steps.slice(__i0.steps), bytes: __staged.all.slice(__i0.all),
+            worlds: Object.keys(b).filter((id) => b[id].indexOf('world') >= 0), fp: V23.fp.state.setsDrawn.length, built: V23.fp.state.built, ghost: V23.replay._state.ghost.agentId || null,
+            queue: s.queue.filter((k) => !k.endsWith('|show')), job: s.job };
+    });
+    assert.ok((r.seen & 8) && (r.seen & 16), `the staged builder ran its steps while dead and under the killcam (states seen ${r.seen})`);
+    assert.deepEqual([r.worlds, r.fp, r.built, r.ghost], [[], 0, false, null], 'no world LOD, no first-person set, V2.2\'s ghost');
+    assert.deepEqual([r.units, r.uploads, r.steps.length, r.bytes], [0, 0, 0, []], `no staged unit ran and nothing was uploaded through the death and the killcam (${JSON.stringify(r.steps.map((x) => x.key))})`);
+    assert.deepEqual([r.queue, r.job], [[], null], 'nothing but the showroom\'s show LODs queued');
+    assert.deepEqual(errors, []);
+});
