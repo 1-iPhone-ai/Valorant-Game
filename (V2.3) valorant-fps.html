@@ -76685,7 +76685,7 @@
                 wristL: [6, -0.45, 0.97, -0.02], wristR: [4, 0.45, 0.97, -0.02]
             };
             const S = {
-                built: false, v22Build: false, v22: null, menu: null,
+                built: false, v22Build: false, v22Made: false, menu: null,
                 active: false, ctx: { menu: false, picker: false, mvp: false },
                 scene: null, cam: null, hemi: null, sun: null, root: null, turn: null, holder: null, fx: null, intro: null,
                 dress: null, pool: null, rift: null, sparks: null,
@@ -78235,7 +78235,8 @@
                         try { menu.buildShowcase(); } finally { S.v22Build = false; }
                         const old = menu.showcase;
                         if (old && old.parent) old.parent.remove(old);
-                        S.v22 = { showcase: old, figure: menu.figure };
+                        // V2.3 (memory): only that it was made and set aside is kept (the _state() flag), not the soldier
+                        S.v22Made = !!(old && !old.parent);
                         buildStage();
                     }
                     S.menu = menu;
@@ -78398,7 +78399,7 @@
                         holderAt: S.holder ? [S.holder.position.x, S.holder.position.z] : null,
                         gunHidden: S.gunHidden, ptrs: S.ptrs.length, padRX: S.padRX, padSlot: S.padSlot, stats: Object.assign({}, S.stats), time: S.time,
                         lights: { hemi: S.hemi ? S.hemi.color.getHex() : null, sun: S.sun ? S.sun.intensity : null, count: S.scene ? S.scene.children.filter((o) => o.isLight).length : 0 },
-                        v22Kept: !!(S.v22 && S.v22.showcase && !S.v22.showcase.parent),
+                        v22Made: S.v22Made,   // V2.3 (memory): V2.2's soldier was constructed and set aside (no reference kept)
                         // V2.3: the in-play picker's HUD layout settled: the rect measured (HUD walk done) and no header hit-test
                         // round still to come (headerClear runs them a frame apart after a resize or layout change)
                         hudSettled: !S.rectDirty && !S.header
