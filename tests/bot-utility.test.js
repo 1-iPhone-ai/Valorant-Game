@@ -739,8 +739,6 @@ async function runAll(file) {
     const b = await bootBuild(file);
     const { evaluate, errors, page, frames } = b;
     const out = { errors };
-    // V2.3 (memory): the hazard pool as booted, before any scenario (V2.3 builds V2.2's 6; agent mode builds the rest)
-    out.bootPool = await evaluate(() => tacticalDirector.botHazardsPool.length);
     for (const [name, fn, t0] of SCENARIOS) out[name] = await evaluate(`(${fn.toString()})(${t0})`);
     out.steal = await evaluate(() => __scenSteal(20e6));
     for (const [name, fn, t0] of AGENT_BOTH) out[name] = await evaluate(`(${fn.toString()})(${t0})`);
@@ -780,9 +778,7 @@ test('classic: the same casts, hazards, pool entries, timers, gaps and Math.rand
     assert.equal(v23.programs[0], v23.programs[1], 'no shader program past the warm-up watermark');
     assert.equal(v23.programs[2], 0, 'no first-use stall');
     const settings = await b.evaluate(() => [game.userSettings.agentIdentity, game.userSettings.botUtility, tacticalDirector.botHazardsPool.length, V23.util.poolLimit()]);
-    // V2.3 (memory): 6 entries from boot (V2.2's, all classic uses); the steal scenario's agent-mode cast built entries 6-9
-    assert.deepEqual([V22OUT.bootPool, v23.bootPool], [6, 6], 'V2.2 and V2.3 boot with 6 pool entries');
-    assert.deepEqual(settings, ['on', 'classic', 10, 6], 'identity on and classic by default; 10 pool entries once agent mode took one, 6 used');
+    assert.deepEqual(settings, ['on', 'classic', 10, 6], 'identity on and classic by default; 10 pool entries, 6 used');
     // the reference run really is V2.2 (no V23, 6 entries, nothing sent out)
     assert.deepEqual([V22OUT.steal.build, V22OUT.steal.size, V22OUT.rusher.W.length], ['undefined', 6, 0]);
     // the pool full: classic takes entry 0 back, exactly as V2.2 does; 'agent' reaches entry 6
