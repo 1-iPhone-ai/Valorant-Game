@@ -31151,8 +31151,7 @@
                     'last, after its own dissolve reset; BOTKIT defines it as a no-op and BOTMOTION sets it (the kill\'s zone and shot ' +
                     'direction for the death style); nothing wraps or reassigns V23.bots.onKilled',
                 botUtilStream: 'tacticalDirector.botUtilStream() = V23.rand(0x51ED0006): the random source while the hazard pool builds entries 6-9 ' +
-                    '(past V2.2\'s 6, built at boot only up to 6: entries 6-9 the first time agent mode acquires one), so their uuids take ' +
-                    'no draw from the game\'s stream',
+                    '(past V2.2\'s 6) at boot, so their uuids take no draw from the game\'s stream',
                 // V2.3 (contract v1): private members other blocks call, and the two sanctioned random sites (integration review: the
                 // quiet markers are the only one inside V2.3 blocks, which v23-static checks; WP8's R8 region swap is the other)
                 privates: Object.freeze([
@@ -31160,8 +31159,7 @@
                         'it; the CORE quiet markers are the only Math.random site in V2.3 blocks (save, swap, restore; never a call; v23-static ' +
                         'checks the blocks)',
                     'the second sanctioned Math.random site, outside the blocks: WP8\'s region R8.initBotAbilities3D saves Math.random (v23mr), ' +
-                        'swaps in tacticalDirector.botUtilStream() for the hazard pool\'s entries 6-9 (past V2.2\'s 6; built by the first agent-mode ' +
-                        'acquire, acquireBotHazard calling initBotAbilities3D(poolLimit())) and restores it in a finally ' +
+                        'swaps in tacticalDirector.botUtilStream() for the hazard pool\'s entries 6-9 (past V2.2\'s 6) and restores it in a finally ' +
                         'block (save, swap, restore; never a call; see botUtilStream)',
                     'V23.bots._sync(): BOTKIT\'s identity sync, called by CORE\'s applySettings on an identity change from any path (the first ' +
                         'switch-on\'s call included: startSwitch); never by core.init (H2)',
@@ -31894,10 +31892,6 @@
             // V2.3: define: the schema check first (a problem throws and nothing changes); the entry is stored as a frozen
             // copy and resolved at once, and if resolving throws, the previous entry comes back (rollback) and the error
             // propagates, so the registry never holds an entry that does not resolve
-            // V2.3 (memory): before the core boots (the LOOKS blocks' calls at load) that resolve is a fresh one that is not
-            // kept (resolveFresh: pure data, no Math.random), so no LookSpec is held from load: the cache fills on the
-            // first real resolve(), one frozen object per agent from then on (with Agent Identity off, nothing at boot
-            // resolves a look). The value define returns at load is not stored by any LOOKS block
             function defineImpl(agentId, def) {
                 const errs = check(agentId, def);
                 if (errs.length) throw new Error('V23.core.define(' + agentId + '): ' + errs.join('; '));
@@ -31905,7 +31899,7 @@
                 AGENT_LOOKS[agentId] = freeze(clone(def));
                 delete cache[agentId];
                 let out;
-                try { out = S.booted ? resolveImpl(agentId) : resolveFresh(agentId); } catch (e) { if (prev) AGENT_LOOKS[agentId] = prev; else delete AGENT_LOOKS[agentId]; delete cache[agentId]; throw e; }
+                try { out = resolveImpl(agentId); } catch (e) { if (prev) AGENT_LOOKS[agentId] = prev; else delete AGENT_LOOKS[agentId]; delete cache[agentId]; throw e; }
                 // V2.3: a look that changes after it was built: its built LODs go back to the pool (one still attached, on the
                 // stage or as a ghost, is retired and given back once it is detached), an unfinished staged job for it is
                 // dropped, and its show and world LODs are queued again (the world first for the active agent)
@@ -55252,28 +55246,20 @@
             botHazardsPool: [],
             lastBotAbilityCastAt: 0,
 
-            // V2.3 (memory): the boot builds V2.2's 6 entries only (all classic ever takes); upTo (acquireBotHazard, the first
-            // time agent mode's poolLimit() asks for more) appends the entries past them, up to poolSize(), on the same
-            // geometries and the same V23.rand stream as before, so their uuids and the boot's Math.random sequence are
-            // unchanged. Their materials are entries 0-5's MeshBasic signatures, whose programs the warm-up compiled
             // V2.3 REGION R8.initBotAbilities3D [WP8]: single owner. H29.5 the pool size comes from V23.util.poolSize() (10), through
             // tacticalDirector.botUtilPoolSize (the BOTUTIL block); classic acquires from the first 6 only, as V2.2 did
-            initBotAbilities3D: function(upTo) {
-                const grow = typeof upTo === 'number' && this.botHazardsPool.length > 0;   // V2.3 (memory): append, not a fresh pool
-                if (!grow) this.botHazardsPool = [];
-                const first = this.botHazardsPool[0];   // V2.3 (memory): a later call reuses the boot's three geometries
-                const ringGeo = grow ? first.ringMesh.geometry : new THREE.RingGeometry(3.2, 3.8, 28);
-                const discGeo = grow ? first.discMesh.geometry : new THREE.CircleGeometry(3.75, 28);
-                const sphereGeo = grow ? first.orbMesh.geometry : new THREE.SphereGeometry(1.0, 14, 12);
+            initBotAbilities3D: function() {
+                this.botHazardsPool = [];
+                const ringGeo = new THREE.RingGeometry(3.2, 3.8, 28);
+                const discGeo = new THREE.CircleGeometry(3.75, 28);
+                const sphereGeo = new THREE.SphereGeometry(1.0, 14, 12);
 
-                // V2.3: poolSize() is 10 (V2.2: 6); (memory) the boot stops at V2.2's 6, a later call at min(upTo, poolSize)
-                const poolSize = this.botUtilPoolSize();
-                const end = grow ? Math.min(upTo, poolSize) : Math.min(6, poolSize);
+                const poolSize = this.botUtilPoolSize();   // V2.3: 10 entries (V2.2: 6), every one in the scene from boot, so the warm-up compiles them
                 // V2.3 (coordinator): three.js draws each uuid from Math.random, so the entries past V2.2's 6 are made while
                 // Math.random is a V23.rand stream (restored in finally): the boot's Math.random sequence stays V2.2's
                 const v23mr = Math.random;
                 try {
-                    for (let i = this.botHazardsPool.length; i < end; i++) {   // V2.3: end (V2.2: 0 to 6)
+                    for (let i = 0; i < poolSize; i++) {   // V2.3: poolSize (V2.2: 6)
                         if (i === 6) Math.random = this.botUtilStream();   // V2.3: the 4 entries past V2.2's 6 on a V23.rand stream
                         const group = new THREE.Group();
                         group.visible = false;
@@ -55335,10 +55321,7 @@
             // V2.3 REGION R8.acquireBotHazard [WP8]: single owner. H29.4 the loop bound comes from V23.util.poolLimit() (classic 6,
             // agent 10), through tacticalDirector.botUtilPoolLimit
             acquireBotHazard: function() {
-                const want = this.botUtilPoolLimit();
-                // V2.3 (memory): agent mode's first acquire builds the entries past the boot's 6 (classic never asks for them)
-                if (this.botHazardsPool.length > 0 && this.botHazardsPool.length < want) this.initBotAbilities3D(want);
-                const limit = Math.min(this.botHazardsPool.length, want);   // V2.3: classic searches V2.2's 6 (of 10 once agent mode built them)
+                const limit = Math.min(this.botHazardsPool.length, this.botUtilPoolLimit());   // V2.3: classic searches V2.2's 6 of the 10
                 for (let i = 0; i < limit; i++) {   // V2.3: limit (V2.2: the pool's length, 6)
                     if (!this.botHazardsPool[i].inUse) return this.botHazardsPool[i];
                 }
@@ -55620,17 +55603,14 @@
         // Clocks: gNow (game time) for windups, releases and hazards; sequences sync on hz.detonated.
         //
         // V2.3: what each mode does (design 10):
-        //  - Both modes: the hazard pool holds up to poolSize() = 10 entries (V2.2's MeshBasic signatures). V2.3 (memory): the
-        //    boot builds V2.2's 6 (in the scene from boot, so the warm-up compiles their programs); the first agent-mode acquire
-        //    (poolLimit() 10) builds entries 6-9 with the same signatures, so no program is new; classic acquires from the
-        //    first 6 only (poolLimit()) and never builds the rest,
+        //  - Both modes: tacticalDirector builds the hazard pool with poolSize() = 10 entries (V2.2's MeshBasic signatures,
+        //    all in the scene from boot, so the warm-up compiles them); classic acquires from the first 6 only (poolLimit()),
         //    so steal-[0] and every pool index are V2.2's. Each cast records hz.owner (the bot), hz.abilityId ('bot.flash',
         //    'bot.sonar', 'bot.mortar', 'bot.smoke'; agent mode adds 'bot.slow') and hz.caster {enemy, slot, generation,
         //    agentId, archetype} (a fresh record per cast, so a respawned slot never renames an old hazard); the mortar's tick
         //    passes {label, caster} to takeDamage (no source.enemy: no kill cam, as in V2.2). abilityLook.botDash is given
-        //    gameNow(). None of these fields is read by gameplay. (The 4 entries past V2.2's 6 are 28 more THREE objects, made
-        //    when agent mode first needs them, V2.3 (memory); they are made while Math.random is a V23.rand stream, so their
-        //    uuids take no draw from the game's stream.)
+        //    gameNow(). None of these fields is read by gameplay. (The 4 entries past V2.2's 6 are 28 more THREE objects at
+        //    boot; they are made while Math.random is a V23.rand stream, so their uuids take no draw from the game's stream.)
         //  - Classic with Agent Identity on (identity 'off' is V2.2's picture exactly: none of this runs, and switching it
         //    off ends a windup and lands an orb in flight at once):
         //    step() reads V2.2's decision state only (nextAbilityAt, the 2600 ms global gap, the archetype's range with a
@@ -55868,7 +55848,7 @@
                 return null;
             },
             poolLimit: function () { return this._mode() === 'agent' ? this._POOL : this._CLASSIC; },   // H29.4 (WP8 region)
-            poolSize: function () { return this._POOL; },                                     // H29.5 (WP8 region); V2.3 (memory): the full size (boot builds 6)
+            poolSize: function () { return this._POOL; },                                     // H29.5 (WP8 region)
             peekHook: function (enemy, peek, perfNow) {                                      // H29.6
                 // V2.3: agent mode's flashPeek (design 10): a sniper whose agent has the verb throws a flash at the peek spot,
                 // holds in cover until it pops, then peeks. true: hold (the tactics step ends here this tick)
@@ -76705,7 +76685,7 @@
                 wristL: [6, -0.45, 0.97, -0.02], wristR: [4, 0.45, 0.97, -0.02]
             };
             const S = {
-                built: false, v22Build: false, v22Made: false, menu: null,
+                built: false, v22Build: false, v22: null, menu: null,
                 active: false, ctx: { menu: false, picker: false, mvp: false },
                 scene: null, cam: null, hemi: null, sun: null, root: null, turn: null, holder: null, fx: null, intro: null,
                 dress: null, pool: null, rift: null, sparks: null,
@@ -78255,8 +78235,7 @@
                         try { menu.buildShowcase(); } finally { S.v22Build = false; }
                         const old = menu.showcase;
                         if (old && old.parent) old.parent.remove(old);
-                        // V2.3 (memory): only that it was made and set aside is kept (the _state() flag), not the soldier
-                        S.v22Made = !!(old && !old.parent);
+                        S.v22 = { showcase: old, figure: menu.figure };
                         buildStage();
                     }
                     S.menu = menu;
@@ -78419,7 +78398,7 @@
                         holderAt: S.holder ? [S.holder.position.x, S.holder.position.z] : null,
                         gunHidden: S.gunHidden, ptrs: S.ptrs.length, padRX: S.padRX, padSlot: S.padSlot, stats: Object.assign({}, S.stats), time: S.time,
                         lights: { hemi: S.hemi ? S.hemi.color.getHex() : null, sun: S.sun ? S.sun.intensity : null, count: S.scene ? S.scene.children.filter((o) => o.isLight).length : 0 },
-                        v22Made: S.v22Made,   // V2.3 (memory): V2.2's soldier was constructed and set aside (no reference kept)
+                        v22Kept: !!(S.v22 && S.v22.showcase && !S.v22.showcase.parent),
                         // V2.3: the in-play picker's HUD layout settled: the rect measured (HUD walk done) and no header hit-test
                         // round still to come (headerClear runs them a frame apart after a resize or layout change)
                         hudSettled: !S.rectDirty && !S.header
