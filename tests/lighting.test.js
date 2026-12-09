@@ -76,16 +76,16 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
     assert.ok(r.uv.every((v) => v > 0 && v < 1), `floor point inside the reflection texture (${r.uv})`);
 
     // The wet floor actually shows the reflection, measured on a frame that is the same on every machine: besides the
-    // wingmen (off above), B site's beacon ring turns on frame time (about the z axis, so it sweeps up through this view
-    // as a hoop) and the rain and its ripples run on weather time; both are pinned for the measurement and put back.
+    // wingmen (off above), the rain and its ripples run on weather time; they are pinned for the measurement and put back.
+    // (B site's beacon ring used to turn about the z axis and sweep up through this view as a hoop; it lies flat now,
+    // checked below.)
     // Then a known bright target: a white panel standing on the floor 3.5 m ahead must brighten the floor where it is
     // mirrored. (The scene's own diff alone is not enough: it is the mean of a mix towards whatever is mirrored, so it
     // shrinks or flips sign when the floor itself is lit brighter, as by V2.3's Ascent light pool in front of this spot,
     // and its absolute value passes even when the pass draws nothing but the clear colour.)
     const refl = await evaluate(() => {
-        const ring = tacticalDirector.spikeBeaconRingB, ringZ = ring.rotation.z;
         const rain = [weatherFX.mesh, weatherFX.splash].map((m) => m.material.uniforms.uTime), times = [weatherSurf.uWTime.value].concat(rain.map((u) => u.value));
-        ring.rotation.z = 0; weatherSurf.uWTime.value = 0; rain.forEach((u) => { u.value = 0; });
+        weatherSurf.uWTime.value = 0; rain.forEach((u) => { u.value = 0; });
         const diff = () => {
             reflectFX.render();
             const on = __lum('bottom');
@@ -100,13 +100,26 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
         scene.add(panel);
         out.panel = diff() - out.scene;
         scene.remove(panel); panel.geometry.dispose(); panel.material.dispose();
-        ring.rotation.z = ringZ; weatherSurf.uWTime.value = times[0]; rain.forEach((u, i) => { u.value = times[i + 1]; });
+        weatherSurf.uWTime.value = times[0]; rain.forEach((u, i) => { u.value = times[i + 1]; });
         reflectFX.render();
         return out;
     });
     assert.ok(Math.abs(refl.scene) > 0.5, `reflection changes the floor (${refl.scene})`);
     assert.ok(refl.panel > 1, `a bright panel is mirrored in the floor (${refl.panel})`);
-    await frames(3);
+    // The spike-site beacon rings spin flat on the floor (V2.2 turned them about z, tipping each up into a standing hoop)
+    const ring0 = await evaluate(() => [tacticalDirector.spikeBeaconRing, tacticalDirector.spikeBeaconRingB].map((r) => r.rotation.y));
+    await frames(30);
+    const rings = await evaluate(() => [tacticalDirector.spikeBeaconRing, tacticalDirector.spikeBeaconRingB].map((r) => {
+        r.updateMatrixWorld(true);
+        const up = new THREE.Vector3(0, 1, 0).transformDirection(r.matrixWorld);
+        const box = new THREE.Box3().setFromObject(r);
+        return { y: r.rotation.y, upY: up.y, height: box.max.y - box.min.y };
+    }));
+    rings.forEach((g, i) => {
+        assert.notEqual(g.y, ring0[i], `ring ${'AB'[i]} spins`);
+        assert.ok(g.upY > 0.999, `ring ${'AB'[i]} lies flat (normal y ${g.upY})`);
+        assert.ok(g.height < 0.05, `ring ${'AB'[i]} stays on the floor (${g.height} m tall)`);
+    });
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark, 'the reflection pass reuses every program');
     assert.equal(stalls, 0);

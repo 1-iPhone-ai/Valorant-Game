@@ -760,7 +760,10 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
     // ---- step loudness ---------------------------------------------------------------------------------------------
     await t.test("step loudness: every surface step is about as loud as V2.2's enemy step, A-weighted (perceived), not only in RMS", async () => {
         // tests/tools/step-meter.js: each step rendered offline 3 m ahead of a level listener through the HRTF panner, the
-        // mean over 128 noise buffer offsets (each render with its own seeded noise buffer: the same table on every run; 8 renders of the game's page-load noise buffer moved a step by up to 1.5 dB between runs), weighed A (IEC 61672), K (BS.1770) and unweighted. V2.2's step is a low thud
+        // mean over 128 noise buffer offsets (each render with its own seeded noise buffer: the same table on every run; 8 renders of the game's page-load noise buffer moved a step by up to 1.5 dB between runs), weighed A (IEC 61672), K (BS.1770) and unweighted;
+        // each render is made twice, a pass apart, and counted once two copies weigh the same (Chromium's offline HRTF panner
+        // now and then renders one differently: on CI it left V2.2's step, the shared reference, 1.4 and 3.0 dB quieter in
+        // some runs, every surface step unchanged), with the live context suspended meanwhile. V2.2's step is a low thud
         // (most of its energy below 500 Hz) and the surface steps are brighter, so equal RMS would sound louder: the check
         // is A-weighted. The game's frames are held meanwhile (each requestAnimationFrame callback kept and handed back
         // after): the renders need none, and SwiftShader's would take the CPU the offline audio rendering needs
@@ -769,6 +772,13 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
             __identity(true);
             const raf = window.requestAnimationFrame, held = [];
             window.requestAnimationFrame = (cb) => { held.push(cb); return 0; };
+            // the live context is suspended meanwhile: its audio thread then runs no HRTF panner next to the offline renders
+            // (the HRTF database is shared per sample rate); resumed after
+            const live = soundFX.ctx, wasRunning = !!live && live.state === 'running';
+            const settle = (p) => Promise.race([p.catch(() => {}), new Promise((res) => setTimeout(res, 2000))]);
+            if (wasRunning) await settle(live.suspend());
+            const s0 = { renders: window.__meter.stats.renders, redone: window.__meter.stats.redone };
+            const c0 = camera.position.clone();   // reported: how far the camera moved while the table was measured
             try {
                 const M = window.__meter, n = 128, out = { rows: [] }, db = (x, ref) => +(10 * Math.log10(x / ref)).toFixed(2);
                 const pairs = [];
@@ -779,11 +789,17 @@ test('agent sound: palettes, motifs, stings, positional cues, surface steps, pre
                     out.rows.push({ surf: sf, foot: fw, a: db(e.a, ref.a), k: db(e.k, ref.k), plain: db(e.plain, ref.plain) });
                 }
                 out.rate = soundFX.ctx.sampleRate;
+                out.renders = window.__meter.stats.renders - s0.renders;
+                out.redone = window.__meter.stats.redone - s0.redone;
+                out.moved = +camera.position.distanceTo(c0).toFixed(3);
                 return out;
-            } finally { window.requestAnimationFrame = raf; for (const cb of held) raf(cb); }
+            } finally {
+                if (wasRunning) await settle(live.resume());
+                window.requestAnimationFrame = raf; for (const cb of held) raf(cb);
+            }
         });
         await frames(2);
-        console.log(`# STEPLEVELS vs V2.2's enemy step at ${r.rate} Hz, dB A / K / unweighted: ` + r.rows.map((x) => `${x.surf}/${x.foot} ${x.a} / ${x.k} / ${x.plain}`).join('; '));
+        console.log(`# STEPLEVELS vs V2.2's enemy step at ${r.rate} Hz (${r.renders} renders, ${r.redone} whose two copies differed and were rendered again; the camera moved ${r.moved} m meanwhile), dB A / K / unweighted: ` + r.rows.map((x) => `${x.surf}/${x.foot} ${x.a} / ${x.k} / ${x.plain}`).join('; '));
         assert.equal(r.rows.length, 35, 'every surface x footwear step (7 x 5)');
         for (const x of r.rows) {
             assert.ok(Math.abs(x.a) <= 2, `${x.surf}/${x.foot}: ${x.a} dB(A) from V2.2's step (within 2)`);

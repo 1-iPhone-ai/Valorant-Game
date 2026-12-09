@@ -20,7 +20,18 @@
 //   energy(fn, n, seconds)   weigh(render(seconds, fn, u)) averaged over n noise offsets u = (i + 0.5) / n (the mean
 //                            over where the noise buffer is read, so one render's segment does not decide the level),
 //                            render i with the seeded noise buffer i + 1 in place of the game's (Math.random-filled once per
-//                            page load): the mean is over the buffer's content too, and the same on every run
+//                            page load): the mean is over the buffer's content too, and the same on every run. Every render
+//                            is confirmed: the n renders are made twice, in two passes, and a render counts once two of its
+//                            copies weigh the same (within 1e-5 in each weighting; a third and later copy while they
+//                            differ; an error after 8). The graph and its inputs are fixed, so the copies should agree, but
+//                            Chromium's offline HRTF panner does not always render them alike: a quantum whose panner misses
+//                            one of its try-locks (its own, the listener's, or the HRTF database's, which every context at
+//                            that sample rate shares, the game's live one too) is zeroed or panned without the HRTF, and the
+//                            convolution carries that into the quanta after. Locally about one render in a few hundred came
+//                            out different; on CI some runs' step table had V2.2's step (the shared reference, measured
+//                            first) 1.4 and 3.0 dB quieter, with every surface step unchanged to 0.01 dB
+//   stats                    { renders, redone }: renders made by energy() since install, and renders whose first two
+//                            copies differed (reported by the step-loudness test)
 //   step(surf, foot, n)      energy of an enemy step 3 m ahead of the listener (level) at y 0.1 (inside soundFX.at, HRTF):
 //                            V2.2's (surf null: enemyStep()) or the surface x footwear recipe V23.audio.state.step
 //                            builds (what surfAt returns there)
@@ -127,11 +138,28 @@ function install() {
         const buf = await off.startRendering();
         return [buf.getChannelData(0), buf.getChannelData(1)];
     }
+    const stats = { renders: 0, redone: 0 };
+    // two renders' weighed energies agree: within 1e-5 of each other in every weighting (0.00004 dB; a render's float
+    // rounding can differ between rendering threads, far below that, while a spoiled quantum moves it by more)
+    const agree = (x, y) => ['plain', 'a', 'k'].every((m) => Math.abs(x[m] - y[m]) <= 1e-5 * Math.max(Math.abs(x[m]), Math.abs(y[m])));
     async function energy(fn, n, seconds) {
-        const N = Math.max(1, n || 16), rate = soundFX.ctx.sampleRate, acc = { plain: 0, a: 0, k: 0 };
+        const N = Math.max(1, n || 16), rate = soundFX.ctx.sampleRate, acc = { plain: 0, a: 0, k: 0 }, s = seconds || 0.5;
+        const one = async (i) => { stats.renders++; return weigh(await render(s, fn, (i + 0.5) / N, i + 1), rate); };
+        // the first pass, then each render again (a pass apart, so a spoiled stretch of time does not spoil both copies)
+        const first = [];
+        for (let i = 0; i < N; i++) first.push(await one(i));
         for (let i = 0; i < N; i++) {
-            const w = weigh(await render(seconds || 0.5, fn, (i + 0.5) / N, i + 1), rate);
-            acc.plain += w.plain / N; acc.a += w.a / N; acc.k += w.k / N;
+            const got = [first[i]];
+            let ok = null;
+            for (;;) {
+                const again = await one(i);
+                ok = got.find((x) => agree(x, again)) || null;
+                if (ok) break;
+                if (got.length === 1) stats.redone++;
+                got.push(again);
+                if (got.length >= 8) throw new Error(`step-meter: render ${i} of ${N} gave ${got.length} different levels: ` + got.map((x) => x.plain.toExponential(6)).join(' '));
+            }
+            acc.plain += ok.plain / N; acc.a += ok.a / N; acc.k += ok.k / N;
         }
         return acc;
     }
@@ -140,8 +168,13 @@ function install() {
         const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), h = Math.hypot(f.x, f.z);
         return h > 1e-6 ? [f.x / h, f.z / h] : [0, -1];
     }
+    // the listener's pose for the step being measured: ahead() and level() read the same snapshot, so a camera that moves
+    // during a measurement (a respawn or round reset on a slow runner) cannot move the listener away from a step placed
+    // from where the camera was; CI once had V2.2's step, the first one measured, about 3 dB quieter in every render
+    let pose = null;
+    const snap = () => ({ x: camera.position.x, z: camera.position.z, f: heading() });
     function level(L) {
-        const p = camera.position, f = heading(), set = (prm, v) => { prm.value = v; };
+        const q = pose || snap(), p = { x: q.x, z: q.z }, f = q.f, set = (prm, v) => { prm.value = v; };
         if (L.positionX) {
             set(L.positionX, p.x); set(L.positionY, 1.6); set(L.positionZ, p.z);
             set(L.forwardX, f[0]); set(L.forwardY, 0); set(L.forwardZ, f[1]);
@@ -149,12 +182,15 @@ function install() {
         } else { L.setPosition(p.x, 1.6, p.z); L.setOrientation(f[0], 0, f[1], 0, 1, 0); }
     }
     function ahead(d) {
-        const f = heading();
-        return [camera.position.x + f[0] * d, camera.position.z + f[1] * d];
+        const q = pose || snap();
+        return [q.x + q.f[0] * d, q.z + q.f[1] * d];
     }
-    function step(surf, foot, n) {
-        const p = ahead(3), kind = surf ? V23.audio.state.step(surf, foot) : null;
-        return energy(() => soundFX.at(p[0], 0.1, p[1], () => soundFX.enemyStep(kind)), n, 0.35);   // the longest step (a metal ring) ends by 0.2 s
+    async function step(surf, foot, n) {
+        pose = snap();
+        try {
+            const p = ahead(3), kind = surf ? V23.audio.state.step(surf, foot) : null;
+            return await energy(() => soundFX.at(p[0], 0.1, p[1], () => soundFX.enemyStep(kind)), n, 0.35);   // the longest step (a metal ring) ends by 0.2 s
+        } finally { pose = null; }
     }
     async function table(n) {
         const ref = await step(null, null, n), rows = [], db = (x, r) => +(10 * Math.log10(x / r)).toFixed(2);
@@ -164,7 +200,7 @@ function install() {
         }
         return { ref, rows };
     }
-    window.__meter = { render, weigh, energy, step, table, ahead };
+    window.__meter = { render, weigh, energy, step, table, ahead, stats };
     return true;
 }
 

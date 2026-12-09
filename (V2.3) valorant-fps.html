@@ -54453,9 +54453,11 @@
                 const distC = this.spikeSites.C ? Math.hypot(px - this.spikeSiteCPos.x, pz - this.spikeSiteCPos.z) : Infinity;
                 const nearSiteKey = distA <= this.spikeSiteRadius ? 'A' : (distB <= this.spikeSiteRadius ? 'B' : (distC <= this.spikeSiteRadius ? 'C' : null));
 
-                if (this.spikeBeaconRing) this.spikeBeaconRing.rotation.z += delta * 0.45;
-                if (this.spikeBeaconRingB) this.spikeBeaconRingB.rotation.z -= delta * 0.45;
-                if (this.spikeBeaconRingC && this.spikeSites.C) this.spikeBeaconRingC.rotation.z += delta * 0.45;   // V2.1
+                // V2.3: the ring's geometry lies flat (rotateX at build), so it spins about the vertical axis; V2.2 turned it
+                // about z, which tipped it up into a standing hoop as tall as its 5.3 m radius
+                if (this.spikeBeaconRing) this.spikeBeaconRing.rotation.y += delta * 0.45;
+                if (this.spikeBeaconRingB) this.spikeBeaconRingB.rotation.y -= delta * 0.45;
+                if (this.spikeBeaconRingC && this.spikeSites.C) this.spikeBeaconRingC.rotation.y += delta * 0.45;   // V2.1
 
                 // 1. Unplanted / Planting State (Wave Mode: Plant at Site A or Site B)
                 if ((game.gameMode === 'wave' || (game.gameMode === 'match' && matchMode.canPlayerPlant())) && (this.spikeState === 'unplanted' || this.spikeState === 'planting')) {
