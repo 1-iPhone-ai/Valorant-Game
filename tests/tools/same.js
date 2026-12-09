@@ -149,7 +149,7 @@ const DRIVER = () => {
     // hazard reset below; with it there is none, with or without the hazard reset. window.__preClocks counts the bots
     // whose nextAbilityAt each reset found set ([DRIVER()'s, the first scenario's]: the log's preClocks).
     // V2.3 (E11g, the coordinator's ruling): and the bots' hazards those frames left (tacticalDirector.botHazardsPool, the
-    // same pool in both builds; V2.3's entries 6-9 included), ended (inUse false, its group hidden) with their times and
+    // same pool in both builds; V2.3's entries 6-9 included once agent mode built them), ended (inUse false, its group hidden) with their times and
     // detonated flag cleared, in every entry, the same way in both builds. A guard, not the flake's cause: a pre-driver
     // hazard's endTime is on the real clock, so updateBotAbilities would end it at the first driven step in either build
     // (none has been found in use: preHazards 0/0 in every run so far). (window.__preHazards counts the ones it found in
