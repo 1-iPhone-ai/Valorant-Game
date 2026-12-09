@@ -140,7 +140,7 @@ test('1. the stage in the main menu; Agent Select swaps the model in the same fr
         const lights = []; root.traverse((o) => { if (o.isLight) lights.push(o.type + (o.castShadow ? '+shadow' : '')); });
         const s = V23.stage._state();
         return { visible: sc.visible, ownScene: root.isScene && root !== scene && root !== viewmodelScene, lights: lights.sort(), fog: root.fog, env: root.environment === scene.environment,
-            figureIn: mainMenu.figure.children.length === 1, figureAgent: s.figAgent, active: game.activeAgent, ctx: s.ctx, v22Kept: s.v22Kept,
+            figureIn: mainMenu.figure.children.length === 1, figureAgent: s.figAgent, active: game.activeAgent, ctx: s.ctx, v22Made: s.v22Made,
             tag: document.getElementById('mm-agent-name').textContent, rect: s.rect, cell: (() => { const r = document.getElementById('mm-stage').getBoundingClientRect(); return [r.width, r.height]; })() };
     });
     assert.equal(m.visible, true, 'mainMenu.showcase (the stage root) shown with the menu');
@@ -150,7 +150,8 @@ test('1. the stage in the main menu; Agent Select swaps the model in the same fr
     assert.ok(m.env, 'environment = scene.environment');
     assert.equal(m.figureAgent, m.active, 'the menu shows the active agent');
     assert.ok(m.figureIn, 'mainMenu.figure holds the figure');
-    assert.ok(m.v22Kept, "V2.2's soldier constructed (the boot's Math.random stream) and set aside");
+    // V2.3 (memory): the stage keeps no reference to it, only that it was made and taken out of the scene
+    assert.equal(m.v22Made, true, "V2.2's soldier constructed (the boot's Math.random stream) and set aside");
     assert.equal(m.tag, AGENT_NAME(m.active), 'the menu tag names it');
     assert.ok(m.rect.ok && Math.abs(m.rect.w - m.cell[0]) <= 2 && Math.abs(m.rect.h - m.cell[1]) <= 2, `the pass's rect is the cell (${JSON.stringify(m.rect)} vs ${m.cell})`);
     const [programs, watermark, stalls] = await programState(page);
