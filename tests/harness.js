@@ -71,6 +71,9 @@ async function boot(options = {}) {
         const f0 = await page.evaluate(() => frameIndex);
         await page.waitForFunction(([f0, n]) => frameIndex >= f0 + n, [f0, n], { timeout: 120000, polling: 20 });
     };
+    // GAME_SETTINGS (JSON, optional): settings put in place before the test runs, e.g. '{"aiSquad":"off"}' to run the
+    // V2.4.1 round tests against V2.5 with its Squad AI switched off
+    if (process.env.GAME_SETTINGS) await page.evaluate((s) => Object.assign(game.userSettings, s), JSON.parse(process.env.GAME_SETTINGS));
     const quality = options.quality === undefined ? 'medium' : options.quality;
     if (quality) {
         // Manual quality stops the Auto controller from switching profiles mid-test
