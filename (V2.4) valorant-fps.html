@@ -8232,7 +8232,7 @@
             // Math.random for uuids) and on the shared PMREM generator, whose blur targets keep traces of earlier builds
             // (so a later build matches V2.3's only if the generator saw the same ones). That texture is kept, and used
             // whenever V2.3's environment is the one wanted (the world off again: V2.3's exact picture). A build only the
-            // V2.4 sky needs is world work: on the world's own stream and its own generator.
+            // V2.4 sky needs is world work: on the world's own stream, with its own rig and generator.
             const sky23 = V24.world ? V24.world.v23Sky(skyHex) : skyHex;
             const key23 = [sky23, groundHex, accentA, accentB, look.env, sunHex].join(':');
             const v23Builds = key23 !== envBuilder.key23;
@@ -8244,9 +8244,24 @@
                 if (v23Builds) envBuilder.tex23 = buildEnvironment(sky23, groundHex, accentA, accentB, look.env, sunHex);
                 if (key === key23) scene.environment = envBuilder.tex23;
                 else scene.environment = V24.world.quiet(() => {
-                    const shared = envBuilder.pmrem;
-                    envBuilder.pmrem = envBuilder.pmrem24 || (envBuilder.pmrem24 = new THREE.PMREMGenerator(renderer));
-                    try { return buildEnvironment(envHex, groundHex, accentA, accentB, look.env, sunHex); } finally { envBuilder.pmrem = shared; }
+                    // its own rig (scene, sky sphere, panels, generator): three.js uploads a geometry once per frame here
+                    // (info.autoReset is off), so a second build on the shared sphere in the same frame would still
+                    // draw the first build's sky colours. A second own build in one frame gets a fresh sphere
+                    const shared = { scene: envBuilder.scene, sky: envBuilder.sky, panels: envBuilder.panels, pmrem: envBuilder.pmrem };
+                    const own = envBuilder.own;
+                    if (own && own.frame === renderer.info.render.frame) {
+                        const g = own.sky.geometry;
+                        own.sky.geometry = g.clone();
+                        g.dispose();
+                    }
+                    envBuilder.scene = own ? own.scene : null;
+                    envBuilder.sky = own ? own.sky : null;
+                    envBuilder.panels = own ? own.panels : null;
+                    envBuilder.pmrem = own ? own.pmrem : null;
+                    try { return buildEnvironment(envHex, groundHex, accentA, accentB, look.env, sunHex); } finally {
+                        envBuilder.own = { scene: envBuilder.scene, sky: envBuilder.sky, panels: envBuilder.panels, pmrem: envBuilder.pmrem, frame: renderer.info.render.frame };
+                        Object.assign(envBuilder, shared);
+                    }
                 });
                 // the old ones go, never the V2.3 environment still kept
                 if (prev23 && prev23 !== envBuilder.tex23 && prev23 !== prev) prev23.dispose();

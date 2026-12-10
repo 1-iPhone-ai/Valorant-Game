@@ -83,10 +83,10 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
     // mirrored. (The scene's own diff alone is not enough: it is the mean of a mix towards whatever is mirrored, so it
     // shrinks or flips sign when the floor itself is lit brighter, as by V2.3's Ascent light pool in front of this spot,
     // and its absolute value passes even when the pass draws nothing but the clear colour.)
-    // V2.4: measured on V2.3's floor (World Materials off: the polished tiles this threshold was set on), then on V2.4's
-    // floor (Ascent's cobbles: brighter and rougher, so the same panel brightens it less; wet, they turn glossy)
-    const measure = (mats) => evaluate((mats) => {
-        if (typeof V24 !== 'undefined' && V24.world) { game.userSettings.worldMaterials = mats; V24.world.applySettings(); }
+    // V2.4: measured on V2.3's picture (World Detail off: the polished tiles and sky this threshold was set on), then on
+    // V2.4's (Ascent's cobbles: brighter and rougher, so the same panel brightens them less; wet, they turn glossy)
+    const measure = (detail) => evaluate((detail) => {
+        if (typeof V24 !== 'undefined' && V24.world) { game.userSettings.worldDetail = detail; V24.world.applySettings(); }
         const rain = [weatherFX.mesh, weatherFX.splash].map((m) => m.material.uniforms.uTime), times = [weatherSurf.uWTime.value].concat(rain.map((u) => u.value));
         weatherSurf.uWTime.value = 0; rain.forEach((u) => { u.value = 0; });
         const diff = () => {
@@ -106,11 +106,11 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
         weatherSurf.uWTime.value = times[0]; rain.forEach((u, i) => { u.value = times[i + 1]; });
         reflectFX.render();
         return out;
-    }, mats);
+    }, detail);
     const refl = await measure('off');
     assert.ok(Math.abs(refl.scene) > 0.5, `reflection changes the floor (${refl.scene})`);
     assert.ok(refl.panel > 1, `a bright panel is mirrored in the floor (${refl.panel})`);
-    const refl24 = await measure('on');
+    const refl24 = await measure('auto');
     assert.ok(refl24.panel > 0.5, `V2.4: the panel is mirrored in Ascent's wet cobbles too (${refl24.panel})`);
     // The spike-site beacon rings spin flat on the floor (V2.2 turned them about z, tipping each up into a standing hoop)
     const ring0 = await evaluate(() => [tacticalDirector.spikeBeaconRing, tacticalDirector.spikeBeaconRingB].map((r) => r.rotation.y));
