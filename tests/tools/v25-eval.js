@@ -2,7 +2,10 @@
 // V2.5 Squad AI evaluation: seeded AI-against-AI matches (Squad AI 'spectate') played to the end on the fast
 // simulation (no drawing). Each run records what the AI's own telemetry counted. Nothing here is estimated.
 //
-//   node tests/tools/v25-eval.js --runs "ascent:advanced/advanced:1,bind:expert/beginner:2" --out /path/eval.json
+//   node tests/tools/v25-eval.js --runs "ascent:advanced/advanced:1,bind:expert/beginner:2" --out /path/eval.json [--swap]
+//
+// --swap: BLUE defends the first half (the game always has your side attack first; this test-only switch tells a
+// difference between the squads from one between the halves)
 //
 // A run is map:blueTier/redTier:seed. The two tiers may differ (a developer override, for the tier matrix);
 // in play, both teams use the one setting.
@@ -17,6 +20,7 @@ const runs = arg('runs', 'ascent:advanced/advanced:1').split(',').map((r) => {
 });
 const out = arg('out', null);
 const file = arg('file', '(V2.5) valorant-fps.html');
+const swap = process.argv.includes('--swap');
 
 (async () => {
     const results = [];
@@ -24,13 +28,14 @@ const file = arg('file', '(V2.5) valorant-fps.html');
         const t0 = Date.now();
         const { errors, evaluate } = await boot({ quality: 'low', file });
         await evaluate((r) => {
+            if (r.swap) { const f = matchMode.sideForRound; matchMode.sideForRound = function (n) { const s = f.call(this, n); return n > this.cfg.halfRounds * 2 ? s : (s === 'attack' ? 'defend' : 'attack'); }; }
             if (game.mapPreset !== r.map) tacticalDirector.cycleMapPreset(r.map);
             game.userSettings.aiSquad = 'spectate';
             V25.ai.dev.setSeed(r.seed);
             V25.ai.dev.tiers(r.blue === r.red ? null : { blue: r.blue, red: r.red });
             game.userSettings.aiSkill = r.blue;
             tacticalDirector.setGameMode('match');
-        }, r);
+        }, Object.assign({ swap }, r));
         let guard = 0, phase = '';
         while (guard++ < 500) {
             phase = await evaluate(() => { V25.ai.dev.fast(10000); return matchMode.phase; });
