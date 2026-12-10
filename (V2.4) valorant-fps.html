@@ -81248,7 +81248,20 @@
             W.onMapBuilt = function () {
                 if (!W.ready) return;
                 quiet(rebuild);
-                if (W.on && typeof settingsManager !== 'undefined' && settingsManager.applyAtmosphereTheme && typeof game !== 'undefined' && game.mapPreset) quiet(() => settingsManager.applyAtmosphereTheme());
+                // The new map's own sky and haze. V2.3 switches maps without its theme: the weather layer's map-change
+                // refresh (next frame) puts back the sky it had stored, and re-lights the scene with it. Here the stored sky
+                // becomes this map's (so that refresh shows it), and the environment map's V2.3 key keeps naming the sky
+                // V2.3 would show then; so the game's random numbers are drawn as V2.3 draws them (calling the full theme
+                // here made Bind's bots play differently)
+                if (W.on && typeof game !== 'undefined' && game.mapPreset) {
+                    const us = game.userSettings || {};
+                    quiet(() => {
+                        const wf = typeof weatherFX !== 'undefined' && weatherFX._base ? weatherFX : null;
+                        const shown23 = wf ? W.v23Sky(wf._base.bg.getHex()) : null;
+                        atmosphere(us.atmosphereMode || 'daylight', us.drawDistance || 80);
+                        if (W.ovr && wf) { W.ovr.base = shown23; wf._capture(); }
+                    });
+                }
             };
             W.applySettings = function () { if (W.ready) { apply(); if (typeof settingsManager !== 'undefined' && settingsManager.applyAtmosphereTheme && typeof game !== 'undefined' && game.mapPreset) quiet(() => settingsManager.applyAtmosphereTheme()); } };
             W.onQuality = function () { if (W.ready) apply(); };
