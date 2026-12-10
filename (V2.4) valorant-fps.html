@@ -8227,18 +8227,30 @@
             // V2.4: a bright daytime sky is held to V2.3's range for the environment map (V2.3's own skies pass unchanged)
             const envHex = V24.world ? V24.world.envSky(skyHex) : skyHex;
             const key = [envHex, groundHex, accentA, accentB, look.env, sunHex].join(':');
-            // V2.4: the key V2.3 would have (its own sky colour, under the map's V2.4 sky). A build V2.3 would make now
-            // is made on the game's random stream as V2.3 makes it (three.js draws Math.random for uuids); one only the
-            // V2.4 sky needs is world work, on the world's own stream. With the world off both keys are V2.3's.
-            const key23 = V24.world ? [V24.world.v23Sky(skyHex), groundHex, accentA, accentB, look.env, sunHex].join(':') : key;
+            // V2.4: the key V2.3 would have (its own sky colour, under the map's V2.4 sky). Whenever V2.3 would build an
+            // environment, the same build is made here, as V2.3 makes it: on the game's random stream (three.js draws
+            // Math.random for uuids) and on the shared PMREM generator, whose blur targets keep traces of earlier builds
+            // (so a later build matches V2.3's only if the generator saw the same ones). That texture is kept, and used
+            // whenever V2.3's environment is the one wanted (the world off again: V2.3's exact picture). A build only the
+            // V2.4 sky needs is world work: on the world's own stream and its own generator.
+            const sky23 = V24.world ? V24.world.v23Sky(skyHex) : skyHex;
+            const key23 = [sky23, groundHex, accentA, accentB, look.env, sunHex].join(':');
             const v23Builds = key23 !== envBuilder.key23;
             envBuilder.key23 = key23;
             if (key !== envBuilder.key || v23Builds) {
                 envBuilder.key = key;
                 // (the previous standard environment: Ultra Realism may be showing its own)
-                const old = envBuilder.texture || scene.environment;
-                scene.environment = v23Builds ? buildEnvironment(envHex, groundHex, accentA, accentB, look.env, sunHex)
-                    : V24.world.quiet(() => buildEnvironment(envHex, groundHex, accentA, accentB, look.env, sunHex));
+                const prev = envBuilder.texture || scene.environment, prev23 = envBuilder.tex23;
+                if (v23Builds) envBuilder.tex23 = buildEnvironment(sky23, groundHex, accentA, accentB, look.env, sunHex);
+                if (key === key23) scene.environment = envBuilder.tex23;
+                else scene.environment = V24.world.quiet(() => {
+                    const shared = envBuilder.pmrem;
+                    envBuilder.pmrem = envBuilder.pmrem24 || (envBuilder.pmrem24 = new THREE.PMREMGenerator(renderer));
+                    try { return buildEnvironment(envHex, groundHex, accentA, accentB, look.env, sunHex); } finally { envBuilder.pmrem = shared; }
+                });
+                // the old ones go, never the V2.3 environment still kept
+                if (prev23 && prev23 !== envBuilder.tex23 && prev23 !== prev) prev23.dispose();
+                const old = prev === envBuilder.tex23 ? null : prev;
                 envBuilder.texture = scene.environment;
                 if (old) old.dispose();
             }
