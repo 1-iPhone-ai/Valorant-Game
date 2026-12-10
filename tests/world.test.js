@@ -80,6 +80,19 @@ test('levels, switches, atmospheres and qualities change the world without compi
     await set('worldDistance', 'near');
     assert.ok(await page.evaluate(() => V24.world.meshes.world.geometry.drawRange.start) > before, 'Near skips the far vista');
     await set('worldDistance', 'far');
+    // World Animation: the world clock runs (sway, water, fans, clouds); off, it stops and the sway goes to zero
+    const clock = () => page.evaluate(() => ({ t: V24U.uV24T.value, wind: V24U.uV24Wind.value.x, drift: V24.world.sky.material.uniforms.uDrift.value }));
+    let c0 = await clock();
+    await frames(6);
+    let c1 = await clock();
+    assert.ok(c1.t !== c0.t && c1.wind > 0 && c1.drift > 0, `World Animation on: the clock runs ${JSON.stringify([c0, c1])}`);
+    await set('worldAnim', 'off');
+    await frames(2);
+    c0 = await clock();
+    await frames(6);
+    c1 = await clock();
+    assert.ok(c1.t === c0.t && c1.wind === 0 && c1.drift === 0, `World Animation off: everything still ${JSON.stringify([c0, c1])}`);
+    await set('worldAnim', 'on');
     // Atmospheres: every mode, no compiles; Competitive keeps V2.3's sky colour (no V2.4 look)
     for (const m of ['daylight', 'morning', 'afternoon', 'sunset', 'dawn', 'night', 'competitive', 'daylight']) {
         await page.evaluate((m) => { game.userSettings.atmosphereMode = m; settingsManager.applyAtmosphereTheme(); }, m);
