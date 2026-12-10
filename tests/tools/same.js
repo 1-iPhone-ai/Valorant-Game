@@ -29,7 +29,8 @@
 // Every snapshot holds you, the bots, the wingmen, the ability items, the bots' hazards, the spike, the mode, the
 // replay director (clip, time, pending, queue, ghost) and the death recap's rows.
 // --profile defaults: each build as it boots. --profile off: the V2.3 settings off where a build has them
-//   (agentIdentity 'off', weaponAnims 'classic', botUtility 'classic') and V23.arena.enabled false.
+//   (agentIdentity 'off', weaponAnims 'classic', botUtility 'classic') and V23.arena.enabled false; V2.4: worldDetail and
+//   worldAudio 'off' (the World & Environment block).
 //   Without --profile, 'views' runs with 'off' (design 17.3: views compare the identity-off picture, which is V2.2's)
 //   and the other parts with 'defaults'. An explicit --profile defaults for views is honoured, with a warning: from
 //   WP11 on, Ascent's views differ there by design.
@@ -397,6 +398,10 @@ const PROFILE_OFF = () => {
         if (V23.arena) { V23.arena.enabled = false; changed.push('V23.arena.enabled=false'); }
         if (V23.core && V23.core.applySettings) V23.core.applySettings(u, null);
     }
+    // V2.4: the World & Environment block off (World Detail and World Audio), where this build has it
+    set('worldDetail', 'off');
+    set('worldAudio', 'off');
+    if (typeof V24 !== 'undefined' && V24.world && V24.world.applySettings) V24.world.applySettings();
     if (typeof settingsManager !== 'undefined' && settingsManager.syncAllUI) settingsManager.syncAllUI();
     return changed;
 };
