@@ -44,7 +44,7 @@ test('adaptive world detail: off by default; on AUTO it steps down after 3 slow 
 });
 
 test('contact shadows and decor shadow casters by level; ambience info', { timeout: 240000 }, async () => {
-    const { errors, frames, evaluate } = await boot({ quality: 'high', file: FILE });
+    const { page, errors, frames, evaluate } = await boot({ quality: 'high', file: FILE });
     const at = async (lvl) => {
         await evaluate((l) => { game.userSettings.worldDetail = l; V24.world.applySettings(); }, lvl);
         await frames(3);
@@ -58,6 +58,9 @@ test('contact shadows and decor shadow casters by level; ambience info', { timeo
     assert.equal(high.ao, true); assert.equal(med.ao, true); assert.equal(low.ao, false);
     assert.ok(high.worldc || high.vegc, 'High: decor casts sun shadows');
     assert.equal(med.worldc || med.vegc, false, 'Medium: no decor shadow casters');
+    // the ambience is off by default (Settings: Ambience); switched on, the world's voices build
+    await evaluate(() => { game.userSettings.ambienceEnabled = true; game.userSettings.ambienceVolume = 80; });
+    await page.waitForFunction(() => V24.world.audioInfo().built, null, { timeout: 60000, polling: 100 });
     const a = await evaluate(() => V24.world.audioInfo());
     assert.ok(a.built && a.on, 'ambience built');
     assert.ok('enclosure' in a && 'duck' in a && 'pan' in a, 'indoor muffling, ducking and panning reported');
