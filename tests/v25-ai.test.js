@@ -113,10 +113,18 @@ test('fairness: sight needs eyes, a field of view, no walls and no smoke; sounds
 });
 
 test('rounds with you in them: you go down and the team plays on (spectating); a teammate\'s kill is not yours; orders move them', { timeout: 300000 }, async () => {
-    const { errors, frames, evaluate } = await boot({ quality: 'low', file: FILE });
+    const { page, errors, frames, evaluate } = await boot({ quality: 'low', file: FILE });
     await evaluate(() => { V25.ai.dev.setSeed(11); document.getElementById('mode-match-btn').click(); });
     await skipPhase(evaluate);
     await frames(3);
+    // the order keys: L opens the squad orders and Esc closes them; T is still V2.4.1's crosshair ping, not the orders
+    const wheel = () => evaluate(() => document.getElementById('v25-wheel').classList.contains('on'));
+    await page.keyboard.press('KeyT'); await frames(2);
+    assert.equal(await wheel(), false, 'T does not open the squad orders');
+    await page.keyboard.press('KeyL'); await frames(2);
+    assert.equal(await wheel(), true, 'L opens the squad orders');
+    await page.keyboard.press('Escape'); await frames(2);
+    assert.equal(await wheel(), false, 'Esc closes them');
     // an order: follow me, then the teammates close on you (fast simulation, 4 s; the enemies are far)
     const follow = await evaluate(() => {
         const st0 = V25.ai.dev.state(), p = characterController.position;

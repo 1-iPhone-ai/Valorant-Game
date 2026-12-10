@@ -21161,7 +21161,7 @@
                 photoMode.onKey(event, true);
                 return;
             }
-            if (V25.ai && V25.ai.onKey(event)) { event.preventDefault(); return; }   // V2.5: squad orders [T] (or the next teammate while you are down)
+            if (V25.ai && V25.ai.onKey(event)) { event.preventDefault(); return; }   // V2.5: squad orders [L] (or the next teammate while you are down)
             if (event.code === 'KeyJ' && !event.repeat && photoMode.canEnter()) {
                 photoMode.enter();
                 return;
@@ -73973,7 +73973,7 @@
                                 <div><b>WASD</b> Move</div><div><b>Mouse</b> Aim • <b>Left / Right click</b> Shoot / Aim down sights</div>
                                 <div><b>Space</b> Jump (hold: glide; into a ledge: climb) • <b>Ctrl / Z</b> Crouch (while sprinting: slide)</div><div><b>R</b> Reload • <b>Y</b> Inspect • <b>1–4</b> Weapons • <b>V</b> Variants</div>
                                 <div><b>C Q E X</b> Abilities and ultimate</div><div><b>F</b> Plant / defuse • <b>B</b> Buy • <b>G</b> Agents • <b>P</b> Settings • <b>N</b> Spray • <b>J</b> Photo mode</div>
-                                <div><b>F1 / F2 / F3</b> Wave / Range / Retake • <b>F4</b> Maps • <b>T</b> Ping</div><div><b>Esc</b> This menu</div>
+                                <div><b>F1 / F2 / F3</b> Wave / Range / Retake • <b>F4</b> Maps • <b>T</b> Ping • <b>L</b> Squad orders</div><div><b>Esc</b> This menu</div>
                                 <div class="mm-controls-pad"><b>Controller:</b> sticks move and aim • RT shoot • LT aim • A jump • B crouch • X reload • LB / RB / D-pad abilities • Start this menu • hold View: agents</div>
                             </div>
                             <button class="mm-btn mm-back" data-act="back">BACK</button>
@@ -82094,7 +82094,7 @@
         //     force, save), drops for teammates; no free guns;
         //   comms: callouts with real effects (they feed the teammates' blackboard), shown to you as subtle lines for
         //     your team only (never the other team's knowledge);
-        //   your commands (T, then a number): follow, hold, regroup, push, defend, rotate, watch flank, request smoke,
+        //   your commands (L, then a number; T stays the ping): follow, hold, regroup, push, defend, rotate, watch flank, request smoke,
         //     request recon/flash, fall back.
         // Updates are staggered (each bot thinks a few times a second) and bounded; diagnostics are off by default and
         // only ever shown in the developer overlay. With Squad AI off, the round modes are V2.4.1's 1-against-5.
@@ -83594,7 +83594,7 @@
                 camera.position.set(p.x - fx * 2.6, p.y + 2.05, p.z - fz * 2.6);
                 camera.rotation.set(-0.2, a.yaw + Math.PI, 0);
                 S.hud.spec.classList.add('on');
-                S.hud.spec.innerHTML = `SPECTATING <b style="color:${a.team === 'blue' ? '#38f6ff' : '#ff4655'}">${a.name}</b> <span>${(GUNS[a.gun] || GUNS.classic).name} • ${Math.max(0, Math.round(a.kind === 'enemy' ? a.ref.health : a.hp))} HP</span> <i>[T] NEXT</i>`;
+                S.hud.spec.innerHTML = `SPECTATING <b style="color:${a.team === 'blue' ? '#38f6ff' : '#ff4655'}">${a.name}</b> <span>${(GUNS[a.gun] || GUNS.classic).name} • ${Math.max(0, Math.round(a.kind === 'enemy' ? a.ref.health : a.hp))} HP</span> <i>[L] NEXT</i>`;
             }
             function restoreView() {
                 if (S.specOn) { weaponGroup.visible = S.gunWas !== false; S.specOn = false; }
@@ -83637,7 +83637,7 @@
                 const mk = (id) => { const el = document.createElement('div'); el.id = id; root.appendChild(el); return el; };
                 S.hud = { root: mk('v25-hud'), calls: mk('v25-calls'), defuse: mk('v25-defuse'), wheel: mk('v25-wheel'), spec: mk('v25-spec'), diag: mk('v25-diag'), lines: [] };
                 S.hud.root.innerHTML = '<div class="v25-team" data-t="blue"></div><div class="v25-team" data-t="red"></div>';
-                S.hud.wheel.innerHTML = '<h4>SQUAD ORDERS</h4>' + CMDS.map((c) => `<div><kbd>${c.key}</kbd>${c.label}</div>`).join('') + '<small>T or Esc: close • orders last 30 s</small>';
+                S.hud.wheel.innerHTML = '<h4>SQUAD ORDERS</h4>' + CMDS.map((c) => `<div><kbd>${c.key}</kbd>${c.label}</div>`).join('') + '<small>L or Esc: close • orders last 30 s</small>';
             }
             function hudRound() { if (!S.hud) return; S.hud.lines.forEach((l) => l.el.remove()); S.hud.lines = []; S.hud.defuse.textContent = ''; hudTeams(); }
             function hudTeams() {
@@ -83680,7 +83680,7 @@
                     `\nthink ${(S.tel.thinkMs / Math.max(1, S.tel.steps)).toFixed(3)} ms/step • shots ${S.tel.shots} hits ${S.tel.hits} • stuck ${S.tel.stuck} recover ${S.tel.recover}`;
             }
 
-            // ---- your orders (T, then a number) ----------------------------------------------------------------------
+            // ---- your orders (L, then a number; T is still the crosshair ping) ----------------------------------------------------------------------
             const CMDS = [
                 { key: '1', kind: 'follow', label: 'FOLLOW ME' }, { key: '2', kind: 'hold', label: 'HOLD POSITIONS' }, { key: '3', kind: 'regroup', label: 'REGROUP ON ME' },
                 { key: '4', kind: 'push', label: 'PUSH THERE' }, { key: '5', kind: 'defend', label: 'DEFEND THERE' }, { key: '6', kind: 'rotate', label: 'ROTATE' },
@@ -83742,7 +83742,7 @@
                 if (!S.active || !matchMode.active || matchMode.phase === 'over') return false;
                 if (e.target && e.target.tagName === 'INPUT') return false;
                 if (game.settingsOpen || game.buyMenuOpen || game.agentPickerOpen || mainMenu.open) return false;
-                if (e.code === 'KeyT' && !e.repeat) {
+                if (e.code === 'KeyL' && !e.repeat) {
                     if (S.spectator || (matchMode.playerDead && S.spec)) { nextSpec(); return true; }
                     S.wheel = !S.wheel; S.hud.wheel.classList.toggle('on', S.wheel);
                     return true;
