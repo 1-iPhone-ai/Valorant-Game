@@ -82162,7 +82162,7 @@
             const S = {
                 active: false, spectator: false, round: 0, actors: [], blue: [], red: [], byId: {}, nextId: 1,
                 team: { blue: null, red: null }, events: [], hud: null, lastPlayerShot: 0, lastPlayerStep: { x: 0, z: 0, t: 0 },
-                cmd: null, wheel: false, specIdx: 0, diag: false, telemetry: [], tel: { decisions: 0, shots: 0, hits: 0, kills: { blue: 0, red: 0 }, utils: 0, comms: 0, stuck: 0, recover: 0, thinkMs: 0, steps: 0, by: { blue: {}, red: {} } },
+                cmd: null, wheel: false, specIdx: 0, diag: false, telemetry: [], tel: { decisions: 0, shots: 0, hits: 0, kills: { blue: 0, red: 0 }, utils: 0, comms: 0, stuck: 0, recover: 0, stuckAt: [], thinkMs: 0, stepMs: 0, stepMax: 0, steps: 0, by: { blue: {}, red: {} } },
                 adapt: null, rounds: [], matchSeed: 0, budgetMs: 2.5, sensors: [], spike: null, lossStreak: { blue: 0, red: 0 }, lastLoss: { blue: null, red: null }
             };
             const _o = new THREE.Vector3(), _t = new THREE.Vector3(), _v = new THREE.Vector3(), _g = new THREE.Vector3();
@@ -82387,6 +82387,17 @@
                 }
                 return { x, z };
             }
+            // A spot a bot can walk to from (fx, fz): p itself when the walk grid has a route, else the nearest open
+            // floor around it that has one (a spot in a closed pocket would hold a bot against a wall all round)
+            function reachableNear(fx, fz, p) {
+                if (navGrid.routeLength(fx, fz, p.x, p.z) >= 0) return p;
+                for (let k = 1; k <= 24; k++) {
+                    const ang = k * 2.39996, d = 1.2 * Math.sqrt(k) * 1.6;
+                    const q = openNear(p.x + Math.cos(ang) * d, p.z + Math.sin(ang) * d, 0.6);
+                    if (navGrid.routeLength(fx, fz, q.x, q.z) >= 0) return q;
+                }
+                return p;   // no judgement possible (the start itself is off the grid): keep the spot
+            }
             function sitePos(k) { const s = tacticalDirector.spikeSites[k]; return s ? s.pos : { x: 0, z: 0 }; }
             // A staging point on the attackers' side of a site, d metres out, rotated by 'bend' (radians)
             function stagingFor(k, from, d, bend) {
@@ -82521,7 +82532,7 @@
                 S.variant = variant;
                 S.matchSeed = S.devSeed != null ? S.devSeed : ((Date.now() ^ 0x5bd1e995) >>> 0);
                 seed = S.matchSeed | 0;
-                S.round = 0; S.rounds = []; S.lossStreak = { blue: 0, red: 0 }; S.lastLoss = { blue: null, red: null }; S.tel.by = { blue: {}, red: {} };
+                S.round = 0; S.rounds = []; S.lossStreak = { blue: 0, red: 0 }; S.lastLoss = { blue: null, red: null }; S.tel.by = { blue: {}, red: {} }; S.tel.stuckAt = [];
                 S.adapt = { sites: { blue: {}, red: {} }, fails: { blue: {}, red: {} }, rushes: { blue: 0, red: 0 } };
                 S.team.blue = newBoard('blue'); S.team.red = newBoard('red');
                 const mine = playerAgent();
@@ -82740,7 +82751,7 @@
                     if (planted) {
                         if (B.phase !== 'retake' && B.phase !== 'retakeGo') { B.phase = 'retake'; B.phaseAt = now; for (const a of bots) a.hold = null; }
                         if (B.phase === 'retake') {
-                            const gp = B.gather || (B.gather = stagingFor(td.activeSpikeSiteKey, spawnOf(team), 17, 0));
+                            const sp0 = spawnOf(team), gp = B.gather || (B.gather = reachableNear(sp0.x, sp0.z, stagingFor(td.activeSpikeSiteKey, sp0, 17, 0)));
                             const there = bots.filter((a) => d2(posOf(a).x, posOf(a).z, gp.x, gp.z) < 5).length;
                             const left = spikeTimeLeft(now);
                             if (there >= Math.min(2, bots.length) || now - B.phaseAt > 9000 || left < (td.enemyDefuseDurationSec * 1000 + 9000)) {
@@ -82776,7 +82787,7 @@
             }
             function holdAt(a, key, make) {
                 // a remembered spot for this purpose (so a bot does not dither between two)
-                if (!a.hold || a.hold.key !== key) { const p = make(); a.hold = { key, x: p.x, z: p.z }; }
+                if (!a.hold || a.hold.key !== key) { const me = posOf(a), p = reachableNear(me.x, me.z, make()); a.hold = { key, x: p.x, z: p.z }; }
                 return a.hold;
             }
             // A spot r metres from (cx, cz), in the half toward 'toward', that can see (cx, cz)
@@ -83028,7 +83039,7 @@
                 // stuck: wanting to move, barely moving, for 1.5 s: plan the route again; 4 s: step to open floor
                 if (a.goal && a.pace !== 'hold' && d2(q.x, q.z, a.goal.x, a.goal.z) > 1.5 && moved < 0.25 * dt) {
                     a.stuckT += dt;
-                    if (a.stuckT > 1.5 && a.stuckT - dt <= 1.5) { const nav = a.kind === 'enemy' ? a.ref : a.path; nav.navReplanAt = 0; nav.navLen = 0; S.tel.stuck++; }
+                    if (a.stuckT > 1.5 && a.stuckT - dt <= 1.5) { const nav = a.kind === 'enemy' ? a.ref : a.path; nav.navReplanAt = 0; nav.navLen = 0; S.tel.stuck++; if (S.tel.stuckAt.length < 40) S.tel.stuckAt.push([a.team[0], a.task, +q.x.toFixed(1), +q.z.toFixed(1), +a.goal.x.toFixed(1), +a.goal.z.toFixed(1)]); }
                     if (a.stuckT > 4) { const s = openNear(q.x + (rnd() - 0.5) * 3, q.z + (rnd() - 0.5) * 3, 0.6); q.x = s.x; q.z = s.z; a.stuckT = 0; a.hold = null; S.tel.recover++; }
                 } else a.stuckT = Math.max(0, a.stuckT - dt * 2);
                 // the figure
@@ -83506,6 +83517,7 @@
                 const now = performance.now();
                 if (matchMode.phase !== 'live') { S.liveAt = 0; return; }
                 if (!S.liveAt) S.liveAt = now;
+                const tS = performance.now();
                 for (let i = pending.length - 1; i >= 0; i--) if (pending[i].at <= now) { const f = pending[i].fn; pending.splice(i, 1); f(); }
                 deliver(now);
                 boardTick(S.team.blue, now); boardTick(S.team.red, now);
@@ -83530,6 +83542,8 @@
                 spikeStep(dt, now);
                 checkRoundEnd(now);
                 S.tel.steps++;
+                const ds = performance.now() - tS;   // the whole step (perception, thinking, movement, fire, spike)
+                S.tel.stepMs += ds; if (ds > S.tel.stepMax) S.tel.stepMax = ds;
             }
 
             // ---- each frame: name plates, the fallen, spectating, the HUD ---------------------------------------------

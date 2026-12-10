@@ -55,7 +55,7 @@ const swap = process.argv.includes('--swap');
         console.log(`${r.map} ${r.blue}/${r.red} seed ${r.seed}: ${phase} BLUE ${res.blue} - ${res.red} RED in ${res.rounds.length} rounds; ` +
             `kills ${tl.kills.blue}/${tl.kills.red}, hits ${tl.hits}/${tl.shots} (${(100 * tl.hits / Math.max(1, tl.shots)).toFixed(1)}%), ` +
             `plants ${res.rounds.filter((x) => x.planted).length}, utils ${tl.utils}, flash hits ${tl.flashHits || 0}, comms ${tl.comms}, ` +
-            `stuck ${tl.stuck}, recover ${tl.recover}, think ${(tl.thinkMs / Math.max(1, tl.steps)).toFixed(3)} ms/step, deferred ${tl.deferred || 0}, ` +
+            `stuck ${tl.stuck}, recover ${tl.recover}, think ${(tl.thinkMs / Math.max(1, tl.steps)).toFixed(3)} ms/step, step ${((tl.stepMs || 0) / Math.max(1, tl.steps)).toFixed(3)} ms (max ${(tl.stepMax || 0).toFixed(1)}), deferred ${tl.deferred || 0}, ` +
             `errors ${errors.length}, ${res.wallS} s`);
         if (out) fs.writeFileSync(out, JSON.stringify(results, null, 1));
     }
