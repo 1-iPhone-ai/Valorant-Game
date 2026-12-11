@@ -213,15 +213,25 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         // from here it builds the agent you switched to (and the queue after it) on its per-frame budget; those builds
         // are counted apart, and everything else (the replay itself) must build and upload nothing until the clip runs
         const realStep = V23.core.stagedStep;
-        window.__staged = { builds: 0, uploads: 0, steps: 0, overBudget: 0, real: realStep };
+        window.__staged = { builds: 0, uploads: 0, steps: 0, overBudget: 0, pendCalls: 0, real: realStep };
         V23.core.stagedStep = function () {
             const b0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads, r = realStep.apply(this, arguments), st = window.__staged;
             st.builds += V23.parts.stats.builds - b0; st.uploads += V23.core.stats.uploads - u0;
+            // (the director's clock held, as in E11c: until Sage's world LOD is built, or 40 pending steps at most)
+            if (replayDirector.pending) st.pendCalls++;
+            if (window.__pendAt !== undefined && replayDirector.pending && ((V23.core.stats.built.sage || []).indexOf('world') >= 0 || st.pendCalls >= 40)) { replayDirector.pending.startAt = window.__pendAt; window.__pendAt = undefined; }
             // V2.3 (gate): beforeLast is the spend the builder decided its last unit's start on (CORE records its own check, so
             // a thread preempted between that check and the unit no longer reads as a late start: review 2)
             if (r) { st.steps++; const ls = V23.core.stats.lastStep; if (ls.beforeLast >= ls.budget) st.overBudget++; }
             return r;
         };
+        // V2.4: the pending window is 650 ms of real time; in stock Chromium's software WebGL (CI's) a frame of V2.4's world
+        // can take longer than that, so the clip started at the first pending frame, whose staged step yields (0 steps). As in
+        // E11c (see its header), the director's clock is held instead: the clip keeps its start time aside (startAt Infinity)
+        // until the builder has built Sage's world LOD in the window (at most 40 pending steps), then gets it back. The
+        // builder reads only whether a killcam is pending, never its times, so what it does is the same; the window's steps
+        // are now certain, not timed
+        if (replayDirector.pending) { window.__pendAt = replayDirector.pending.startAt; replayDirector.pending.startAt = Infinity; }
         // the live world before any replay frame (the pending window: no clip has drawn yet)
         out.baseClip = !!replayDirector.clip;
         window.__base = __snap();

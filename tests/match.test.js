@@ -151,7 +151,7 @@ test('Match: attack plant and detonation; halftime swap; bots plant and the play
     assert.deepEqual(errors, []);
 });
 
-test('death recap in Wave mode: shown on death, gone after the respawn', { timeout: 240000 }, async () => {
+test('death recap in Wave mode: shown on death, gone after the respawn', { timeout: 400000 }, async () => {
     const { page, errors, evaluate } = await boot({ quality: 'low' });
     const r = await evaluate(() => {
         const e = enemyObjects.find((x) => x.isActive && !x.hit);
@@ -164,7 +164,9 @@ test('death recap in Wave mode: shown on death, gone after the respawn', { timeo
     assert.ok(r.visible);
     assert.match(r.text, /KILLED BY/);
     assert.match(r.text, /dealt 20/, 'shows the damage you dealt to the killer');
-    await page.waitForFunction(() => game.health === 100, null, { timeout: 30000 });
+    // the respawn follows the kill cam, which plays its clip frame by frame (about 70 frames): about 10 s here, 42 s in
+    // stock Chromium's software WebGL with V2.4's world (CI's), so 30 s was too short a wait there
+    await page.waitForFunction(() => game.health === 100, null, { timeout: 180000 });
     assert.equal(await evaluate(() => document.getElementById('death-recap').classList.contains('visible')), false);
     assert.deepEqual(errors, []);
 });
