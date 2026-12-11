@@ -559,9 +559,17 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     // (design 9.8 and 13.1: the replay shows the recorded death). B dies, its live dissolve passes 0.3, and a replay
     // frame (a highlight clip, as the director draws one) is drawn from its last record before the death
     await page.waitForFunction(() => replayRec.recording && replayRec.count > 20, null, { timeout: 60000 });
-    await evaluate(() => { window.__cKilledAt = performance.now(); damageEnemyActor(__b, 9999, performance.now(), Date.now(), 'Vandal', 'torso'); });
+    // B's respawn is a wall-clock event 10 s after the kill, while its topple and dissolve run in game time: on CI's
+    // software rendering 10 s of wall time is about 1 s of game time, and B came back (hit false, topple at 1.08 s, the
+    // dissolve starting at 1.55 s) before its dissolve passed 0.3. The respawn is held while the dissolve is read and put
+    // back after it
+    await evaluate(() => {
+        window.__cKilledAt = performance.now(); damageEnemyActor(__b, 9999, performance.now(), Date.now(), 'Vandal', 'torso');
+        window.__respawnHeld = actorEvents.filter((ev) => ev.actor === __b && ev.generation === __b.generation);
+        for (const ev of __respawnHeld) { ev.heldAt = ev.at; ev.at = Infinity; }
+    });
     await page.waitForFunction(() => { const s = V23.bots._state.slots[__b.slot | 0]; return __b.hit && __b.renderActive && s && s.d > 0.3; }, null, { timeout: 240000, polling: 100 }).catch(async (e) => {
-        const st = await evaluate(() => { const s = V23.bots._state.slots[__b.slot | 0], a = s && s.anim; return { hit: __b.hit, shown: __b.renderActive, active: __b.isActive, d: s && s.d, t: a && a.t, lieT: a && a.lieT, frame: frameIndex, sinceKill: Math.round(performance.now() - __cKilledAt) }; });
+        const st = await evaluate(() => { const s = V23.bots._state.slots[__b.slot | 0], a = s && s.anim; return { held: __respawnHeld.length, hit: __b.hit, shown: __b.renderActive, active: __b.isActive, d: s && s.d, t: a && a.t, lieT: a && a.lieT, frame: frameIndex, sinceKill: Math.round(performance.now() - __cKilledAt) }; });
         throw new Error(`B's live dissolve never passed 0.3 while drawn: ${JSON.stringify(st)} (${e.message})`);
     });
     const dz = await evaluate(() => {
@@ -618,6 +626,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         const b = __b, pg = b.page, k = pg ? pg.members.indexOf(b) : -1, x = pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null;
         const now = V23.bots._state.slots[b.slot | 0].d;
         V23.bots.deathStep = window.__dsHeld;   // B's topple runs on
+        for (const ev of __respawnHeld) { ev.at = ev.heldAt; nextActorEventAt = Math.min(nextActorEventAt, ev.at); }   // and its respawn is due again
         return [x === null ? null : x - Math.floor(x + 1e-4), now];
     });
     assert.ok(dzLive >= dz.liveD - 1e-3, `the live dissolve is packed again after the replay frames (${dzLive})`);
