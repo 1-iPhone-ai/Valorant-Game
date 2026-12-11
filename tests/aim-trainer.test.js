@@ -39,7 +39,10 @@ test('aim trainer: a main menu mode with no bots or wingmen, a drill picker, the
 
     await evaluate(() => document.querySelector('[data-aim="drill:gridshot"]').click());
     assert.equal(await evaluate(() => aimTrainer.state), 'countdown');
-    await page.waitForFunction(() => aimTrainer.state === 'live', null, { timeout: 60000, polling: 50 });
+    // The countdown takes at most 0.05 s off its 3 s a frame: at least 60 frames. V2.4's world draws the menu-booted Medium
+    // scene at about 3 frames a second in software WebGL (about 20 s here), and slower on a loaded CI runner, so 60 s
+    // was too short a wait there; it still has to reach 'live' on its own
+    await page.waitForFunction(() => aimTrainer.state === 'live', null, { timeout: 180000, polling: 50 });
     const live = await evaluate(() => {
         const out = { up: aimTrainer.targets.filter((t) => t.alive).length };
         // Three real hits, then a deliberate miss (straight up)
