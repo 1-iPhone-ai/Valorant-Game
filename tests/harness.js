@@ -55,6 +55,9 @@ async function boot(options = {}) {
     // V2.3: options.touch opens a hasTouch context (the showroom's touch input)
     const page = await browser.newPage({ viewport: options.viewport || { width: 480, height: 270 }, hasTouch: !!options.touch });
     currentPage = page;
+    // Loading (goto here, page.reload in the tests) gets the time the warm-up below gets: V2.4's 5.5 MB page has run past
+    // Playwright's 30 s default on a loaded CI runner
+    page.setDefaultNavigationTimeout(180000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
