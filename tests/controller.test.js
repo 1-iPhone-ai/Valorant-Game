@@ -79,12 +79,12 @@ test('PlayStation pad: detection, analog movement, look, fire, ADS, menus', { ti
     await frames(4);
     const ammo0 = await evaluate(() => game.weapons.rifle.ammo);
     await evaluate(() => __press(7, true));
-    // The Vandal's fire interval is 100 ms of wall time (Date.now), so 8 frames held alone left a fast runner (60 fps,
-    // about 133 ms) one or two shots: hold R2 for the 8 frames and at least 450 ms, room for four shots or more
-    const held = Date.now();
-    await frames(8);
-    if (Date.now() - held < 450) await page.waitForTimeout(450 - (Date.now() - held));
-    await frames(1);
+    // The Vandal fires every 100 ms of wall time (Date.now), so a hold counted in frames fired a different number of
+    // shots on every runner: 8 frames gave a fast one (60 fps, about 133 ms) one or two shots, and a slow one several
+    // seconds of fire, the 25-round magazine empty and a reload (which then refused the ADS below). R2 is held until
+    // three shots have fired, then released
+    await frames(2);
+    await page.waitForFunction((a0) => a0 - game.weapons.rifle.ammo >= 3 || game.reloading, ammo0, { timeout: 60000, polling: 10 });
     await evaluate(() => __press(7, false));
     await frames(3);
     const fired = await evaluate(() => ({ ammo: game.weapons.rifle.ammo, health: game.health, reloading: game.reloading, weapon: game.activeWeapon }));
@@ -94,7 +94,8 @@ test('PlayStation pad: detection, analog movement, look, fire, ADS, menus', { ti
     // ADS hold
     await evaluate(() => __press(6, true));
     await frames(4);
-    assert.equal(await evaluate(() => game.adsActive), true);
+    const ads = await evaluate(() => ({ ads: game.adsActive, reloading: game.reloading, ammo: game.weapons.rifle.ammo, weapon: game.activeWeapon, health: game.health }));
+    assert.equal(ads.ads, true, `holding L2 aims down sights (${JSON.stringify(ads)})`);
     await evaluate(() => __press(6, false));
     await frames(3);
     assert.equal(await evaluate(() => game.adsActive), false);
