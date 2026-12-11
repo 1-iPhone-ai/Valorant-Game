@@ -104,9 +104,16 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
             reflectU.uReflect.value = 0;
             const off = __lum('bottom');
             reflectU.uReflect.value = 1;
+            out.lum.push(+on.toFixed(3), +off.toFixed(3));
             return on - off;
         };
-        const out = { scene: diff() };
+        const out = { lum: [] };
+        // what the picture is made of, printed with the result (the scene diff depends on the floor's own brightness)
+        const cp = camera.position;
+        out.state = { wet: +weatherSurf.uWet.value.toFixed(3), exposure: renderer.toneMappingExposure, rt: [reflectFX.rt.width, reflectFX.rt.height], cam: [cp.x, cp.y, cp.z].map((v) => +v.toFixed(2)),
+            rot: [camera.rotation.x, camera.rotation.y].map((v) => +v.toFixed(3)), bots: enemyObjects.filter((e) => e.isActive && e.renderActive).length, frame: frameIndex,
+            atmo: game.userSettings.atmosphereMode, q: adaptiveSettings.currentQuality };
+        out.scene = diff();
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
         panel.position.set(camera.position.x, 1.5, camera.position.z - 3.5);
         scene.add(panel);
@@ -118,11 +125,11 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
         return out;
     }, detail);
     const refl = await measure('off');
-    console.log('# reflection, World Detail off: scene', refl.scene.toFixed(3), 'panel', refl.panel.toFixed(3));
+    console.log('# reflection, World Detail off: scene', refl.scene.toFixed(3), 'panel', refl.panel.toFixed(3), JSON.stringify({ lum: refl.lum, state: refl.state }));
     assert.ok(Math.abs(refl.scene) > 0.5, `reflection changes the floor (${refl.scene})`);
     assert.ok(refl.panel > 1, `a bright panel is mirrored in the floor (${refl.panel})`);
     const refl24 = await measure('auto');
-    console.log('# reflection, World Detail auto: scene', refl24.scene.toFixed(3), 'panel', refl24.panel.toFixed(3));
+    console.log('# reflection, World Detail auto: scene', refl24.scene.toFixed(3), 'panel', refl24.panel.toFixed(3), JSON.stringify({ lum: refl24.lum, state: refl24.state }));
     assert.ok(refl24.panel > 0.5, `V2.4: the panel is mirrored in Ascent's wet cobbles too (${refl24.panel})`);
     // The spike-site beacon rings spin flat on the floor (V2.2 turned them about z, tipping each up into a standing hoop)
     const ring0 = await evaluate(() => [tacticalDirector.spikeBeaconRing, tacticalDirector.spikeBeaconRingB].map((r) => r.rotation.y));

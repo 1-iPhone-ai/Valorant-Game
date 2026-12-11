@@ -79,10 +79,16 @@ test('PlayStation pad: detection, analog movement, look, fire, ADS, menus', { ti
     await frames(4);
     const ammo0 = await evaluate(() => game.weapons.rifle.ammo);
     await evaluate(() => __press(7, true));
+    // The Vandal's fire interval is 100 ms of wall time (Date.now), so 8 frames held alone left a fast runner (60 fps,
+    // about 133 ms) one or two shots: hold R2 for the 8 frames and at least 450 ms, room for four shots or more
+    const held = Date.now();
     await frames(8);
+    if (Date.now() - held < 450) await page.waitForTimeout(450 - (Date.now() - held));
+    await frames(1);
     await evaluate(() => __press(7, false));
     await frames(3);
-    assert.ok(ammo0 - (await evaluate(() => game.weapons.rifle.ammo)) >= 2, 'holding R2 fires repeatedly');
+    const fired = await evaluate(() => ({ ammo: game.weapons.rifle.ammo, health: game.health, reloading: game.reloading, weapon: game.activeWeapon }));
+    assert.ok(ammo0 - fired.ammo >= 2, `holding R2 fires repeatedly (ammo ${ammo0} -> ${JSON.stringify(fired)})`);
     assert.equal(await evaluate(() => game.mouseDown || game.autoShootInterval !== null), false, 'releasing R2 stops firing');
 
     // ADS hold

@@ -186,7 +186,15 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         return { gen: b.generation, arch: b.archetype, scale: b.mesh.scale.toArray() };
     }, setup.bArch);
     assert.equal(resp.gen, killB.gen + 1, 'a new generation');
-    await page.waitForFunction(() => replayRec.newest() - __respawnAt > 300, null, { timeout: 60000 });
+    // and at least three records after it: the replay frame below draws the second, which must fall before your death
+    // (the clip's end). At a fast frame rate 300 ms holds many records; at stock Chromium's 2-3 frames a second on CI it
+    // could hold just two, the second past the clip's end, where beginFrame ends the clip and draws nothing (V2.4)
+    await page.waitForFunction(() => {
+        const R = replayRec;
+        let n = 0;
+        for (let j = 0; j < R.count; j++) if (R.t[(R.head - R.count + j + R.N) % R.N] > __respawnAt) n++;
+        return R.newest() - __respawnAt > 300 && n >= 3;
+    }, null, { timeout: 120000 });
     const kitNew = await evaluate(() => { const b = __b, pg = b.page; return pg.kit.userData.v23.attr.getY(pg.members.indexOf(b)); });
     assert.notEqual(kitNew, live0.kitY, 'Brimstone\'s kit colour differs from Sage\'s');
 
@@ -552,7 +560,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     // frame (a highlight clip, as the director draws one) is drawn from its last record before the death
     await page.waitForFunction(() => replayRec.recording && replayRec.count > 20, null, { timeout: 60000 });
     await evaluate(() => { window.__cKilledAt = performance.now(); damageEnemyActor(__b, 9999, performance.now(), Date.now(), 'Vandal', 'torso'); });
-    await page.waitForFunction(() => { const s = V23.bots._state.slots[__b.slot | 0]; return __b.hit && __b.renderActive && s && s.d > 0.3; }, null, { timeout: 240000, polling: 100 });
+    await page.waitForFunction(() => { const s = V23.bots._state.slots[__b.slot | 0]; return __b.hit && __b.renderActive && s && s.d > 0.3; }, null, { timeout: 240000, polling: 100 }).catch(async (e) => {
+        const st = await evaluate(() => { const s = V23.bots._state.slots[__b.slot | 0], a = s && s.anim; return { hit: __b.hit, shown: __b.renderActive, active: __b.isActive, d: s && s.d, t: a && a.t, lieT: a && a.lieT, frame: frameIndex, sinceKill: Math.round(performance.now() - __cKilledAt) }; });
+        throw new Error(`B's live dissolve never passed 0.3 while drawn: ${JSON.stringify(st)} (${e.message})`);
+    });
     const dz = await evaluate(() => {
         const b = __b, slot = b.slot | 0, R = replayRec, S = V23.bots._state.slots[slot];
         const w = () => { const pg = b.page, k = pg ? pg.members.indexOf(b) : -1; return pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null; };

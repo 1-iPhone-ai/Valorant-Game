@@ -171,7 +171,7 @@ test('death recap in Wave mode: shown on death, gone after the respawn', { timeo
     assert.deepEqual(errors, []);
 });
 
-test('defence round: the bots route round the map to the site and plant on their own', { timeout: 300000 }, async () => {
+test('defence round: the bots route round the map to the site and plant on their own', { timeout: 560000 }, async () => {
     const { page, errors, evaluate } = await boot({ quality: 'low' });
     const route = await evaluate(() => {
         tacticalDirector.setGameMode('match');
@@ -179,6 +179,11 @@ test('defence round: the bots route round the map to the site and plant on their
         matchMode.round = 6;
         matchMode.startRound(performance.now());
         matchMode.phaseEndsAt = performance.now();
+        // The round clock is wall time (performance.now) while the bots walk in game time. The plant comes about 22 s of
+        // game time into the round on any browser, but stock Chromium on CI renders this at 2-3 frames a second, about a
+        // tenth of game time per real second, so the 100 s round ran out first (V2.4's world). Hold the clock open while
+        // the test watches; the game-time walk to the site and the plant are what is under test.
+        window.__clock = setInterval(() => { if (matchMode.phase === 'live') matchMode.phaseEndsAt = Math.max(matchMode.phaseEndsAt, performance.now() + 60000); }, 250);
         // A route from the attacker spawn to the target site never crosses a blocked cell
         const site = tacticalDirector.spikeSites[matchMode.plantSiteKey].pos;
         const path = navGrid.findPath(-42, 0, site.x, site.z);
@@ -189,8 +194,8 @@ test('defence round: the bots route round the map to the site and plant on their
     assert.equal(route.side, 'defend');
     assert.ok(route.ok, 'route stays clear of walls');
     assert.deepEqual(route.end, route.site, 'route ends at the site');
-    await page.waitForFunction(() => tacticalDirector.spikeState === 'planted', null, { timeout: 200000, polling: 250 });
+    await page.waitForFunction(() => tacticalDirector.spikeState === 'planted', null, { timeout: 420000, polling: 250 });
     assert.equal(await evaluate(() => tacticalDirector.activeSpikeSiteKey === matchMode.plantSiteKey), true);
-    await evaluate(() => clearInterval(__god));
+    await evaluate(() => { clearInterval(__god); clearInterval(__clock); });
     assert.deepEqual(errors, []);
 });

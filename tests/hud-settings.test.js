@@ -235,7 +235,10 @@ test('V1.9 HUD: bottom row, agent strip, weapon list, teammate plates and one-li
     await evaluate(() => {
         const b = tacticalEnhancements.wingmanBots[0];
         b.health = 40;
-        window.__look = setInterval(() => camera.rotation.set(0, Math.atan2(-(b.group.position.x - camera.position.x), -(b.group.position.z - camera.position.z)), 0), 5);
+        // The wingman is held 8 m straight ahead while the plate is read: its plate rides 2.35 m up, about 305/d px over
+        // the crosshair at this height, so a wingman following within 2.5 m (as it can on CI's slower frames) is never
+        // 'near', whichever way the camera turns
+        window.__look = setInterval(() => { b.group.position.x = camera.position.x; b.group.position.z = camera.position.z - 8; camera.rotation.set(0, 0, 0); }, 5);
     });
     await frames(6);
     const near = await evaluate(() => { const b = tacticalEnhancements.wingmanBots[0]; return [b.hpFillEl.style.width, b.hudEl.classList.contains('near-crosshair'), getComputedStyle(b.hudEl).opacity]; });

@@ -324,8 +324,13 @@ async function measure(g, keys, options = {}) {
             return out;
         });
     };
-    const classic = await sample('classic');
-    const hifi = await sample('hifi');
+    // V2.4: sampled Classic, High Fidelity, High Fidelity, Classic, each look's CPU the mean of its two samples: a drift
+    // across the measure (V2.4's living world runs on) cancels, and a sample's noise counts half. One Classic then one High
+    // Fidelity sample read up to 2 ms apart on CI with nothing changed (Controllers: -1.0 to +1.96 ms, frames of 6-8 ms).
+    // Draw calls are read from the first pair, as before.
+    const c1 = await sample('classic'), h1 = await sample('hifi'), h2 = await sample('hifi'), c2 = await sample('classic');
+    const pair = (a, b) => ({ calls: a.calls, cpu: +((a.cpu + b.cpu) / 2).toFixed(3), n: a.n + b.n, cpus: [a.cpu, b.cpu] });
+    const classic = pair(c1, c2), hifi = pair(h1, h2);
     await clear(g);
     return { classic, hifi, delta: { calls: hifi.calls - classic.calls, cpu: +(hifi.cpu - classic.cpu).toFixed(3) } };
 }
