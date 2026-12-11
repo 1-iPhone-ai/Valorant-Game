@@ -8,9 +8,11 @@ name: Game regression tests
 # The suite takes well over an hour in one go, so it runs as parallel shards
 # (Node's --test-shard deals the sorted test files out in turn; five since V2.2,
 # when four came to about 33 minutes on the longest, seven since V2.2's High
-# Fidelity for every ability, when five came to about 37, and twelve since V2.4,
-# whose world made two of the seven run past the 45 minute limit); each shard
-# keeps the 45 minute limit. The "test" job reports the combined
+# Fidelity for every ability, when five came to about 37, twelve since V2.4,
+# whose world made two of the seven run past the 45 minute limit, and sixteen
+# since its tests waited out the game's wall-clock timers, when the twelve ran
+# 35 to 45 minutes on a slow runner and three were cut off); each shard has a
+# 60 minute limit (runner speed varies about 2x). The "test" job reports the combined
 # result under the same check name as before.
 on:
   pull_request:
@@ -20,13 +22,13 @@ on:
 
 jobs:
   shard:
-    name: shard ${{ matrix.shard }}/12
+    name: shard ${{ matrix.shard }}/16
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     defaults:
       run:
         working-directory: tests
@@ -39,7 +41,7 @@ jobs:
           cache-dependency-path: tests/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm test -- --test-shard=${{ matrix.shard }}/12
+      - run: npm test -- --test-shard=${{ matrix.shard }}/16
 
   test:
     needs: shard
