@@ -108,6 +108,7 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
         return out;
     }, detail);
     const refl = await measure('off');
+    console.log('# reflection, World Detail off: scene', refl.scene.toFixed(3), 'panel', refl.panel.toFixed(3));
     assert.ok(Math.abs(refl.scene) > 0.5, `reflection changes the floor (${refl.scene})`);
     assert.ok(refl.panel > 1, `a bright panel is mirrored in the floor (${refl.panel})`);
     const refl24 = await measure('auto');
