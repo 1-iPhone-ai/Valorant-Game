@@ -85,8 +85,27 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
     // and its absolute value passes even when the pass draws nothing but the clear colour.)
     // V2.4: measured on V2.3's picture (World Detail off: the polished tiles and sky this threshold was set on), then on
     // V2.4's (Ascent's cobbles: brighter and rougher, so the same panel brightens them less; wet, they turn glossy)
-    const measure = (detail) => evaluate((detail) => {
-        if (typeof V24 !== 'undefined' && V24.world) { game.userSettings.worldDetail = detail; V24.world.applySettings(); }
+    // The environment lighting (every material's envMapIntensity, a uniform: no recompile) is held at 0 while measuring,
+    // and put back: the subject is the mirror, and the environment map's content depends on what its shared PMREM
+    // generator built before it (V2.4's own note on envBuilder). On stock Chromium's software WebGL (CI's) that showed:
+    // V2.4's first switch from World Detail Auto to Off builds a map for the same sky that lights the scene more brightly
+    // than V2.3's (scene -0.24, panel 0.76 here, against V2.3's 1.23 / 1.60); a second switch Auto -> Off builds one that
+    // matches (1.37 / 1.55). On the development Chromium both builds match V2.3. The floor's brighter base compresses the
+    // mirror's measured effect (the mix is before tone mapping), so these thresholds measured it, not the reflection.
+    // The switch is applied, the player is put on the spot and four frames run before the read: the game settles the
+    // player where it can stand (it moves it 1 m, from x 0 to x 1), and the read is from there. Read without frames in
+    // between, as CI's slow frames left it (frame 21), the camera was still at x 0 and its picture another one (the
+    // floor's luminance 93 with the mirror off against 48 from x 1; stock Chromium 158 here gave the same: 93 and a scene
+    // diff of 0.12 from x 0, 48 and 1.89 from x 1)
+    const measure = async (detail) => {
+        await evaluate((detail) => { if (typeof V24 !== 'undefined' && V24.world) { game.userSettings.worldDetail = detail; V24.world.applySettings(); } }, detail);
+        await look(evaluate);
+        await frames(4);
+        return measureNow();
+    };
+    const measureNow = () => evaluate(() => {
+        const env0 = [];
+        scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && typeof m.envMapIntensity === 'number') { env0.push([m, m.envMapIntensity]); m.envMapIntensity = 0; } });
         const rain = [weatherFX.mesh, weatherFX.splash].map((m) => m.material.uniforms.uTime), times = [weatherSurf.uWTime.value].concat(rain.map((u) => u.value));
         weatherSurf.uWTime.value = 0; rain.forEach((u) => { u.value = 0; });
         const diff = () => {
@@ -95,22 +114,32 @@ test('floor reflections: on for Ultra/Cinematic, only when wet on High, never on
             reflectU.uReflect.value = 0;
             const off = __lum('bottom');
             reflectU.uReflect.value = 1;
+            out.lum.push(+on.toFixed(3), +off.toFixed(3));
             return on - off;
         };
-        const out = { scene: diff() };
+        const out = { lum: [] };
+        // what the picture is made of, printed with the result (the scene diff depends on the floor's own brightness)
+        const cp = camera.position;
+        out.state = { wet: +weatherSurf.uWet.value.toFixed(3), exposure: renderer.toneMappingExposure, rt: [reflectFX.rt.width, reflectFX.rt.height], cam: [cp.x, cp.y, cp.z].map((v) => +v.toFixed(2)),
+            rot: [camera.rotation.x, camera.rotation.y].map((v) => +v.toFixed(3)), bots: enemyObjects.filter((e) => e.isActive && e.renderActive).length, frame: frameIndex,
+            atmo: game.userSettings.atmosphereMode, q: adaptiveSettings.currentQuality };
+        out.scene = diff();
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
         panel.position.set(camera.position.x, 1.5, camera.position.z - 3.5);
         scene.add(panel);
         out.panel = diff() - out.scene;
         scene.remove(panel); panel.geometry.dispose(); panel.material.dispose();
         weatherSurf.uWTime.value = times[0]; rain.forEach((u, i) => { u.value = times[i + 1]; });
+        for (const [m, v] of env0) m.envMapIntensity = v;
         reflectFX.render();
         return out;
-    }, detail);
+    });
     const refl = await measure('off');
+    console.log('# reflection, World Detail off: scene', refl.scene.toFixed(3), 'panel', refl.panel.toFixed(3), JSON.stringify({ lum: refl.lum, state: refl.state }));
     assert.ok(Math.abs(refl.scene) > 0.5, `reflection changes the floor (${refl.scene})`);
     assert.ok(refl.panel > 1, `a bright panel is mirrored in the floor (${refl.panel})`);
     const refl24 = await measure('auto');
+    console.log('# reflection, World Detail auto: scene', refl24.scene.toFixed(3), 'panel', refl24.panel.toFixed(3), JSON.stringify({ lum: refl24.lum, state: refl24.state }));
     assert.ok(refl24.panel > 0.5, `V2.4: the panel is mirrored in Ascent's wet cobbles too (${refl24.panel})`);
     // The spike-site beacon rings spin flat on the floor (V2.2 turned them about z, tipping each up into a standing hoop)
     const ring0 = await evaluate(() => [tacticalDirector.spikeBeaconRing, tacticalDirector.spikeBeaconRingB].map((r) => r.rotation.y));

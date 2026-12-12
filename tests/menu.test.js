@@ -69,6 +69,10 @@ test('start screen: game paused under an orbiting camera; keyboard menus; agent 
     assert.equal(await menuShown(), false, 'the menu panel is gone from the screen once the game starts');
 
     // Esc in play: the pause menu, which also pauses the round timer
+    // The buy phase is 15 s of wall time; on CI's software rendering the lock-in, the match's first frames and the checks
+    // above could spend all of it (left -4180 ms), and the overdue switch to the round then landed inside the pause. The
+    // subject here is the freeze, so the running phase is given 10 s or more before pausing
+    await evaluate(() => { const now = performance.now(); if (matchMode.phaseEndsAt - now < 10000) matchMode.phaseEndsAt = now + 10000; });
     await page.keyboard.press('Escape');
     const pause = await evaluate(() => ({ open: mainMenu.open, kind: mainMenu.kind, play: document.querySelector('[data-act="play"]').textContent, left: (mainMenu._freezeTimers(performance.now()), matchMode.phaseEndsAt - performance.now()) }));
     assert.deepEqual([pause.open, pause.kind, pause.play], [true, 'pause', 'RESUME']);

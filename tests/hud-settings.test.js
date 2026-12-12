@@ -27,12 +27,14 @@ test('HUD at 1280x720: FPS cluster clear of the mode bar; help clear of the abil
     // Collapses to the pill after 12 s
     await page.waitForFunction(() => !controlsHelp.expanded, null, { timeout: 30000 });
     // The pill fades in: wait for the fade rather than a fixed number of frames
-    await page.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('controls-hint-pill')).opacity) > 0.8, null, { timeout: 10000 });
+    // (polled by time, not on animation frames: at 1280x720 a frame of V2.4's world on CI's software rendering can take
+    // seconds, and 10 s of frame-polling once saw too few frames to catch the 0.6 s fade's end)
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('controls-hint-pill')).opacity) > 0.8, null, { timeout: 30000, polling: 100 });
     assert.equal((await rect(page, '#controls-hint-pill')).shown, true, 'pill shows after auto-collapse');
     // I re-opens it, clear of the centred agent/ability bars
     await page.keyboard.press('KeyI');
     assert.equal(await page.evaluate(() => controlsHelp.expanded), true, 'I re-opens the help');
-    await page.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('controls-hint-box')).opacity) > 0.95, null, { timeout: 10000 });
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('controls-hint-box')).opacity) > 0.95, null, { timeout: 30000, polling: 100 });
     const help = await rect(page, '#controls-hint-box');
     assert.ok(help.shown);
     assert.ok(!overlap(help, await rect(page, '#ability-bar')), 'help must not cover the ability bar');
@@ -235,7 +237,10 @@ test('V1.9 HUD: bottom row, agent strip, weapon list, teammate plates and one-li
     await evaluate(() => {
         const b = tacticalEnhancements.wingmanBots[0];
         b.health = 40;
-        window.__look = setInterval(() => camera.rotation.set(0, Math.atan2(-(b.group.position.x - camera.position.x), -(b.group.position.z - camera.position.z)), 0), 5);
+        // The wingman is held 8 m straight ahead while the plate is read: its plate rides 2.35 m up, about 305/d px over
+        // the crosshair at this height, so a wingman following within 2.5 m (as it can on CI's slower frames) is never
+        // 'near', whichever way the camera turns
+        window.__look = setInterval(() => { b.group.position.x = camera.position.x; b.group.position.z = camera.position.z - 8; camera.rotation.set(0, 0, 0); }, 5);
     });
     await frames(6);
     const near = await evaluate(() => { const b = tacticalEnhancements.wingmanBots[0]; return [b.hpFillEl.style.width, b.hudEl.classList.contains('near-crosshair'), getComputedStyle(b.hudEl).opacity]; });

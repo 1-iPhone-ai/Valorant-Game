@@ -1,7 +1,9 @@
 'use strict';
 // V2.3 agent roster (design 17.1, WP2): one boot of the V2.3 build with the start screen open (the sim is paused), data-
 // driven by AGENT_ORDER (ROLE=<role> narrows the per-agent rows), after one baseline boot of '(V2.2) valorant-fps.html'
-// (same quality and menu) that gives the program count and watermark V2.3 must match (design 15: programs +0). Checks:
+// (same quality and menu) that gives the program count and watermark V2.3 must match (design 15: programs +0). Since V2.4
+// (whose warm-up adds its world's programs) the count to match is the same build's, booted with Agent Identity off; a
+// build without V2.4's world must still equal V2.2 there. Checks:
 //  - the roster sets are equal: AGENT_ORDER, AGENT_DEFS and AGENT_LOOKS hold the same 29 ids;
 //  - every entry resolves; Sage and Omen are full entries, every other entry is flagged a stub (role batches add full
 //    entries without touching this file); full entries pass the whole lint and the validator reports nothing;
@@ -25,7 +27,7 @@
 //    while the frame is under its budget; define() gives the old LODs back to the pool and queues show and world;
 //  - after building and upload-drawing every LOD of every agent (show, world and body) and drawing each with its own
 //    materials where it is drawn in the game (show: the stage's light set, every hand pose; world and body: the game
-//    scene): programs == watermark == V2.2's, 0 stalls;
+//    scene): programs == watermark == the reference's (V2.2's before V2.4), 0 stalls;
 //  - silhouettes (64 x 64 masks, front and 3/4) and idle feature vectors between full entries; palette pairs;
 //  - V23MATRIX rows for the coverage matrix (tests/tools/matrix.js reads them).
 // V2.3 (EP-A) adds, for the role batches (coordinator items C1, C2, C12, C21, C27, C39, C41, C46, C47, C48, E5):
@@ -110,6 +112,22 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     const v22 = await programState(base.page);
     assert.deepEqual(base.errors, [], 'V2.2 boots cleanly');
     console.log('# V2.2 baseline: programs', v22[0], 'watermark', v22[1], 'stalls', v22[2]);
+    // V2.4 adds its world's programs to the boot warm-up whatever the settings (+45, compiled there so that switching World
+    // Detail compiles nothing in play; V2.4 report), so V2.2's count no longer stands for "this build without identity".
+    // The reference is now the build under test booted the same way with Agent Identity off from boot: identity must add
+    // nothing to it. A build without V2.4's world (V2.3) must still match V2.2 there, as before.
+    const refBoot = await boot({
+        menu: true,
+        initScript: () => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} }
+    });
+    await refBoot.frames(10);
+    const ref = await programState(refBoot.page);
+    const refInfo = await refBoot.evaluate(() => ({ identity: game.userSettings.agentIdentity, world: typeof V24 !== 'undefined' && !!V24.world }));
+    assert.deepEqual(refBoot.errors, [], 'the reference boot (identity off) is clean');
+    assert.equal(refInfo.identity, 'off', 'the reference boot has Agent Identity off');
+    console.log('# reference (this build, identity off): programs', ref[0], 'watermark', ref[1], 'stalls', ref[2], refInfo.world ? '(V2.4 world)' : '');
+    if (!refInfo.world) assert.deepEqual(ref.slice(0, 2), v22.slice(0, 2), 'without V2.4\'s world, the identity-off boot is V2.2\'s');
+    else assert.ok(ref[1] >= v22[1], 'V2.4\'s world only adds programs to V2.2\'s');
 
     const { page, errors, frames, evaluate } = await boot({
         menu: true,
@@ -124,8 +142,8 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     // V2.3's boot, identity on (the default): the same program count and watermark as V2.2's
     const atBoot = await programState(page);
     console.log('# V2.3 boot: programs', atBoot[0], 'watermark', atBoot[1], 'stalls', atBoot[2]);
-    assert.equal(atBoot[1], v22[1], 'V2.3 boot watermark == V2.2 boot watermark (design 15: programs +0)');
-    assert.equal(atBoot[0], v22[0], 'V2.3 program count at the menu == V2.2\'s');
+    assert.equal(atBoot[1], ref[1], 'boot watermark with identity on == with it off (design 15: programs +0)');
+    assert.equal(atBoot[0], ref[0], 'program count at the menu with identity on == with it off');
     assert.equal(atBoot[2], 0, 'no first-use stalls at boot');
 
     // ---- roster sets, resolve, stubs ---------------------------------------------------------------------------------
@@ -1339,7 +1357,7 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     });
     await frames(10);
     const [programs, watermark, stalls] = await programState(page);
-    console.log('# programs before', prog.before.join('/'), 'after', prog.after.join('/'), 'uploads', prog.uploads, 'hand-pose draws', prog.poseDraws, '| V2.2', v22.join('/'));
+    console.log('# programs before', prog.before.join('/'), 'after', prog.after.join('/'), 'uploads', prog.uploads, 'hand-pose draws', prog.poseDraws, '| V2.2', v22.join('/'), '| reference', ref.join('/'));
     console.log('# body LODs (draws/meshes/vertices): sage', JSON.stringify(prog.body.sage), 'omen', JSON.stringify(prog.body.omen));
     assert.equal(prog.uploads, 3 * reg.order.length, 'every LOD of every agent (show, world, body) was upload-drawn');
     for (const id of reg.order) {
@@ -1350,11 +1368,11 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.equal(prog.misses, 0, 'the body LODs came from the pool and went back');
     assert.equal(prog.after[0], prog.before[0], 'drawing every LOD in every hand pose made no program');
     assert.equal(programs, watermark, 'programs == watermark');
-    assert.equal(watermark, v22[1], 'the watermark is V2.2\'s');
-    assert.equal(programs, v22[0], 'and so is the program count after every LOD was drawn');
+    assert.equal(watermark, ref[1], 'the watermark is the reference\'s (V2.2\'s before V2.4)');
+    assert.equal(programs, ref[0], 'and so is the program count after every LOD was drawn');
     assert.equal(stalls, 0, 'no first-use stalls');
-    // V2.3 (E11e, C37 item 6): the matrix column's own name (its cell still also requires V2.2's watermark, as asserted above)
-    for (const id of agents) matrix(id, 'programs == watermark, 0 stalls', programs === watermark && watermark === v22[1] && stalls === 0, `${programs}/${watermark} (V2.2 ${v22[1]}), stalls ${stalls}`);
+    // V2.3 (E11e, C37 item 6): the matrix column's own name (its cell still also requires the reference watermark, as asserted above)
+    for (const id of agents) matrix(id, 'programs == watermark, 0 stalls', programs === watermark && watermark === ref[1] && stalls === 0, `${programs}/${watermark} (reference ${ref[1]}, V2.2 ${v22[1]}), stalls ${stalls}`);
 
     // ---- silhouettes (64 x 64 masks, front and 3/4) and idle vectors between full entries; info for the rest -----------
     const sil = await evaluate((ids) => {

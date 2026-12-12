@@ -79,16 +79,23 @@ test('PlayStation pad: detection, analog movement, look, fire, ADS, menus', { ti
     await frames(4);
     const ammo0 = await evaluate(() => game.weapons.rifle.ammo);
     await evaluate(() => __press(7, true));
-    await frames(8);
+    // The Vandal fires every 100 ms of wall time (Date.now), so a hold counted in frames fired a different number of
+    // shots on every runner: 8 frames gave a fast one (60 fps, about 133 ms) one or two shots, and a slow one several
+    // seconds of fire, the 25-round magazine empty and a reload (which then refused the ADS below). R2 is held until
+    // three shots have fired, then released
+    await frames(2);
+    await page.waitForFunction((a0) => a0 - game.weapons.rifle.ammo >= 3 || game.reloading, ammo0, { timeout: 60000, polling: 10 });
     await evaluate(() => __press(7, false));
     await frames(3);
-    assert.ok(ammo0 - (await evaluate(() => game.weapons.rifle.ammo)) >= 2, 'holding R2 fires repeatedly');
+    const fired = await evaluate(() => ({ ammo: game.weapons.rifle.ammo, health: game.health, reloading: game.reloading, weapon: game.activeWeapon }));
+    assert.ok(ammo0 - fired.ammo >= 2, `holding R2 fires repeatedly (ammo ${ammo0} -> ${JSON.stringify(fired)})`);
     assert.equal(await evaluate(() => game.mouseDown || game.autoShootInterval !== null), false, 'releasing R2 stops firing');
 
     // ADS hold
     await evaluate(() => __press(6, true));
     await frames(4);
-    assert.equal(await evaluate(() => game.adsActive), true);
+    const ads = await evaluate(() => ({ ads: game.adsActive, reloading: game.reloading, ammo: game.weapons.rifle.ammo, weapon: game.activeWeapon, health: game.health }));
+    assert.equal(ads.ads, true, `holding L2 aims down sights (${JSON.stringify(ads)})`);
     await evaluate(() => __press(6, false));
     await frames(3);
     assert.equal(await evaluate(() => game.adsActive), false);

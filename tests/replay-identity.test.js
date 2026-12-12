@@ -186,7 +186,15 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         return { gen: b.generation, arch: b.archetype, scale: b.mesh.scale.toArray() };
     }, setup.bArch);
     assert.equal(resp.gen, killB.gen + 1, 'a new generation');
-    await page.waitForFunction(() => replayRec.newest() - __respawnAt > 300, null, { timeout: 60000 });
+    // and at least three records after it: the replay frame below draws the second, which must fall before your death
+    // (the clip's end). At a fast frame rate 300 ms holds many records; at stock Chromium's 2-3 frames a second on CI it
+    // could hold just two, the second past the clip's end, where beginFrame ends the clip and draws nothing (V2.4)
+    await page.waitForFunction(() => {
+        const R = replayRec;
+        let n = 0;
+        for (let j = 0; j < R.count; j++) if (R.t[(R.head - R.count + j + R.N) % R.N] > __respawnAt) n++;
+        return R.newest() - __respawnAt > 300 && n >= 3;
+    }, null, { timeout: 120000 });
     const kitNew = await evaluate(() => { const b = __b, pg = b.page; return pg.kit.userData.v23.attr.getY(pg.members.indexOf(b)); });
     assert.notEqual(kitNew, live0.kitY, 'Brimstone\'s kit colour differs from Sage\'s');
 
@@ -213,15 +221,25 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         // from here it builds the agent you switched to (and the queue after it) on its per-frame budget; those builds
         // are counted apart, and everything else (the replay itself) must build and upload nothing until the clip runs
         const realStep = V23.core.stagedStep;
-        window.__staged = { builds: 0, uploads: 0, steps: 0, overBudget: 0, real: realStep };
+        window.__staged = { builds: 0, uploads: 0, steps: 0, overBudget: 0, pendCalls: 0, real: realStep };
         V23.core.stagedStep = function () {
             const b0 = V23.parts.stats.builds, u0 = V23.core.stats.uploads, r = realStep.apply(this, arguments), st = window.__staged;
             st.builds += V23.parts.stats.builds - b0; st.uploads += V23.core.stats.uploads - u0;
+            // (the director's clock held, as in E11c: until Sage's world LOD is built, or 40 pending steps at most)
+            if (replayDirector.pending) st.pendCalls++;
+            if (window.__pendAt !== undefined && replayDirector.pending && ((V23.core.stats.built.sage || []).indexOf('world') >= 0 || st.pendCalls >= 40)) { replayDirector.pending.startAt = window.__pendAt; window.__pendAt = undefined; }
             // V2.3 (gate): beforeLast is the spend the builder decided its last unit's start on (CORE records its own check, so
             // a thread preempted between that check and the unit no longer reads as a late start: review 2)
             if (r) { st.steps++; const ls = V23.core.stats.lastStep; if (ls.beforeLast >= ls.budget) st.overBudget++; }
             return r;
         };
+        // V2.4: the pending window is 650 ms of real time; in stock Chromium's software WebGL (CI's) a frame of V2.4's world
+        // can take longer than that, so the clip started at the first pending frame, whose staged step yields (0 steps). As in
+        // E11c (see its header), the director's clock is held instead: the clip keeps its start time aside (startAt Infinity)
+        // until the builder has built Sage's world LOD in the window (at most 40 pending steps), then gets it back. The
+        // builder reads only whether a killcam is pending, never its times, so what it does is the same; the window's steps
+        // are now certain, not timed
+        if (replayDirector.pending) { window.__pendAt = replayDirector.pending.startAt; replayDirector.pending.startAt = Infinity; }
         // the live world before any replay frame (the pending window: no clip has drawn yet)
         out.baseClip = !!replayDirector.clip;
         window.__base = __snap();
@@ -541,8 +559,19 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     // (design 9.8 and 13.1: the replay shows the recorded death). B dies, its live dissolve passes 0.3, and a replay
     // frame (a highlight clip, as the director draws one) is drawn from its last record before the death
     await page.waitForFunction(() => replayRec.recording && replayRec.count > 20, null, { timeout: 60000 });
-    await evaluate(() => { window.__cKilledAt = performance.now(); damageEnemyActor(__b, 9999, performance.now(), Date.now(), 'Vandal', 'torso'); });
-    await page.waitForFunction(() => { const s = V23.bots._state.slots[__b.slot | 0]; return __b.hit && __b.renderActive && s && s.d > 0.3; }, null, { timeout: 240000, polling: 100 });
+    // B's respawn is a wall-clock event 10 s after the kill, while its topple and dissolve run in game time: on CI's
+    // software rendering 10 s of wall time is about 1 s of game time, and B came back (hit false, topple at 1.08 s, the
+    // dissolve starting at 1.55 s) before its dissolve passed 0.3. The respawn is held while the dissolve is read and put
+    // back after it
+    await evaluate(() => {
+        window.__cKilledAt = performance.now(); damageEnemyActor(__b, 9999, performance.now(), Date.now(), 'Vandal', 'torso');
+        window.__respawnHeld = actorEvents.filter((ev) => ev.actor === __b && ev.generation === __b.generation);
+        for (const ev of __respawnHeld) { ev.heldAt = ev.at; ev.at = Infinity; }
+    });
+    await page.waitForFunction(() => { const s = V23.bots._state.slots[__b.slot | 0]; return __b.hit && __b.renderActive && s && s.d > 0.3; }, null, { timeout: 240000, polling: 100 }).catch(async (e) => {
+        const st = await evaluate(() => { const s = V23.bots._state.slots[__b.slot | 0], a = s && s.anim; return { held: __respawnHeld.length, hit: __b.hit, shown: __b.renderActive, active: __b.isActive, d: s && s.d, t: a && a.t, lieT: a && a.lieT, frame: frameIndex, sinceKill: Math.round(performance.now() - __cKilledAt) }; });
+        throw new Error(`B's live dissolve never passed 0.3 while drawn: ${JSON.stringify(st)} (${e.message})`);
+    });
     const dz = await evaluate(() => {
         const b = __b, slot = b.slot | 0, R = replayRec, S = V23.bots._state.slots[slot];
         const w = () => { const pg = b.page, k = pg ? pg.members.indexOf(b) : -1; return pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null; };
@@ -597,6 +626,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         const b = __b, pg = b.page, k = pg ? pg.members.indexOf(b) : -1, x = pg && pg.kit && k >= 0 ? pg.kit.userData.v23.attr.getW(k) : null;
         const now = V23.bots._state.slots[b.slot | 0].d;
         V23.bots.deathStep = window.__dsHeld;   // B's topple runs on
+        for (const ev of __respawnHeld) { ev.at = ev.heldAt; nextActorEventAt = Math.min(nextActorEventAt, ev.at); }   // and its respawn is due again
         return [x === null ? null : x - Math.floor(x + 1e-4), now];
     });
     assert.ok(dzLive >= dz.liveD - 1e-3, `the live dissolve is packed again after the replay frames (${dzLive})`);

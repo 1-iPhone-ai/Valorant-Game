@@ -184,16 +184,18 @@ test('ranked screen in the main menu, PLAY RANKED, the result bar moving from th
 
     // Win at 88 RR: the bar starts at 88, fills, then shows the new rank's RR; banner
     await evaluate(() => __finish(7, 3, 20, 9));
-    const start = await evaluate(() => document.getElementById('rk-bar-fill').style.width);
+    // (the banner is read with the result: it shows for 3800 ms of wall time, and on CI's slow frames the bar's fill,
+    // four animation frames and a 750 ms pause, could outlast it)
+    const [start, bannerShown] = await evaluate(() => [document.getElementById('rk-bar-fill').style.width, document.getElementById('rank-up-ceremony').classList.contains('visible')]);
     assert.equal(start, '88%', 'the bar starts at the old RR');
+    assert.ok(bannerShown, 'the promotion banner shows with the result');
     await page.waitForFunction(() => document.getElementById('rk-bar-fill').style.width === document.getElementById('rk-bar-fill').dataset.to + '%', null, { timeout: 15000 });
     const promo = await evaluate(() => ({
         to: document.getElementById('rk-bar-fill').dataset.to, rr: rankedLadder.rr,
-        banner: document.getElementById('rank-up-ceremony').classList.contains('visible'), title: document.getElementById('rank-up-title').textContent,
+        title: document.getElementById('rank-up-title').textContent,
         hud: document.getElementById('open-career-btn').textContent
     }));
     assert.equal(+promo.to, promo.rr);
-    assert.ok(promo.banner);
     assert.match(promo.title, /PROMOTED TO GOLD 3/);
     assert.match(promo.hud, /GOLD 3/);
 

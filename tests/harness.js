@@ -55,6 +55,9 @@ async function boot(options = {}) {
     // V2.3: options.touch opens a hasTouch context (the showroom's touch input)
     const page = await browser.newPage({ viewport: options.viewport || { width: 480, height: 270 }, hasTouch: !!options.touch });
     currentPage = page;
+    // Loading (goto here, page.reload in the tests) gets the time the warm-up below gets: V2.4's 5.5 MB page has run past
+    // Playwright's 30 s default on a loaded CI runner
+    page.setDefaultNavigationTimeout(180000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -71,6 +74,9 @@ async function boot(options = {}) {
         const f0 = await page.evaluate(() => frameIndex);
         await page.waitForFunction(([f0, n]) => frameIndex >= f0 + n, [f0, n], { timeout: 120000, polling: 20 });
     };
+    // GAME_SETTINGS (JSON, optional): settings put in place before the test runs, e.g. '{"aiSquad":"off"}' to run the
+    // V2.4.1 round tests against V2.5 with its Squad AI switched off
+    if (process.env.GAME_SETTINGS) await page.evaluate((s) => Object.assign(game.userSettings, s), JSON.parse(process.env.GAME_SETTINGS));
     const quality = options.quality === undefined ? 'medium' : options.quality;
     if (quality) {
         // Manual quality stops the Auto controller from switching profiles mid-test

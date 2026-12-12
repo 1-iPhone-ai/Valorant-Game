@@ -10,6 +10,7 @@ after(closeBrowser);
 
 const onPill = (evaluate, on) => evaluate((on) => document.querySelector(`#setting-anim-detail-pills [data-animdetail="${on ? 'on' : 'off'}"]`).click(), on);
 // V2.3: a save with Agent Identity off (design 17.2: these assertions are pinned to the V2.2 picture)
+const WORLD_OFF = () => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.worldDetail = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} };
 const IDENTITY_OFF = () => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} };
 
 test('Enhanced Animations is off by default: nothing of it is built and no shader program is added', { timeout: 240000 }, async () => {
@@ -151,7 +152,9 @@ test('off, bots draw exactly as V2.1 drew them turned to face their target (same
     const b = src.indexOf("material.customProgramCacheKey = () => 'enemyAnim';", a);
     assert.ok(a > 0 && b > a, 'V2.1 bot animation found');
     const v21Install = src.slice(a, b) + "material.customProgramCacheKey = () => 'enemyAnimV21';\n}";
-    const mine = await boot({ quality: 'high' });
+    // V2.4: World Detail off from boot, so the world around the bots is the one V2.1 to V2.3 draw (with it on, Ascent's
+    // cobbles, decor and sky change most of the picture; this test compares the bots)
+    const mine = await boot({ quality: 'high', initScript: WORLD_OFF });
     const r = await mine.evaluate(SHOOT, { v21Src: v21Install, turn: 0, identityOn: true });
     assert.deepEqual(mine.errors, []);
     // V2.3: Agent Identity was off for the comparison below (uIdentity 0); on, the same bots draw with their kits
