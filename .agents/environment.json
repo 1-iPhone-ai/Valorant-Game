@@ -1,0 +1,3 @@
+{
+  "install": "cd tests && npm ci --no-audit --no-fund && ./node_modules/.bin/playwright install chromium"
+}
