@@ -373,3 +373,73 @@ test('diagnostics overhead: per-frame cost and no new shader programs', async ()
     assert.ok(r.refreshUs < 2000, 'refresh() µs: ' + r.refreshUs);
     assert.ok(r.programs <= r.watermark, 'AGPE adds no shader programs');
 });
+
+test('engine integration: one GPU timer (V27.profiler), qualityController adapters, profiler, bench, perf', async () => {
+    const { page, errors, frames } = await boot({ file: FILE });
+    await frames(10);
+    const a = await page.evaluate(() => {
+        const before = V27.profiler.gpuStatus().sampling;
+        settingsManager.toggleSettings(true);
+        settingsManager.switchTab('system');
+        return { before, controllers: Object.keys(V28.opt.controllers).sort(), sources: Object.values(V28.opt.controllers).map((c) => c.source) };
+    });
+    assert.strictEqual(a.before, false, 'no GPU sampling until a view needs it');
+    assert.deepStrictEqual(a.controllers, ['dynamicResolution', 'qualityScaler']);
+    assert.ok(a.sources.every(Boolean));
+    await frames(20);
+    const b = await page.evaluate(() => {
+        const pane = document.getElementById('settings-tab-system');
+        const dr = V28.opt.controllers.dynamicResolution, qs = V28.opt.controllers.qualityScaler;
+        return {
+            sampling: V27.profiler.gpuStatus().sampling, profilerOn: V27.profiler.enabled,
+            engineTiles: pane.querySelectorAll('#agpe-engine-grid .agpe-stat').length,
+            engineText: pane.querySelector('#agpe-engine-grid').textContent,
+            scale: dr.getScale(), range: dr.getRange(), level: qs.getLevel(), quality: adaptiveSettings.currentQuality,
+            qcPixelScales: qualityController.PIXEL_SCALES.slice()
+        };
+    });
+    assert.strictEqual(b.sampling, true, 'the System center turns on GPU-only sampling of the existing timer');
+    assert.strictEqual(b.profilerOn, false, 'the 14-phase profiler stays off');
+    assert.strictEqual(b.engineTiles, 6);
+    assert.match(b.engineText, /QUALITY CONTROLLER/);
+    assert.match(b.engineText, /DYNAMIC RESOLUTION/);
+    assert.match(b.engineText, /V27\.bench/);
+    assert.deepStrictEqual(b.range, b.qcPixelScales);
+    assert.strictEqual(b.level, b.quality);
+    // the profiler toggle drives V27.profiler; the phase breakdown appears
+    await page.click('#agpe-prof-toggle');
+    await frames(25);
+    const c = await page.evaluate(() => ({ on: V27.profiler.enabled, btn: document.getElementById('agpe-prof-toggle').textContent, ph: document.getElementById('agpe-phases').textContent }));
+    assert.strictEqual(c.on, true);
+    assert.match(c.btn, /ON/);
+    assert.match(c.ph, /CPU phases \(avg ms, gameplay frames\): |records phases during gameplay only/);
+    await page.click('#agpe-prof-toggle');
+    assert.strictEqual(await page.evaluate(() => V27.profiler.enabled), false);
+    // target -> Auto-Adaptive controller target (explicit click only)
+    const hz0 = await page.evaluate(() => qualityController.frameTargetHz);
+    await page.click('[data-agpe-target="165"]');
+    assert.strictEqual(await page.evaluate(() => qualityController.frameTargetHz), hz0, 'choosing a target alone changes nothing');
+    await page.click('#agpe-apply-auto');
+    assert.deepStrictEqual(await page.evaluate(() => [qualityController.frameTargetHz, game.userSettings.autoTargetHz]), [165, 165]);
+    await page.click('[data-agpe-target="360"]');
+    await page.click('#agpe-apply-auto');
+    assert.strictEqual(await page.evaluate(() => qualityController.frameTargetHz), 165, '360 is not a controller target: unchanged');
+    await page.click('[data-agpe-target="60"]');
+    await page.click('#agpe-apply-auto');
+    assert.strictEqual(await page.evaluate(() => qualityController.frameTargetHz), 55, '60 maps to the 55 Hz standard');
+    // the existing Auto-Adaptive pills include 165
+    assert.deepStrictEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#setting-autotarget-pills [data-targethz]')).map((x) => +x.dataset.targethz)), [55, 120, 144, 165, 240]);
+    // report carries the engine block
+    const r = await page.evaluate(() => { const x = V28.buildReport(); return { e: Object.keys(x.engine), txt: V28.reportText(x) }; });
+    assert.deepStrictEqual(r.e, ['qualityController', 'gpuTimer', 'cpuPhaseProfiler', 'resources', 'lastBenchmark', 'registeredControllers']);
+    assert.match(r.txt, /== Engine systems ==/);
+    // the benchmark button opens the existing V27.bench suite (and closes settings)
+    await page.click('#agpe-open-bench');
+    await frames(3);
+    // V27.bench.active means "a benchmark is running"; the open panel is #v27-bench-panel
+    assert.deepStrictEqual(await page.evaluate(() => { const el = document.getElementById('v27-bench-panel'); return [!!el && getComputedStyle(el).display !== 'none', game.settingsOpen, V27.bench.running]; }), [true, false, false]);
+    await page.evaluate(() => V27.bench.close());
+    await frames(5);
+    assert.strictEqual(await page.evaluate(() => V27.profiler.gpuStatus().sampling), false, 'sampling stops once the center is closed');
+    assert.deepStrictEqual(errors, []);
+});

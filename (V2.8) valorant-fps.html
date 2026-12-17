@@ -5056,6 +5056,7 @@
                                     <button class="settings-pill-opt active" data-targethz="55">55 Hz (STD)</button>
                                     <button class="settings-pill-opt" data-targethz="120">120 Hz</button>
                                     <button class="settings-pill-opt" data-targethz="144">144 Hz</button>
+                                    <button class="settings-pill-opt" data-targethz="165">165 Hz</button>
                                     <button class="settings-pill-opt" data-targethz="240">240 Hz</button>
                                 </div>
                             </div>
@@ -92943,6 +92944,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 'viewmodelRender', 'vfx'
             ];
             let enabled = false;
+            // V2.8: GPU-only sampling (AGPE overlay / System center) reuses this timer without the 14-phase profiler cost
+            let gpuSampling = false, gpuSink = null;
             let overlayEl = null, lastOverlayAt = 0;
 
             // Live rolling typed-array ring buffers (ZERO per-frame GC allocation!)
@@ -93041,7 +93044,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
 
             function beginGpuFrame() {
-                if (!enabled) return;
+                if (!enabled && !gpuSampling) return;
                 initGpuTimer();
                 if (!gpu.supported || !gpu.gl || !gpu.ext || gpu.activeQuery) return;
                 // V2.7.3 §25/§36: Reuse a small fixed pool of WebGLQuery objects & throttle to <= 3 in-flight (every 2nd frame)
@@ -93092,6 +93095,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         const ms = ns / 1e6;
                         if (Number.isFinite(ms) && ms >= 0 && ms < 500) {
                             gpu.lastGpuMs = ms;
+                            if (gpuSink) gpuSink(ms);   // V2.8: AGPE monitor
                             gpuRing[gpuIdx] = ms;
                             gpuIdx = (gpuIdx + 1) % RING_CAP;
                             if (gpuCount < RING_CAP) gpuCount++;
@@ -93295,6 +93299,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 overlayEl.textContent = lines.join('\n');
             }
 
+            // V2.8: GPU-only sampling for AGPE, and its status
+            function setGpuSampling(on) { gpuSampling = !!on; }
+            function setGpuSink(fn) { gpuSink = typeof fn === 'function' ? fn : null; }
+            function gpuStatus() {
+                return { initDone: gpu.initDone, supported: gpu.supported, sampling: gpuSampling, profilerEnabled: enabled,
+                    inFlight: gpu.pending.length, disjointDrops: gpu.disjointDrops, renderer: gpu.rendererStr };
+            }
             // V2.8: a lost WebGL context invalidates every query object; forget them and re-initialise on next use
             function resetGpu() {
                 gpu.pending.length = 0; gpu.pool.length = 0; gpu.activeQuery = null;
@@ -93311,6 +93322,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             return {
                 get enabled() { return enabled; },
                 PHASES, setEnabled, beginFrame, addPhase, getPhaseCur, beginGpuFrame, endGpuFrame, resetGpu,
+                setGpuSampling, setGpuSink, gpuStatus,
                 beginRecording, stopRecording, consumeInputLatency,
                 recordFrame, reset, summary, computeDist, markInputEvent
             };
@@ -94621,8 +94633,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //  3. V28.monitor : low-overhead rolling performance statistics. Per frame: a few array writes and
         //                   histogram bin updates (no sorting, no allocation, no DOM). Percentiles and lows come
         //                   from a fixed 0.05 ms histogram over a rolling 20 s window.
-        //  4. V28.gpuTimer: asynchronous WebGL timer queries (EXT_disjoint_timer_query[_webgl2]), only while a
-        //                   view that shows GPU time is open, never waits on a result
+        //  4. V28.gpuTimer: GPU time from V27.profiler's existing disjoint-timer-query timer (GPU-only sampling
+        //                   mode added in V2.8), only while a view that shows GPU time is open
+        //  -  V28.engine  : adapters over the existing engine systems (qualityController adaptive quality and
+        //                   dynamic resolution, quality tiers, V27.profiler, V27.bench, V27.perf); no duplicates
         //  5. V28.opt     : optimization architecture (modes, targets, frame budgets, controller interfaces).
         //                   V2.8 is advisory only: it never changes graphics settings by itself.
         //  6. V28.overlay : in-game performance overlay (Off / Minimal / Detailed / Advanced)
@@ -95109,7 +95123,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const rafIv = new Float32Array(RAF_CAP), rafScratch = new Float32Array(RAF_CAP);
                 let rafHead = 0, rafCount = 0, rafPrev = 0;
                 let dropNext = true, suspended = false, totalFrames = 0, droppedGaps = 0;
-                // GPU time (async, from V28.gpuTimer or the V2.7 profiler)
+                // GPU time (async, delivered by V27.profiler's timer through V28.gpuTimer)
                 const GPU_CAP = 256;
                 const gpuMsArr = new Float32Array(GPU_CAP);
                 let gpuHead = 0, gpuCount = 0, gpuSum = 0;
@@ -95340,7 +95354,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     stats.drawCalls = lastCalls; stats.triangles = lastTris;
                     stats.drawCallsAvg = sumCalls / count; stats.trianglesAvg = sumTris / count;
                     // GPU: own timer first, else the V2.7 profiler's when it is running
-                    if (gpuCount > 0) { stats.gpuMs = gpuSum / gpuCount; stats.gpuSamples = gpuCount; stats.gpuSource = 'timer query'; }
+                    if (gpuCount > 0) { stats.gpuMs = gpuSum / gpuCount; stats.gpuSamples = gpuCount; stats.gpuSource = 'timer query (V27.profiler)'; }
                     else { stats.gpuMs = null; stats.gpuSamples = 0; stats.gpuSource = gpuTimer.statusText(); }
                     // spikes in the window
                     spikeThresh = count >= 30 ? Math.max(stats.frameMsMedian * 2, stats.frameMsMedian + 8) : Infinity;
@@ -95359,6 +95373,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     stats.withinBudgetPct = stats.budgetMs > 0 ? cumulativeBelow(stats.budgetMs * 1.02) * 100 : 0;
                     const cap = (typeof game !== 'undefined' && game.userSettings && game.userSettings.fpsCap) || 0;
                     stats.bottleneck = estimateBottleneck(stats, cap, ref.hz);
+                    if (stats.bottleneck.key === 'cpu' || stats.bottleneck.key === 'mixed') {
+                        const tp = engine.topPhases(3);
+                        if (tp) stats.bottleneck.detail += ' Heaviest CPU phases (V2.7 profiler): ' + tp.map((p) => `${p.phase} ${p.avgMs.toFixed(2)} ms`).join(', ') + '.';
+                    }
                     return stats;
                 }
 
@@ -95381,81 +95399,36 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             })();
 
             // ---------------------------------------------------------------------------------------------
-            // 4. Asynchronous GPU timer (never blocks; disjoint results dropped; throttled to every 2nd frame)
+            // 4. GPU timing: an adapter over V27.profiler's disjoint-timer-query timer (the game's only GPU timer).
+            //    AGPE turns on its GPU-only sampling while a view that shows GPU time is open; results arrive
+            //    asynchronously through a sink. No second set of queries exists.
             // ---------------------------------------------------------------------------------------------
             const gpuTimer = (function () {
-                const g = { init: false, supported: false, gl: null, ext: null, isWebGL2: false, pending: [], pool: [], active: null, skip: 0, wanted: false, disjointDrops: 0, results: 0, lost: false };
-                function init() {
-                    if (g.init) return;
-                    g.init = true;
-                    try {
-                        const gl = renderer.getContext();
-                        g.gl = gl;
-                        g.isWebGL2 = (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext);
-                        g.ext = g.isWebGL2 ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : gl.getExtension('EXT_disjoint_timer_query');
-                        g.supported = !!g.ext;
-                    } catch (e) { g.supported = false; }
-                }
-                function v27Active() { return typeof V27 !== 'undefined' && V27.profiler && V27.profiler.enabled; }
-                function begin() {
-                    if (!g.wanted || g.lost) return;
-                    if (!g.init) init();
-                    if (!g.supported || g.active || v27Active()) return;
-                    g.skip ^= 1;
-                    if (g.skip !== 0 || g.pending.length >= 3) { poll(); return; }
-                    try {
-                        const gl = g.gl, ext = g.ext;
-                        const q = g.pool.length ? g.pool.pop() : (g.isWebGL2 ? gl.createQuery() : ext.createQueryEXT());
-                        if (!q) return;
-                        if (g.isWebGL2) gl.beginQuery(ext.TIME_ELAPSED_EXT, q); else ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q);
-                        g.active = q;
-                    } catch (e) { g.active = null; }
-                }
-                function end() {
-                    if (!g.active) return;
-                    try {
-                        if (g.isWebGL2) g.gl.endQuery(g.ext.TIME_ELAPSED_EXT); else g.ext.endQueryEXT(g.ext.TIME_ELAPSED_EXT);
-                        g.pending.push(g.active);
-                    } catch (e) {}
-                    g.active = null;
-                    poll();
-                }
-                function poll() {
-                    if (!g.pending.length || g.lost) return;
-                    const gl = g.gl, ext = g.ext;
-                    let disjoint = null;
-                    while (g.pending.length) {
-                        const q = g.pending[0];
-                        let avail = false;
-                        try { avail = g.isWebGL2 ? gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) : ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT); } catch (e) { avail = false; }
-                        if (!avail) break;
-                        g.pending.shift();
-                        if (disjoint === null) { try { disjoint = !!gl.getParameter(ext.GPU_DISJOINT_EXT); } catch (e) { disjoint = true; } }
-                        if (!disjoint) {
-                            let ns = 0;
-                            try { ns = g.isWebGL2 ? gl.getQueryParameter(q, gl.QUERY_RESULT) : ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT); } catch (e) { ns = -1; }
-                            const ms = ns / 1e6;
-                            if (ms >= 0 && ms < 500) { monitor.pushGpu(ms); g.results++; }
-                        } else g.disjointDrops++;
-                        if (g.pool.length < 6) g.pool.push(q);
-                        else { try { if (g.isWebGL2) gl.deleteQuery(q); else ext.deleteQueryEXT(q); } catch (e) {} }
-                    }
+                const state = { wanted: false, bound: false };
+                function prof() { return (typeof V27 !== 'undefined' && V27.profiler && V27.profiler.setGpuSampling) ? V27.profiler : null; }
+                function bind() {
+                    const p = prof();
+                    if (!p || state.bound) return;
+                    p.setGpuSink((ms) => monitor.pushGpu(ms));
+                    state.bound = true;
                 }
                 function setWanted(on) {
-                    g.wanted = !!on;
-                    if (!on && !g.active) { /* idle: queries in flight are simply polled later or dropped on context loss */ }
+                    state.wanted = !!on;
+                    const p = prof();
+                    if (p) { bind(); p.setGpuSampling(state.wanted); }
                 }
-                // after a context loss every query object is dead: forget them all
-                function onContextLost() { g.lost = true; g.pending.length = 0; g.pool.length = 0; g.active = null; }
-                function onContextRestored() { g.lost = false; g.init = false; g.gl = null; g.ext = null; g.supported = false; monitor.resetGpu(); }
+                function onContextLost() { if (prof() && prof().resetGpu) prof().resetGpu(); }
+                function onContextRestored() { if (prof() && prof().resetGpu) prof().resetGpu(); monitor.resetGpu(); }
+                function status() { const p = prof(); return p ? p.gpuStatus() : null; }
                 function statusText() {
-                    if (g.lost) return 'context lost';
-                    if (v27Active()) return 'V2.7 profiler owns the timer';
-                    if (!g.init) return g.wanted ? 'initializing' : 'idle (opens with Detailed/Advanced overlay or the System tab)';
-                    if (!g.supported) return 'unavailable (no timer-query extension)';
-                    return g.wanted ? 'warming up' : 'idle';
+                    const st = status();
+                    if (!st) return 'unavailable (profiler missing)';
+                    if (ctxEvents.isLost) return 'context lost';
+                    if (!st.initDone) return (state.wanted || st.profilerEnabled) ? 'initializing' : 'idle (opens with Detailed/Advanced overlay or the System tab)';
+                    if (!st.supported) return 'unavailable (no timer-query extension)';
+                    return (state.wanted || st.profilerEnabled) ? 'warming up' : 'idle';
                 }
-                return { begin, end, poll, setWanted, onContextLost, onContextRestored, statusText, get supported() { if (!g.init && typeof renderer !== 'undefined') init(); return g.supported; }, state: g };
+                return { bind, setWanted, onContextLost, onContextRestored, status, statusText, get supported() { const st = status(); return !!(st && st.supported); }, state };
             })();
 
             // ---------------------------------------------------------------------------------------------
@@ -95746,6 +95719,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     performanceNote: 'CPU times are this game\'s main-thread work only, not system-wide CPU usage. GPU time is this game\'s render passes from timer queries, not GPU utilization.',
                     configuration: currentConfig(),
                     contextLoss: Object.assign({}, ctxEvents),
+                    engine: {
+                        qualityController: engine.qualityState(),
+                        gpuTimer: gpuTimer.status(),
+                        cpuPhaseProfiler: engine.profilerSummary() || 'off (enable it in the System center to include the 14 CPU phases)',
+                        resources: engine.perfSnapshot(),
+                        lastBenchmark: engine.lastBenchmark(),
+                        registeredControllers: Object.keys(opt.controllers)
+                    },
                     diagnostics: diagnostics(det, s),
                     recommendations: opt.advise(s, det)
                 };
@@ -95775,6 +95756,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     L.push('  ' + r.performanceNote, '');
                 }
                 L.push('== Configuration =='); for (const k in r.configuration) L.push('  ' + k + ': ' + r.configuration[k]); L.push('');
+                const E = r.engine;
+                L.push('== Engine systems ==');
+                if (E.qualityController) L.push(`  quality controller: ${E.qualityController.mode}, tier ${E.qualityController.quality}, Auto target ${E.qualityController.frameTargetHz} Hz (${E.qualityController.budgetMs} ms), dynamic resolution ${E.qualityController.dynamicResolutionScale} of [${E.qualityController.dynamicResolutionSteps.join(', ')}], ${E.qualityController.decisions} decisions`);
+                if (E.gpuTimer) L.push(`  GPU timer (V27.profiler): supported ${E.gpuTimer.supported}, AGPE sampling ${E.gpuTimer.sampling}, profiler ${E.gpuTimer.profilerEnabled}, disjoint drops ${E.gpuTimer.disjointDrops}`);
+                if (E.cpuPhaseProfiler && typeof E.cpuPhaseProfiler === 'object') L.push('  CPU phases (avg ms): ' + Object.keys(E.cpuPhaseProfiler.phases).map((k) => k + ' ' + E.cpuPhaseProfiler.phases[k].avgMs).join(', '));
+                else L.push('  CPU phase profiler: ' + E.cpuPhaseProfiler);
+                if (E.resources) L.push(`  resources: ${E.resources.geometries} geometries, ${E.resources.textures} textures, ${E.resources.programs} programs, heap ${E.resources.heapMB === null ? 'n/a' : E.resources.heapMB + ' MB'}, PMREM cache ${E.resources.pmremCached}`);
+                L.push('  last benchmark: ' + (E.lastBenchmark ? JSON.stringify(E.lastBenchmark) : 'none this session'));
+                L.push('  registered AGPE controllers: ' + (E.registeredControllers.join(', ') || 'none'));
+                L.push('');
                 L.push('== Diagnostics =='); for (const d of r.diagnostics) L.push('  [' + d.level.toUpperCase() + '] ' + d.text); L.push('');
                 if (r.recommendations.length) { L.push('== Recommendations (advisory; nothing was changed) =='); for (const t of r.recommendations) L.push('  - ' + t); L.push(''); }
                 L.push('== WebGL extensions (' + r.extensions.length + ') ==', '  ' + r.extensions.join(', '));
@@ -95809,7 +95800,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // 7. System & Performance Center (Settings tab 8)
             // ---------------------------------------------------------------------------------------------
             const center = (function () {
-                let built = false, pane = null, nextAt = 0, nextDiagAt = 0, nextHwAt = 0;
+                let built = false, pane = null, nextAt = 0, nextDiagAt = 0, nextHwAt = 0, nextEngAt = 0;
                 const ftHist = new Float32Array(480), fpsHist = new Float32Array(60);
                 let ftCanvas = null, fpsCanvas = null;
                 const q = (sel) => pane ? pane.querySelector(sel) : null;
@@ -95848,7 +95839,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             <div class="settings-section-title"><span>OPTIMIZATION MODE &amp; TARGET FRAME RATE</span><span class="agpe-ver" id="agpe-budget-tag">—</span></div>
                             <div class="settings-control-row"><div class="settings-control-label"><strong>Optimization Mode</strong><small id="agpe-mode-desc">—</small></div><div class="settings-pill-group" id="agpe-mode-pills">${modeBtns}</div></div>
                             <div class="settings-control-row"><div class="settings-control-label"><strong>Target Frame Rate &amp; Frame-Time Budget</strong><small>Tracks how many frames fit the budget. Uncapped uses the display cadence. The browser presents at most one frame per display refresh, so targets above it cannot be reached.</small></div><div class="settings-pill-group" id="agpe-target-pills">${tgtBtns}</div></div>
-                            <div class="settings-control-row"><div class="settings-control-label"><strong>Use Target as Frame Cap</strong><small>Optional: copies the target into the existing FPS limiter (FPS &amp; Telemetry tab). Nothing is applied automatically in V2.8.</small></div><div class="settings-pill-group"><button class="settings-pill-opt" id="agpe-apply-cap">APPLY AS FPS CAP</button></div></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Use Target in the Engine</strong><small>Optional, one click each: copy the target into the existing FPS limiter, or into the existing Auto-Adaptive quality controller's frame target (60 uses its 55 Hz standard; 360 and uncapped are not controller targets). Nothing is applied automatically in V2.8.</small></div><div class="settings-pill-group"><button class="settings-pill-opt" id="agpe-apply-cap">APPLY AS FPS CAP</button><button class="settings-pill-opt" id="agpe-apply-auto">APPLY AS AUTO-ADAPTIVE TARGET</button></div></div>
                             <div class="agpe-advice" id="agpe-advice"></div>
                         </div>
                         <div class="settings-section-box">
@@ -95857,6 +95848,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             <div class="settings-control-row"><div class="settings-control-label"><strong>Position</strong></div><div class="settings-pill-group" id="agpe-ov-pos">${settings.POS.map((p) => `<button class="settings-pill-opt" data-agpe-pos="${p}">${p.replace('-', ' ').toUpperCase()}</button>`).join('')}</div></div>
                             <div class="settings-control-row"><div class="settings-control-label"><strong>Opacity</strong></div><div class="agpe-slider"><input type="range" id="agpe-ov-opacity" min="25" max="100" step="5"><span id="agpe-ov-opacity-val" class="settings-val-badge">88%</span></div></div>
                             <div class="settings-control-row"><div class="settings-control-label"><strong>Update Frequency</strong><small>How often the overlay text is redrawn (measurement itself runs every frame)</small></div><div class="settings-pill-group" id="agpe-ov-hz">${settings.HZ.map((h) => `<button class="settings-pill-opt" data-agpe-hz="${h}">${h} Hz</button>`).join('')}</div></div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>ENGINE INTEGRATION // EXISTING PERFORMANCE SYSTEMS</span><span class="agpe-dim" style="font-size:10px">AGPE READS THESE; IT DOES NOT DUPLICATE THEM</span></div>
+                            <div class="agpe-live-grid" id="agpe-engine-grid"></div>
+                            <div class="agpe-note" id="agpe-phases"></div>
+                            <div class="settings-pill-group">
+                                <button class="settings-pill-opt" id="agpe-prof-toggle">14-PHASE CPU PROFILER: OFF</button>
+                                <button class="settings-pill-opt" id="agpe-open-bench" style="border-color:#fde047;color:#fde047">OPEN BENCHMARK SUITE</button>
+                            </div>
                         </div>
                         <div class="settings-section-box">
                             <div class="settings-section-title"><span>CURRENT GRAPHICS CONFIGURATION</span></div>
@@ -95917,6 +95917,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     else if (d.agpeOv) { settings.set('overlayMode', d.agpeOv); overlay.apply(); syncControls(); }
                     else if (d.agpePos) { settings.set('overlayPos', d.agpePos); overlay.apply(); syncControls(); }
                     else if (d.agpeHz) { settings.set('overlayHz', parseInt(d.agpeHz, 10)); overlay.apply(); syncControls(); }
+                    else if (b.id === 'agpe-apply-auto') { const hz = engine.applyAutoTarget(opt.state.target); notify(hz ? `Auto-Adaptive frame target set to ${hz} Hz` : `${opt.state.target ? opt.state.target + ' FPS' : 'Uncapped'} is not an Auto-Adaptive target (55, 120, 144, 165 or 240)`); renderStatic(true); }
+                    else if (b.id === 'agpe-prof-toggle') { engine.setProfiler(!(V27.profiler && V27.profiler.enabled)); renderEngine(); }
+                    else if (b.id === 'agpe-open-bench') { if (!engine.openBenchmark()) notify('Benchmark Suite unavailable'); }
                     else if (b.id === 'agpe-apply-cap') { if (opt.applyTargetAsCap()) notify(opt.state.target ? `FPS cap set to ${opt.state.target}` : 'FPS cap set to UNLIMITED'); renderStatic(true); }
                     else if (b.id === 'agpe-prof-save') { const patch = readProfileForm(); profile.set(patch); fillProfileForm(); notify(storageAllowed() ? 'PC profile saved' : 'PC profile kept for this session (local storage is off)'); renderStatic(true); }
                     else if (b.id === 'agpe-prof-fill') { fillFromDetection(); }
@@ -96008,12 +96011,36 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     fillProfileForm();
                     syncControls();
                     renderDiag(det, monitor.stats);
+                    renderEngine();
                 }
                 function renderDiag(det, s) {
                     const el = q('#agpe-diag');
                     if (!el) return;
                     el.innerHTML = diagnostics(det, s).map((d) => `<div class="agpe-dg agpe-dg-${d.level}"><b>${d.level.toUpperCase()}</b><span>${esc(d.text)}</span></div>`).join('');
                     const cx = q('#agpe-ctx'); if (cx) cx.textContent = `CONTEXT LOST ${ctxEvents.lost}× · RESTORED ${ctxEvents.restored}×`;
+                }
+                function renderEngine() {
+                    const g = q('#agpe-engine-grid');
+                    if (!g) return;
+                    const qs = engine.qualityState(), gs = gpuTimer.status(), ps = engine.perfSnapshot(), lb = engine.lastBenchmark();
+                    const profOn = !!(typeof V27 !== 'undefined' && V27.profiler && V27.profiler.enabled);
+                    g.innerHTML =
+                        (qs ? stat('QUALITY CONTROLLER', qs.mode === 'auto-adaptive' ? 'AUTO' : 'MANUAL', `tier ${qs.quality} · target ${qs.frameTargetHz} Hz (${qs.budgetMs} ms)`) +
+                              stat('DYNAMIC RESOLUTION', `${Math.round(qs.dynamicResolutionScale * 100)}%`, `steps ${qs.dynamicResolutionSteps.map((v) => Math.round(v * 100) + '%').join(' / ')} · user scale ${qs.userResolutionScale}%`) +
+                              stat('ADAPTIVE DECISIONS', String(qs.decisions), qs.lastDecision ? `last: ${qs.lastDecision.kind || 'change'}${qs.lastDecision.to ? ' → ' + qs.lastDecision.to : ''}` : 'none yet') : '') +
+                        (gs ? stat('GPU TIMER (V27.profiler)', gs.supported ? 'SUPPORTED' : (gs.initDone ? 'UNAVAILABLE' : 'NOT STARTED'), `AGPE sampling ${gs.sampling ? 'on' : 'off'} · profiler ${gs.profilerEnabled ? 'on' : 'off'} · drops ${gs.disjointDrops}`) : '') +
+                        (ps ? stat('GPU RESOURCES (V27.perf)', `${ps.geometries} geo · ${ps.textures} tex`, `${ps.programs} programs · PMREM ${ps.pmremCached} · heap ${ps.heapMB === null ? 'n/a' : ps.heapMB + ' MB'}`) : '') +
+                        stat('LAST BENCHMARK (V27.bench)', lb && lb.fps ? `${lb.fps.avg} FPS` : '—', lb && lb.fps ? `1% ${lb.fps.low1} · ${lb.map || ''} ${lb.scenario || ''} ${lb.quality || ''}` : 'none this session');
+                    const pb = q('#agpe-prof-toggle');
+                    if (pb) { pb.textContent = '14-PHASE CPU PROFILER: ' + (profOn ? 'ON' : 'OFF'); pb.classList.toggle('active', profOn); }
+                    const ph = q('#agpe-phases');
+                    if (ph) {
+                        const tp = engine.topPhases(6);
+                        const allZero = tp && tp.every((p) => !(p.avgMs > 0));
+                        ph.textContent = !tp ? 'Turn on the 14-phase CPU profiler for a per-system CPU breakdown (it adds measurement overhead while on).'
+                            : allZero ? 'CPU profiler ON. It records phases during gameplay only (frames with menus or settings open are excluded by design): resume play, then return here or use the overlay.'
+                            : 'CPU phases (avg ms, gameplay frames): ' + tp.map((p) => `${p.phase} ${p.avgMs.toFixed(2)}`).join(' · ');
+                    }
                 }
                 function stat(label, value, sub, cls) { return `<div class="agpe-stat ${cls || ''}"><span>${esc(label)}</span><strong>${esc(value)}</strong>${sub ? `<em>${esc(sub)}</em>` : ''}</div>`; }
                 function renderLive(now) {
@@ -96066,9 +96093,100 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     nextAt = now + 250;
                     renderLive(now);
                     if (now >= nextDiagAt) { nextDiagAt = now + 2000; renderDiag(hw.detected || hw.detect(), monitor.stats); }
+                    if (now >= nextEngAt) { nextEngAt = now + 1000; renderEngine(); }
                     if (now >= nextHwAt) { nextHwAt = now + 10000; const ref = monitor.refreshEstimate(); if (hw.detected && ref.hz !== hw.detected.display.refreshRateHz.value) renderStatic(true); }
                 }
-                return { build, onShow, tick, visible, renderStatic };
+                return { build, onShow, tick, visible, renderStatic, renderEngine };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // V28.engine: adapters over the systems the game already has. AGPE reads and (only on an explicit
+            // user action) calls them; it never runs a second quality controller, profiler or benchmark.
+            // ---------------------------------------------------------------------------------------------
+            const engine = (function () {
+                const QC = () => (typeof qualityController !== 'undefined' ? qualityController : null);
+                const AUTO_TARGETS = [55, 120, 144, 165, 240];   // what qualityController.setFrameTarget accepts
+                // AGPE target -> the Auto-Adaptive target (60 maps to the controller's 55 Hz standard, which budgets 60 Hz with slack)
+                function autoTargetFor(t) { if (t === 60) return 55; return AUTO_TARGETS.indexOf(t) >= 0 ? t : null; }
+                function qualityState() {
+                    const qc = QC();
+                    if (!qc) return null;
+                    const last = qc.decisions && qc.decisions.length ? qc.decisions[qc.decisions.length - 1] : null;
+                    return {
+                        mode: qc.auto ? 'auto-adaptive' : 'manual',
+                        quality: typeof adaptiveSettings !== 'undefined' ? adaptiveSettings.currentQuality : null,
+                        frameTargetHz: qc.frameTargetHz, budgetMs: +qc.BUDGET_MS.toFixed(2),
+                        dynamicResolutionScale: qc.auto ? qc.PIXEL_SCALES[qc.pixelStep] : 1,
+                        dynamicResolutionSteps: qc.PIXEL_SCALES.slice(),
+                        userResolutionScale: (typeof game !== 'undefined' && game.userSettings && game.userSettings.resolutionScale) || 100,
+                        decisions: qc.decisions ? qc.decisions.length : 0,
+                        lastDecision: last ? Object.assign({}, last) : null
+                    };
+                }
+                function applyAutoTarget(t) {
+                    const qc = QC(), hz = autoTargetFor(t);
+                    if (!qc || !hz) return false;
+                    if (!qc.setFrameTarget(hz)) return false;
+                    try {
+                        game.userSettings.autoTargetHz = hz;
+                        if (typeof settingsManager !== 'undefined') { settingsManager.saveToStorage(); if (settingsManager.syncAllUI) settingsManager.syncAllUI(); }
+                    } catch (e) {}
+                    return hz;
+                }
+                function profilerSummary() {
+                    if (typeof V27 === 'undefined' || !V27.profiler || !V27.profiler.enabled) return null;
+                    try { const p = V27.profiler.summary(); return { phases: p.phases, cpu: p.cpu, gpu: p.gpu, samples: p.samples, softwareInputDelayMs: p.softwareInputDelayMs }; } catch (e) { return null; }
+                }
+                function topPhases(n) {
+                    const ps = profilerSummary();
+                    if (!ps) return null;
+                    return Object.keys(ps.phases).map((k) => ({ phase: k, avgMs: ps.phases[k].avgMs, maxMs: ps.phases[k].maxMs }))
+                        .sort((a, b) => b.avgMs - a.avgMs).slice(0, n || 4);
+                }
+                function setProfiler(on) {
+                    if (typeof V27 === 'undefined' || !V27.profiler) return false;
+                    V27.profiler.setEnabled(!!on);
+                    if (V27.ui && V27.ui.syncSettingsUI) { try { V27.ui.syncSettingsUI(); } catch (e) {} }
+                    return true;
+                }
+                function perfSnapshot() { try { return (typeof V27 !== 'undefined' && V27.perf) ? V27.perf.snapshot() : null; } catch (e) { return null; } }
+                function lastBenchmark() {
+                    try {
+                        const r = (typeof V27 !== 'undefined' && V27.bench && V27.bench.lastReport) ? V27.bench.lastReport() : null;
+                        if (!r) return null;
+                        const one = Array.isArray(r) ? r[r.length - 1] : (r.runs ? r.runs[r.runs.length - 1] : r);
+                        if (!one || !one.fps) return { kind: Array.isArray(r) ? 'sweep' : 'report', note: 'see the Benchmark Suite for details' };
+                        return { map: one.map, scenario: one.scenario, quality: one.quality, timestamp: one.timestamp, fps: one.fps, frameMs: one.frameMs, cpuMs: one.cpuMs, gpu: one.gpu, count: Array.isArray(r) ? r.length : 1 };
+                    } catch (e) { return null; }
+                }
+                function openBenchmark() {
+                    if (typeof V27 === 'undefined' || !V27.bench) return false;
+                    try { if (typeof settingsManager !== 'undefined' && game.settingsOpen) settingsManager.toggleSettings(false); } catch (e) {}
+                    V27.bench.open();
+                    return true;
+                }
+                // Register the existing systems behind AGPE's controller interfaces (V2.9 will drive them; V2.8 never calls
+                // the setters by itself)
+                function registerAdapters() {
+                    const qc = QC();
+                    if (qc) {
+                        opt.registerController('dynamicResolution', {
+                            source: 'qualityController (Auto-Adaptive pixel scaling)',
+                            getScale: () => (qc.auto ? qc.PIXEL_SCALES[qc.pixelStep] : 1),
+                            getRange: () => qc.PIXEL_SCALES.slice(),
+                            setScale: (step) => { if (!qc.auto) return false; const i = Math.max(0, Math.min(qc.PIXEL_SCALES.length - 1, step | 0)); qc.pixelStep = i; qc.applyPixelRatio(); return true; }
+                        });
+                    }
+                    if (typeof setQualitySettings === 'function' && typeof adaptiveSettings !== 'undefined') {
+                        opt.registerController('qualityScaler', {
+                            source: 'setQualitySettings / GRAPHICS_PROFILES',
+                            levels: () => ['low', 'medium', 'high', 'ultra', 'cinematic', 'ultraRealism'],
+                            getLevel: () => adaptiveSettings.currentQuality,
+                            setLevel: (q) => { setQualitySettings(q); return adaptiveSettings.currentQuality; }
+                        });
+                    }
+                }
+                return { qualityState, applyAutoTarget, autoTargetFor, profilerSummary, topPhases, setProfiler, perfSnapshot, lastBenchmark, openBenchmark, registerAdapters, AUTO_TARGETS };
             })();
 
             // ---------------------------------------------------------------------------------------------
@@ -96081,6 +96199,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 inited = true;
                 settings.load();
                 profile.load();
+                gpuTimer.bind();
+                try { engine.registerAdapters(); } catch (e) {}
                 try { hw.detect(); } catch (e) {}
                 overlay.apply();
                 document.addEventListener('visibilitychange', () => { monitor.setSuspended(document.hidden); });
@@ -96090,14 +96210,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     cv.addEventListener('webglcontextlost', () => {
                         ctxEvents.lost++; ctxEvents.isLost = true; ctxEvents.lastLostAt = new Date().toISOString();
                         gpuTimer.onContextLost();
-                        if (typeof V27 !== 'undefined' && V27.profiler && V27.profiler.resetGpu) V27.profiler.resetGpu();
                         monitor.markGap();
                         notify('Graphics context lost — waiting for the browser to restore it');
                     }, false);
                     cv.addEventListener('webglcontextrestored', () => {
                         ctxEvents.restored++; ctxEvents.isLost = false; ctxEvents.lastRestoredAt = new Date().toISOString();
                         gpuTimer.onContextRestored();
-                        if (typeof V27 !== 'undefined' && V27.profiler && V27.profiler.resetGpu) V27.profiler.resetGpu();
                         // the restored context starts with no programs: the next frames recompile them, which is expected
                         if (typeof perfTelemetry !== 'undefined') perfTelemetry.programWatermark = Math.max(1, perfTelemetry.programWatermark);
                         try { renderer.shadowMap.needsUpdate = true; } catch (e) {}
@@ -96120,12 +96238,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 overlay.tick(now);
                 center.tick(now);
             }
-            function gpuBegin() { gpuTimer.begin(); }
-            function gpuEnd() { gpuTimer.end(); }
 
             return {
                 VERSION, hw, profile, monitor, gpuTimer, opt, settings, overlay, center,
-                init, raf, frame, gpuBegin, gpuEnd,
+                init, raf, frame, engine,
                 buildReport, reportText, diagnostics, ctxEvents,
                 get stats() { return monitor.stats; }
             };
@@ -96346,7 +96462,6 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // Render scene: world, then the viewmodel over a cleared depth buffer
             // (autoClear is off; info.autoReset is off and reset here)
             const _v28r0 = performance.now();   // V2.8: game update ends, render submission starts
-            if (!_profOn) V28.gpuBegin();
             renderer.info.reset();
             photoMode.preRender();
             fxKit.applyShake(now, Math.min(0.05, delta));
@@ -96366,7 +96481,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             ultraRealism.update(Math.min(0.05, delta), now);
             if (_profOn) V27.profiler.addPhase('renderPrep', performance.now() - _pt);
             const _shPre = _profOn ? V27.profiler.getPhaseCur('shadowRender') : 0;
-            if (_profOn) { V27.profiler.beginGpuFrame(); _pt = performance.now(); }
+            V27.profiler.beginGpuFrame();   // V2.8: also runs for AGPE's GPU-only sampling (returns at once when neither is on)
+            if (_profOn) _pt = performance.now();
             if (ultraPost.active) {
                 ultraPost.render(now);
                 if (_profOn) {
@@ -96394,11 +96510,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 renderer.render(viewmodelScene, viewmodelCamera);
                 if (_profOn) V27.profiler.addPhase('viewmodelRender', performance.now() - _pt);
             }
-            if (_profOn) V27.profiler.endGpuFrame();
+            V27.profiler.endGpuFrame();   // no-op unless a query was started above
             V23.stage && V23.stage.render(now);   // V2.3: H4 the showroom stage, the last canvas pass in every pipeline (stub: nothing)
             replayDirector.endFrame();
             photoMode.afterRender();
-            if (!_profOn) V28.gpuEnd();
             const _v28r1 = performance.now();   // V2.8: render submission ends
             perfTelemetry.summary.drawCalls = renderer.info.render.calls;
             perfTelemetry.summary.triangles = renderer.info.render.triangles;
