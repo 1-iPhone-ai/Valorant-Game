@@ -4,6 +4,17 @@ A single-file browser FPS built on Three.js r128. Open the latest `(V2.x) valora
 
 Earlier versions are kept as separate files.
 
+**V2.8 (Hardware Intelligence & Performance Diagnostics)** is `(V2.8) valorant-fps.html`. The file previously uploaded under that name held V2.7.3; it is kept unchanged as `(V2.7.3) valorant-fps.html`, the baseline. V2.8 adds:
+
+- Hardware and capability detection, with every value tagged detected, estimated, manual or unavailable.
+- A Personal PC Profile.
+- Low-overhead rolling performance statistics (lows, percentiles, CPU update and render split, GPU timer where supported, bottleneck estimate).
+- An optional in-game overlay (Off, Minimal, Detailed or Advanced).
+- A **Settings → 8. System & Performance** center with an exportable system report.
+- 165 and 360 FPS caps, and tracking of WebGL context loss and restore.
+
+It changes no graphics setting automatically. Details, measurements and limitations: [docs/V2.8-AGPE-report.md](docs/V2.8-AGPE-report.md). Tests: `tests/v28-agpe.test.js`.
+
 ## Controls
 
 - **Keyboard and mouse:** press **P** in game for settings and keybinds.
