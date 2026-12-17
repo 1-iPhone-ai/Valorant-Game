@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Valorant 3D FPS — V2.7.3 Animation 3.0, QA &amp; Performance Polish</title>
+    <title>Valorant 3D FPS — V2.8 Hardware Intelligence &amp; Performance Diagnostics</title>
     <style>
         * {
             margin: 0;
@@ -3799,13 +3799,92 @@
         .match-result.v23-pose > .mvp-pose { box-shadow: 0 0 0 200vmax rgba(5, 8, 14, 0.72); }
         @media (max-width: 760px), (max-height: 420px) { .match-result > .mvp-pose { display: none; } }
         /* ===== END V2.3 CSS SCREENS ===== */
+            /* ===== V2.8 AGPE: System & Performance Center + performance overlay ===== */
+        #agpe-overlay {
+            position: fixed;
+            z-index: 1950;
+            pointer-events: none;
+            user-select: none;
+            background: linear-gradient(135deg, rgba(8, 14, 26, 0.92), rgba(14, 22, 38, 0.86));
+            border: 1px solid rgba(56, 246, 255, 0.35);
+            border-left: 3px solid #ff4655;
+            border-radius: 4px;
+            padding: 5px 9px 6px;
+            color: #e2e8f0;
+            font: 600 11px/1.38 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+            letter-spacing: 0.2px;
+            white-space: pre;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+            contain: layout paint;
+        }
+        #agpe-overlay.agpe-pos-top-left { top: 262px; left: 14px; }
+        #agpe-overlay.agpe-pos-top-right { top: 74px; right: 14px; }
+        #agpe-overlay.agpe-pos-bottom-left { bottom: 150px; left: 14px; }
+        #agpe-overlay.agpe-pos-bottom-right { bottom: 170px; right: 14px; }
+        #agpe-overlay.agpe-mode-minimal { font-size: 12px; padding: 4px 8px; }
+        #agpe-overlay .agpe-ov-graph { display: block; margin-top: 4px; width: 160px; height: 34px; }
+        #settings-tab-system .agpe-ver { color: #ffd166; font-size: 10px; letter-spacing: 1px; }
+        #settings-tab-system .agpe-legend, #settings-tab-system .agpe-note { font-size: 11px; color: #cbd5e1; line-height: 1.5; }
+        #settings-tab-system .agpe-dim { color: #64748b; }
+        .agpe-src { display: inline-block; font: 800 8.5px/1 'Segoe UI', sans-serif; letter-spacing: 0.8px; text-transform: uppercase; padding: 2px 5px; border-radius: 3px; border: 1px solid; white-space: nowrap; }
+        .agpe-src-detected { color: #2bf0a5; border-color: rgba(43, 240, 165, 0.45); background: rgba(43, 240, 165, 0.08); }
+        .agpe-src-estimated { color: #ffd166; border-color: rgba(255, 209, 102, 0.45); background: rgba(255, 209, 102, 0.08); }
+        .agpe-src-manual { color: #38f6ff; border-color: rgba(56, 246, 255, 0.45); background: rgba(56, 246, 255, 0.08); }
+        .agpe-src-unavailable { color: #94a3b8; border-color: rgba(148, 163, 184, 0.35); background: rgba(148, 163, 184, 0.06); }
+        .agpe-hw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+        .agpe-card { background: rgba(10, 17, 30, 0.78); border: 1px solid rgba(148, 163, 184, 0.16); border-top: 2px solid rgba(255, 70, 85, 0.75); border-radius: 5px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
+        .agpe-card-t { font-size: 10.5px; font-weight: 900; letter-spacing: 1.6px; color: #f8fafc; margin-bottom: 3px; }
+        .agpe-kv { display: grid; grid-template-columns: minmax(110px, 40%) 1fr auto; align-items: baseline; gap: 8px; font-size: 11.5px; padding: 1px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.08); }
+        .agpe-k { color: #94a3b8; }
+        .agpe-v { color: #f1f5f9; font-family: ui-monospace, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
+        .agpe-kv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 18px; }
+        .agpe-live-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+        .agpe-stat { background: rgba(10, 17, 30, 0.8); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 5px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; min-height: 62px; }
+        .agpe-stat span { font-size: 9px; font-weight: 800; letter-spacing: 1.2px; color: #94a3b8; }
+        .agpe-stat strong { font: 800 17px/1.15 ui-monospace, Consolas, monospace; color: #f8fafc; }
+        .agpe-stat em { font-style: normal; font-size: 10px; color: #64748b; line-height: 1.3; }
+        .agpe-stat.hi strong { color: #38f6ff; text-shadow: 0 0 10px rgba(56, 246, 255, 0.35); }
+        .agpe-stat.warn { border-color: rgba(255, 70, 85, 0.55); }
+        .agpe-stat.warn strong { color: #ff8a95; }
+        .agpe-bneck { font-size: 10px; letter-spacing: 1px; padding: 2px 8px; border-radius: 3px; background: rgba(148, 163, 184, 0.12); color: #e2e8f0; }
+        .agpe-bneck[data-k="gpu"] { background: rgba(217, 70, 239, 0.2); color: #f0abfc; }
+        .agpe-bneck[data-k="cpu"] { background: rgba(255, 70, 85, 0.2); color: #ff8a95; }
+        .agpe-bneck[data-k="display"], .agpe-bneck[data-k="cap"] { background: rgba(43, 240, 165, 0.16); color: #2bf0a5; }
+        .agpe-graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+        .agpe-graph canvas { width: 100%; height: 120px; display: block; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 4px; }
+        .agpe-graph-t { font-size: 9.5px; font-weight: 800; letter-spacing: 1.1px; color: #94a3b8; margin-bottom: 4px; }
+        .agpe-advice { font-size: 11.5px; color: #e2e8f0; display: flex; flex-direction: column; gap: 4px; background: rgba(56, 246, 255, 0.05); border: 1px solid rgba(56, 246, 255, 0.15); border-radius: 4px; padding: 8px 10px; }
+        .agpe-cap-cols { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+        @media (max-width: 900px) { .agpe-cap-cols { grid-template-columns: 1fr; } }
+        .agpe-compat { display: flex; flex-direction: column; gap: 4px; }
+        .agpe-chk { font-size: 11.5px; color: #cbd5e1; display: flex; gap: 8px; align-items: center; }
+        .agpe-chk b { width: 16px; text-align: center; }
+        .agpe-chk.ok b { color: #2bf0a5; }
+        .agpe-chk.no b { color: #ff4655; }
+        .agpe-chk.no { color: #64748b; }
+        .agpe-details summary { cursor: pointer; font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #38f6ff; padding: 4px 0; }
+        .agpe-mono { font: 10.5px/1.5 ui-monospace, Consolas, monospace; color: #94a3b8; white-space: pre-wrap; max-height: 220px; overflow-y: auto; background: rgba(5, 9, 18, 0.6); padding: 8px; border-radius: 4px; }
+        .agpe-diag { display: flex; flex-direction: column; gap: 5px; }
+        .agpe-dg { display: flex; gap: 10px; align-items: baseline; font-size: 11.5px; color: #e2e8f0; padding: 5px 9px; border-radius: 4px; border-left: 3px solid; background: rgba(10, 17, 30, 0.7); }
+        .agpe-dg b { font-size: 9px; letter-spacing: 1.2px; min-width: 62px; }
+        .agpe-dg-critical { border-color: #ff4655; } .agpe-dg-critical b { color: #ff4655; }
+        .agpe-dg-warning { border-color: #ffd166; } .agpe-dg-warning b { color: #ffd166; }
+        .agpe-dg-info { border-color: #38f6ff; } .agpe-dg-info b { color: #38f6ff; }
+        .agpe-dg-ok { border-color: #2bf0a5; } .agpe-dg-ok b { color: #2bf0a5; }
+        .agpe-prof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px 12px; }
+        .agpe-field { display: flex; flex-direction: column; gap: 3px; font-size: 10px; font-weight: 800; letter-spacing: 0.8px; color: #94a3b8; text-transform: uppercase; }
+        .agpe-field input { background: rgba(5, 9, 18, 0.85); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 4px; color: #f8fafc; font: 600 12px ui-monospace, Consolas, monospace; padding: 6px 8px; outline: none; cursor: text; }
+        .agpe-field input:focus { border-color: #38f6ff; box-shadow: 0 0 0 2px rgba(56, 246, 255, 0.15); }
+        .agpe-slider { display: flex; align-items: center; gap: 10px; }
+        .agpe-slider input { width: 180px; cursor: pointer; }
+        /* ===== END V2.8 AGPE ===== */
     </style>
 </head>
 <body>
     <div class="loading-screen" id="loading-screen">
         <div class="logo"></div>
         <!-- V2.3: version label (Agent Identity: every agent's own 3D look, from the showroom to first person, bots and replays) -->
-        <div class="loading-text">VALORANT 3D FPS // V2.7.3 ANIMATION 3.0 &amp; PERFORMANCE POLISH</div>
+        <div class="loading-text">VALORANT 3D FPS // V2.8 HARDWARE INTELLIGENCE &amp; PERFORMANCE DIAGNOSTICS</div>
         <div class="progress-bar">
             <div class="progress-fill" id="progress-fill"></div>
         </div>
@@ -4249,6 +4328,7 @@
                         <button class="settings-tab-btn" data-tab="audio">5. AUDIO &amp; HUD</button>
                         <button class="settings-tab-btn" data-tab="skins">6. SKINS &amp; TRACERS</button>
                         <button class="settings-tab-btn" data-tab="cheats">7. CUSTOM &amp; CHEATS</button>
+                        <button class="settings-tab-btn" data-tab="system" title="V2.8: hardware, live performance, overlay, PC profile and system report">8. SYSTEM &amp; PERFORMANCE</button>
                     </div>
                     <button class="buy-close-btn" id="settings-close-btn">✕ RESUME [P / ESC]</button>
                 </div>
@@ -4936,7 +5016,9 @@
                                     <button class="settings-pill-opt" data-fpscap="60">60 FPS</button>
                                     <button class="settings-pill-opt" data-fpscap="120">120 FPS</button>
                                     <button class="settings-pill-opt" data-fpscap="144">144 FPS</button>
+                                    <button class="settings-pill-opt" data-fpscap="165">165 FPS</button>
                                     <button class="settings-pill-opt" data-fpscap="240">240 FPS</button>
+                                    <button class="settings-pill-opt" data-fpscap="360">360 FPS</button>
                                 </div>
                             </div>
 
@@ -4996,6 +5078,9 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- TAB 8 (V2.8): SYSTEM & PERFORMANCE CENTER, built by V28.center on first open -->
+                    <div class="settings-tab-pane" id="settings-tab-system"></div>
 
                     <!-- TAB 3: CROSSHAIR STUDIO -->
                     <div class="settings-tab-pane" id="settings-tab-crosshair">
@@ -74249,7 +74334,7 @@
                 el.innerHTML = `
                     <div class="mm-side">
                         <div class="mm-logo">VALORANT 3D FPS</div>
-                        <div class="mm-sub">V2.7.3 ANIMATION 3.0 &amp; PERFORMANCE POLISH</div>
+                        <div class="mm-sub">V2.8 HARDWARE INTELLIGENCE &amp; PERFORMANCE DIAGNOSTICS</div>
                         <div class="mm-view" data-view="main">
                             <button class="mm-btn" data-act="play">PLAY</button>
                             <button class="mm-btn mm-pause-only" data-act="agent">AGENT SELECT</button>
@@ -75586,13 +75671,14 @@
             switchTab: function(tabId) {
                 const tabBtns = document.querySelectorAll('#settings-tabs-bar .settings-tab-btn');
                 tabBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === tabId));
-                const panes = ['video', 'fps', 'crosshair', 'controls', 'audio', 'skins', 'cheats'];
+                const panes = ['video', 'fps', 'crosshair', 'controls', 'audio', 'skins', 'cheats', 'system'];
                 panes.forEach(p => {
                     const el = document.getElementById(`settings-tab-${p}`);
                     if (el) el.classList.toggle('active', p === tabId);
                 });
                 if (tabId === 'fps') this.updatePerfDashboard();
                 if (tabId === 'crosshair') this.drawCrosshairPreview();
+                if (tabId === 'system' && typeof V28 !== 'undefined') V28.center.onShow();   // V2.8
             },
 
             // V1.7 fix: this read arch.torsoColor / arch.headColor, which do not exist,
@@ -82391,9 +82477,9 @@
             
             // Show welcome message
             if (deviceInfo.touchEnabled) {
-                showNotification("Welcome to V2.7.3! [P] Settings & Benchmark, [K/N] Rank & Combat Report, [F4] 7 Maps, [F6] Wingman AI!", 5000);
+                showNotification("Welcome to V2.8! [P] Settings & System Center, [K/N] Rank & Combat Report, [F4] 7 Maps, [F6] Wingman AI!", 5000);
             } else {
-                showNotification("Valorant V2.7.3 Ready! [K/N] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings & Benchmark", 5500);
+                showNotification("Valorant V2.8 Ready! [K/N] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings & Benchmark", 5500);
                 setTimeout(() => {
                     showNotification("NEW: Click the Minimap Radar to drop Sky-Smokes/Pings • Press [O] for Competitive Hub • [F11] Animation Lab", 5400);
                 }, 5800);
@@ -93209,6 +93295,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 overlayEl.textContent = lines.join('\n');
             }
 
+            // V2.8: a lost WebGL context invalidates every query object; forget them and re-initialise on next use
+            function resetGpu() {
+                gpu.pending.length = 0; gpu.pool.length = 0; gpu.activeQuery = null;
+                gpu.initDone = false; gpu.supported = false; gpu.ext = null; gpu.gl = null;
+            }
+
             function setEnabled(on) {
                 enabled = !!on;
                 if (enabled) { initGpuTimer(); installShadowTimer(); }
@@ -93218,7 +93310,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             return {
                 get enabled() { return enabled; },
-                PHASES, setEnabled, beginFrame, addPhase, getPhaseCur, beginGpuFrame, endGpuFrame,
+                PHASES, setEnabled, beginFrame, addPhase, getPhaseCur, beginGpuFrame, endGpuFrame, resetGpu,
                 beginRecording, stopRecording, consumeInputLatency,
                 recordFrame, reset, summary, computeDist, markInputEvent
             };
@@ -94520,9 +94612,1530 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         })();
         // ===== END V2.7.2 BLOCK PERFORMANCE PROFILER, AUDIO 2.0, VFX 2.0, BENCHMARK SUITE & POLISH =====
 
+        // ===== V2.8 BLOCK ADAPTIVE GRAPHICS & PERFORMANCE ENGINE (AGPE) — HARDWARE INTELLIGENCE & PERFORMANCE DIAGNOSTICS =====
+        // Modules (all local; nothing here sends data anywhere):
+        //  1. V28.hw      : hardware & capability detection. Every field carries a source tag:
+        //                   'detected' (read from a browser API), 'estimated' (derived / measured / heuristic),
+        //                   'manual' (from the Personal PC Profile) or 'unavailable'. Nothing is invented.
+        //  2. V28.profile : Personal PC Hardware Profile (local storage, edit / reset / import / export)
+        //  3. V28.monitor : low-overhead rolling performance statistics. Per frame: a few array writes and
+        //                   histogram bin updates (no sorting, no allocation, no DOM). Percentiles and lows come
+        //                   from a fixed 0.05 ms histogram over a rolling 20 s window.
+        //  4. V28.gpuTimer: asynchronous WebGL timer queries (EXT_disjoint_timer_query[_webgl2]), only while a
+        //                   view that shows GPU time is open, never waits on a result
+        //  5. V28.opt     : optimization architecture (modes, targets, frame budgets, controller interfaces).
+        //                   V2.8 is advisory only: it never changes graphics settings by itself.
+        //  6. V28.overlay : in-game performance overlay (Off / Minimal / Detailed / Advanced)
+        //  7. V28.center  : Settings tab 8, SYSTEM & PERFORMANCE center and the system report
+        //  8. Context loss: WebGL context loss / restore tracking (three.js r128 restores its own state)
+        var V28 = (function () {
+            'use strict';
+            const VERSION = '2.8.0';
+            const LS_SETTINGS_KEY = 'valorant_v28_agpe_settings';
+            const LS_PROFILE_KEY = 'valorant_v28_pc_profile';
+            const LS_CONSENT_KEY = 'valorant_v16_ls_consent'; // the game's storage opt-out (settingsManager.LS_CONSENT_KEY)
+
+            function storageAllowed() {
+                try { return localStorage.getItem(LS_CONSENT_KEY) !== 'false'; } catch (e) { return false; }
+            }
+            function lsRead(key) {
+                try { if (!storageAllowed()) return null; const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+            }
+            function lsWrite(key, obj) {
+                try { if (!storageAllowed()) return false; localStorage.setItem(key, JSON.stringify(obj)); return true; } catch (e) { return false; }
+            }
+            function lsRemove(key) { try { localStorage.removeItem(key); } catch (e) {} }
+            function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+            function F(value, source, note) { return { value: value === undefined ? null : value, source: value === undefined || value === null ? 'unavailable' : source, note: note || '' }; }
+            function fmtNum(v, d) { return (typeof v === 'number' && isFinite(v)) ? v.toFixed(d === undefined ? 1 : d) : '—'; }
+
+            // ---------------------------------------------------------------------------------------------
+            // 1. Hardware Detection Engine
+            // ---------------------------------------------------------------------------------------------
+            const hw = (function () {
+                const state = { detected: null, webgpu: { status: 'not-checked' }, uaHigh: null, caveatProbe: null, detectCount: 0 };
+
+                const SOFTWARE_RE = /swiftshader|llvmpipe|softpipe|software|microsoft basic render|basic render driver|mesa offscreen/i;
+
+                function classifyVendor(s) {
+                    const t = String(s || '').toLowerCase();
+                    if (!t) return null;
+                    if (SOFTWARE_RE.test(t)) return 'Software renderer';
+                    if (/nvidia|geforce|quadro|\brtx\b|\bgtx\b|tesla/.test(t)) return 'NVIDIA';
+                    if (/\bamd\b|radeon|\bati\b|advanced micro/.test(t)) return 'AMD';
+                    if (/intel/.test(t)) return 'Intel';
+                    if (/apple/.test(t)) return 'Apple';
+                    if (/adreno|qualcomm/.test(t)) return 'Qualcomm';
+                    if (/mali|\barm\b/.test(t)) return 'ARM';
+                    if (/powervr|imagination/.test(t)) return 'Imagination';
+                    if (/samsung|xclipse/.test(t)) return 'Samsung';
+                    if (/microsoft/.test(t)) return 'Microsoft';
+                    return null;
+                }
+
+                // Parses an (unmasked) WebGL renderer string. ANGLE strings look like
+                // "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+                // or "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)".
+                function parseRenderer(str) {
+                    const out = { raw: str || '', vendor: null, model: null, angle: false, angleBackend: null, generalized: false };
+                    if (!str) return out;
+                    let s = String(str).trim();
+                    const m = /^ANGLE \((.*)\)$/.exec(s);
+                    if (m) {
+                        out.angle = true;
+                        const parts = m[1].split(', ');
+                        const vendorPart = parts.length >= 3 ? parts[0] : null;
+                        let modelPart = parts.length >= 3 ? parts.slice(1, parts.length - 1).join(', ') : parts[0];
+                        const last = parts.length >= 2 ? parts[parts.length - 1] : '';
+                        if (/^(D3D9|D3D11|D3D12|OpenGL|OpenGL ES|Vulkan|Metal)/i.test(last)) out.angleBackend = last.replace(/\s.*$/, '');
+                        else if (/Metal Renderer/i.test(modelPart)) out.angleBackend = 'Metal';
+                        if (!out.angleBackend) {
+                            if (/Direct3D11/i.test(modelPart)) out.angleBackend = 'D3D11';
+                            else if (/Direct3D9/i.test(modelPart)) out.angleBackend = 'D3D9';
+                            else if (/Vulkan/i.test(modelPart)) out.angleBackend = 'Vulkan';
+                            else if (/OpenGL/i.test(modelPart)) out.angleBackend = 'OpenGL';
+                            else if (/Metal/i.test(modelPart)) out.angleBackend = 'Metal';
+                        }
+                        modelPart = modelPart
+                            .replace(/^ANGLE Metal Renderer:\s*/i, '')
+                            .replace(/\s*\(0x[0-9a-f]+\)/ig, '')
+                            .replace(/\s+Direct3D\d+.*$/i, '')
+                            .replace(/\s+(vs|ps)_\d_\d.*$/i, '')
+                            .replace(/\s+OpenGL( ES)? [\d.].*$/i, '')
+                            .replace(/\s+Vulkan [\d.].*$/i, '')
+                            .replace(/\s*\(TM\)/ig, '').replace(/\s*\(R\)/ig, '')
+                            .trim();
+                        out.model = modelPart || null;
+                        out.vendor = classifyVendor(vendorPart) || classifyVendor(modelPart) || vendorPart || null;
+                    } else {
+                        if (/, or similar$/i.test(s)) { out.generalized = true; s = s.replace(/, or similar$/i, ''); }
+                        out.model = s.replace(/\s*\(TM\)/ig, '').replace(/\s*\(R\)/ig, '').replace(/\/PCIe\/SSE2$/i, '').trim();
+                        out.vendor = classifyVendor(s);
+                    }
+                    if (/^(apple gpu|webkit webgl|mali-g\d*|adreno \(tm\)\s*$)/i.test(out.model || '')) out.generalized = true;
+                    return out;
+                }
+
+                // Heuristic GPU class (always reported as estimated)
+                function classifyGpu(parsed, software) {
+                    if (software) return 'software';
+                    const t = String((parsed && parsed.model) || '').toLowerCase();
+                    if (!t) return null;
+                    if (/apple m\d|apple gpu/.test(t)) return 'integrated (Apple silicon, unified memory)';
+                    if (/adreno|mali|powervr|xclipse|apple a\d/.test(t)) return 'mobile';
+                    if (/intel.*(uhd|iris|hd graphics)|intel\(r\) graphics|^intel graphics|radeon\s*(tm)?\s*graphics$|radeon vega \d+|vega \d+ graphics|radeon \d{3}m|780m|760m|680m|660m|890m|880m/.test(t)) return 'integrated';
+                    if (/rtx|gtx|quadro|tesla|titan|\brx\s?\d{3,4}|radeon pro|radeon r9|radeon hd \d{4}|arc a\d|arc b\d|firepro/.test(t)) return 'discrete';
+                    return null;
+                }
+
+                function parseUA() {
+                    const ua = navigator.userAgent || '';
+                    let browser = null, version = null, os = null;
+                    let m;
+                    if ((m = /Edg\/([\d.]+)/.exec(ua))) { browser = 'Microsoft Edge'; version = m[1]; }
+                    else if ((m = /OPR\/([\d.]+)/.exec(ua))) { browser = 'Opera'; version = m[1]; }
+                    else if ((m = /Firefox\/([\d.]+)/.exec(ua))) { browser = 'Firefox'; version = m[1]; }
+                    else if ((m = /(?:HeadlessChrome|Chrome)\/([\d.]+)/.exec(ua))) { browser = /HeadlessChrome/.test(ua) ? 'Chromium (headless)' : 'Chrome / Chromium'; version = m[1]; }
+                    else if ((m = /Version\/([\d.]+).*Safari/.exec(ua))) { browser = 'Safari'; version = m[1]; }
+                    if (/Windows NT 10/.test(ua)) os = 'Windows 10 or 11'; // the UA string no longer tells 10 and 11 apart
+                    else if ((m = /Windows NT ([\d.]+)/.exec(ua))) os = 'Windows NT ' + m[1];
+                    else if (/iPhone|iPad|iPod/.test(ua)) os = 'iOS / iPadOS';
+                    else if ((m = /Mac OS X ([\d_]+)/.exec(ua))) os = 'macOS (UA reports ' + m[1].replace(/_/g, '.') + ')';
+                    else if ((m = /Android ([\d.]+)/.exec(ua))) os = 'Android ' + m[1];
+                    else if (/CrOS/.test(ua)) os = 'ChromeOS';
+                    else if (/Linux/.test(ua)) os = 'Linux';
+                    return { browser, version, os, ua };
+                }
+
+                function readGL() {
+                    const out = { ok: false };
+                    if (typeof renderer === 'undefined' || !renderer.getContext) return out;
+                    let gl;
+                    try { gl = renderer.getContext(); } catch (e) { return out; }
+                    if (!gl || (gl.isContextLost && gl.isContextLost())) { out.lost = true; return out; }
+                    const P = (name) => { try { const k = gl[name]; return k === undefined ? null : gl.getParameter(k); } catch (e) { return null; } };
+                    out.ok = true;
+                    out.isWebGL2 = (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext);
+                    out.version = P('VERSION');
+                    out.glslVersion = P('SHADING_LANGUAGE_VERSION');
+                    out.vendor = P('VENDOR');
+                    out.renderer = P('RENDERER');
+                    let dbg = null;
+                    try { dbg = gl.getExtension('WEBGL_debug_renderer_info'); } catch (e) { dbg = null; }
+                    out.debugInfo = !!dbg;
+                    if (dbg) {
+                        try { out.unmaskedVendor = gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL); } catch (e) {}
+                        try { out.unmaskedRenderer = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL); } catch (e) {}
+                    }
+                    let exts = [];
+                    try { exts = gl.getSupportedExtensions() || []; } catch (e) { exts = []; }
+                    out.extensions = exts.slice().sort();
+                    const lim = {};
+                    const names = ['MAX_TEXTURE_SIZE', 'MAX_CUBE_MAP_TEXTURE_SIZE', 'MAX_RENDERBUFFER_SIZE', 'MAX_VIEWPORT_DIMS',
+                        'MAX_TEXTURE_IMAGE_UNITS', 'MAX_VERTEX_TEXTURE_IMAGE_UNITS', 'MAX_COMBINED_TEXTURE_IMAGE_UNITS',
+                        'MAX_VERTEX_ATTRIBS', 'MAX_VERTEX_UNIFORM_VECTORS', 'MAX_FRAGMENT_UNIFORM_VECTORS', 'MAX_VARYING_VECTORS',
+                        'ALIASED_LINE_WIDTH_RANGE', 'ALIASED_POINT_SIZE_RANGE'];
+                    if (out.isWebGL2) names.push('MAX_SAMPLES', 'MAX_3D_TEXTURE_SIZE', 'MAX_ARRAY_TEXTURE_LAYERS', 'MAX_DRAW_BUFFERS',
+                        'MAX_COLOR_ATTACHMENTS', 'MAX_UNIFORM_BUFFER_BINDINGS', 'MAX_UNIFORM_BLOCK_SIZE', 'MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS',
+                        'MAX_VERTEX_OUTPUT_COMPONENTS', 'MAX_FRAGMENT_INPUT_COMPONENTS', 'MAX_ELEMENT_INDEX', 'MAX_TEXTURE_LOD_BIAS');
+                    for (const n of names) {
+                        const v = P(n);
+                        if (v !== null && v !== undefined) lim[n] = (v && typeof v.length === 'number' && typeof v !== 'string') ? Array.from(v) : v;
+                    }
+                    out.limits = lim;
+                    try {
+                        const ani = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+                        out.maxAnisotropy = ani ? gl.getParameter(ani.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : null;
+                    } catch (e) { out.maxAnisotropy = null; }
+                    const prec = {};
+                    try {
+                        for (const [sh, shName] of [[gl.VERTEX_SHADER, 'vertex'], [gl.FRAGMENT_SHADER, 'fragment']]) {
+                            for (const [pt, ptName] of [[gl.HIGH_FLOAT, 'highFloat'], [gl.MEDIUM_FLOAT, 'mediumFloat'], [gl.HIGH_INT, 'highInt']]) {
+                                const f = gl.getShaderPrecisionFormat(sh, pt);
+                                if (f) prec[shName + '.' + ptName] = { precision: f.precision, rangeMin: f.rangeMin, rangeMax: f.rangeMax };
+                            }
+                        }
+                    } catch (e) {}
+                    out.precision = prec;
+                    try { out.contextAttributes = gl.getContextAttributes ? Object.assign({}, gl.getContextAttributes()) : null; } catch (e) { out.contextAttributes = null; }
+                    const has = (n) => out.extensions.indexOf(n) >= 0;
+                    out.features = {
+                        timerQuery: has(out.isWebGL2 ? 'EXT_disjoint_timer_query_webgl2' : 'EXT_disjoint_timer_query'),
+                        anisotropic: has('EXT_texture_filter_anisotropic') || has('WEBKIT_EXT_texture_filter_anisotropic'),
+                        floatRenderTargets: out.isWebGL2 ? has('EXT_color_buffer_float') : has('WEBGL_color_buffer_float'),
+                        halfFloatRenderTargets: out.isWebGL2 ? (has('EXT_color_buffer_half_float') || has('EXT_color_buffer_float')) : has('EXT_color_buffer_half_float'),
+                        floatLinearFiltering: has('OES_texture_float_linear'),
+                        s3tc: has('WEBGL_compressed_texture_s3tc'),
+                        bptc: has('EXT_texture_compression_bptc'),
+                        rgtc: has('EXT_texture_compression_rgtc'),
+                        etc2: has('WEBGL_compressed_texture_etc'),
+                        astc: has('WEBGL_compressed_texture_astc'),
+                        parallelShaderCompile: has('KHR_parallel_shader_compile'),
+                        multiDraw: has('WEBGL_multi_draw'),
+                        clipControl: has('EXT_clip_control'),
+                        depthClamp: has('EXT_depth_clamp'),
+                        drawBuffersIndexed: has('OES_draw_buffers_indexed'),
+                        provokingVertex: has('WEBGL_provoking_vertex'),
+                        instancing: out.isWebGL2 || has('ANGLE_instanced_arrays'),
+                        vao: out.isWebGL2 || has('OES_vertex_array_object'),
+                        loseContext: has('WEBGL_lose_context'),
+                        debugRendererInfo: has('WEBGL_debug_renderer_info')
+                    };
+                    return out;
+                }
+
+                function detect() {
+                    state.detectCount++;
+                    const nav = typeof navigator !== 'undefined' ? navigator : {};
+                    const ua = parseUA();
+                    const gl = readGL();
+                    const rendererString = gl.unmaskedRenderer || gl.renderer || null;
+                    const parsed = parseRenderer(rendererString);
+                    const software = rendererString ? SOFTWARE_RE.test(rendererString) : null;
+                    const dpr = window.devicePixelRatio || 1;
+                    const sw = (window.screen && screen.width) || null, sh = (window.screen && screen.height) || null;
+                    const hc = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency > 0 ? nav.hardwareConcurrency : null;
+                    const dm = typeof nav.deviceMemory === 'number' && nav.deviceMemory > 0 ? nav.deviceMemory : null;
+                    const pm = (typeof performance !== 'undefined' && performance.memory) ? performance.memory : null;
+                    const uad = nav.userAgentData || null;
+                    const brands = uad && Array.isArray(uad.brands) ? uad.brands.filter((b) => !/not.?a.?brand/i.test(b.brand)).map((b) => b.brand + ' ' + b.version).join(', ') : null;
+                    const hi = state.uaHigh;
+                    let osHigh = null;
+                    if (hi && hi.platform) {
+                        osHigh = hi.platform;
+                        if (hi.platform === 'Windows' && hi.platformVersion) {
+                            const major = parseInt(hi.platformVersion, 10);
+                            osHigh = major >= 13 ? 'Windows 11' : (major > 0 ? 'Windows 10' : 'Windows');
+                        } else if (hi.platformVersion) osHigh += ' ' + hi.platformVersion;
+                    }
+                    const mm = (q) => { try { return !!(window.matchMedia && window.matchMedia(q).matches); } catch (e) { return false; } };
+                    let bufW = null, bufH = null;
+                    try { if (typeof renderer !== 'undefined') { const c = renderer.domElement; bufW = c.width; bufH = c.height; } } catch (e) {}
+                    const pr = (typeof renderer !== 'undefined' && renderer.getPixelRatio) ? renderer.getPixelRatio() : null;
+                    const refresh = monitor.refreshEstimate();
+                    const d = {
+                        timestamp: new Date().toISOString(),
+                        gpu: {
+                            vendor: F(parsed.vendor || gl.unmaskedVendor || null, gl.unmaskedVendor || parsed.vendor ? 'detected' : 'unavailable',
+                                gl.debugInfo ? 'from WEBGL_debug_renderer_info' : 'the browser hides the GPU vendor'),
+                            model: F(parsed.model, parsed.generalized ? 'estimated' : 'detected',
+                                parsed.generalized ? 'the browser reports a generalized GPU name, not the exact model' : (gl.debugInfo ? 'unmasked WebGL renderer' : 'masked WebGL renderer')),
+                            rendererString: F(rendererString, 'detected', 'raw WebGL renderer string'),
+                            webglVendor: F(gl.vendor || null, 'detected', 'masked WebGL VENDOR'),
+                            class: F(classifyGpu(parsed, software), 'estimated', 'heuristic from the renderer name; not a measurement'),
+                            vram: F(null, 'unavailable', 'WebGL and WebGPU do not expose video memory; enter it in the Personal PC Profile')
+                        },
+                        cpu: {
+                            logicalProcessors: F(hc, 'detected', 'navigator.hardwareConcurrency; some browsers cap or round this for privacy'),
+                            model: F(null, 'unavailable', 'browsers do not expose the CPU model; enter it in the Personal PC Profile'),
+                            architecture: F(hi && hi.architecture ? (hi.architecture + (hi.bitness ? ' ' + hi.bitness + '-bit' : '')) : null, 'detected', 'User-Agent Client Hints')
+                        },
+                        memory: {
+                            deviceMemoryGB: F(dm, 'estimated', 'navigator.deviceMemory is rounded and capped by the browser (Chromium reports at most 8 GB)'),
+                            jsHeapLimitMB: F(pm ? Math.round(pm.jsHeapSizeLimit / 1048576) : null, 'detected', 'JavaScript heap limit of this tab (Chromium only), not system RAM'),
+                            jsHeapUsedMB: F(pm ? +(pm.usedJSHeapSize / 1048576).toFixed(1) : null, 'detected', 'JavaScript heap in use by this tab (Chromium only)')
+                        },
+                        display: {
+                            screenCss: F(sw && sh ? sw + ' × ' + sh : null, 'detected', 'screen size in CSS pixels'),
+                            screenPhysical: F(sw && sh ? Math.round(sw * dpr) + ' × ' + Math.round(sh * dpr) : null, 'estimated', 'CSS screen size × device pixel ratio (browser zoom changes it)'),
+                            devicePixelRatio: F(+dpr.toFixed(3), 'detected', 'includes browser zoom'),
+                            viewport: F(window.innerWidth + ' × ' + window.innerHeight, 'detected', 'game window in CSS pixels'),
+                            drawingBuffer: F(bufW && bufH ? bufW + ' × ' + bufH : null, 'detected', 'actual 3D render resolution'),
+                            renderPixelRatio: F(pr !== null ? +pr.toFixed(3) : null, 'detected', 'pixel ratio used by the renderer (quality tier caps it)'),
+                            refreshRateHz: F(refresh.hz, 'estimated', refresh.note),
+                            colorDepth: F(window.screen ? screen.colorDepth : null, 'detected', 'bits per pixel'),
+                            hdr: F(mm('(dynamic-range: high)') ? 'yes' : 'no / not reported', 'detected', 'CSS dynamic-range media query'),
+                            colorGamut: F(mm('(color-gamut: rec2020)') ? 'Rec.2020' : mm('(color-gamut: p3)') ? 'Display P3' : mm('(color-gamut: srgb)') ? 'sRGB' : null, 'detected', 'CSS color-gamut media query')
+                        },
+                        system: {
+                            browser: F(ua.browser ? ua.browser + (ua.version ? ' ' + ua.version : '') : null, 'estimated', 'parsed from the User-Agent string'),
+                            browserBrands: F(brands, 'detected', 'User-Agent Client Hints'),
+                            os: F(osHigh || ua.os, osHigh ? 'detected' : 'estimated', osHigh ? 'User-Agent Client Hints' : 'parsed from the User-Agent string'),
+                            mobile: F(uad && typeof uad.mobile === 'boolean' ? uad.mobile : (typeof deviceInfo !== 'undefined' ? deviceInfo.isMobile : null), uad ? 'detected' : 'estimated', ''),
+                            touchPoints: F(typeof nav.maxTouchPoints === 'number' ? nav.maxTouchPoints : null, 'detected', ''),
+                            userAgent: F(ua.ua || null, 'detected', '')
+                        },
+                        rendering: {
+                            backend: F(gl.ok ? (gl.isWebGL2 ? 'WebGL 2.0' : 'WebGL 1.0') + ' · three.js r' + (typeof THREE !== 'undefined' ? THREE.REVISION : '?') : null, 'detected', gl.lost ? 'context is currently lost' : ''),
+                            glVersion: F(gl.version || null, 'detected', ''),
+                            glslVersion: F(gl.glslVersion || null, 'detected', ''),
+                            angleBackend: F(parsed.angleBackend, 'detected', parsed.angle ? 'native API that ANGLE translates WebGL to' : 'not running through ANGLE, or not reported'),
+                            hardwareAcceleration: F(software === null ? null : (software ? 'NO — software rendering' : 'yes (GPU renderer)'), 'estimated', 'judged from the renderer name' + (state.caveatProbe ? '; major-performance-caveat probe: ' + state.caveatProbe : '')),
+                            antialias: F(gl.contextAttributes ? !!gl.contextAttributes.antialias : null, 'detected', 'MSAA requested at context creation'),
+                            powerPreference: F(gl.contextAttributes ? gl.contextAttributes.powerPreference || 'default' : null, 'detected', 'driver hint (?power=high requests the high-performance GPU)'),
+                            desynchronized: F(gl.contextAttributes ? !!gl.contextAttributes.desynchronized : null, 'detected', 'low-latency canvas hint'),
+                            webgl2Api: F(typeof WebGL2RenderingContext !== 'undefined', 'detected', 'WebGL 2 API present in this browser'),
+                            webgpuApi: F(!!(nav.gpu), 'detected', 'navigator.gpu present (the game does not render with WebGPU)')
+                        },
+                        capabilities: {
+                            maxTextureSize: F(gl.limits ? gl.limits.MAX_TEXTURE_SIZE : null, 'detected', ''),
+                            maxCubeMapSize: F(gl.limits ? gl.limits.MAX_CUBE_MAP_TEXTURE_SIZE : null, 'detected', ''),
+                            maxRenderbufferSize: F(gl.limits ? gl.limits.MAX_RENDERBUFFER_SIZE : null, 'detected', ''),
+                            maxViewport: F(gl.limits && gl.limits.MAX_VIEWPORT_DIMS ? gl.limits.MAX_VIEWPORT_DIMS.join(' × ') : null, 'detected', ''),
+                            maxMsaaSamples: F(gl.limits ? (gl.limits.MAX_SAMPLES === undefined ? null : gl.limits.MAX_SAMPLES) : null, 'detected', 'WebGL 2 only'),
+                            maxAnisotropy: F(gl.maxAnisotropy, 'detected', ''),
+                            maxTextureUnits: F(gl.limits ? gl.limits.MAX_COMBINED_TEXTURE_IMAGE_UNITS : null, 'detected', 'combined'),
+                            maxFragmentUniforms: F(gl.limits ? gl.limits.MAX_FRAGMENT_UNIFORM_VECTORS : null, 'detected', 'vec4'),
+                            maxVertexUniforms: F(gl.limits ? gl.limits.MAX_VERTEX_UNIFORM_VECTORS : null, 'detected', 'vec4'),
+                            maxVaryings: F(gl.limits ? gl.limits.MAX_VARYING_VECTORS : null, 'detected', 'vec4'),
+                            maxDrawBuffers: F(gl.limits ? (gl.limits.MAX_DRAW_BUFFERS === undefined ? null : gl.limits.MAX_DRAW_BUFFERS) : null, 'detected', 'WebGL 2 only'),
+                            fragmentHighpFloat: F(gl.precision && gl.precision['fragment.highFloat'] ? (gl.precision['fragment.highFloat'].precision > 0 ? 'yes (' + gl.precision['fragment.highFloat'].precision + '-bit mantissa)' : 'no') : null, 'detected', 'shader precision')
+                        },
+                        features: gl.features || {},
+                        limits: gl.limits || {},
+                        precision: gl.precision || {},
+                        extensions: gl.extensions || [],
+                        webgpu: Object.assign({}, state.webgpu)
+                    };
+                    state.detected = d;
+                    return d;
+                }
+
+                // Async extras: User-Agent Client Hints (high entropy), WebGPU adapter info and a one-off
+                // major-performance-caveat probe. Each runs at most once and never blocks a frame.
+                let extrasStarted = false;
+                function detectExtras() {
+                    if (extrasStarted) return Promise.resolve(state.detected);
+                    extrasStarted = true;
+                    const jobs = [];
+                    try {
+                        const uad = navigator.userAgentData;
+                        if (uad && uad.getHighEntropyValues) {
+                            jobs.push(uad.getHighEntropyValues(['platform', 'platformVersion', 'architecture', 'bitness', 'model', 'fullVersionList'])
+                                .then((v) => { state.uaHigh = v; }).catch(() => {}));
+                        }
+                    } catch (e) {}
+                    jobs.push(probeWebGPU());
+                    try { probeCaveat(); } catch (e) {}
+                    return Promise.all(jobs).then(() => detect()).catch(() => detect());
+                }
+
+                function probeWebGPU() {
+                    if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+                        state.webgpu = { status: 'unsupported', note: 'navigator.gpu is not available in this browser / context' };
+                        return Promise.resolve();
+                    }
+                    state.webgpu = { status: 'checking' };
+                    let done = false;
+                    const timeout = new Promise((res) => setTimeout(() => { if (!done) state.webgpu = { status: 'timeout', note: 'requestAdapter() did not answer within 3 s' }; res(); }, 3000));
+                    const req = navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).then(async (adapter) => {
+                        done = true;
+                        if (!adapter) { state.webgpu = { status: 'no-adapter', note: 'API present but no adapter (blocked, disabled or unsupported GPU)' }; return; }
+                        let info = adapter.info || null;
+                        if (!info && typeof adapter.requestAdapterInfo === 'function') { try { info = await adapter.requestAdapterInfo(); } catch (e) { info = null; } }
+                        const lim = {};
+                        const want = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArrayLayers', 'maxBindGroups', 'maxBufferSize',
+                            'maxStorageBufferBindingSize', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxColorAttachments', 'maxSampledTexturesPerShaderStage'];
+                        for (const k of want) { try { if (adapter.limits && adapter.limits[k] !== undefined) lim[k] = adapter.limits[k]; } catch (e) {} }
+                        let feats = [];
+                        try { feats = Array.from(adapter.features || []).sort(); } catch (e) {}
+                        state.webgpu = {
+                            status: 'available',
+                            vendor: info && info.vendor ? info.vendor : null,
+                            architecture: info && info.architecture ? info.architecture : null,
+                            device: info && info.device ? info.device : null,
+                            description: info && info.description ? info.description : null,
+                            isFallbackAdapter: !!(adapter.isFallbackAdapter || (info && info.isFallbackAdapter)),
+                            features: feats,
+                            limits: lim,
+                            note: 'adapter queried only; no WebGPU device is created'
+                        };
+                    }).catch((e) => { done = true; state.webgpu = { status: 'error', note: String(e && e.message || e) }; });
+                    return Promise.race([req, timeout]);
+                }
+
+                // failIfMajorPerformanceCaveat on a throwaway 1x1 canvas, released immediately
+                function probeCaveat() {
+                    if (state.caveatProbe) return;
+                    const c = document.createElement('canvas');
+                    c.width = 1; c.height = 1;
+                    let ctx = null;
+                    try { ctx = c.getContext('webgl', { failIfMajorPerformanceCaveat: true }); } catch (e) { ctx = null; }
+                    state.caveatProbe = ctx ? 'passed (no major caveat reported)' : 'failed (the browser reports slow / software WebGL, or the probe was refused)';
+                    if (ctx) { try { const lc = ctx.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) {} }
+                }
+
+                return { detect, detectExtras, parseRenderer, classifyVendor, classifyGpu, parseUA, get detected() { return state.detected; }, get webgpu() { return state.webgpu; }, state };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // 2. Personal PC Hardware Profile
+            // ---------------------------------------------------------------------------------------------
+            const profile = (function () {
+                const FIELDS = [
+                    { key: 'cpuModel', label: 'CPU model', type: 'text', max: 80, ph: 'e.g. AMD Ryzen 7 7800X3D' },
+                    { key: 'gpuModel', label: 'GPU model', type: 'text', max: 80, ph: 'e.g. NVIDIA GeForce RTX 4070' },
+                    { key: 'cpuCores', label: 'CPU cores', type: 'int', min: 1, max: 256 },
+                    { key: 'cpuThreads', label: 'CPU threads', type: 'int', min: 1, max: 512 },
+                    { key: 'ramGB', label: 'System RAM (GB)', type: 'num', min: 0.5, max: 4096 },
+                    { key: 'vramGB', label: 'GPU VRAM (GB)', type: 'num', min: 0.25, max: 512 },
+                    { key: 'monitorWidth', label: 'Monitor width (px)', type: 'int', min: 320, max: 16384 },
+                    { key: 'monitorHeight', label: 'Monitor height (px)', type: 'int', min: 240, max: 16384 },
+                    { key: 'monitorHz', label: 'Monitor refresh (Hz)', type: 'num', min: 24, max: 1000 },
+                    { key: 'targetFps', label: 'Target FPS', type: 'int', min: 30, max: 1000 }
+                ];
+                function blank() { const o = {}; for (const f of FIELDS) o[f.key] = null; return o; }
+                let data = blank();
+                let updatedAt = null;
+
+                function sanitizeValue(f, v) {
+                    if (v === undefined || v === null || v === '') return null;
+                    if (f.type === 'text') { const s = String(v).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, f.max); return s || null; }
+                    const n = f.type === 'int' ? parseInt(v, 10) : parseFloat(v);
+                    if (!isFinite(n)) return null;
+                    return Math.min(f.max, Math.max(f.min, f.type === 'int' ? Math.round(n) : +n.toFixed(2)));
+                }
+                function sanitize(obj) {
+                    const out = blank();
+                    if (!obj || typeof obj !== 'object') return out;
+                    const src = obj.profile && typeof obj.profile === 'object' ? obj.profile : obj;
+                    for (const f of FIELDS) out[f.key] = sanitizeValue(f, src[f.key]);
+                    return out;
+                }
+                function load() {
+                    const saved = lsRead(LS_PROFILE_KEY);
+                    if (saved) { data = sanitize(saved); updatedAt = saved.updatedAt || null; }
+                    return data;
+                }
+                function save() {
+                    updatedAt = new Date().toISOString();
+                    return lsWrite(LS_PROFILE_KEY, Object.assign({ schema: 1, updatedAt }, data));
+                }
+                function set(patch) {
+                    for (const f of FIELDS) if (patch && Object.prototype.hasOwnProperty.call(patch, f.key)) data[f.key] = sanitizeValue(f, patch[f.key]);
+                    return save();
+                }
+                function reset() { data = blank(); updatedAt = null; lsRemove(LS_PROFILE_KEY); }
+                function isEmpty() { for (const f of FIELDS) if (data[f.key] !== null) return false; return true; }
+                function exportJSON() { return JSON.stringify({ type: 'valorant-fps-pc-profile', schema: 1, game: 'V' + VERSION, exportedAt: new Date().toISOString(), profile: Object.assign({}, data) }, null, 2); }
+                function importJSON(text) {
+                    let parsed;
+                    try { parsed = JSON.parse(text); } catch (e) { return { ok: false, error: 'not valid JSON' }; }
+                    if (!parsed || typeof parsed !== 'object') return { ok: false, error: 'not a profile object' };
+                    const clean = sanitize(parsed);
+                    let any = false;
+                    for (const f of FIELDS) if (clean[f.key] !== null) any = true;
+                    if (!any) return { ok: false, error: 'no recognised profile fields' };
+                    data = clean;
+                    save();
+                    return { ok: true };
+                }
+                // Mismatch notes between the profile and what the browser reports (never overrides detection)
+                function crossCheck(det) {
+                    const notes = [];
+                    if (!det) return notes;
+                    const hc = det.cpu.logicalProcessors.value;
+                    if (data.cpuThreads && hc && data.cpuThreads !== hc) notes.push(`Profile says ${data.cpuThreads} CPU threads; the browser reports ${hc} (browsers may cap or round this value).`);
+                    if (data.cpuCores && data.cpuThreads && data.cpuCores > data.cpuThreads) notes.push('Profile lists more CPU cores than threads.');
+                    const gm = det.gpu.model.value;
+                    if (data.gpuModel && gm && det.gpu.model.source === 'detected') {
+                        const norm = (s) => String(s).toLowerCase().replace(/nvidia|geforce|amd|radeon|intel|\(tm\)|\(r\)|graphics|[^a-z0-9]/g, '');
+                        const a = norm(data.gpuModel), b = norm(gm);
+                        if (a && b && a.indexOf(b) < 0 && b.indexOf(a) < 0) notes.push(`Profile GPU "${data.gpuModel}" differs from the GPU the browser renders on ("${gm}"). If the PC has two GPUs, the browser may be using the integrated one (set the browser to High performance in the OS graphics settings, or open the game with ?power=high).`);
+                    }
+                    const rh = det.display.refreshRateHz.value;
+                    if (data.monitorHz && rh && Math.abs(data.monitorHz - rh) / data.monitorHz > 0.08) notes.push(`Profile monitor is ${data.monitorHz} Hz; the browser currently presents frames at about ${rh} Hz (check the OS display refresh setting, or the measurement may be limited by the game's frame rate).`);
+                    return notes;
+                }
+                return { FIELDS, load, save, set, reset, isEmpty, exportJSON, importJSON, crossCheck, sanitize, get data() { return Object.assign({}, data); }, get updatedAt() { return updatedAt; } };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // 3. Real-Time Performance Monitor (rolling window + histogram, zero allocation per frame)
+            // ---------------------------------------------------------------------------------------------
+            const monitor = (function () {
+                const CAP = 16384;               // max frames kept (20 s at up to ~800 FPS)
+                const WINDOW_MS = 20000;         // rolling statistics window
+                const BIN_MS = 0.05, NBINS = 4000; // 0.05 ms bins to 200 ms, + overflow bin
+                const iv = new Float32Array(CAP), upd = new Float32Array(CAP), ren = new Float32Array(CAP);
+                const calls = new Float32Array(CAP), tris = new Float32Array(CAP);
+                const binCount = new Uint32Array(NBINS + 1);
+                const binSum = new Float64Array(NBINS + 1);
+                let head = 0, count = 0;          // ring: newest at head-1
+                let sumMs = 0, sumSq = 0, sumUpd = 0, sumRen = 0, sumCalls = 0, sumTris = 0;
+                let lastCalls = 0, lastTris = 0, lastUpd = 0, lastRen = 0, lastMs = 0;
+                let maxUpdWin = 0, maxRenWin = 0;  // since last refresh
+                // per-second FPS buckets (min/max FPS = min/max of 1-second averages over the last 60 s)
+                const SEC_CAP = 60;
+                const secFps = new Float32Array(SEC_CAP);
+                let secHead = 0, secCount = 0, secFrames = 0, secMs = 0;
+                // spikes: timestamps (ms since monitor start) of frames over the spike threshold
+                const SPK_CAP = 512;
+                const spikeAt = new Float64Array(SPK_CAP), spikeMsArr = new Float32Array(SPK_CAP);
+                let spkHead = 0, spkCount = 0, hitches = 0, clock = 0;
+                let spikeThresh = Infinity; // set at refresh from the window median (relative spikes only)
+                // raw rAF cadence (before the frame cap) for the refresh-rate estimate
+                const RAF_CAP = 240;
+                const rafIv = new Float32Array(RAF_CAP), rafScratch = new Float32Array(RAF_CAP);
+                let rafHead = 0, rafCount = 0, rafPrev = 0;
+                let dropNext = true, suspended = false, totalFrames = 0, droppedGaps = 0;
+                // GPU time (async, from V28.gpuTimer or the V2.7 profiler)
+                const GPU_CAP = 256;
+                const gpuMsArr = new Float32Array(GPU_CAP);
+                let gpuHead = 0, gpuCount = 0, gpuSum = 0;
+                // cached stats (computed at refresh rate, read by overlay / center)
+                const stats = {
+                    valid: false, frames: 0, windowSec: 0, fpsCurrent: 0, fpsAvg: 0, fpsMin: 0, fpsMax: 0, low1: 0, low01: 0, low01Weak: true,
+                    frameMsAvg: 0, frameMsMedian: 0, frameMsP95: 0, frameMsP99: 0, frameMsMax: 0, jitterMs: 0, pacingPct: 0,
+                    updMs: 0, renMs: 0, updMsMax: 0, renMsMax: 0, cpuMs: 0, gpuMs: null, gpuSamples: 0, gpuSource: 'none',
+                    drawCalls: 0, triangles: 0, drawCallsAvg: 0, trianglesAvg: 0,
+                    spikes: 0, spikeThreshMs: 0, hitches50: 0, spikePct: 0,
+                    budgetMs: 0, withinBudgetPct: 0, refreshHz: null,
+                    bottleneck: { key: 'unknown', label: 'Measuring…', confidence: 'low', detail: '' }
+                };
+                let lastRefreshAt = 0, framesSinceRefresh = 0, msSinceRefresh = 0;
+
+                function binOf(ms) { const b = (ms / BIN_MS) | 0; return b >= NBINS ? NBINS : (b < 0 ? 0 : b); }
+                function evictOldest() {
+                    const idx = (head - count + CAP) % CAP;
+                    const ms = iv[idx];
+                    sumMs -= ms; sumSq -= ms * ms; sumUpd -= upd[idx]; sumRen -= ren[idx]; sumCalls -= calls[idx]; sumTris -= tris[idx];
+                    const b = binOf(ms); binCount[b]--; binSum[b] -= ms;
+                    count--;
+                }
+
+                // Called once per rendered frame by animate() (after the frame's work)
+                function record(frameMs, updMs, renMs, dc, tri) {
+                    totalFrames++;
+                    if (dropNext) { dropNext = false; droppedGaps++; return; } // first interval after a pause / resume
+                    if (suspended || !(frameMs > 0) || frameMs > 1000) return;
+                    if (count >= CAP) evictOldest();
+                    iv[head] = frameMs; upd[head] = updMs; ren[head] = renMs; calls[head] = dc; tris[head] = tri;
+                    head = (head + 1) % CAP; count++;
+                    sumMs += frameMs; sumSq += frameMs * frameMs; sumUpd += updMs; sumRen += renMs; sumCalls += dc; sumTris += tri;
+                    const b = binOf(frameMs); binCount[b]++; binSum[b] += frameMs;
+                    while (count > 1 && sumMs > WINDOW_MS) evictOldest();
+                    lastMs = frameMs; lastUpd = updMs; lastRen = renMs; lastCalls = dc; lastTris = tri;
+                    if (updMs > maxUpdWin) maxUpdWin = updMs;
+                    if (renMs > maxRenWin) maxRenWin = renMs;
+                    framesSinceRefresh++; msSinceRefresh += frameMs;
+                    clock += frameMs;
+                    // a spike is a frame much longer than its neighbours (relative to the rolling median),
+                    // so a steady low frame rate is not counted as stutter; a hitch is a spike over 50 ms
+                    if (frameMs > spikeThresh) {
+                        spikeAt[spkHead] = clock; spikeMsArr[spkHead] = frameMs;
+                        spkHead = (spkHead + 1) % SPK_CAP; if (spkCount < SPK_CAP) spkCount++;
+                        if (frameMs > 50) hitches++;
+                    }
+                    secFrames++; secMs += frameMs;
+                    if (secMs >= 1000) {
+                        secFps[secHead] = secFrames * 1000 / secMs; secHead = (secHead + 1) % SEC_CAP; if (secCount < SEC_CAP) secCount++;
+                        secFrames = 0; secMs = 0;
+                    }
+                }
+                // Raw requestAnimationFrame cadence (called at the top of animate(), before the frame cap)
+                function rafTick(t) {
+                    if (rafPrev > 0) {
+                        const d = t - rafPrev;
+                        if (d > 0.5 && d < 200) { rafIv[rafHead] = d; rafHead = (rafHead + 1) % RAF_CAP; if (rafCount < RAF_CAP) rafCount++; }
+                    }
+                    rafPrev = t;
+                }
+                function pushGpu(ms) {
+                    if (!(ms >= 0 && ms < 500)) return;
+                    if (gpuCount >= GPU_CAP) gpuSum -= gpuMsArr[gpuHead]; else gpuCount++;
+                    gpuMsArr[gpuHead] = ms; gpuSum += ms; gpuHead = (gpuHead + 1) % GPU_CAP;
+                }
+                function resetGpu() { gpuHead = 0; gpuCount = 0; gpuSum = 0; }
+                function markGap() { dropNext = true; rafPrev = 0; }
+                function setSuspended(s) { suspended = !!s; if (s) markGap(); }
+                function reset() {
+                    head = 0; count = 0; sumMs = sumSq = sumUpd = sumRen = sumCalls = sumTris = 0;
+                    binCount.fill(0); binSum.fill(0);
+                    secHead = secCount = secFrames = 0; secMs = 0;
+                    spkHead = spkCount = 0; hitches = 0; clock = 0;
+                    rafHead = rafCount = 0; rafPrev = 0;
+                    resetGpu(); markGap();
+                    stats.valid = false;
+                }
+
+                // percentile from the histogram: smallest bin upper edge with cumulative >= p
+                function pct(p) {
+                    if (count <= 0) return 0;
+                    const target = Math.max(1, Math.ceil(count * p));
+                    let c = 0;
+                    for (let b = 0; b <= NBINS; b++) {
+                        c += binCount[b];
+                        if (c >= target) return binCount[b] > 0 ? binSum[b] / binCount[b] : (b + 0.5) * BIN_MS;
+                    }
+                    return 0;
+                }
+                // mean of the worst fraction f of frames (exact sums per bin; the boundary bin is taken pro rata)
+                function worstMean(f) {
+                    if (count <= 0) return 0;
+                    const k = Math.max(1, Math.ceil(count * f));
+                    let need = k, s = 0;
+                    for (let b = NBINS; b >= 0 && need > 0; b--) {
+                        const n = binCount[b];
+                        if (!n) continue;
+                        const take = Math.min(n, need);
+                        s += (binSum[b] / n) * take;
+                        need -= take;
+                    }
+                    return s / k;
+                }
+                function cumulativeBelow(ms) {
+                    if (count <= 0) return 0;
+                    const last = binOf(ms);
+                    let c = 0;
+                    for (let b = 0; b <= last && b <= NBINS; b++) c += binCount[b];
+                    return c / count;
+                }
+                function windowMax() {
+                    // mean of the highest occupied bin: within 0.05 ms of the true maximum below 200 ms
+                    for (let b = NBINS; b >= 0; b--) if (binCount[b]) return binSum[b] / binCount[b];
+                    return 0;
+                }
+
+                // Loading-screen probe: rAF cadence measured while only the loading screen is drawn (before the
+                // heavy init), so a slow game frame rate later cannot be mistaken for the display refresh rate
+                const probe = { hz: null, raw: null, stable: false, n: 0, done: false };
+                function startProbe() {
+                    if (typeof requestAnimationFrame !== 'function') return;
+                    const buf = new Float32Array(48);
+                    let prev = 0, n = 0;
+                    const t0 = performance.now();
+                    const step = (t) => {
+                        if (prev > 0) { const d = t - prev; if (d > 0.5 && d < 200) buf[n++] = d; }
+                        prev = t;
+                        if (n < buf.length && t - t0 < 900) requestAnimationFrame(step);
+                        else finishProbe(buf, n);
+                    };
+                    requestAnimationFrame(step);
+                }
+                function finishProbe(buf, n) {
+                    probe.done = true; probe.n = n;
+                    if (n < 12) return;
+                    const sub = buf.slice(0, n).sort();
+                    const p20 = sub[Math.floor(n * 0.2)], med = sub[Math.floor(n * 0.5)];
+                    probe.raw = 1000 / p20;
+                    probe.stable = Math.abs(med - p20) / p20 < 0.08;
+                    probe.hz = snapHz(probe.raw);
+                }
+                function snapHz(raw) {
+                    for (const s of SNAP_HZ) if (Math.abs(raw - s) / s < 0.035) return s;
+                    return null;
+                }
+                const SNAP_HZ = [24, 30, 48, 50, 59.94, 60, 72, 75, 85, 90, 100, 110, 119.88, 120, 143.86, 144, 155, 160, 165, 170, 175, 180, 200, 210, 220, 240, 280, 300, 320, 330, 340, 360, 390, 480, 500, 540];
+                function refreshEstimate() {
+                    let live = null;
+                    if (rafCount >= 30) {
+                        const n = rafCount;
+                        for (let i = 0; i < n; i++) rafScratch[i] = rafIv[i];
+                        const sub = rafScratch.subarray(0, n);
+                        sub.sort();
+                        const p20 = sub[Math.floor(n * 0.2)], med = sub[Math.floor(n * 0.5)];
+                        live = { raw: 1000 / p20, stable: Math.abs(med - p20) / p20 < 0.08, p20 };
+                        live.hz = snapHz(live.raw);
+                    }
+                    const gameLimited = live && stats.cpuMs > 0.7 * live.p20;
+                    // the live cadence is the display rate only if it is a known rate, steady, not CPU-limited and
+                    // not clearly slower than the loading-screen probe
+                    if (live && live.hz && live.stable && !gameLimited && !(probe.raw && live.raw < probe.raw * 0.93)) {
+                        return { hz: live.hz, raw: +live.raw.toFixed(2), confidence: 'high', note: `live rAF cadence ${live.raw.toFixed(1)} Hz, snapped to ${live.hz} Hz` };
+                    }
+                    if (probe.hz) {
+                        return { hz: probe.hz, raw: +probe.raw.toFixed(2), confidence: probe.stable ? 'medium' : 'low',
+                            note: `rAF cadence ${probe.raw.toFixed(1)} Hz measured on the loading screen` + (live ? `; the game currently presents at ${live.raw.toFixed(1)} Hz (rendering is slower than the display)` : '') };
+                    }
+                    if (live) {
+                        return { hz: live.hz || Math.round(live.raw), raw: +live.raw.toFixed(2), confidence: 'low',
+                            note: `rAF cadence ${live.raw.toFixed(1)} Hz; the game may render slower than the display, so this can be a lower bound` };
+                    }
+                    return { hz: null, raw: null, note: 'measuring the browser frame cadence…', confidence: 'none' };
+                }
+
+                function estimateBottleneck(s, capFps, refreshHz) {
+                    const frame = s.frameMsMedian;
+                    if (!(frame > 0) || s.frames < 30) return { key: 'unknown', label: 'Measuring…', confidence: 'low', detail: '' };
+                    const cpu = s.cpuMs, gpu = s.gpuMs;
+                    const capMs = capFps > 0 ? 1000 / capFps : 0;
+                    const refMs = refreshHz ? 1000 / refreshHz : 0;
+                    if (capMs > 0 && Math.abs(frame - capMs) / capMs < 0.06 && cpu < 0.85 * capMs && !(gpu !== null && gpu > 0.85 * capMs)) {
+                        return { key: 'cap', label: 'Frame cap', confidence: 'high', detail: `Holding the ${capFps} FPS cap with headroom (CPU ${cpu.toFixed(1)} ms of ${capMs.toFixed(1)} ms).` };
+                    }
+                    if (refMs > 0 && s.refreshConfidence !== 'low' && Math.abs(frame - refMs) / refMs < 0.06 && cpu < 0.8 * refMs && !(gpu !== null && gpu > 0.85 * refMs)) {
+                        return { key: 'display', label: 'Display refresh (V-Sync)', confidence: 'medium', detail: `Browser frames are synchronized to the display (~${refreshHz} Hz). The game has headroom; the browser cannot present faster than the display.` };
+                    }
+                    if (gpu !== null && s.gpuSamples >= 10) {
+                        if (gpu > 0.8 * frame && gpu >= cpu) return { key: 'gpu', label: 'GPU-bound', confidence: 'high', detail: `GPU time ${gpu.toFixed(1)} ms of a ${frame.toFixed(1)} ms frame (measured with GPU timer queries).` };
+                        if (cpu > 0.8 * frame && cpu > gpu) return { key: 'cpu', label: 'CPU-bound (main thread)', confidence: 'high', detail: `Game CPU work ${cpu.toFixed(1)} ms of a ${frame.toFixed(1)} ms frame; GPU ${gpu.toFixed(1)} ms.` };
+                        return { key: 'mixed', label: 'Balanced / browser overhead', confidence: 'medium', detail: `CPU ${cpu.toFixed(1)} ms and GPU ${gpu.toFixed(1)} ms are both below the ${frame.toFixed(1)} ms frame; the rest is compositor, driver or browser scheduling.` };
+                    }
+                    if (cpu > 0.8 * frame) return { key: 'cpu', label: 'CPU-bound (likely)', confidence: 'medium', detail: `Game CPU work ${cpu.toFixed(1)} ms of a ${frame.toFixed(1)} ms frame. GPU timing is unavailable.` };
+                    if (cpu < 0.6 * frame) return { key: 'gpu', label: 'GPU or compositor (likely)', confidence: 'low', detail: `Game CPU work is only ${cpu.toFixed(1)} ms of a ${frame.toFixed(1)} ms frame and GPU timer queries are unavailable, so the wait is most likely GPU, driver or browser compositor time (estimated).` };
+                    return { key: 'mixed', label: 'Mixed (estimated)', confidence: 'low', detail: `CPU ${cpu.toFixed(1)} ms of a ${frame.toFixed(1)} ms frame; GPU time not measurable.` };
+                }
+
+                // Computes the cached stats; cost is O(bins) (~4000 adds), called at most a few times per second
+                function refresh(now) {
+                    // overlay and center may both ask in the same frame: nothing new to compute, keep the peaks
+                    if (framesSinceRefresh === 0 && stats.valid) return stats;
+                    const elapsed = now - lastRefreshAt;
+                    if (lastRefreshAt > 0 && elapsed > 0 && framesSinceRefresh > 0) stats.fpsCurrent = framesSinceRefresh * 1000 / msSinceRefresh;
+                    lastRefreshAt = now;
+                    stats.updMsMax = maxUpdWin; stats.renMsMax = maxRenWin;
+                    framesSinceRefresh = 0; msSinceRefresh = 0; maxUpdWin = 0; maxRenWin = 0;
+                    stats.frames = count;
+                    stats.valid = count >= 2;
+                    if (!stats.valid) return stats;
+                    const mean = sumMs / count;
+                    stats.windowSec = sumMs / 1000;
+                    stats.fpsAvg = 1000 / mean;
+                    stats.frameMsAvg = mean;
+                    stats.frameMsMedian = pct(0.5);
+                    stats.frameMsP95 = pct(0.95);
+                    stats.frameMsP99 = pct(0.99);
+                    stats.frameMsMax = windowMax();
+                    stats.jitterMs = Math.sqrt(Math.max(0, sumSq / count - mean * mean));
+                    stats.pacingPct = cumulativeBelow(stats.frameMsMedian * 1.25) * 100;
+                    const w1 = worstMean(0.01), w01 = worstMean(0.001);
+                    stats.low1 = w1 > 0 ? 1000 / w1 : 0;
+                    stats.low01 = w01 > 0 ? 1000 / w01 : 0;
+                    stats.low01Weak = count < 1000;
+                    let mn = Infinity, mx = 0;
+                    for (let i = 0; i < secCount; i++) { const v = secFps[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+                    stats.fpsMin = secCount ? mn : 0; stats.fpsMax = secCount ? mx : 0;
+                    stats.updMs = sumUpd / count; stats.renMs = sumRen / count; stats.cpuMs = stats.updMs + stats.renMs;
+                    stats.drawCalls = lastCalls; stats.triangles = lastTris;
+                    stats.drawCallsAvg = sumCalls / count; stats.trianglesAvg = sumTris / count;
+                    // GPU: own timer first, else the V2.7 profiler's when it is running
+                    if (gpuCount > 0) { stats.gpuMs = gpuSum / gpuCount; stats.gpuSamples = gpuCount; stats.gpuSource = 'timer query'; }
+                    else { stats.gpuMs = null; stats.gpuSamples = 0; stats.gpuSource = gpuTimer.statusText(); }
+                    // spikes in the window
+                    spikeThresh = count >= 30 ? Math.max(stats.frameMsMedian * 2, stats.frameMsMedian + 8) : Infinity;
+                    stats.spikeThreshMs = spikeThresh;
+                    let sp = 0, h50 = 0;
+                    for (let i = 0; i < spkCount; i++) {
+                        const idx = (spkHead - 1 - i + SPK_CAP) % SPK_CAP;
+                        if (clock - spikeAt[idx] > WINDOW_MS) break;
+                        sp++; if (spikeMsArr[idx] > 50) h50++;
+                    }
+                    stats.spikes = sp; stats.hitches50 = h50; stats.spikePct = count ? sp * 100 / count : 0;
+                    const ref = refreshEstimate();
+                    stats.refreshHz = ref.hz; stats.refreshConfidence = ref.confidence;
+                    const tgt = opt.effectiveTarget(ref.hz);
+                    stats.budgetMs = tgt > 0 ? 1000 / tgt : 0;
+                    stats.withinBudgetPct = stats.budgetMs > 0 ? cumulativeBelow(stats.budgetMs * 1.02) * 100 : 0;
+                    const cap = (typeof game !== 'undefined' && game.userSettings && game.userSettings.fpsCap) || 0;
+                    stats.bottleneck = estimateBottleneck(stats, cap, ref.hz);
+                    return stats;
+                }
+
+                // copies the newest n frame intervals (oldest first) into out; returns the count
+                function history(out, n) {
+                    const m = Math.min(n, count, out.length);
+                    for (let i = 0; i < m; i++) out[i] = iv[(head - m + i + CAP) % CAP];
+                    return m;
+                }
+                function fpsHistory(out) {
+                    const m = Math.min(secCount, out.length);
+                    for (let i = 0; i < m; i++) out[i] = secFps[(secHead - m + i + SEC_CAP) % SEC_CAP];
+                    return m;
+                }
+                return {
+                    record, rafTick, pushGpu, resetGpu, markGap, setSuspended, reset, refresh, refreshEstimate, history, fpsHistory, stats, startProbe, probe,
+                    get count() { return count; }, get totalFrames() { return totalFrames; }, get last() { return { ms: lastMs, upd: lastUpd, ren: lastRen, calls: lastCalls, tris: lastTris }; },
+                    WINDOW_MS, CAP
+                };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // 4. Asynchronous GPU timer (never blocks; disjoint results dropped; throttled to every 2nd frame)
+            // ---------------------------------------------------------------------------------------------
+            const gpuTimer = (function () {
+                const g = { init: false, supported: false, gl: null, ext: null, isWebGL2: false, pending: [], pool: [], active: null, skip: 0, wanted: false, disjointDrops: 0, results: 0, lost: false };
+                function init() {
+                    if (g.init) return;
+                    g.init = true;
+                    try {
+                        const gl = renderer.getContext();
+                        g.gl = gl;
+                        g.isWebGL2 = (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext);
+                        g.ext = g.isWebGL2 ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : gl.getExtension('EXT_disjoint_timer_query');
+                        g.supported = !!g.ext;
+                    } catch (e) { g.supported = false; }
+                }
+                function v27Active() { return typeof V27 !== 'undefined' && V27.profiler && V27.profiler.enabled; }
+                function begin() {
+                    if (!g.wanted || g.lost) return;
+                    if (!g.init) init();
+                    if (!g.supported || g.active || v27Active()) return;
+                    g.skip ^= 1;
+                    if (g.skip !== 0 || g.pending.length >= 3) { poll(); return; }
+                    try {
+                        const gl = g.gl, ext = g.ext;
+                        const q = g.pool.length ? g.pool.pop() : (g.isWebGL2 ? gl.createQuery() : ext.createQueryEXT());
+                        if (!q) return;
+                        if (g.isWebGL2) gl.beginQuery(ext.TIME_ELAPSED_EXT, q); else ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q);
+                        g.active = q;
+                    } catch (e) { g.active = null; }
+                }
+                function end() {
+                    if (!g.active) return;
+                    try {
+                        if (g.isWebGL2) g.gl.endQuery(g.ext.TIME_ELAPSED_EXT); else g.ext.endQueryEXT(g.ext.TIME_ELAPSED_EXT);
+                        g.pending.push(g.active);
+                    } catch (e) {}
+                    g.active = null;
+                    poll();
+                }
+                function poll() {
+                    if (!g.pending.length || g.lost) return;
+                    const gl = g.gl, ext = g.ext;
+                    let disjoint = null;
+                    while (g.pending.length) {
+                        const q = g.pending[0];
+                        let avail = false;
+                        try { avail = g.isWebGL2 ? gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) : ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT); } catch (e) { avail = false; }
+                        if (!avail) break;
+                        g.pending.shift();
+                        if (disjoint === null) { try { disjoint = !!gl.getParameter(ext.GPU_DISJOINT_EXT); } catch (e) { disjoint = true; } }
+                        if (!disjoint) {
+                            let ns = 0;
+                            try { ns = g.isWebGL2 ? gl.getQueryParameter(q, gl.QUERY_RESULT) : ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT); } catch (e) { ns = -1; }
+                            const ms = ns / 1e6;
+                            if (ms >= 0 && ms < 500) { monitor.pushGpu(ms); g.results++; }
+                        } else g.disjointDrops++;
+                        if (g.pool.length < 6) g.pool.push(q);
+                        else { try { if (g.isWebGL2) gl.deleteQuery(q); else ext.deleteQueryEXT(q); } catch (e) {} }
+                    }
+                }
+                function setWanted(on) {
+                    g.wanted = !!on;
+                    if (!on && !g.active) { /* idle: queries in flight are simply polled later or dropped on context loss */ }
+                }
+                // after a context loss every query object is dead: forget them all
+                function onContextLost() { g.lost = true; g.pending.length = 0; g.pool.length = 0; g.active = null; }
+                function onContextRestored() { g.lost = false; g.init = false; g.gl = null; g.ext = null; g.supported = false; monitor.resetGpu(); }
+                function statusText() {
+                    if (g.lost) return 'context lost';
+                    if (v27Active()) return 'V2.7 profiler owns the timer';
+                    if (!g.init) return g.wanted ? 'initializing' : 'idle (opens with Detailed/Advanced overlay or the System tab)';
+                    if (!g.supported) return 'unavailable (no timer-query extension)';
+                    return g.wanted ? 'warming up' : 'idle';
+                }
+                return { begin, end, poll, setWanted, onContextLost, onContextRestored, statusText, get supported() { if (!g.init && typeof renderer !== 'undefined') init(); return g.supported; }, state: g };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // 5. Optimization architecture (V2.8: advisory only — nothing here changes settings by itself)
+            // ---------------------------------------------------------------------------------------------
+            const opt = (function () {
+                const TARGETS = [60, 120, 144, 165, 240, 360, 0]; // 0 = uncapped (display / browser limited)
+                const MODES = {
+                    personal:    { id: 'personal',    label: 'Personal PC',        stage: 'V2.9',   desc: 'Tunes the engine to the Personal PC Profile (exact CPU, GPU, monitor and target FPS).' },
+                    auto:        { id: 'auto',        label: 'Automatic Adaptive', stage: 'V2.9.1', desc: 'Universal hardware-aware optimization from detected capabilities and live frame-time feedback.' },
+                    competitive: { id: 'competitive', label: 'Competitive',        stage: 'V2.9',   desc: 'Lowest latency and the most stable frame times first; visuals second.' },
+                    cinematic:   { id: 'cinematic',   label: 'Cinematic',          stage: 'V3.0',   desc: 'Maximum visual fidelity at a steady, lower frame rate.' },
+                    manual:      { id: 'manual',      label: 'Manual',             stage: 'V2.8',   desc: 'You choose every setting. AGPE only measures and advises (the V2.8 behaviour).' }
+                };
+                const state = { mode: 'manual', target: 144 };
+                // Controller interfaces that later versions implement. Each is registered by name and must implement
+                // the listed methods; V2.8 registers none, so nothing changes graphics automatically.
+                const INTERFACES = {
+                    dynamicResolution: ['getScale', 'setScale', 'getRange'],                 // V2.9.1: render-scale controller
+                    qualityScaler: ['getLevel', 'setLevel', 'levels'],                       // V2.9.1: graphics quality steps
+                    hardwareTuner: ['plan'],                                                 // V2.9: profile/detection -> settings plan
+                    bottleneckAdvisor: ['advise']                                            // V2.9: bottleneck -> ordered actions
+                };
+                const controllers = {};
+                function registerController(kind, impl) {
+                    const req = INTERFACES[kind];
+                    if (!req) throw new Error('AGPE: unknown controller kind ' + kind);
+                    for (const m of req) if (!impl || (typeof impl[m] !== 'function' && impl[m] === undefined)) throw new Error('AGPE: controller ' + kind + ' is missing ' + m);
+                    controllers[kind] = impl;
+                    return true;
+                }
+                function budgetMs(fps) { return fps > 0 ? 1000 / fps : 0; }
+                function effectiveTarget(refreshHz) {
+                    if (state.target > 0) return state.target;
+                    return refreshHz || 0;
+                }
+                function setMode(m) { if (MODES[m]) { state.mode = m; settings.save(); } return state.mode; }
+                function setTarget(t) { t = parseInt(t, 10); if (TARGETS.indexOf(t) >= 0) { state.target = t; settings.save(); } return state.target; }
+                function applyTargetAsCap() {
+                    if (typeof game === 'undefined' || !game.userSettings) return false;
+                    game.userSettings.fpsCap = state.target;
+                    try { if (typeof settingsManager !== 'undefined') { settingsManager.saveToStorage(); settingsManager.syncAllUI && settingsManager.syncAllUI(); } } catch (e) {}
+                    return true;
+                }
+                // Read-only recommendations (shown in the center; never applied automatically)
+                function advise(s, det) {
+                    const out = [];
+                    if (!s || !s.valid) return out;
+                    const tgt = effectiveTarget(s.refreshHz);
+                    const b = budgetMs(tgt);
+                    if (controllers.bottleneckAdvisor) { try { return controllers.bottleneckAdvisor.advise(s, det, tgt) || out; } catch (e) {} }
+                    if (state.target > 0 && s.refreshHz && state.target > s.refreshHz * 1.03) out.push(`Target ${state.target} FPS is above the ~${s.refreshHz} Hz the browser presents at; requestAnimationFrame cannot exceed the display rate, so the target cannot be fully reached in this browser setup.`);
+                    if (b > 0 && s.frameMsP95 > b * 1.05) {
+                        if (s.bottleneck.key === 'gpu') out.push('GPU-side limit: a lower quality tier, lower render pixel ratio, or fewer post effects would cut GPU time the most.');
+                        else if (s.bottleneck.key === 'cpu') out.push('CPU-side limit: lower Content Tier (fewer bots), Squad AI off or a lower animation quality cut main-thread time.');
+                        else out.push(`95th-percentile frame time ${s.frameMsP95.toFixed(1)} ms exceeds the ${b.toFixed(2)} ms budget for ${tgt} FPS.`);
+                    } else if (b > 0 && s.frameMsP95 < b * 0.6 && s.bottleneck.key !== 'display') out.push(`Headroom: 95% of frames finish in ${s.frameMsP95.toFixed(1)} ms against a ${b.toFixed(2)} ms budget; a higher quality tier is likely affordable.`);
+                    if (s.spikePct > 1) out.push(`Frame-time spikes on ${s.spikePct.toFixed(1)}% of frames (over ${s.spikeThreshMs.toFixed(1)} ms): look for background tabs, shader compiles or garbage collection.`);
+                    return out;
+                }
+                return { TARGETS, MODES, INTERFACES, state, registerController, controllers, budgetMs, effectiveTarget, setMode, setTarget, applyTargetAsCap, advise };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // Settings (overlay + optimization preferences), saved separately from the game's settings
+            // ---------------------------------------------------------------------------------------------
+            const settings = (function () {
+                const DEF = { overlayMode: 'off', overlayPos: 'top-right', overlayOpacity: 0.88, overlayHz: 4 };
+                const s = Object.assign({}, DEF);
+                const MODES = ['off', 'minimal', 'detailed', 'advanced'];
+                const POS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+                const HZ = [1, 2, 4, 10];
+                function clean(o) {
+                    if (!o) return;
+                    if (MODES.indexOf(o.overlayMode) >= 0) s.overlayMode = o.overlayMode;
+                    if (POS.indexOf(o.overlayPos) >= 0) s.overlayPos = o.overlayPos;
+                    if (typeof o.overlayOpacity === 'number' && isFinite(o.overlayOpacity)) s.overlayOpacity = Math.min(1, Math.max(0.25, o.overlayOpacity));
+                    if (HZ.indexOf(o.overlayHz) >= 0) s.overlayHz = o.overlayHz;
+                    if (o.optMode && opt.MODES[o.optMode]) opt.state.mode = o.optMode;
+                    if (typeof o.targetFps === 'number' && opt.TARGETS.indexOf(o.targetFps) >= 0) opt.state.target = o.targetFps;
+                }
+                function load() { clean(lsRead(LS_SETTINGS_KEY)); }
+                function save() { lsWrite(LS_SETTINGS_KEY, Object.assign({ schema: 1 }, s, { optMode: opt.state.mode, targetFps: opt.state.target })); }
+                function set(k, v) { const o = {}; o[k] = v; clean(o); save(); }
+                function resetAll() { Object.assign(s, DEF); opt.state.mode = 'manual'; opt.state.target = 144; lsRemove(LS_SETTINGS_KEY); }
+                return { s, DEF, MODES, POS, HZ, load, save, set, resetAll };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // 6. In-game performance overlay
+            // ---------------------------------------------------------------------------------------------
+            const overlay = (function () {
+                let el = null, textEl = null, canvas = null, ctx2d = null, nextAt = 0;
+                const hist = new Float32Array(160);
+                function ensure() {
+                    if (el) return;
+                    el = document.createElement('div');
+                    el.id = 'agpe-overlay';
+                    el.setAttribute('aria-hidden', 'true');
+                    textEl = document.createElement('div');
+                    textEl.className = 'agpe-ov-text';
+                    canvas = document.createElement('canvas');
+                    canvas.className = 'agpe-ov-graph';
+                    canvas.width = 160; canvas.height = 34;
+                    el.appendChild(textEl); el.appendChild(canvas);
+                    document.body.appendChild(el);
+                    ctx2d = canvas.getContext('2d');
+                }
+                function apply() {
+                    const st = settings.s;
+                    if (st.overlayMode === 'off') { if (el) el.style.display = 'none'; updateGpuWant(); return; }
+                    ensure();
+                    el.style.display = 'block';
+                    el.className = 'agpe-pos-' + st.overlayPos + ' agpe-mode-' + st.overlayMode;
+                    el.style.opacity = String(st.overlayOpacity);
+                    canvas.style.display = st.overlayMode === 'advanced' ? 'block' : 'none';
+                    nextAt = 0;
+                    updateGpuWant();
+                }
+                function tick(now) {
+                    if (!el || settings.s.overlayMode === 'off' || now < nextAt) return;
+                    nextAt = now + 1000 / settings.s.overlayHz;
+                    const s = monitor.refresh(now);
+                    render(s);
+                }
+                function line(a) { return a.join('  '); }
+                function render(s) {
+                    const mode = settings.s.overlayMode;
+                    if (!s.valid) { textEl.textContent = 'AGPE  measuring…'; return; }
+                    const fpsNow = Math.round(s.fpsCurrent || s.fpsAvg);
+                    const gpuTxt = s.gpuMs !== null ? s.gpuMs.toFixed(2) + ' ms' : 'n/a';
+                    const lines = [];
+                    if (mode === 'minimal') {
+                        lines.push(`${fpsNow} FPS  ${s.frameMsAvg.toFixed(1)} ms  1% ${Math.round(s.low1)}`);
+                    } else {
+                        lines.push(line([`FPS ${fpsNow}`, `avg ${Math.round(s.fpsAvg)}`, `min ${Math.round(s.fpsMin)}`, `max ${Math.round(s.fpsMax)}`]));
+                        lines.push(line([`1% ${Math.round(s.low1)}`, `0.1% ${Math.round(s.low01)}${s.low01Weak ? '*' : ''}`, `frame ${s.frameMsAvg.toFixed(2)} ms`]));
+                        lines.push(line([`CPU upd ${s.updMs.toFixed(2)}`, `render ${s.renMs.toFixed(2)} ms`]));
+                        lines.push(line([`GPU ${gpuTxt}`, `calls ${s.drawCalls}`]));
+                        if (mode === 'advanced') {
+                            const q = (typeof adaptiveSettings !== 'undefined') ? adaptiveSettings.currentQuality : '?';
+                            let res = '';
+                            try { const c = renderer.domElement; res = c.width + '×' + c.height; } catch (e) {}
+                            lines.push(line([`tris ${s.triangles >= 1000 ? (s.triangles / 1000).toFixed(1) + 'k' : s.triangles}`, `res ${res}`, `q ${q}`]));
+                            lines.push(line([`p99 ${s.frameMsP99.toFixed(1)}`, `jitter ${s.jitterMs.toFixed(2)}`, `spikes ${s.spikes}`]));
+                            const tgt = opt.effectiveTarget(s.refreshHz);
+                            lines.push(tgt ? `budget ${tgt} FPS = ${s.budgetMs.toFixed(2)} ms  in budget ${Math.round(s.withinBudgetPct)}%` : 'budget n/a');
+                            lines.push(`limit: ${s.bottleneck.label}${s.bottleneck.confidence !== 'high' && !/likely|estimated/i.test(s.bottleneck.label) ? ' (estimated)' : ''}`);
+                        }
+                    }
+                    textEl.textContent = lines.join('\n');
+                    if (mode === 'advanced' && ctx2d) drawGraph(ctx2d, canvas.width, canvas.height, hist, monitor.history(hist, hist.length), s.budgetMs, s.spikeThreshMs);
+                }
+                function updateGpuWant() {
+                    const m = settings.s.overlayMode;
+                    gpuTimer.setWanted(m === 'detailed' || m === 'advanced' || center.visible());
+                }
+                return { apply, tick, get element() { return el; }, updateGpuWant };
+            })();
+
+            // shared frame-time graph renderer (2D canvas, drawn only at the UI refresh rate)
+            function drawGraph(c, w, h, data, n, budgetMs, spikeMs) {
+                c.clearRect(0, 0, w, h);
+                c.fillStyle = 'rgba(8,14,24,0.55)'; c.fillRect(0, 0, w, h);
+                if (n < 2) return;
+                let mx = budgetMs > 0 ? budgetMs * 1.6 : 0;
+                for (let i = 0; i < n; i++) if (data[i] > mx) mx = data[i];
+                mx = Math.min(Math.max(mx, 8), 120);
+                if (budgetMs > 0 && budgetMs < mx) {
+                    const y = h - (budgetMs / mx) * h;
+                    c.strokeStyle = 'rgba(43,240,165,0.55)'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); c.setLineDash([]);
+                }
+                const step = w / Math.max(1, n - 1);
+                c.strokeStyle = '#38f6ff'; c.lineWidth = 1; c.beginPath();
+                for (let i = 0; i < n; i++) { const x = i * step, y = h - Math.min(1, data[i] / mx) * (h - 1); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+                c.stroke();
+                c.fillStyle = '#ff4655';
+                // spikes use the monitor's relative threshold (a steady low frame rate is not marked)
+                const spikeLim = spikeMs > 0 && isFinite(spikeMs) ? spikeMs : Infinity;
+                for (let i = 0; i < n; i++) if (data[i] > spikeLim) c.fillRect(i * step - 1, 0, 2, h);
+            }
+            function drawLineGraph(c, w, h, data, n, color, refLine, refColor, unit) {
+                c.clearRect(0, 0, w, h);
+                c.fillStyle = 'rgba(8,14,24,0.6)'; c.fillRect(0, 0, w, h);
+                if (n < 2) { c.fillStyle = '#64748b'; c.font = '11px monospace'; c.fillText('collecting samples…', 8, h / 2); return; }
+                let mn = Infinity, mx = 0;
+                for (let i = 0; i < n; i++) { if (data[i] < mn) mn = data[i]; if (data[i] > mx) mx = data[i]; }
+                if (refLine > 0) { mx = Math.max(mx, refLine); mn = Math.min(mn, refLine); }
+                const pad = Math.max(1, (mx - mn) * 0.15); mn = Math.max(0, mn - pad); mx += pad;
+                const Y = (v) => h - 14 - ((v - mn) / (mx - mn || 1)) * (h - 24);
+                c.strokeStyle = 'rgba(148,163,184,0.15)'; c.lineWidth = 1;
+                for (let k = 0; k <= 3; k++) { const y = 10 + k * (h - 24) / 3; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+                if (refLine > 0) { c.strokeStyle = refColor; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(0, Y(refLine)); c.lineTo(w, Y(refLine)); c.stroke(); c.setLineDash([]); }
+                const step = w / Math.max(1, n - 1);
+                c.strokeStyle = color; c.lineWidth = 1.5; c.beginPath();
+                for (let i = 0; i < n; i++) { const x = i * step, y = Y(data[i]); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+                c.stroke();
+                c.fillStyle = '#94a3b8'; c.font = '10px monospace';
+                c.fillText(mx.toFixed(1) + ' ' + unit, 4, 10);
+                c.fillText(mn.toFixed(1) + ' ' + unit, 4, h - 3);
+            }
+
+            // ---------------------------------------------------------------------------------------------
+            // Diagnostics (warnings computed from detection + live stats)
+            // ---------------------------------------------------------------------------------------------
+            const ctxEvents = { lost: 0, restored: 0, lastLostAt: null, lastRestoredAt: null, isLost: false };
+            function diagnostics(det, s) {
+                const out = [];
+                const add = (level, text) => out.push({ level, text });
+                if (!det) return out;
+                const r = det.rendering, g = det.gpu;
+                if (ctxEvents.isLost) add('critical', 'The WebGL context is lost right now; the browser is expected to restore it.');
+                else if (ctxEvents.lost > 0) add('warning', `The WebGL context was lost ${ctxEvents.lost}× this session (restored ${ctxEvents.restored}×). Frequent losses point to GPU driver resets or memory pressure.`);
+                if (/software/i.test(String(r.hardwareAcceleration.value))) add('critical', 'Software rendering: the game is drawn by the CPU (' + (g.rendererString.value || 'software') + '). Enable hardware acceleration in the browser settings and update the GPU driver.');
+                if (r.webgl2Api.value && det.rendering.backend.value && /WebGL 1/.test(det.rendering.backend.value)) add('warning', 'Running on WebGL 1 although the browser has the WebGL 2 API: Ultra Realism and some effects are unavailable.');
+                if (!r.webgl2Api.value) add('warning', 'This browser has no WebGL 2: Ultra Realism and MSAA render targets are unavailable.');
+                if (!det.features.timerQuery) add('info', 'GPU timer queries are not exposed by this browser, so GPU time is not measured and bottlenecks are estimated from CPU time.');
+                if (g.model.source === 'unavailable') add('info', 'The browser hides the GPU name (privacy setting); fill in the Personal PC Profile for exact hardware.');
+                else if (g.model.source === 'estimated') add('info', 'The browser reports a generalized GPU name; the exact model is not exposed.');
+                const dm = det.memory.deviceMemoryGB.value;
+                if (dm !== null && dm <= 4) add('info', `The browser reports about ${dm} GB of device memory; large maps at Ultra or above may cause memory pressure.`);
+                const lp = det.cpu.logicalProcessors.value;
+                if (lp !== null && lp <= 4) add('info', `${lp} logical processors reported: Content Tier Auto uses Low (fewer bots) on this device.`);
+                const dpr = det.display.devicePixelRatio.value, rpr = det.display.renderPixelRatio.value;
+                if (dpr && rpr && rpr + 0.01 < dpr) add('info', `Rendering at pixel ratio ${rpr} on a ${dpr}× display (the quality tier caps it): the image is upscaled.`);
+                if (typeof perfTelemetry !== 'undefined' && perfTelemetry.firstUseStalls > 0) add('info', `${perfTelemetry.firstUseStalls} shader program(s) compiled after warm-up (a one-off hitch each).`);
+                if (s && s.valid) {
+                    const cap = (typeof game !== 'undefined' && game.userSettings && game.userSettings.fpsCap) || 0;
+                    if (cap > 0 && s.refreshHz && cap > s.refreshHz * 1.05 && s.refreshConfidence !== 'low') add('info', `The ${cap} FPS cap is above the ~${s.refreshHz} Hz display cadence; the browser cannot present more frames than the display refreshes.`);
+                    if (s.spikePct > 2) add('warning', `Stutter: ${s.spikes} frame-time spikes in the last ${Math.round(s.windowSec)} s (${s.spikePct.toFixed(1)}% of frames over ${s.spikeThreshMs.toFixed(1)} ms).`);
+                    if (s.hitches50 > 0) add('warning', `${s.hitches50} hitch(es) over 50 ms in the last ${Math.round(s.windowSec)} s.`);
+                    if (s.low1 > 0 && s.fpsAvg > 0 && s.low1 < s.fpsAvg * 0.5) add('warning', `1% low (${Math.round(s.low1)} FPS) is under half the average (${Math.round(s.fpsAvg)} FPS): uneven frame pacing.`);
+                    if (typeof perfTelemetry !== 'undefined' && perfTelemetry.droppedSimMs > 250) add('warning', `The simulation dropped ${Math.round(perfTelemetry.droppedSimMs)} ms of game time after long frames (game time slowed to stay stable).`);
+                }
+                for (const n of profile.crossCheck(det)) add('info', n);
+                if (!out.length) add('ok', 'No problems detected.');
+                return out;
+            }
+
+            function currentConfig() {
+                const u = (typeof game !== 'undefined' && game.userSettings) ? game.userSettings : {};
+                let res = null;
+                try { const c = renderer.domElement; res = c.width + ' × ' + c.height; } catch (e) {}
+                return {
+                    quality: typeof adaptiveSettings !== 'undefined' ? adaptiveSettings.currentQuality : null,
+                    qualityMode: (typeof qualityController !== 'undefined' && qualityController.auto) ? 'auto-adaptive' : 'manual',
+                    renderResolution: res,
+                    pixelRatio: typeof renderer !== 'undefined' && renderer.getPixelRatio ? +renderer.getPixelRatio().toFixed(3) : null,
+                    shadows: typeof renderer !== 'undefined' ? !!renderer.shadowMap.enabled : null,
+                    shadowResolution: typeof adaptiveSettings !== 'undefined' ? adaptiveSettings.shadowResolution : null,
+                    drawDistance: typeof adaptiveSettings !== 'undefined' ? adaptiveSettings.drawDistance : null,
+                    postFX: typeof postFX !== 'undefined' ? !!postFX.enabled : null,
+                    ultraPost: typeof ultraPost !== 'undefined' ? !!ultraPost.active : null,
+                    fpsCap: u.fpsCap || 0,
+                    contentTier: typeof contentTier !== 'undefined' ? contentTier : null,
+                    toneMapping: typeof renderer !== 'undefined' ? renderer.toneMapping : null,
+                    msaa: typeof renderer !== 'undefined' && renderer.getContext ? !!(renderer.getContext().getContextAttributes() || {}).antialias : null,
+                    optimizationMode: opt.MODES[opt.state.mode].label,
+                    targetFps: opt.state.target || 'uncapped'
+                };
+            }
+
+            // ---------------------------------------------------------------------------------------------
+            // System report (JSON + plain text); local only
+            // ---------------------------------------------------------------------------------------------
+            function buildReport() {
+                const det = hw.detect();
+                const s = monitor.refresh(performance.now());
+                const perf = s.valid ? {
+                    windowSeconds: +s.windowSec.toFixed(1), frames: s.frames,
+                    fpsCurrent: +s.fpsCurrent.toFixed(1), fpsAverage: +s.fpsAvg.toFixed(1), fpsMin1s: +s.fpsMin.toFixed(1), fpsMax1s: +s.fpsMax.toFixed(1),
+                    low1PctFps: +s.low1.toFixed(1), low01PctFps: +s.low01.toFixed(1), low01Weak: s.low01Weak,
+                    frameMs: { mean: +s.frameMsAvg.toFixed(3), median: +s.frameMsMedian.toFixed(3), p95: +s.frameMsP95.toFixed(3), p99: +s.frameMsP99.toFixed(3), max: +s.frameMsMax.toFixed(3), jitterStdDev: +s.jitterMs.toFixed(3) },
+                    cpuGameUpdateMs: +s.updMs.toFixed(3), cpuRenderSubmitMs: +s.renMs.toFixed(3),
+                    gpuMs: s.gpuMs !== null ? +s.gpuMs.toFixed(3) : null, gpuSource: s.gpuSource,
+                    drawCalls: s.drawCalls, triangles: s.triangles, spikes: s.spikes, hitchesOver50ms: s.hitches50,
+                    refreshEstimateHz: s.refreshHz, bottleneck: s.bottleneck
+                } : null;
+                return {
+                    report: 'Valorant FPS — AGPE System Report', gameVersion: 'V' + VERSION, generated: new Date().toISOString(),
+                    privacy: 'Generated locally in your browser. Nothing is uploaded.',
+                    sourceLegend: { detected: 'read from a browser API', estimated: 'derived, measured or heuristic', manual: 'from your Personal PC Profile', unavailable: 'not exposed by the browser' },
+                    hardware: { gpu: det.gpu, cpu: det.cpu, memory: det.memory, display: det.display, system: det.system },
+                    rendering: det.rendering, capabilities: det.capabilities, features: det.features, limits: det.limits, shaderPrecision: det.precision,
+                    extensions: det.extensions, webgpu: hw.webgpu,
+                    personalProfile: profile.isEmpty() ? null : profile.data,
+                    performance: perf,
+                    performanceNote: 'CPU times are this game\'s main-thread work only, not system-wide CPU usage. GPU time is this game\'s render passes from timer queries, not GPU utilization.',
+                    configuration: currentConfig(),
+                    contextLoss: Object.assign({}, ctxEvents),
+                    diagnostics: diagnostics(det, s),
+                    recommendations: opt.advise(s, det)
+                };
+            }
+            function reportText(r) {
+                const L = [];
+                const tag = (f) => f && f.source ? ' [' + f.source + ']' : '';
+                const val = (f) => (f && f.value !== null && f.value !== undefined) ? f.value : 'unavailable';
+                L.push(r.report, 'Game ' + r.gameVersion + ' — ' + r.generated, r.privacy, '');
+                const sect = (title, obj) => { L.push('== ' + title + ' =='); for (const k in obj) L.push('  ' + k + ': ' + val(obj[k]) + tag(obj[k])); L.push(''); };
+                sect('GPU', r.hardware.gpu); sect('CPU', r.hardware.cpu); sect('Memory', r.hardware.memory); sect('Display', r.hardware.display);
+                sect('System', r.hardware.system); sect('Rendering', r.rendering); sect('Capabilities', r.capabilities);
+                L.push('== Features =='); for (const k in r.features) L.push('  ' + k + ': ' + (r.features[k] ? 'yes' : 'no')); L.push('');
+                L.push('== WebGPU =='); L.push('  status: ' + r.webgpu.status + (r.webgpu.note ? ' (' + r.webgpu.note + ')' : ''));
+                if (r.webgpu.status === 'available') { L.push('  adapter: ' + [r.webgpu.vendor, r.webgpu.architecture, r.webgpu.device, r.webgpu.description].filter(Boolean).join(' / ')); L.push('  features: ' + r.webgpu.features.join(', ')); }
+                L.push('');
+                if (r.personalProfile) { L.push('== Personal PC Profile [manual] =='); for (const k in r.personalProfile) L.push('  ' + k + ': ' + (r.personalProfile[k] === null ? '—' : r.personalProfile[k])); L.push(''); }
+                if (r.performance) {
+                    const p = r.performance;
+                    L.push('== Performance (rolling ' + p.windowSeconds + ' s, ' + p.frames + ' frames) ==');
+                    L.push(`  FPS current ${p.fpsCurrent} | average ${p.fpsAverage} | min ${p.fpsMin1s} | max ${p.fpsMax1s} (1-second averages)`);
+                    L.push(`  1% low ${p.low1PctFps} | 0.1% low ${p.low01PctFps}${p.low01Weak ? ' (fewer than 1000 frames)' : ''}`);
+                    L.push(`  frame ms mean ${p.frameMs.mean} median ${p.frameMs.median} p95 ${p.frameMs.p95} p99 ${p.frameMs.p99} max ${p.frameMs.max} jitter ${p.frameMs.jitterStdDev}`);
+                    L.push(`  CPU game update ${p.cpuGameUpdateMs} ms | CPU render submit ${p.cpuRenderSubmitMs} ms | GPU ${p.gpuMs === null ? 'n/a (' + p.gpuSource + ')' : p.gpuMs + ' ms'}`);
+                    L.push(`  draw calls ${p.drawCalls} | triangles ${p.triangles} | spikes ${p.spikes} | hitches>50ms ${p.hitchesOver50ms}`);
+                    L.push(`  refresh estimate ${p.refreshEstimateHz || 'n/a'} Hz | bottleneck: ${p.bottleneck.label} (${p.bottleneck.confidence} confidence) ${p.bottleneck.detail}`);
+                    L.push('  ' + r.performanceNote, '');
+                }
+                L.push('== Configuration =='); for (const k in r.configuration) L.push('  ' + k + ': ' + r.configuration[k]); L.push('');
+                L.push('== Diagnostics =='); for (const d of r.diagnostics) L.push('  [' + d.level.toUpperCase() + '] ' + d.text); L.push('');
+                if (r.recommendations.length) { L.push('== Recommendations (advisory; nothing was changed) =='); for (const t of r.recommendations) L.push('  - ' + t); L.push(''); }
+                L.push('== WebGL extensions (' + r.extensions.length + ') ==', '  ' + r.extensions.join(', '));
+                return L.join('\n');
+            }
+            function download(name, text, type) {
+                try {
+                    const blob = new Blob([text], { type });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url; a.download = name; a.style.display = 'none';
+                    document.body.appendChild(a); a.click(); a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1500);
+                    return true;
+                } catch (e) { return false; }
+            }
+            function copyText(text) {
+                const fallback = () => {
+                    try {
+                        const ta = document.createElement('textarea');
+                        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px';
+                        document.body.appendChild(ta); ta.select();
+                        const ok = document.execCommand('copy'); ta.remove(); return ok;
+                    } catch (e) { return false; }
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => true, () => fallback());
+                return Promise.resolve(fallback());
+            }
+            function notify(msg) { try { if (typeof showNotification === 'function') showNotification(msg, 2200); } catch (e) {} }
+
+            // ---------------------------------------------------------------------------------------------
+            // 7. System & Performance Center (Settings tab 8)
+            // ---------------------------------------------------------------------------------------------
+            const center = (function () {
+                let built = false, pane = null, nextAt = 0, nextDiagAt = 0, nextHwAt = 0;
+                const ftHist = new Float32Array(480), fpsHist = new Float32Array(60);
+                let ftCanvas = null, fpsCanvas = null;
+                const q = (sel) => pane ? pane.querySelector(sel) : null;
+                function srcBadge(src) { return `<span class="agpe-src agpe-src-${esc(src)}">${esc(src)}</span>`; }
+                function row(label, f, extra) {
+                    const v = f && f.value !== null && f.value !== undefined ? (typeof f.value === 'boolean' ? (f.value ? 'yes' : 'no') : f.value) : 'Unavailable';
+                    return `<div class="agpe-kv" title="${esc(f && f.note)}"><span class="agpe-k">${esc(label)}</span><span class="agpe-v">${esc(v)}${extra || ''}</span>${srcBadge(f ? f.source : 'unavailable')}</div>`;
+                }
+                function manualRow(label, value) {
+                    return value === null || value === undefined ? '' : `<div class="agpe-kv"><span class="agpe-k">${esc(label)}</span><span class="agpe-v">${esc(value)}</span>${srcBadge('manual')}</div>`;
+                }
+                function build() {
+                    pane = document.getElementById('settings-tab-system');
+                    if (!pane || built) return;
+                    built = true;
+                    const modeBtns = Object.keys(opt.MODES).map((k) => `<button class="settings-pill-opt" data-agpe-mode="${k}" title="${esc(opt.MODES[k].desc)}">${esc(opt.MODES[k].label.toUpperCase())}</button>`).join('');
+                    const tgtBtns = opt.TARGETS.map((t) => `<button class="settings-pill-opt" data-agpe-target="${t}">${t ? t + ' FPS' : 'UNCAPPED'}</button>`).join('');
+                    const profFields = profile.FIELDS.map((f) => `<label class="agpe-field"><span>${esc(f.label)}</span><input data-agpe-prof="${f.key}" type="${f.type === 'text' ? 'text' : 'number'}" ${f.type !== 'text' ? `min="${f.min}" max="${f.max}" step="${f.type === 'int' ? 1 : 0.25}"` : `maxlength="${f.max}"`} placeholder="${esc(f.ph || '')}" autocomplete="off" spellcheck="false"></label>`).join('');
+                    pane.innerHTML = `
+                        <div class="settings-section-box agpe-hero">
+                            <div class="settings-section-title"><span>ADAPTIVE GRAPHICS &amp; PERFORMANCE ENGINE // HARDWARE INTELLIGENCE</span><span class="agpe-ver">AGPE V${VERSION}</span></div>
+                            <div class="agpe-legend">Source tags: ${srcBadge('detected')} read from a browser API · ${srcBadge('estimated')} derived or heuristic · ${srcBadge('manual')} your profile · ${srcBadge('unavailable')} not exposed. Everything stays on this device.</div>
+                            <div class="agpe-hw-grid" id="agpe-hw-grid"></div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>LIVE PERFORMANCE (ROLLING ${monitor.WINDOW_MS / 1000} s WINDOW)</span><span id="agpe-bneck" class="agpe-bneck">MEASURING…</span></div>
+                            <div class="agpe-live-grid" id="agpe-live-grid"></div>
+                            <div class="agpe-graphs">
+                                <div class="agpe-graph"><div class="agpe-graph-t">FRAME TIME (ms) — last ${ftHist.length} frames <span class="agpe-dim">dashed: frame budget · red: spikes (over 2× median)</span></div><canvas id="agpe-ft-canvas" width="560" height="120"></canvas></div>
+                                <div class="agpe-graph"><div class="agpe-graph-t">FPS — 1-second averages, last 60 s <span class="agpe-dim">dashed: target</span></div><canvas id="agpe-fps-canvas" width="560" height="120"></canvas></div>
+                            </div>
+                            <div class="agpe-note" id="agpe-bneck-detail"></div>
+                            <div class="agpe-note agpe-dim">CPU figures are this game's own main-thread work per frame, not system-wide CPU usage; GPU time comes from asynchronous timer queries over this game's render passes where the browser supports them, and is not GPU utilization.</div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>OPTIMIZATION MODE &amp; TARGET FRAME RATE</span><span class="agpe-ver" id="agpe-budget-tag">—</span></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Optimization Mode</strong><small id="agpe-mode-desc">—</small></div><div class="settings-pill-group" id="agpe-mode-pills">${modeBtns}</div></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Target Frame Rate &amp; Frame-Time Budget</strong><small>Tracks how many frames fit the budget. Uncapped uses the display cadence. The browser presents at most one frame per display refresh, so targets above it cannot be reached.</small></div><div class="settings-pill-group" id="agpe-target-pills">${tgtBtns}</div></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Use Target as Frame Cap</strong><small>Optional: copies the target into the existing FPS limiter (FPS &amp; Telemetry tab). Nothing is applied automatically in V2.8.</small></div><div class="settings-pill-group"><button class="settings-pill-opt" id="agpe-apply-cap">APPLY AS FPS CAP</button></div></div>
+                            <div class="agpe-advice" id="agpe-advice"></div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>IN-GAME PERFORMANCE OVERLAY</span><span class="agpe-dim" style="font-size:10px">LOW OVERHEAD · NEVER CAPTURES INPUT</span></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Overlay Mode</strong><small>Minimal: FPS and frame time · Detailed: lows, CPU, GPU, draw calls · Advanced: adds graph, budget and bottleneck</small></div><div class="settings-pill-group" id="agpe-ov-mode">${settings.MODES.map((m) => `<button class="settings-pill-opt" data-agpe-ov="${m}">${m.toUpperCase()}</button>`).join('')}</div></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Position</strong></div><div class="settings-pill-group" id="agpe-ov-pos">${settings.POS.map((p) => `<button class="settings-pill-opt" data-agpe-pos="${p}">${p.replace('-', ' ').toUpperCase()}</button>`).join('')}</div></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Opacity</strong></div><div class="agpe-slider"><input type="range" id="agpe-ov-opacity" min="25" max="100" step="5"><span id="agpe-ov-opacity-val" class="settings-val-badge">88%</span></div></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Update Frequency</strong><small>How often the overlay text is redrawn (measurement itself runs every frame)</small></div><div class="settings-pill-group" id="agpe-ov-hz">${settings.HZ.map((h) => `<button class="settings-pill-opt" data-agpe-hz="${h}">${h} Hz</button>`).join('')}</div></div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>CURRENT GRAPHICS CONFIGURATION</span></div>
+                            <div class="agpe-kv-grid" id="agpe-config"></div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>GRAPHICS CAPABILITIES &amp; COMPATIBILITY</span><span class="agpe-dim" id="agpe-ext-count" style="font-size:10px"></span></div>
+                            <div class="agpe-cap-cols"><div class="agpe-kv-grid" id="agpe-caps"></div><div class="agpe-compat" id="agpe-compat"></div></div>
+                            <details class="agpe-details"><summary>WebGPU adapter</summary><div id="agpe-webgpu" class="agpe-mono"></div></details>
+                            <details class="agpe-details"><summary>Supported WebGL extensions</summary><div id="agpe-exts" class="agpe-mono"></div></details>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>DIAGNOSTICS</span><span class="agpe-dim" id="agpe-ctx" style="font-size:10px"></span></div>
+                            <div id="agpe-diag" class="agpe-diag"></div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>PERSONAL PC HARDWARE PROFILE</span><span class="agpe-dim" id="agpe-prof-status" style="font-size:10px">NOT SET</span></div>
+                            <div class="agpe-note agpe-dim">Your exact hardware, saved only in this browser. It is kept separate from automatic detection and will drive the Personal PC optimization mode in V2.9.</div>
+                            <div class="agpe-prof-grid" id="agpe-prof-form">${profFields}</div>
+                            <div class="settings-pill-group">
+                                <button class="settings-pill-opt" id="agpe-prof-save" style="border-color:#2bf0a5;color:#2bf0a5">SAVE PROFILE</button>
+                                <button class="settings-pill-opt" id="agpe-prof-fill">FILL FROM DETECTION</button>
+                                <button class="settings-pill-opt" id="agpe-prof-export">EXPORT</button>
+                                <button class="settings-pill-opt" id="agpe-prof-import">IMPORT</button>
+                                <button class="settings-pill-opt" id="agpe-prof-reset" style="border-color:#ff4655;color:#ff8a95">RESET</button>
+                                <input type="file" id="agpe-prof-file" accept="application/json,.json" style="display:none">
+                            </div>
+                        </div>
+                        <div class="settings-section-box">
+                            <div class="settings-section-title"><span>SYSTEM REPORT</span></div>
+                            <div class="settings-control-row"><div class="settings-control-label"><strong>Copy or export a full report</strong><small>Hardware, capabilities, live performance, configuration and diagnostics. Generated locally; nothing is uploaded.</small></div>
+                            <div class="settings-pill-group"><button class="settings-pill-opt" id="agpe-rep-copy">COPY REPORT</button><button class="settings-pill-opt" id="agpe-rep-txt">EXPORT .TXT</button><button class="settings-pill-opt" id="agpe-rep-json">EXPORT .JSON</button><button class="settings-pill-opt" id="agpe-redetect">RE-DETECT HARDWARE</button><button class="settings-pill-opt" id="agpe-reset-stats">RESET STATISTICS</button></div></div>
+                        </div>`;
+                    ftCanvas = q('#agpe-ft-canvas'); fpsCanvas = q('#agpe-fps-canvas');
+                    // typing in the profile form must never reach the game's key handlers
+                    const stopKeys = (e) => { const t = e.target && e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') e.stopPropagation(); };
+                    pane.addEventListener('keydown', stopKeys); pane.addEventListener('keyup', stopKeys); pane.addEventListener('keypress', stopKeys);
+                    pane.addEventListener('click', onClick);
+                    const op = q('#agpe-ov-opacity');
+                    op.addEventListener('input', () => { settings.set('overlayOpacity', parseInt(op.value, 10) / 100); overlay.apply(); syncControls(); });
+                    q('#agpe-prof-file').addEventListener('change', (e) => {
+                        const f = e.target.files && e.target.files[0];
+                        if (!f) return;
+                        if (f.size > 65536) { notify('Profile import failed: file too large'); e.target.value = ''; return; }
+                        const rd = new FileReader();
+                        rd.onload = () => { const r = profile.importJSON(String(rd.result || '')); notify(r.ok ? 'PC profile imported' : 'Profile import failed: ' + r.error); fillProfileForm(); renderStatic(true); };
+                        rd.readAsText(f);
+                        e.target.value = '';
+                    });
+                }
+                function onClick(e) {
+                    const b = e.target.closest('button');
+                    if (!b || !pane.contains(b)) return;
+                    e.stopPropagation();
+                    const d = b.dataset;
+                    if (d.agpeMode) { opt.setMode(d.agpeMode); syncControls(); }
+                    else if (d.agpeTarget !== undefined) { opt.setTarget(d.agpeTarget); syncControls(); }
+                    else if (d.agpeOv) { settings.set('overlayMode', d.agpeOv); overlay.apply(); syncControls(); }
+                    else if (d.agpePos) { settings.set('overlayPos', d.agpePos); overlay.apply(); syncControls(); }
+                    else if (d.agpeHz) { settings.set('overlayHz', parseInt(d.agpeHz, 10)); overlay.apply(); syncControls(); }
+                    else if (b.id === 'agpe-apply-cap') { if (opt.applyTargetAsCap()) notify(opt.state.target ? `FPS cap set to ${opt.state.target}` : 'FPS cap set to UNLIMITED'); renderStatic(true); }
+                    else if (b.id === 'agpe-prof-save') { const patch = readProfileForm(); profile.set(patch); fillProfileForm(); notify(storageAllowed() ? 'PC profile saved' : 'PC profile kept for this session (local storage is off)'); renderStatic(true); }
+                    else if (b.id === 'agpe-prof-fill') { fillFromDetection(); }
+                    else if (b.id === 'agpe-prof-export') { download('pc-profile.json', profile.exportJSON(), 'application/json'); }
+                    else if (b.id === 'agpe-prof-import') { q('#agpe-prof-file').click(); }
+                    else if (b.id === 'agpe-prof-reset') { profile.reset(); fillProfileForm(); notify('PC profile reset'); renderStatic(true); }
+                    else if (b.id === 'agpe-rep-copy') { copyText(reportText(buildReport())).then((ok) => notify(ok ? 'System report copied' : 'Copy failed — use Export')); }
+                    else if (b.id === 'agpe-rep-txt') { download('agpe-system-report.txt', reportText(buildReport()), 'text/plain'); }
+                    else if (b.id === 'agpe-rep-json') { download('agpe-system-report.json', JSON.stringify(buildReport(), null, 2), 'application/json'); }
+                    else if (b.id === 'agpe-redetect') { hw.detect(); renderStatic(true); notify('Hardware re-detected'); }
+                    else if (b.id === 'agpe-reset-stats') { monitor.reset(); notify('Performance statistics reset'); }
+                }
+                function readProfileForm() {
+                    const patch = {};
+                    pane.querySelectorAll('[data-agpe-prof]').forEach((i) => { patch[i.dataset.agpeProf] = i.value; });
+                    return patch;
+                }
+                function fillProfileForm() {
+                    const d = profile.data;
+                    pane.querySelectorAll('[data-agpe-prof]').forEach((i) => { if (document.activeElement !== i) i.value = d[i.dataset.agpeProf] === null ? '' : d[i.dataset.agpeProf]; });
+                    const st = q('#agpe-prof-status');
+                    if (st) st.textContent = profile.isEmpty() ? 'NOT SET' : ('SAVED ' + (profile.updatedAt ? profile.updatedAt.slice(0, 10) : '(this session)'));
+                }
+                function fillFromDetection() {
+                    const det = hw.detected || hw.detect();
+                    const set = (k, v) => { const i = pane.querySelector(`[data-agpe-prof="${k}"]`); if (i && (i.value === '' || i.value === null) && v !== null && v !== undefined) i.value = v; };
+                    if (det.gpu.model.source === 'detected') set('gpuModel', det.gpu.model.value);
+                    set('cpuThreads', det.cpu.logicalProcessors.value);
+                    const dpr = window.devicePixelRatio || 1;
+                    if (window.screen) { set('monitorWidth', Math.round(screen.width * dpr)); set('monitorHeight', Math.round(screen.height * dpr)); }
+                    const ref = monitor.refreshEstimate();
+                    if (ref.confidence === 'high') set('monitorHz', ref.hz);
+                    notify('Filled empty fields from detection — review, then SAVE');
+                }
+                function syncControls() {
+                    if (!pane) return;
+                    const st = settings.s;
+                    pane.querySelectorAll('[data-agpe-mode]').forEach((b) => b.classList.toggle('active', b.dataset.agpeMode === opt.state.mode));
+                    pane.querySelectorAll('[data-agpe-target]').forEach((b) => b.classList.toggle('active', parseInt(b.dataset.agpeTarget, 10) === opt.state.target));
+                    pane.querySelectorAll('[data-agpe-ov]').forEach((b) => b.classList.toggle('active', b.dataset.agpeOv === st.overlayMode));
+                    pane.querySelectorAll('[data-agpe-pos]').forEach((b) => b.classList.toggle('active', b.dataset.agpePos === st.overlayPos));
+                    pane.querySelectorAll('[data-agpe-hz]').forEach((b) => b.classList.toggle('active', parseInt(b.dataset.agpeHz, 10) === st.overlayHz));
+                    const op = q('#agpe-ov-opacity'); if (op) op.value = Math.round(st.overlayOpacity * 100);
+                    const ov = q('#agpe-ov-opacity-val'); if (ov) ov.textContent = Math.round(st.overlayOpacity * 100) + '%';
+                    const m = opt.MODES[opt.state.mode];
+                    const md = q('#agpe-mode-desc');
+                    if (md) md.textContent = m.desc + (m.id === 'manual' ? '' : ` Foundation only in V2.8 — active optimization arrives in ${m.stage}; until then this mode measures and advises without changing settings.`);
+                }
+                function card(title, rows) { return `<div class="agpe-card"><div class="agpe-card-t">${title}</div>${rows}</div>`; }
+                function renderStatic(force) {
+                    if (!pane) return;
+                    const det = force ? hw.detect() : (hw.detected || hw.detect());
+                    const P = profile.data;
+                    const g = det.gpu, c = det.cpu, m = det.memory, d = det.display, sy = det.system, r = det.rendering;
+                    const grid = q('#agpe-hw-grid');
+                    if (grid) grid.innerHTML =
+                        card('GPU', row('Vendor', g.vendor) + row('Model', g.model) + row('Class', g.class) + row('VRAM', g.vram) + manualRow('Profile GPU', P.gpuModel) + manualRow('Profile VRAM', P.vramGB !== null ? P.vramGB + ' GB' : null)) +
+                        card('CPU', row('Logical processors', c.logicalProcessors) + row('Architecture', c.architecture) + row('Model', c.model) + manualRow('Profile CPU', P.cpuModel) + manualRow('Profile cores / threads', P.cpuCores || P.cpuThreads ? (P.cpuCores || '—') + ' / ' + (P.cpuThreads || '—') : null)) +
+                        card('MEMORY', row('Device memory', m.deviceMemoryGB, m.deviceMemoryGB.value !== null ? ' GB' : '') + row('JS heap limit', m.jsHeapLimitMB, m.jsHeapLimitMB.value !== null ? ' MB' : '') + row('JS heap used', m.jsHeapUsedMB, m.jsHeapUsedMB.value !== null ? ' MB' : '') + manualRow('Profile RAM', P.ramGB !== null ? P.ramGB + ' GB' : null)) +
+                        card('DISPLAY', row('Screen (physical)', d.screenPhysical) + row('Device pixel ratio', d.devicePixelRatio) + row('Refresh rate', d.refreshRateHz, d.refreshRateHz.value !== null ? ' Hz' : '') + row('Render resolution', d.drawingBuffer) + row('HDR / gamut', { value: d.hdr.value + ' · ' + (d.colorGamut.value || '—'), source: 'detected', note: '' }) + manualRow('Profile monitor', P.monitorWidth || P.monitorHz ? `${P.monitorWidth || '?'} × ${P.monitorHeight || '?'} @ ${P.monitorHz || '?'} Hz` : null)) +
+                        card('BROWSER &amp; OS', row('Browser', sy.browser) + row('Operating system', sy.os) + row('Brands', sy.browserBrands) + row('Mobile', sy.mobile)) +
+                        card('RENDERING BACKEND', row('Backend', r.backend) + row('ANGLE / native API', r.angleBackend) + row('Hardware acceleration', r.hardwareAcceleration) + row('Power preference', r.powerPreference) + row('MSAA', r.antialias));
+                    const caps = q('#agpe-caps');
+                    if (caps) { let h = ''; const cp = det.capabilities; const LBL = { maxTextureSize: 'Max texture size', maxCubeMapSize: 'Max cube map', maxRenderbufferSize: 'Max renderbuffer', maxViewport: 'Max viewport', maxMsaaSamples: 'Max MSAA samples', maxAnisotropy: 'Max anisotropy', maxTextureUnits: 'Texture units', maxFragmentUniforms: 'Fragment uniforms', maxVertexUniforms: 'Vertex uniforms', maxVaryings: 'Varyings', maxDrawBuffers: 'Draw buffers (MRT)', fragmentHighpFloat: 'Fragment highp float' }; for (const k in cp) h += row(LBL[k] || k, cp[k]); h += row('GLSL', r.glslVersion); caps.innerHTML = h; }
+                    const compat = q('#agpe-compat');
+                    if (compat) {
+                        const f = det.features;
+                        const item = (ok, label, why) => `<div class="agpe-chk ${ok ? 'ok' : 'no'}" title="${esc(why || '')}"><b>${ok ? '✓' : '✕'}</b>${esc(label)}</div>`;
+                        compat.innerHTML =
+                            item(/WebGL 2/.test(String(r.backend.value)), 'WebGL 2 rendering', 'needed by Ultra Realism') +
+                            item(!/software/i.test(String(r.hardwareAcceleration.value)) && r.hardwareAcceleration.value !== null, 'Hardware-accelerated GPU') +
+                            item(f.timerQuery, 'GPU timer queries', 'GPU time measurement') +
+                            item(f.anisotropic, 'Anisotropic filtering') +
+                            item(f.floatRenderTargets, 'Float render targets', 'HDR post-processing') +
+                            item(f.halfFloatRenderTargets, 'Half-float render targets') +
+                            item(f.floatLinearFiltering, 'Float linear filtering') +
+                            item(f.parallelShaderCompile, 'Parallel shader compile') +
+                            item(f.multiDraw, 'Multi-draw') +
+                            item(f.s3tc || f.bptc || f.etc2 || f.astc, 'Compressed textures (' + ['s3tc', 'bptc', 'etc2', 'astc'].filter((k) => f[k]).join(', ').toUpperCase() + ')') +
+                            item(hw.webgpu.status === 'available', 'WebGPU adapter (' + hw.webgpu.status + ')', 'for the V3.2 WebGPU exploration') +
+                            item(f.loseContext, 'Context-loss recovery API');
+                    }
+                    const wg = q('#agpe-webgpu');
+                    if (wg) { const w = hw.webgpu; wg.textContent = w.status === 'available' ? `Adapter: ${[w.vendor, w.architecture, w.device, w.description].filter(Boolean).join(' / ') || '(not described)'}${w.isFallbackAdapter ? ' · FALLBACK (software)' : ''}\nFeatures: ${w.features.join(', ') || '—'}\nLimits: ${Object.keys(w.limits).map((k) => k + '=' + w.limits[k]).join(', ')}\n${w.note}` : `Status: ${w.status}${w.note ? ' — ' + w.note : ''}`; }
+                    const ex = q('#agpe-exts'); if (ex) ex.textContent = det.extensions.join('\n');
+                    const ec = q('#agpe-ext-count'); if (ec) ec.textContent = det.extensions.length + ' WEBGL EXTENSIONS';
+                    const cfg = q('#agpe-config');
+                    if (cfg) { const C = currentConfig(); const LBL = { quality: 'Quality tier', qualityMode: 'Quality mode', renderResolution: 'Render resolution', pixelRatio: 'Pixel ratio', shadows: 'Shadows', shadowResolution: 'Shadow map', drawDistance: 'Draw distance (m)', postFX: 'Post FX (Cinematic)', ultraPost: 'Ultra Realism pipeline', fpsCap: 'FPS cap', contentTier: 'Content tier', toneMapping: 'Tone mapping', msaa: 'MSAA', optimizationMode: 'AGPE mode', targetFps: 'AGPE target' }; let h = ''; for (const k in C) { let v = C[k]; if (k === 'fpsCap') v = v ? v + ' FPS' : 'unlimited'; if (k === 'toneMapping') v = v === 4 ? 'ACES Filmic' : v; h += row(LBL[k] || k, { value: v, source: 'detected', note: '' }); } cfg.innerHTML = h; }
+                    fillProfileForm();
+                    syncControls();
+                    renderDiag(det, monitor.stats);
+                }
+                function renderDiag(det, s) {
+                    const el = q('#agpe-diag');
+                    if (!el) return;
+                    el.innerHTML = diagnostics(det, s).map((d) => `<div class="agpe-dg agpe-dg-${d.level}"><b>${d.level.toUpperCase()}</b><span>${esc(d.text)}</span></div>`).join('');
+                    const cx = q('#agpe-ctx'); if (cx) cx.textContent = `CONTEXT LOST ${ctxEvents.lost}× · RESTORED ${ctxEvents.restored}×`;
+                }
+                function stat(label, value, sub, cls) { return `<div class="agpe-stat ${cls || ''}"><span>${esc(label)}</span><strong>${esc(value)}</strong>${sub ? `<em>${esc(sub)}</em>` : ''}</div>`; }
+                function renderLive(now) {
+                    const s = monitor.refresh(now);
+                    const live = q('#agpe-live-grid');
+                    if (!live) return;
+                    if (!s.valid) { live.innerHTML = stat('STATUS', 'Measuring…', 'play for a few seconds'); return; }
+                    const tgt = opt.effectiveTarget(s.refreshHz);
+                    let res = '—'; try { const c = renderer.domElement; res = c.width + '×' + c.height; } catch (e) {}
+                    const tsum = s.trianglesAvg >= 1e6 ? (s.trianglesAvg / 1e6).toFixed(2) + 'M' : (s.trianglesAvg / 1000).toFixed(1) + 'k';
+                    const ps = (typeof perfTelemetry !== 'undefined') ? perfTelemetry.summary : {};
+                    const vfx = (typeof V27 !== 'undefined' && V27.vfx && V27.vfx.stats) ? V27.vfx.stats().active : 0;
+                    const particles = (ps.activeTrails || 0) + (ps.activeHitEffects || 0) + vfx;
+                    live.innerHTML =
+                        stat('CURRENT FPS', Math.round(s.fpsCurrent || s.fpsAvg), `avg ${s.fpsAvg.toFixed(1)}`, 'hi') +
+                        stat('MIN / MAX FPS', `${Math.round(s.fpsMin)} / ${Math.round(s.fpsMax)}`, '1-second averages, 60 s') +
+                        stat('1% / 0.1% LOW', `${Math.round(s.low1)} / ${Math.round(s.low01)}${s.low01Weak ? '*' : ''}`, s.low01Weak ? '* fewer than 1000 frames' : `${s.frames} frames`) +
+                        stat('FRAME TIME', `${s.frameMsAvg.toFixed(2)} ms`, `p95 ${s.frameMsP95.toFixed(2)} · p99 ${s.frameMsP99.toFixed(2)} · max ${s.frameMsMax.toFixed(1)}`) +
+                        stat('CPU · GAME UPDATE', `${s.updMs.toFixed(2)} ms`, `peak ${s.updMsMax.toFixed(2)} ms`) +
+                        stat('CPU · RENDER SUBMIT', `${s.renMs.toFixed(2)} ms`, `peak ${s.renMsMax.toFixed(2)} ms`) +
+                        stat('GPU RENDER TIME', s.gpuMs !== null ? `${s.gpuMs.toFixed(2)} ms` : 'n/a', s.gpuMs !== null ? `${s.gpuSamples} timer samples` : s.gpuSource) +
+                        stat('DRAW CALLS', String(s.drawCalls), `avg ${s.drawCallsAvg.toFixed(0)}`) +
+                        stat('TRIANGLES', s.triangles >= 1e6 ? (s.triangles / 1e6).toFixed(2) + 'M' : (s.triangles / 1000).toFixed(1) + 'k', `avg ${tsum}`) +
+                        stat('ACTIVE OBJECTS', `${(ps.enemies || 0) + (ps.targets || 0)} actors`, `${particles} particles/trails · ${ps.activeDecals || 0} decals`) +
+                        stat('RENDER RESOLUTION', res, `pixel ratio ${typeof renderer !== 'undefined' ? renderer.getPixelRatio().toFixed(2) : '—'}`) +
+                        stat('STUTTER', `${s.spikes} spikes`, `jitter ${s.jitterMs.toFixed(2)} ms · ${s.pacingPct.toFixed(0)}% evenly paced · ${s.hitches50} >50 ms`, s.spikePct > 2 ? 'warn' : '') +
+                        stat('FRAME BUDGET', tgt ? `${s.budgetMs.toFixed(2)} ms` : '—', tgt ? `${tgt} FPS · ${s.withinBudgetPct.toFixed(1)}% of frames in budget` : 'no target') +
+                        stat('DISPLAY CADENCE', s.refreshHz ? `${s.refreshHz} Hz` : '—', `estimated · ${s.refreshConfidence || 'none'} confidence`);
+                    const bn = q('#agpe-bneck');
+                    if (bn) { bn.textContent = s.bottleneck.label.toUpperCase() + (s.bottleneck.confidence === 'high' ? '' : ' · ESTIMATED'); bn.dataset.k = s.bottleneck.key; }
+                    const bd = q('#agpe-bneck-detail'); if (bd) bd.textContent = s.bottleneck.detail ? 'Bottleneck: ' + s.bottleneck.detail : '';
+                    const bt = q('#agpe-budget-tag'); if (bt) bt.textContent = tgt ? `${tgt} FPS = ${s.budgetMs.toFixed(2)} ms BUDGET` : 'UNCAPPED';
+                    const adv = q('#agpe-advice');
+                    if (adv) { const a = opt.advise(s, hw.detected); adv.innerHTML = a.length ? a.map((t) => `<div>› ${esc(t)}</div>`).join('') : '<div class="agpe-dim">No recommendations right now.</div>'; }
+                    if (ftCanvas) { const c = ftCanvas.getContext('2d'); drawGraph(c, ftCanvas.width, ftCanvas.height, ftHist, monitor.history(ftHist, ftHist.length), s.budgetMs, s.spikeThreshMs); }
+                    if (fpsCanvas) { const c = fpsCanvas.getContext('2d'); drawLineGraph(c, fpsCanvas.width, fpsCanvas.height, fpsHist, monitor.fpsHistory(fpsHist), '#2bf0a5', tgt, 'rgba(255,209,102,0.7)', 'fps'); }
+                }
+                function visible() { return !!(pane && built && pane.classList.contains('active') && typeof game !== 'undefined' && game.settingsOpen); }
+                function onShow() {
+                    build();
+                    hw.detectExtras().then(() => { if (visible()) renderStatic(false); });
+                    renderStatic(true);
+                    nextAt = 0;
+                    overlay.updateGpuWant();
+                }
+                function tick(now) {
+                    if (!visible()) { if (built && gpuTimer.state.wanted && settings.s.overlayMode !== 'detailed' && settings.s.overlayMode !== 'advanced') overlay.updateGpuWant(); return; }
+                    if (!gpuTimer.state.wanted) overlay.updateGpuWant();
+                    if (now < nextAt) return;
+                    nextAt = now + 250;
+                    renderLive(now);
+                    if (now >= nextDiagAt) { nextDiagAt = now + 2000; renderDiag(hw.detected || hw.detect(), monitor.stats); }
+                    if (now >= nextHwAt) { nextHwAt = now + 10000; const ref = monitor.refreshEstimate(); if (hw.detected && ref.hz !== hw.detected.display.refreshRateHz.value) renderStatic(true); }
+                }
+                return { build, onShow, tick, visible, renderStatic };
+            })();
+
+            // ---------------------------------------------------------------------------------------------
+            // 8. Lifecycle: init, per-frame hooks, visibility, context loss
+            // ---------------------------------------------------------------------------------------------
+            try { monitor.startProbe(); } catch (e) {}
+            let inited = false;
+            function init() {
+                if (inited) return;
+                inited = true;
+                settings.load();
+                profile.load();
+                try { hw.detect(); } catch (e) {}
+                overlay.apply();
+                document.addEventListener('visibilitychange', () => { monitor.setSuspended(document.hidden); });
+                window.addEventListener('blur', () => monitor.markGap());
+                try {
+                    const cv = renderer.domElement;
+                    cv.addEventListener('webglcontextlost', () => {
+                        ctxEvents.lost++; ctxEvents.isLost = true; ctxEvents.lastLostAt = new Date().toISOString();
+                        gpuTimer.onContextLost();
+                        if (typeof V27 !== 'undefined' && V27.profiler && V27.profiler.resetGpu) V27.profiler.resetGpu();
+                        monitor.markGap();
+                        notify('Graphics context lost — waiting for the browser to restore it');
+                    }, false);
+                    cv.addEventListener('webglcontextrestored', () => {
+                        ctxEvents.restored++; ctxEvents.isLost = false; ctxEvents.lastRestoredAt = new Date().toISOString();
+                        gpuTimer.onContextRestored();
+                        if (typeof V27 !== 'undefined' && V27.profiler && V27.profiler.resetGpu) V27.profiler.resetGpu();
+                        // the restored context starts with no programs: the next frames recompile them, which is expected
+                        if (typeof perfTelemetry !== 'undefined') perfTelemetry.programWatermark = Math.max(1, perfTelemetry.programWatermark);
+                        try { renderer.shadowMap.needsUpdate = true; } catch (e) {}
+                        monitor.markGap();
+                        setTimeout(() => { try { hw.detect(); } catch (e) {} }, 0);
+                        notify('Graphics context restored');
+                    }, false);
+                } catch (e) {}
+                // the extras (client hints, WebGPU adapter, caveat probe) run once, after the game is up and idle
+                const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
+                setTimeout(() => idle(() => { hw.detectExtras(); }), 4000);
+            }
+            // top of animate(): raw rAF cadence (before the frame cap may skip the frame)
+            function raf(t) { monitor.rafTick(t); }
+            // end of animate(): one call per rendered frame
+            function frame(now, frameMs, updMs, renMs) {
+                let dc = 0, tri = 0;
+                try { const ri = renderer.info.render; dc = ri.calls; tri = ri.triangles; } catch (e) {}
+                monitor.record(frameMs, updMs, renMs, dc, tri);
+                overlay.tick(now);
+                center.tick(now);
+            }
+            function gpuBegin() { gpuTimer.begin(); }
+            function gpuEnd() { gpuTimer.end(); }
+
+            return {
+                VERSION, hw, profile, monitor, gpuTimer, opt, settings, overlay, center,
+                init, raf, frame, gpuBegin, gpuEnd,
+                buildReport, reportText, diagnostics, ctxEvents,
+                get stats() { return monitor.stats; }
+            };
+        })();
+        // ===== END V2.8 BLOCK AGPE =====
+
         let _paceNextMs = 0, _paceLastCap = 0;
         function animate(time) {
             requestAnimationFrame(animate);
+            V28.raf(time);   // V2.8: raw display cadence, before the frame cap can skip this callback
 
             // V2.7.3: Phase-Locked High-Refresh Frame Pacing Limiter (60/120/144/165/240 Hz without cumulative drift or double-skips, §33)
             const fpsCap = (game.userSettings && game.userSettings.fpsCap) ? game.userSettings.fpsCap : 0;
@@ -94732,6 +96345,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             
             // Render scene: world, then the viewmodel over a cleared depth buffer
             // (autoClear is off; info.autoReset is off and reset here)
+            const _v28r0 = performance.now();   // V2.8: game update ends, render submission starts
+            if (!_profOn) V28.gpuBegin();
             renderer.info.reset();
             photoMode.preRender();
             fxKit.applyShake(now, Math.min(0.05, delta));
@@ -94783,6 +96398,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V23.stage && V23.stage.render(now);   // V2.3: H4 the showroom stage, the last canvas pass in every pipeline (stub: nothing)
             replayDirector.endFrame();
             photoMode.afterRender();
+            if (!_profOn) V28.gpuEnd();
+            const _v28r1 = performance.now();   // V2.8: render submission ends
             perfTelemetry.summary.drawCalls = renderer.info.render.calls;
             perfTelemetry.summary.triangles = renderer.info.render.triangles;
             const programCount = renderer.info.programs ? renderer.info.programs.length : 0;
@@ -94806,6 +96423,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             previousSimSteps = simStepsThisFrame;
             previousCallbackCpu = performance.now() - cpuStart;
+            // V2.8: AGPE rolling statistics (a few array writes), then the overlay / center at their own refresh rate
+            V28.frame(time, frameInterval, _v28r0 - cpuStart, _v28r1 - _v28r0);
         }
         
         // Start load sequence (V1.7): the old sequence animated a fake 0-100% bar for
@@ -94829,6 +96448,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // V1.7: start screen (unless Settings > Skip Menu On Start)
             mainMenu.boot();
         if (V26.competitive) V26.competitive.init().then(() => { if (V26.ui) V26.ui.ensureBuilt(); });
+        V28.init();   // V2.8: AGPE (detection, overlay, context-loss tracking)
         if (V27.animation) { V27.animation.hydrateFromUserSettings(); if (V27.perf) V27.perf.syncShadowBudget(); if (V27.ui) V27.ui.injectSettingsPanel(); if (typeof location !== 'undefined') {
                 if (/animlab/i.test(location.hash) && V27.lab) setTimeout(() => { V27.animation.dev.setDiag(true); V27.lab.open(); }, 650);
                 else if (/bench/i.test(location.hash) && V27.bench) setTimeout(() => {

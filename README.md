@@ -4,7 +4,7 @@ A single-file browser FPS built on Three.js r128. Open the latest `(V2.x) valora
 
 Earlier versions are kept as separate files.
 
-**V2.8 (Hardware Intelligence & Performance Diagnostics)** is `(V2.8 AGPE) valorant-fps.html`. The existing `(V2.8) valorant-fps.html` holds V2.7.3 and is kept unchanged as the baseline. V2.8 adds:
+**V2.8 (Hardware Intelligence & Performance Diagnostics)** is `(V2.8) valorant-fps.html`. The file previously uploaded under that name held V2.7.3; it is kept unchanged as `(V2.7.3) valorant-fps.html`, the baseline. V2.8 adds:
 
 - Hardware and capability detection, with every value tagged detected, estimated, manual or unavailable.
 - A Personal PC Profile.

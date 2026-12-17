@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { boot, closeBrowser } = require('./harness');
 
-const FILE = process.env.GAME_FILE_V28 || '(V2.8 AGPE) valorant-fps.html';
+const FILE = process.env.GAME_FILE_V28 || '(V2.8) valorant-fps.html';
 const SOURCES = ['detected', 'estimated', 'manual', 'unavailable'];
 
 test.after(closeBrowser);
