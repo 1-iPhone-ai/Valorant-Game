@@ -4,6 +4,25 @@ A single-file browser FPS built on Three.js r128. Open the latest `(V2.x) valora
 
 Earlier versions are kept as separate files.
 
+**V2.8.1 (Advanced CPU & GPU Benchmarking, Hardware Calibration & Diagnostic Accuracy)** is `(V2.8.1) valorant-fps.html`, built from an unchanged copy of `(V2.8) valorant-fps.html`. It adds:
+
+- More accurate diagnostics:
+  - CPU work paired with the frame it produced; stalls kept and counted.
+  - Exact values for long frames, and a fix for a V2.8 histogram bug.
+  - Statistics per context (gameplay, menu, showroom, photo, replay, benchmark).
+  - GPU sample expiry and invalidation, and a full-frame GPU timer.
+  - A pacing breakdown, target-consistency checks, a gated 360 Hz adaptive target and a statistics self-check.
+- A **Benchmark & Calibration Center** in **Settings → 8. System & Performance**:
+  - CPU benchmarks on the real engine (raycasting, collision, pathfinding, scene graph, JS, Web Workers).
+  - Bounded GPU benchmarks that use the GPU timer, or are labelled indirect.
+  - Deterministic gameplay benchmarks, extending V27.bench.
+  - Quick (~25 s), Standard (~3 min) and Extended (~8 min) modes, with progress, ETA and cancel at any time; settings are always restored.
+  - CPU, GPU, gameplay and stability scores with a documented method, and a bottleneck verdict from controlled comparisons.
+  - Calibration profiles with explicit apply and rollback.
+  - Local history, comparison and JSON, CSV or text export.
+
+Nothing runs or changes without the user starting it. Details: [docs/V2.8.1-benchmark-calibration-report.md](docs/V2.8.1-benchmark-calibration-report.md). Tests: `tests/v281-agpe.test.js`.
+
 **V2.8 (Hardware Intelligence & Performance Diagnostics)** is `(V2.8) valorant-fps.html`. The file previously uploaded under that name held V2.7.3; it is kept unchanged as `(V2.7.3) valorant-fps.html`, the baseline. V2.8 adds:
 
 - Hardware and capability detection, with every value tagged detected, estimated, manual or unavailable.
