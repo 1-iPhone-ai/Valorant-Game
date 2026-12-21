@@ -12,7 +12,7 @@ State before the reorganization, at `6fd1cd719412747579cce7ef0be693715498aab4`.
 
 ## Branches, commits, pull requests
 
-- `main` and nine `claude/*` branches. No tags, no releases, no open issues.
+- `main` and eight `claude/*` branches. No tags, no releases, no open issues.
 - 46 pull requests, all merged; none open or closed unmerged.
 - No branch has content that `main` lacks ([details](2026-12-21-branch-cleanup.md)).
 - A V2.3 checkpoint bundle (`v23-checkpoint/`, removed from the tree in `1a978c7`) held 11 branches; all 11 tips are in `main`.
