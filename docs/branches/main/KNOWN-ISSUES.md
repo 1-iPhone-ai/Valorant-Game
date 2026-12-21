@@ -3,7 +3,8 @@
 ## Testing
 
 - **CI was already failing before the reorganization.** At `6fd1cd7`, on the default builds: `viewmodel` (draw, recoil, reload choreography) in one shard, and three `v281-agpe` tests (GPU tests, quick full benchmark, cancel and context loss) in another. The three `v281-agpe` tests failed both on PR #46 and after its merge.
-- Other tests have failed in single runs only: `photo mode`, a High Fidelity Duelists budget test, and a first-person `gate` test. Treat as suspected flaky until shown otherwise.
+- **After the reorganization** (2026-12-21, three runs of the same tests): quick full benchmark and cancel/context loss failed in all three, GPU tests in two, `viewmodel` in one.
+- Other tests have failed in single runs only: `photo mode`, a High Fidelity Duelists budget test, a first-person `gate` test and the PlayStation pad test. Treat as suspected flaky until shown otherwise.
 - **Most of the suite tests V2.4, not the current build** (the harness default). Set `GAME_FILE=game/valorant-fps.html`.
 - V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tests and no reports.
 
