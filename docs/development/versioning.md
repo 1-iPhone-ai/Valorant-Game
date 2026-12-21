@@ -23,4 +23,6 @@ Never move, reuse or delete a published tag. A bad release gets a new, higher nu
 
 ## Tags from before this scheme
 
-Tags `v1.5.0` to `v2.8.0` were added in December 2026 to existing commits, where each build reached its final form. In those commits the builds sit in the repository root under their `(Vx)` names. V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tag because they were never committed; they are in `archive/versions/`.
+These tags, and the checkpoint tags, are **not on GitHub yet**: run [the tag script](../reports/2026-12-21-create-tags.sh) once from a clone with push access. Delete this paragraph afterwards.
+
+Tags `v1.5.0` to `v2.8.1` were made in December 2026 for existing commits, where each build reached its final form. In those commits the builds sit in the repository root under their `(Vx)` names. V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tag because they were never committed; they are in `archive/versions/`.

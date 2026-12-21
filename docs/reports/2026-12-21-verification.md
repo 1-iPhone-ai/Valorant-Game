@@ -38,11 +38,17 @@ Development tools stay in `tests/tools/` because they share the test dependencie
 | Branches `graphics` and `engine` created from `ec49d0d` | |
 | V2.9, V2.9.1, V2.9.2 committed in order, then branch documents | `graphics` |
 | Branch documents | `engine` |
-| Tags added | see below |
+| Tags prepared, not yet pushed | see below |
 
-No gameplay or graphics code was written or edited. Nothing was deleted, no history was rewritten, and no pull request was opened.
+No gameplay or graphics code was written or edited. Nothing was deleted, no history was rewritten, no branch was force-pushed, and no pull request was opened.
 
 ### Tags
+
+**Not on GitHub yet.** The session could push branches, but tag pushes were refused (HTTP 403). Publish them once from a clone with push access:
+
+```bash
+git fetch origin && git show origin/main:docs/reports/2026-12-21-create-tags.sh | bash
+```
 
 - Historical releases on existing commits: `v1.5.0`, `v1.7.0`, `v1.8.1`, `v1.9.0`, `v1.9.1`, `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0`, `v2.4.1`, `v2.5.0`, `v2.7.0`, `v2.7.3`, `v2.8.0`, `v2.8.1`
 - Checkpoints: `checkpoint/pre-reorg-2026-12-21`, `checkpoint/graphics-v2.9-wip`, `checkpoint/graphics-v2.9.1`, `checkpoint/graphics-v2.9.2`
@@ -76,16 +82,17 @@ The full regression suite was not run locally; CI runs it. Its result for the re
 
 ## Outstanding issues
 
-1. **V2.9.3.** If it exists on the development computer, add it on top of `graphics`; if not, confirm V2.9.2 and tag `graphics-v1.0.0`.
-2. **CI was already failing** before this work ([known issues](../branches/main/KNOWN-ISSUES.md)).
-3. **Most tests run older builds by default.** Moving the default to the active build will expose differences that need triage one by one.
-4. **Eight merged `claude/*` branches** can be deleted once approved ([cleanup](2026-12-21-branch-cleanup.md)).
-5. **No branch protection.** Protect `main`, `graphics` and `engine` against force pushes and deletion.
-6. **The repository is public**, so the five recovered builds and the V2.9 line are now public too.
+1. **Tags are not published** (see [Tags](#tags)).
+2. **V2.9.3.** If it exists on the development computer, add it on top of `graphics`; if not, confirm V2.9.2 and tag `graphics-v1.0.0`.
+3. **CI was already failing** before this work ([known issues](../branches/main/KNOWN-ISSUES.md)).
+4. **Most tests run older builds by default.** Moving the default to the active build will expose differences that need triage one by one.
+5. **Eight merged `claude/*` branches** can be deleted once approved ([cleanup](2026-12-21-branch-cleanup.md)).
+6. **No branch protection.** Protect `main`, `graphics` and `engine` against force pushes and deletion.
+7. **The repository is public**, so the five recovered builds and the V2.9 line are now public too.
 
 ## Recommendations, in order
 
-1. Settle V2.9.3.
+1. Publish the tags and settle V2.9.3.
 2. Fix the failing tests on `main`, then make the active build the default test target.
 3. Turn on branch protection.
 4. Record a real-hardware benchmark for V2.8.1 and V2.9.2 before any graphics or engine change.
