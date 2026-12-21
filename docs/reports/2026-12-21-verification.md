@@ -71,7 +71,19 @@ Run locally in headless Chromium with software rendering:
 
 One test failed during the work: `hitch-tool` expected a build's old path. Its expected pattern was updated for the move.
 
-The full regression suite was not run locally; CI runs it. Its result for the reorganized `main` is added below when it finishes.
+The full regression suite was not run locally; CI ran it.
+
+### CI after the reorganization
+
+The smoke test of each branch's active build passed on all three. The 16 test shards use the same test files and archived builds on every branch, so they do **not** test V2.9.2, and differences between the three runs do not come from the branches.
+
+| Branch and commit | Failed tests | New compared with `6fd1cd7` |
+|---|---|---|
+| `main`, `1df7af1` | `v281-agpe`: quick full benchmark; cancel and context loss | none |
+| `graphics`, `f62a55a` | `v281-agpe`: all three below; PlayStation pad (holding L2 did not aim) | PlayStation pad |
+| `engine`, `a472b00` | `v281-agpe`: all three below; `viewmodel`; first-person `gate` | `gate`, which had failed on an earlier `main` push |
+
+Before the change, `6fd1cd7` failed `viewmodel` and three `v281-agpe` tests (GPU tests, quick full benchmark, cancel and context loss). The PlayStation pad test passed on `main` and `engine`, so it is probably intermittent; it was not re-run.
 
 ### Not tested
 
