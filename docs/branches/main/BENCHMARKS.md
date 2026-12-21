@@ -10,4 +10,4 @@ Method: [benchmarking](../../development/benchmarking.md).
 
 Add new results below (date, commit, hardware, browser, settings, average FPS, 1% low, frame-time percentiles).
 
-No runs recorded since the reorganization.
+No runs recorded since the reorganization. The V2.8.1 report was measured in software rendering; there is no real-hardware baseline yet.
