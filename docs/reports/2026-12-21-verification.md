@@ -52,7 +52,20 @@ No gameplay or graphics code was written or edited. Nothing was deleted, no hist
 
 ### Completed
 
-Draft: the build boot checks and tests are still running. No results are recorded here yet.
+Run locally in headless Chromium with software rendering:
+
+| Check | Result |
+|---|---|
+| The 22 builds that were moved, hashed before and after | 22 of 22 identical |
+| `archive/versions/SHA256SUMS` | 27 of 27 match |
+| Boot: page loads, draws and keeps rendering with no page or console errors | 31 of 31: the main active build, all 27 archived builds, V2.9, V2.9.1, V2.9.2 |
+| Static and tool tests (`v23-static`, `hitch-tool`, `bench-tool`, `matrix-tool`, `botsheet-tool`) | 56 of 56 pass |
+| Tests that load builds by path (`smoke`, `v281-agpe`, `anim`, `audio-pad`) | 22 of 22 pass |
+| `smoke` with `GAME_FILE=game/valorant-fps.html` on `main`, `graphics` and `engine` | 3 of 3 pass on each |
+
+One test failed during the work: `hitch-tool` expected a build's old path. Its expected pattern was updated for the move.
+
+The full regression suite was not run locally; CI runs it. Its result for the reorganized `main` is added below when it finishes.
 
 ### Not tested
 
