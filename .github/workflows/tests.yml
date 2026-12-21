@@ -1,9 +1,15 @@
-name: Game regression tests
-
-# Headless Chromium (software WebGL, no GPU needed) loads the latest
-# "(V2.x) valorant-fps.html" and checks: clean load, no shader compiles after
-# warm-up, every agent ability and ultimate, all maps and atmosphere modes,
-# quality switching, and controller input (simulated gamepad).
+# Headless Chromium (software WebGL, no GPU needed) loads game builds and
+# checks: clean load, no shader compiles after warm-up, every agent ability and
+# ultimate, all maps and atmosphere modes, quality switching, and controller
+# input (simulated gamepad).
+#
+# Two kinds of job:
+#   shard         the regression suite. Each test file picks its own default
+#                 build (mostly archived ones); a manual run can point the suite
+#                 at another build with the game_file input, normally
+#                 game/valorant-fps.html.
+#   active-build  the archived builds are unchanged, and the active build
+#                 game/valorant-fps.html passes the smoke test.
 #
 # The suite takes well over an hour in one go, so it runs as parallel shards
 # (Node's --test-shard deals the sorted test files out in turn; five since V2.2,
@@ -14,11 +20,18 @@ name: Game regression tests
 # 35 to 45 minutes on a slow runner and three were cut off); each shard has a
 # 60 minute limit (runner speed varies about 2x). The "test" job reports the combined
 # result under the same check name as before.
+name: Game regression tests
+
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, graphics, engine]
   workflow_dispatch:
+    inputs:
+      game_file:
+        description: "Build to test, from the repository root (empty: each test's default)"
+        required: false
+        default: ""
 
 jobs:
   shard:
@@ -42,13 +55,39 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm test -- --test-shard=${{ matrix.shard }}/16
+        env:
+          GAME_FILE: ${{ inputs.game_file }}
+
+  active-build:
+    name: active build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Archived builds are unchanged
+        run: sha256sum -c SHA256SUMS
+        working-directory: archive/versions
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - run: npm ci
+        working-directory: tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      - name: Smoke test the active build
+        run: node --test --test-reporter=spec smoke.test.js
+        working-directory: tests
+        env:
+          GAME_FILE: game/valorant-fps.html
 
   test:
-    needs: shard
+    needs: [shard, active-build]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: All shards passed
+      - name: All jobs passed
         run: |
-          echo "shards: ${{ needs.shard.result }}"
-          test "${{ needs.shard.result }}" = "success"
+          echo "shards: ${{ needs.shard.result }}, active build: ${{ needs.active-build.result }}"
+          test "${{ needs.shard.result }}" = "success" && test "${{ needs.active-build.result }}" = "success"
