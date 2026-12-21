@@ -28,6 +28,8 @@ Then test, commit and record it in the changelog.
 
 ## Checkpoints
 
+Until [the tag script](../reports/2026-12-21-create-tags.sh) has been run, these tags are not on GitHub; the script lists the commit for each.
+
 | Tag | Holds |
 |---|---|
 | `checkpoint/pre-reorg-2026-12-21` | the repository exactly as it was before the reorganization (`6fd1cd7`) |
