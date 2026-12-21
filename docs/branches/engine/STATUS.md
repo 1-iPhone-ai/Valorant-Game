@@ -13,4 +13,4 @@
 
 ## Why V2.8.1
 
-It is the newest build that was merged and run by CI. The V2.9 line adds changes to Three.js's own shader code and was never tested here, so it is a poor reference for replacing Three.js.
+It is the newest build that was merged into main. The V2.9 line has no tests here, and V2.9.2 replaces parts of Three.js's own shader code, so it is a poor reference for replacing Three.js.
