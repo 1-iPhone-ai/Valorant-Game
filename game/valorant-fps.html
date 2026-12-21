@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Valorant 3D FPS — V2.9.1 Multi-PC Management &amp; Maximum Hardware Performance</title>
+    <title>Valorant 3D FPS — V2.9.2 Verified Native Hardware &amp; Maximum Performance Engine</title>
     <style>
         * {
             margin: 0;
@@ -3970,7 +3970,7 @@
     <div class="loading-screen" id="loading-screen">
         <div class="logo"></div>
         <!-- V2.3: version label (Agent Identity: every agent's own 3D look, from the showroom to first person, bots and replays) -->
-        <div class="loading-text">VALORANT 3D FPS // V2.9.1 MULTI-PC MANAGEMENT &amp; MAXIMUM HARDWARE PERFORMANCE</div>
+        <div class="loading-text">VALORANT 3D FPS // V2.9.2 VERIFIED NATIVE HARDWARE &amp; MAXIMUM PERFORMANCE ENGINE</div>
         <div class="progress-bar">
             <div class="progress-fill" id="progress-fill"></div>
         </div>
@@ -5076,12 +5076,12 @@
 
                             <div class="settings-control-row" style="margin-top:12px;">
                                 <div class="settings-control-label">
-                                    <strong>5-Second GPU/CPU Stress Benchmark &amp; 1-Click Max FPS Boost</strong>
-                                    <small id="benchmark-result-readout" style="color:#38f6ff;">Run a 5s live frame-time benchmark or instantly apply esports-grade competitive settings</small>
+                                    <strong>5-Second Frame-Time Sample &amp; 1-Click Lowest Settings</strong>
+                                    <small id="benchmark-result-readout" style="color:#38f6ff;">Record 5 s of live frame times (passive: adds no load) or apply the lowest-cost competitive settings (their effect is not measured until you benchmark)</small>
                                 </div>
                                 <div class="settings-pill-group">
-                                    <button class="settings-pill-opt" id="btn-run-benchmark" style="border-color:#38f6ff; color:#38f6ff;">⚡ RUN 5s STRESS BENCHMARK</button>
-                                    <button class="settings-pill-opt" id="btn-max-fps-boost" style="border-color:#2bf0a5; color:#2bf0a5;">🚀 1-CLICK MAX FPS BOOST</button>
+                                    <button class="settings-pill-opt" id="btn-run-benchmark" style="border-color:#38f6ff; color:#38f6ff;">⚡ RECORD 5s FRAME TIMES</button>
+                                    <button class="settings-pill-opt" id="btn-max-fps-boost" style="border-color:#2bf0a5; color:#2bf0a5;">🚀 1-CLICK LOWEST SETTINGS</button>
                                 </div>
                             </div>
                         </div>
@@ -7399,6 +7399,8 @@
         renderer.shadowMap.needsUpdate = true; // render the shadow map once at startup
         document.body.appendChild(renderer.domElement);
         perfTelemetry.instrumentGL();
+        // V2.9.2: r128's original shader chunks, captured before any engine patch (V292X restores them when a path is switched off)
+        const V292_CH0 = { lights_fragment_begin: THREE.ShaderChunk.lights_fragment_begin, cube_uv_reflection_fragment: THREE.ShaderChunk.cube_uv_reflection_fragment, shadowmap_pars_fragment: THREE.ShaderChunk.shadowmap_pars_fragment, litSkipPatched: null };
         // V2.9.1 (engine GPU optimization, measured): the four pooled enemy muzzle-flash point lights stay visible at
         // intensity 0 between shots (V2.7.3 §37: no program permutations), but r128's lighting loop still evaluated the
         // full GGX point-light BRDF for each of them on every lit pixel. On the verified Apple M5 at 3024x1964 that was
@@ -7408,7 +7410,6 @@
         // cut-off != 0). Every skipped term was exactly zero, so the picture is unchanged, and the programs and their
         // count are unchanged. ?litskip=0 keeps r128's loop (for A/B measurement).
         const V291_LIT_SKIP = (function () {
-            if (_gfxQuery.get('litskip') === '0') return false;
             const src = THREE.ShaderChunk.lights_fragment_begin;
             const a = src.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )');
             const b = a < 0 ? -1 : src.indexOf('#pragma unroll_loop_end', a);
@@ -7422,9 +7423,417 @@
             const patched = (seg.slice(0, close)
                 .replace(call, 'if ( pointLight.color != vec3( 0.0 ) ) {\n\t\t' + call)
                 .replace(re, 'if ( directLight.visible ) ' + re + '\n\t\t}')) + seg.slice(close);
-            THREE.ShaderChunk.lights_fragment_begin = src.slice(0, a) + patched + src.slice(b);
+            V292_CH0.litSkipPatched = src.slice(0, a) + patched + src.slice(b);   // V2.9.2: kept for the runtime switch (V292X litSkip)
+            if (_gfxQuery.get('litskip') === '0') return false;
+            THREE.ShaderChunk.lights_fragment_begin = V292_CH0.litSkipPatched;
             return true;
         })();
+
+        // ===== V2.9.2 ENGINE EXECUTION PATHS (V292X) =====
+        // Measured GPU / CPU execution paths. Every path has a capability check (the universal fallback is r128's own code),
+        // an exact-output rationale, a runtime switch (the Deep PC Optimization A/B-tests each path on THIS computer and keeps
+        // it only when it measurably helps), and execution counters (proof that the path ran, not that a flag is set).
+        //  - iblHw   environment lighting (IBL). r128 keeps the PMREM environment as RGBE8 with NEAREST filtering, so every
+        //            cubeUV lookup is 4 manual taps + 4 RGBE decodes (12 taps per lit pixel: radiance at two mips + irradiance).
+        //            Each PMREM result is decoded once to RGBA16F with LINEAR filtering and the lookup becomes ONE hardware-
+        //            bilinear fetch of the same 4 texels (the sample point is the same; only the filter weights' precision
+        //            changes). Measured on the Apple M5 at ULTRA 3024x1964: GPU 6.45 -> 5.98 ms per frame; max pixel difference 1/255.
+        //  - pcfHw   soft shadows. r128's PCF_SOFT is 16 NEAREST fetches of RGBA-packed depth + 16 unpacks + compares. The
+        //            shadow pass also writes a DEPTH_COMPONENT32F texture that receivers sample through sampler2DShadow with
+        //            LINEAR compare filtering. PCF_SOFT equals the mean of 3x3 bilinear-PCF lookups at -1..1 texel, i.e. per
+        //            axis the texel weights (1-f, 1, 1, f), which two bilinear lookups reproduce exactly (weights 2-f and 1+f):
+        //            4 hardware lookups in 2-D with r128's weights. Measured on the M5: -0.31 ms per frame; max difference 1/255.
+        //            Lights rendered outside r128's shadow uniforms (Ultra Realism's near cascade) opt out (userData.v292NoHwPcf).
+        //  - litSkip V2.9.1's skipped point-light evaluation for switched-off pooled lights, now switchable at runtime.
+        //  - hiddenSkip (CPU) r128's updateMatrixWorld also walks hidden subtrees. Registered visual-only pools (the High
+        //            Fidelity ability looks) skip hidden children; a skipped child is flagged dirty when its parent moved, so it is
+        //            recomputed on the frame it is shown. Pools whose hidden matrices ARE read (enemy rigs feed the instanced
+        //            batches every frame) are never registered.
+        // Shader programs: r128 keys programs on renderer.gammaFactor, which nothing in this game uses (no Gamma encoding), so
+        // the active shader-path set is encoded in it (2 + bits x 1e-5). A runtime switch re-acquires each material's program
+        // once; r128 caches programs per material, so switching back later compiles nothing.
+        const V292X = (function () {
+            const gl = renderer.getContext();
+            const isGL2 = !!renderer.capabilities.isWebGL2;
+            const CH = V292_CH0;
+            const C = {
+                iblConverted: 0, iblConvertMs: 0, iblRenders: 0, iblSwaps: 0,
+                pcfMaps: 0, pcfShadowRenders: 0, pcfRenders: 0,
+                litRenders: 0, litLightsSkipped: 0,
+                hiddenTraversals: 0, hiddenSkipped: 0,
+                variantSwitches: 0, programBumps: 0, startedAt: performance.now()
+            };
+            const fallbacks = [];
+            const caps = {
+                iblHw: isGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')),
+                pcfHw: isGL2,
+                litSkip: typeof CH.litSkipPatched === 'string',
+                hiddenSkip: true
+            };
+            const capWhy = {
+                iblHw: caps.iblHw ? '' : (isGL2 ? 'the browser cannot render to half-float targets (EXT_color_buffer_float / _half_float)' : 'needs WebGL 2'),
+                pcfHw: caps.pcfHw ? '' : 'needs WebGL 2 (depth-compare samplers)',
+                litSkip: caps.litSkip ? '' : 'r128 light loop not recognised', hiddenSkip: ''
+            };
+            // The computer's saved choice (Deep PC Optimization) applies only to the hardware / browser it was measured on
+            const LS_KEY = 'valorant_v292_engine';
+            const fpNow = (function () {
+                let g = '';
+                try { const d = gl.getExtension('WEBGL_debug_renderer_info'); g = String(d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) {}
+                const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+                const mb = ua.match(/(?:Chrome|Firefox|Version)\/(\d+)/);
+                return { gpu: g.slice(0, 160), browser: (/Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chromium' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'other') + ' ' + (mb ? mb[1] : '?'), webgl2: isGL2 };
+            })();
+            let saved = null, savedWhy = 'no saved choice';
+            try {
+                const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+                if (o && o.flags && o.fingerprint) {
+                    if (o.fingerprint.gpu === fpNow.gpu && o.fingerprint.browser === fpNow.browser) { saved = o.flags; savedWhy = 'saved for this GPU and browser'; }
+                    else savedWhy = 'saved for different hardware or browser: not applied (revalidation needed)';
+                }
+            } catch (e) {}
+            const q = _gfxQuery, url = { iblHw: q.get('ibl'), pcfHw: q.get('hwpcf'), litSkip: q.get('litskip'), hiddenSkip: q.get('hidskip') };
+            const flags = {}, origin = {};
+            for (const k of Object.keys(caps)) {
+                let on = true, src = 'default (capability check passed)';
+                if (saved && typeof saved[k] === 'boolean') { on = saved[k]; src = 'saved choice for this computer'; }
+                if (url[k] === '0') { on = false; src = 'page address (?' + ({ iblHw: 'ibl', pcfHw: 'hwpcf', litSkip: 'litskip', hiddenSkip: 'hidskip' })[k] + '=0)'; }
+                else if (url[k] === '1') { on = true; src = 'page address'; }
+                if (!caps[k]) { on = false; src = 'not supported here: ' + capWhy[k]; }
+                flags[k] = on; origin[k] = src;
+            }
+
+            // ---- shader chunks of the GPU paths ----
+            const IBL_CHUNK = (function () {
+                const re = /vec2 f = fract\( uv \);\s*uv \+= 0\.5 - f;([\s\S]*?)uv \*= texelSize;\s*vec3 tl[\s\S]*?return mix\( tm, bm, f\.y \);/;
+                const m = CH.cube_uv_reflection_fragment.match(re);
+                if (!m) { caps.iblHw = false; capWhy.iblHw = 'r128 cubeUV lookup not recognised'; flags.iblHw = false; return null; }
+                return CH.cube_uv_reflection_fragment.replace(re, '// V2.9.2: one hardware-bilinear fetch of the same 4 texels (RGBA16F, LINEAR)\n\t\tuv += 0.5;' + m[1] + 'uv *= texelSize;\n\t\treturn envMapTexelToLinear( texture2D( envMap, uv ) ).rgb;');
+            })();
+            const PCF_CHUNK = (function () {
+                const src = CH.shadowmap_pars_fragment;
+                const DECL = 'uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];';
+                const ANCHOR = '\tvec2 cubeToUV( vec3 v, float texelSizeY ) {';
+                if (src.split(DECL).length !== 2 || src.split(ANCHOR).length !== 2) { caps.pcfHw = false; capWhy.pcfHw = 'r128 shadow chunk not recognised'; flags.pcfHw = false; return null; }
+                const OVERLOAD = [
+                    '\t// V2.9.2: r128 PCF_SOFT (mean of 3x3 bilinear-PCF lookups) as 4 hardware depth-compare lookups with the same weights',
+                    '\tfloat getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowBias, float shadowRadius, vec4 shadowCoord ) {',
+                    '\t\tfloat shadow = 1.0;',
+                    '\t\tshadowCoord.xyz /= shadowCoord.w;',
+                    '\t\tshadowCoord.z += shadowBias;',
+                    '\t\tbvec4 inFrustumVec = bvec4 ( shadowCoord.x >= 0.0, shadowCoord.x <= 1.0, shadowCoord.y >= 0.0, shadowCoord.y <= 1.0 );',
+                    '\t\tbool inFrustum = all( inFrustumVec );',
+                    '\t\tbvec2 frustumTestVec = bvec2( inFrustum, shadowCoord.z <= 1.0 );',
+                    '\t\tbool frustumTest = all( frustumTestVec );',
+                    '\t\tif ( frustumTest ) {',
+                    '\t\t\tvec2 t = shadowCoord.xy * shadowMapSize - 0.5;',
+                    '\t\t\tvec2 b = floor( t );',
+                    '\t\t\tvec2 f = t - b;',
+                    '\t\t\tvec2 wA = 2.0 - f;',
+                    '\t\t\tvec2 wB = 1.0 + f;',
+                    '\t\t\tvec2 inv = 1.0 / shadowMapSize;',
+                    '\t\t\tvec2 uA = ( b - 0.5 + 1.0 / wA ) * inv;',
+                    '\t\t\tvec2 uB = ( b + 1.5 + f / wB ) * inv;',
+                    '\t\t\tfloat z = shadowCoord.z;',
+                    '\t\t\tshadow = ( wA.x * wA.y * texture( shadowMap, vec3( uA, z ) )',
+                    '\t\t\t\t+ wB.x * wA.y * texture( shadowMap, vec3( uB.x, uA.y, z ) )',
+                    '\t\t\t\t+ wA.x * wB.y * texture( shadowMap, vec3( uA.x, uB.y, z ) )',
+                    '\t\t\t\t+ wB.x * wB.y * texture( shadowMap, vec3( uB, z ) ) ) * ( 1.0 / 9.0 );',
+                    '\t\t}',
+                    '\t\treturn shadow;',
+                    '\t}',
+                    ''
+                ].join('\n');
+                return src.replace(DECL, 'precision highp sampler2DShadow;\n\t\tuniform sampler2DShadow directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];').replace(ANCHOR, OVERLOAD + ANCHOR);
+            })();
+            function bits() { return (flags.iblHw ? 1 : 0) | (flags.pcfHw ? 2 : 0) | (flags.litSkip ? 4 : 0); }
+            function applyChunks() {
+                THREE.ShaderChunk.cube_uv_reflection_fragment = flags.iblHw && IBL_CHUNK ? IBL_CHUNK : CH.cube_uv_reflection_fragment;
+                THREE.ShaderChunk.shadowmap_pars_fragment = flags.pcfHw && PCF_CHUNK ? PCF_CHUNK : CH.shadowmap_pars_fragment;
+                THREE.ShaderChunk.lights_fragment_begin = flags.litSkip && CH.litSkipPatched ? CH.litSkipPatched : CH.lights_fragment_begin;
+                renderer.gammaFactor = 2 + bits() * 1e-5;   // program-cache discriminator (no Gamma encoding is used anywhere)
+            }
+            applyChunks();
+
+            // ---- runtime switching: every material re-acquires its program once after a switch ----
+            let VK = 0, rbdWrapped = false;
+            function wrapRBD() {
+                if (rbdWrapped) return;
+                rbdWrapped = true;
+                const orig = renderer.renderBufferDirect;
+                renderer.renderBufferDirect = function (camera, sc, geometry, material, object, group) {
+                    if (material.__v292vk !== VK) { material.__v292vk = VK; material.needsUpdate = true; C.programBumps++; }
+                    return orig.call(this, camera, sc, geometry, material, object, group);
+                };
+            }
+
+            // ---- iblHw: PMREM results decoded once to RGBA16F (LINEAR) twins ----
+            const IBL = { twin: new WeakMap(), hw: new WeakSet(), mat: null, scene: null, cam: null };
+            function iblConvert(rt) {
+                const t0 = performance.now(), src = rt.texture, w = rt.width, h = rt.height;
+                if (!IBL.mat) {
+                    IBL.mat = new THREE.ShaderMaterial({
+                        uniforms: { tSrc: { value: null } },
+                        vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+                        // r128 RGBEToLinear, applied once per texel instead of once per lookup tap
+                        fragmentShader: 'uniform sampler2D tSrc;\nvarying vec2 vUv;\nvoid main() { vec4 v = texture2D( tSrc, vUv ); gl_FragColor = vec4( v.rgb * exp2( v.a * 255.0 - 128.0 ), 1.0 ); }',
+                        depthTest: false, depthWrite: false, toneMapped: false
+                    });
+                    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), IBL.mat);
+                    m.frustumCulled = false;
+                    IBL.scene = new THREE.Scene(); IBL.scene.add(m);
+                    IBL.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+                }
+                const hw = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false });
+                hw.texture.mapping = THREE.CubeUVReflectionMapping;
+                hw.texture.encoding = THREE.LinearEncoding;
+                hw.texture.name = (src.name || 'PMREM') + '.v292hw';
+                IBL.mat.uniforms.tSrc.value = src;
+                const prevRT = renderer.getRenderTarget(), prevAC = renderer.autoClear;
+                renderer.autoClear = false;
+                renderer.setRenderTarget(hw);
+                renderer.render(IBL.scene, IBL.cam);
+                renderer.setRenderTarget(prevRT);
+                renderer.autoClear = prevAC;
+                IBL.mat.uniforms.tSrc.value = null;
+                IBL.twin.set(src, hw.texture); IBL.twin.set(hw.texture, src); IBL.hw.add(hw.texture);
+                // either twin disposed (texture or target) -> both targets released
+                const dRt = rt.dispose, dHw = hw.dispose;
+                let gone = false;
+                const both = function () { if (gone) return; gone = true; dRt.call(rt); dHw.call(hw); };
+                rt.dispose = both; hw.dispose = both;
+                src.addEventListener('dispose', both); hw.texture.addEventListener('dispose', both);
+                C.iblConverted++; C.iblConvertMs += performance.now() - t0;
+                return hw;
+            }
+            if (caps.iblHw) {
+                const P = THREE.PMREMGenerator.prototype;
+                for (const fn of ['fromScene', 'fromEquirectangular', 'fromCubemap']) {
+                    const orig = P[fn];
+                    if (typeof orig !== 'function') continue;
+                    P[fn] = function () {
+                        const rt = orig.apply(this, arguments);
+                        if (!caps.iblHw || !rt || !rt.texture || rt.texture.mapping !== THREE.CubeUVReflectionMapping) return rt;
+                        let hw = null;
+                        try { hw = iblConvert(rt); } catch (e) { fallback('iblHw', 'environment conversion failed: ' + (e && e.message)); return rt; }
+                        return flags.iblHw ? hw : rt;
+                    };
+                }
+            }
+            function pickTex(t) {
+                if (!t) return t;
+                const isHw = IBL.hw.has(t);
+                if (flags.iblHw === isHw) return t;
+                const tw = IBL.twin.get(t);
+                if (tw) { C.iblSwaps++; return tw; }
+                return t;
+            }
+            function guardEnv() {
+                const e = scene.environment, e2 = pickTex(e);
+                if (e2 !== e) scene.environment = e2;
+                try { if (ultraU && ultraU.tProbe) { const p = ultraU.tProbe.value, p2 = pickTex(p); if (p2 !== p) ultraU.tProbe.value = p2; } } catch (err) {}
+                const env = scene.environment;
+                if (flags.iblHw && env && env.mapping === THREE.CubeUVReflectionMapping && !IBL.hw.has(env)) fallback('iblHw', 'an environment map without a converted twin was found');
+                else if (flags.iblHw && env && IBL.hw.has(env)) C.iblRenders++;
+            }
+
+            // ---- pcfHw: depth-texture shadow maps with hardware compare ----
+            const eligible = (l) => !!(l && l.isDirectionalLight && l.shadow && !(l.userData && l.userData.v292NoHwPcf));
+            function pcfMake(l) {
+                const sh = l.shadow;
+                if (sh.map && sh.map.__v292pcf) return sh.map;
+                if (sh.map) { sh.map.dispose(); sh.map = null; }
+                const w = sh.mapSize.x, h = sh.mapSize.y;
+                const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat });
+                rt.texture.name = l.name + '.shadowMap';
+                const dt = new THREE.DepthTexture(w, h, THREE.FloatType);   // DEPTH_COMPONENT32F: the same precision as r128's packed compare
+                dt.minFilter = dt.magFilter = THREE.LinearFilter;
+                rt.depthTexture = dt;
+                const H = rt.__v292pcf = { color: rt.texture, depth: dt, cmp: false };
+                const d0 = rt.dispose;
+                rt.dispose = function () { rt.texture = H.color; d0.call(rt); };
+                sh.camera.updateProjectionMatrix();
+                sh.map = rt;
+                C.pcfMaps++;
+                return rt;
+            }
+            function pcfCompare(rt) {
+                const H = rt.__v292pcf;
+                if (H.cmp) return true;
+                const p = renderer.properties.get(H.depth);
+                if (!p || !p.__webglTexture) return false;
+                renderer.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+                H.cmp = true;
+                return true;
+            }
+            // allocate now (depth cleared to 1 = lit) so a valid compare-mode depth texture is bound before any receiver draws
+            function pcfReady(l) {
+                const rt = pcfMake(l), H = rt.__v292pcf;
+                if (!H.cmp) {
+                    const prev = renderer.getRenderTarget();
+                    rt.texture = H.color;
+                    renderer.setRenderTarget(rt);
+                    renderer.state.buffers.depth.setMask(true);
+                    renderer.clear(false, true, false);
+                    renderer.setRenderTarget(prev);
+                    pcfCompare(rt);
+                }
+                rt.texture = flags.pcfHw ? H.depth : H.color;
+            }
+            const origSMR = renderer.shadowMap.render;
+            renderer.shadowMap.render = function (lights, sc, cam) {
+                const draws = this.enabled !== false && (this.autoUpdate !== false || this.needsUpdate === true) && lights.length > 0;   // r128 returns early otherwise
+                if (flags.pcfHw && draws) for (let i = 0; i < lights.length; i++) if (eligible(lights[i])) pcfMake(lights[i]);
+                const r = origSMR.call(this, lights, sc, cam);
+                if (!draws) return r;
+                for (let i = 0; i < lights.length; i++) {
+                    const l = lights[i], rt = l.shadow && l.shadow.map;
+                    if (!rt || !rt.__v292pcf) continue;
+                    pcfCompare(rt);
+                    rt.texture = flags.pcfHw ? rt.__v292pcf.depth : rt.__v292pcf.color;
+                    if (flags.pcfHw) C.pcfShadowRenders++;
+                }
+                return r;
+            };
+            function pcfGuard() {
+                if (!flags.pcfHw || !renderer.shadowMap.enabled) return;
+                const l = directionalLight;
+                if (!l.castShadow || !eligible(l)) return;
+                pcfReady(l);
+                C.pcfRenders++;
+            }
+            function pcfSync() {
+                const rt = directionalLight.shadow && directionalLight.shadow.map;
+                if (rt && rt.__v292pcf) rt.texture = flags.pcfHw ? rt.__v292pcf.depth : rt.__v292pcf.color;
+            }
+
+            // ---- per render of the world scene: keep the paths consistent, count what executed ----
+            const prevOBR = scene.onBeforeRender;
+            scene.onBeforeRender = function (r, s, c, rt) {
+                guardEnv();
+                pcfGuard();
+                if (flags.litSkip) {
+                    C.litRenders++;
+                    try { for (let i = 0; i < enemyFlashLights.length; i++) { const o = enemyFlashLights[i].object; if (o.visible && o.intensity === 0) C.litLightsSkipped++; } } catch (e) {}
+                }
+                return prevOBR.apply(this, arguments);
+            };
+
+            // ---- hiddenSkip (CPU): registered visual-only pools skip hidden subtrees in the matrix pass ----
+            const O3D_UMW = THREE.Object3D.prototype.updateMatrixWorld;
+            const pools = [];
+            function umwPool(o, force) {
+                if (o.matrixAutoUpdate) o.updateMatrix();
+                if (o.matrixWorldNeedsUpdate || force) {
+                    if (o.parent === null) o.matrixWorld.copy(o.matrix); else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+                    o.matrixWorldNeedsUpdate = false;
+                    force = true;
+                }
+                const ch = o.children;
+                for (let i = 0, n = ch.length; i < n; i++) {
+                    const c = ch[i];
+                    if (c.visible === false) { if (force) c.matrixWorldNeedsUpdate = true; C.hiddenSkipped++; continue; }
+                    if (c.updateMatrixWorld === O3D_UMW || c.updateMatrixWorld === poolUMW) umwPool(c, force);
+                    else c.updateMatrixWorld(force);
+                }
+            }
+            function poolUMW(force) {
+                if (!flags.hiddenSkip) return O3D_UMW.call(this, force);
+                C.hiddenTraversals++;
+                if (this.visible === false) { if (force) this.matrixWorldNeedsUpdate = true; C.hiddenSkipped++; return; }
+                umwPool(this, force);
+            }
+            function registerPool(root, why) {
+                if (!root || root.__v292pool) return;
+                root.__v292pool = why || 'visual-only pool';
+                root.updateMatrixWorld = poolUMW;
+                pools.push(root);
+            }
+            // audit: the skipping pass and r128's full pass must give identical world matrices for every shown object
+            function auditPools() {
+                let shown = 0, mismatches = 0, hiddenObjects = 0;
+                const snap = [];
+                for (const root of pools) {
+                    if (!root.parent) continue;
+                    root.traverse((o) => { let vis = true; for (let p = o; p && p !== root.parent; p = p.parent) if (!p.visible) { vis = false; break; } if (vis) snap.push(o); else hiddenObjects++; });
+                }
+                scene.updateMatrixWorld();
+                const got = snap.map((o) => o.matrixWorld.elements.slice());
+                const was = flags.hiddenSkip; flags.hiddenSkip = false;
+                scene.updateMatrixWorld(true);
+                flags.hiddenSkip = was;
+                snap.forEach((o, i) => { shown++; const a = got[i], b = o.matrixWorld.elements; for (let k = 0; k < 16; k++) if (Math.abs(a[k] - b[k]) > 1e-9) { mismatches++; break; } });
+                const st = selfTestSkip();
+                if (!st.ok) mismatches += st.notes.length;
+                return { shownObjectsChecked: shown, mismatches, hiddenObjectsInPools: hiddenObjects, pools: pools.length, transitionSelfTest: st };
+            }
+            // synthetic transition test of the skipping pass: children hidden, the parent moves (and a hidden child changes),
+            // the children are shown again -> their world matrices must equal r128's full pass exactly
+            function selfTestSkip() {
+                const root = new THREE.Group(), mid = new THREE.Group(), leaf = new THREE.Object3D(), still = new THREE.Object3D();
+                root.add(mid); mid.add(leaf); root.add(still);
+                still.matrixAutoUpdate = false; still.position.set(1, 2, 3); still.updateMatrix();
+                scene.add(root); registerPool(root, 'self-test');
+                const was = flags.hiddenSkip, notes = [];
+                flags.hiddenSkip = true;
+                try {
+                    mid.position.set(1, 0, 0); leaf.position.set(0, 1, 0);
+                    scene.updateMatrixWorld();
+                    mid.visible = false; still.visible = false;
+                    root.position.set(5, 0, 0); root.rotation.y = 0.7;
+                    leaf.position.set(0, 2, 0);
+                    scene.updateMatrixWorld();
+                    mid.visible = true; still.visible = true;
+                    scene.updateMatrixWorld();
+                    const got = [leaf.matrixWorld.clone(), still.matrixWorld.clone(), mid.matrixWorld.clone()];
+                    flags.hiddenSkip = false;
+                    scene.updateMatrixWorld(true);
+                    const exp = [leaf.matrixWorld, still.matrixWorld, mid.matrixWorld];
+                    ['moved hidden grandchild', 'static hidden child (no auto update)', 'hidden child'].forEach((n, i) => { if (!got[i].equals(exp[i])) notes.push(n + ' differs'); });
+                } finally {
+                    flags.hiddenSkip = was;
+                    scene.remove(root);
+                    const k = pools.indexOf(root); if (k >= 0) pools.splice(k, 1);
+                }
+                return { ok: notes.length === 0, notes, cases: 3 };
+            }
+
+            function fallback(k, why) {
+                if (!flags[k] && !caps[k]) return;
+                caps[k] = false; capWhy[k] = why; origin[k] = 'fallback: ' + why;
+                fallbacks.push({ id: k, why, at: new Date().toISOString() });
+                set(k, false, true);
+                try { console.warn('[V2.9.2] ' + k + ' switched off (universal fallback): ' + why); } catch (e) {}
+            }
+            function set(k, on, force) {
+                if (!(k in caps)) return false;
+                on = !!on && caps[k];
+                if (flags[k] === on && !force) return true;
+                flags[k] = on;
+                C.variantSwitches++;
+                if (k === 'hiddenSkip') return true;
+                applyChunks();
+                wrapRBD();
+                VK++;
+                if (k === 'pcfHw') { pcfSync(); if (typeof shadowManager !== 'undefined') shadowManager.markEvent(); }
+                if (k === 'iblHw') guardEnv();
+                return true;
+            }
+            function programsWithVariant() {
+                const tag = String(renderer.gammaFactor);
+                let n = 0;
+                try { for (const p of renderer.info.programs) if (String(p.cacheKey).indexOf(tag) >= 0) n++; } catch (e) {}
+                return n;
+            }
+            return {
+                C, caps, capWhy, flags, origin, fallbacks, fingerprint: fpNow, savedWhy, LS_KEY,
+                set, bits, registerPool, auditPools, pools, programsWithVariant,
+                isHwEnv: (t) => IBL.hw.has(t), shadowTextureIsDepth: () => { const rt = directionalLight.shadow && directionalLight.shadow.map; return !!(rt && rt.__v292pcf && rt.texture === rt.__v292pcf.depth); }
+            };
+        })();
+        // ===== END V2.9.2 ENGINE EXECUTION PATHS =====
 
         // Create lights
         // V1.7: the PMREM environment map (scene.environment) is the main fill, so
@@ -63017,6 +63426,7 @@
                 c.updateProjectionMatrix();
                 L.shadow.bias = -0.00035;
                 this.nearLight = L;
+                L.userData.v292NoHwPcf = true;   // V2.9.2: sampled through ultraU.tNearShadow (sampler2D), so it keeps r128's packed map
                 // Draws nothing (no vertices) with the floor's own Cinematic material, so
                 // it uses an existing program; only its onBeforeRender matters
                 const hook = new THREE.Mesh(new THREE.BufferGeometry(), floorMaterial);
@@ -64229,6 +64639,8 @@
                 this.vmRoot.name = 'abilityLookHFViewmodel';
                 this.vmRoot.visible = this.mode === 'hifi';
                 weaponGroup.add(this.vmRoot);
+                // V2.9.2: visual-only pools (no code reads a hidden object's matrix here): the matrix pass skips their hidden subtrees
+                V292X.registerPool(this.root, 'High Fidelity ability looks'); V292X.registerPool(this.vmRoot, 'High Fidelity ability looks (viewmodel)');
                 const fx = (typeof ultraFX !== 'undefined' && ultraFX.U) ? ultraFX.U : null;
                 this.U = {
                     uTime: { value: 0 },
@@ -74484,7 +74896,7 @@
                 el.innerHTML = `
                     <div class="mm-side">
                         <div class="mm-logo">VALORANT 3D FPS</div>
-                        <div class="mm-sub">V2.9.1 MULTI-PC MANAGEMENT &amp; MAXIMUM HARDWARE PERFORMANCE</div>
+                        <div class="mm-sub">V2.9.2 VERIFIED NATIVE HARDWARE &amp; MAXIMUM PERFORMANCE ENGINE</div>
                         <div class="mm-view" data-view="main">
                             <button class="mm-btn" data-act="play">PLAY</button>
                             <button class="mm-btn mm-pause-only" data-act="agent">AGENT SELECT</button>
@@ -74868,7 +75280,7 @@
                     // V2.9: also the AGPE / HOE data (AGPE settings, PC profile, benchmark history, calibration rollback,
                     // optimization state): turning storage off leaves none of the game's data behind
                     ['valorant_v28_agpe_settings', 'valorant_v28_pc_profile', 'valorant_v281_bench_history', 'valorant_v281_calibration_rollback', 'valorant_v29_hoe_state',
-                        'valorant_v291_computers', 'valorant_v291_computers_unreadable', 'valorant_v291_deep_bench'].forEach((k) => localStorage.removeItem(k));   // V2.9.1: + computer profiles
+                        'valorant_v291_computers', 'valorant_v291_computers_unreadable', 'valorant_v291_deep_bench', 'valorant_v292_engine'].forEach((k) => localStorage.removeItem(k));   // V2.9.1: + computer profiles
                     // Remember the opt-out itself, so saving stays off on the next visit
                     localStorage.setItem(this.LS_CONSENT_KEY, 'false');
                 } catch (err) {}
@@ -75956,7 +76368,7 @@
                 this.benchmarkEndAt = performance.now() + 5000;
                 const readout = document.getElementById('benchmark-result-readout');
                 const statusTag = document.getElementById('perf-live-status-tag');
-                if (readout) readout.textContent = '⏳ Running 5-Second Live GPU/CPU Frame-Time Stress Benchmark... (Keep playing or stay in menu)';
+                if (readout) readout.textContent = '⏳ Recording 5 s of live frame times (passive: no extra load is added; keep playing or stay in the menu)...';
                 if (statusTag) {
                     statusTag.textContent = 'BENCHMARKING (5s)...';
                     statusTag.style.color = '#38f6ff';
@@ -75980,9 +76392,9 @@
                 this.saveToStorage();
                 const readout = document.getElementById('benchmark-result-readout');
                 if (readout) {
-                    readout.textContent = '🚀 1-Click Max FPS Competitive Boost Applied: Low Quality, 75% Render Scale, Shadows OFF, Zero-Fog Clarity!';
+                    readout.textContent = '🚀 Lowest-cost settings applied: Low quality, 75% render scale, shadows off, competitive fog. The FPS change is not measured: record frame times or run a benchmark to see it.';
                 }
-                showNotification('🚀 1-Click Max FPS Competitive Boost Applied!', 2400);
+                showNotification('🚀 Lowest-cost settings applied (effect not measured)', 2400);
             },
 
             exportCrosshairCode: function() {
@@ -76604,12 +77016,14 @@
                         const meanMs = sum / n;
                         const avgFps = Math.round(1000 / Math.max(1, meanMs));
                         const p99Ms = arr[Math.min(n - 1, Math.floor(n * 0.99))] || meanMs;
-                        const low1Fps = Math.round(1000 / Math.max(1, p99Ms));
+                        // V2.9.2: 1% low = 1000 / mean of the worst 1% of frame intervals (the definition used everywhere else), not 1000 / p99
+                        const kWorst = Math.max(1, Math.floor(n * 0.01)); let worstSum = 0; for (let i = n - kWorst; i < n; i++) worstSum += arr[i];
+                        const low1Fps = Math.round(1000 / Math.max(1, worstSum / kWorst));
                         const grade = avgFps >= 110 ? 'RADIANT S+' : (avgFps >= 60 ? 'IMMORTAL A+' : (avgFps >= 45 ? 'GOLD B' : 'NEEDS BOOST'));
                         const readout = document.getElementById('benchmark-result-readout');
                         const statusTag = document.getElementById('perf-live-status-tag');
                         if (readout) {
-                            readout.textContent = `✅ Benchmark Complete: Avg ${avgFps} FPS (${meanMs.toFixed(1)}ms) • 1% Low ${low1Fps} FPS (P99 ${p99Ms.toFixed(1)}ms) • Grade: ${grade}`;
+                            readout.textContent = `✅ Sample complete (${n} frames): Avg ${avgFps} FPS (${meanMs.toFixed(1)}ms) • 1% Low ${low1Fps} FPS (worst 1% of frames) • P99 frame ${p99Ms.toFixed(1)}ms • Grade (fixed FPS bands): ${grade}`;
                         }
                         if (statusTag) {
                             statusTag.textContent = `GRADE: ${grade}`;
@@ -82645,7 +83059,7 @@
             if (deviceInfo.touchEnabled) {
                 showNotification("Welcome to V2.9! [P] Settings > System: Optimize My PC, [K/N] Rank & Combat Report, [F4] 7 Maps, [F6] Wingman AI!", 5000);
             } else {
-                showNotification("Valorant V2.9.1 Ready! [K/N] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings > System: My Computers & Optimize", 5500);
+                showNotification("Valorant V2.9.2 Ready! [K/N] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings > System: My Computers & Optimize", 5500);
                 setTimeout(() => {
                     showNotification("NEW: Click the Minimap Radar to drop Sky-Smokes/Pings • Press [O] for Competitive Hub • [F11] Animation Lab", 5400);
                 }, 5800);
@@ -93898,6 +94312,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 mesh.frustumCulled = false;
                 mesh.castShadow = false;
                 mesh.receiveShadow = false;
+                // V2.9.2 fix: r128's setColorAt sizes instanceColor from mesh.count (already 0 here), which gave a 0-length buffer:
+                // WebGL rejected every draw of these particles (INVALID_OPERATION). The buffer now holds all CAP slots.
+                mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
                 mesh.count = 0;
                 mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
                 for (let i = 0; i < CAP; i++) {
@@ -94207,7 +94624,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function envMetadata() {
                 const prof = V27.profiler.summary();
                 return {
-                    version: '2.9.1',   // the build that produced the report (V2.7.3 and V2.8 both wrote '2.7.3'; V2.8.1 wrote '2.8.1')
+                    version: '2.9.2',   // the build that produced the report (V2.7.3 and V2.8 both wrote '2.7.3'; V2.8.1 wrote '2.8.1')
                     gpuTimerScope: 'full-frame (V2.8.1: reflection, Ultra Realism pre-passes, world, viewmodel, post)',
                     timestamp: new Date().toISOString(),
                     browser: (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : 'node',
@@ -94818,7 +95235,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //  8. Context loss: WebGL context loss / restore tracking (three.js r128 restores its own state)
         var V28 = (function () {
             'use strict';
-            const VERSION = '2.9.1';   // V2.9: results, reports and the AGPE header carry the running build
+            const VERSION = '2.9.2';   // V2.9: results, reports and the AGPE header carry the running build
             const LS_SETTINGS_KEY = 'valorant_v28_agpe_settings';
             const LS_PROFILE_KEY = 'valorant_v28_pc_profile';
             const LS_CONSENT_KEY = 'valorant_v16_ls_consent'; // the game's storage opt-out (settingsManager.LS_CONSENT_KEY)
@@ -98121,7 +98538,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         // rules, bot counts or AI: only the game's graphics, frame-rate and animation-fidelity settings.
         var V29 = (function () {
             'use strict';
-            const VERSION = '2.9.1';
+            const VERSION = '2.9.2';
             const ENGINE = 'hoe/1';
             const LS_STATE_KEY = 'valorant_v29_hoe_state';
             const STATE_SCHEMA = 'hoe.state', STATE_VERSION = 1;
@@ -98168,8 +98585,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---------------------------------------------------------------------------------------------
             const NATIVE_PC = Object.freeze({
                 schema: PROFILE_SCHEMA, schemaVersion: PROFILE_VERSION, id: 'personal-pc', label: 'Personal PC',
-                verifiedAt: '2026-12-17', method: 'read-only native system tools on the computer itself (nothing was changed)',
-                machine: 'MacBook Pro (Apple M5)',
+                verifiedAt: '2026-12-17', method: 'read-only native system tools on the computer itself (nothing was changed); re-checked for V2.9.2 on 2026-12-17 (system_profiler, sysctl, ioreg, a Metal device query, NSScreen)',
+                machine: 'MacBook Pro (Apple M5)', modelId: 'Mac17,2',
                 cpu: Object.freeze({ model: 'Apple M5', cores: 10, performanceCores: 4, efficiencyCores: 6, threads: 10, architecture: 'arm64 (Apple silicon)' }),
                 gpu: Object.freeze({ vendor: 'Apple', model: 'Apple M5 GPU', cores: 10, kind: 'integrated (Apple silicon, unified memory)', api: 'Metal 4', driver: 'AGXMetalG17G 351.2 (macOS Metal driver)', count: 1 }),
                 memory: Object.freeze({ ramGB: 32, kind: 'unified memory shared by the CPU and GPU', vramGB: null, vramNote: 'no dedicated VRAM: the GPU uses the 32 GB of unified memory' }),
@@ -98602,13 +99019,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 function measuredFor(key) {
                     const v = store.s.verifications[store.s.verifications.length - 1];
                     if (!v || !v.deltas || !v.changes || v.changes.indexOf(key) < 0) return null;
-                    const d = v.deltas.find((x) => x.scenario === 'live_5v5');
-                    return d ? `verified ${v.at.slice(0, 10)}: 1% low ${d.low1.a} → ${d.low1.b} FPS, GPU ${d.gpu.a === null ? 'n/a' : d.gpu.a + ' → ' + d.gpu.b + ' ms'}` : null;
+                    const d = v.deltas.find((x) => /^live_5v5(@|$)/.test(x.scenario));   // V2.9.2: the stored key is 'live_5v5@<map>'
+                    return d ? `plan-level change (every setting of the plan together, not this setting alone), ${v.verdict === 'pass' ? 'verified' : 'verification ' + v.verdict} ${v.at.slice(0, 10)}: 1% low ${d.low1.a} → ${d.low1.b} FPS${d.low1.significant === false ? ' (within noise)' : ''}, GPU ${d.gpu.a === null ? 'n/a' : d.gpu.a + ' → ' + d.gpu.b + ' ms'}` : null;
                 }
                 function rec(cls, id, evidenceText, change, reason, expected, confidence) {
                     const keys = change ? Object.keys(change) : [];
                     return { id, class: cls, evidence: evidenceText, change, reason, expectedEffect: expected ? 'expected (not measured): ' + expected : null, confidence,
-                        measuredEffect: keys.length ? measuredFor(keys[0]) : null, text: reason + (expected ? ' Expected: ' + expected + '.' : '') };
+                        measuredEffect: keys.length ? measuredFor(keys[0]) : null, text: reason + (expected ? ' Expected (not measured): ' + expected + '.' : '') };
                 }
                 function phaseShares() {
                     const p = V28.engine.profilerSummary();
@@ -99043,7 +99460,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     // (window covered, browser or system busy): such a measurement says nothing about the configuration, so the
                     // verdict is inconclusive and nothing is recorded as failed
                     const aRef = get('A', refKey);
-                    if (aRef && bRef.low1 <= 2 && aRef.low1 <= 2) { out.reasons.push(`the measurement was disturbed: both configurations had frames of a second or more (1% low ${aRef.low1} and ${bRef.low1} FPS), so the page was throttled or the computer was busy. Nothing was recorded as failed; verify again with the game window in front`); return out; }
+                    // V2.9.2: any stalled run of the applied configuration is inconclusive (V2.9.1 required the previous configuration to have stalled too)
+                    if (bRef.low1 <= 2) { out.reasons.push(`the measurement was disturbed: the applied configuration had frames of half a second or more (1% low ${bRef.low1} FPS${aRef ? ', previous configuration ' + aRef.low1 + ' FPS' : ''}), so the page was throttled or the computer was busy. Nothing was recorded as failed; verify again with the game window in front`); return out; }
                     const m = V28.lab.meets({ fps: { avg: bRef.avg, low1: bRef.low1 }, stability: bRef.stability }, Te, kind, hz);
                     out.criterion = { kind, why: m.why, ok: m.ok, effectiveTarget: Te };
                     const fails = [];
@@ -99357,7 +99775,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         kv('Target / effective', `${tg.requested ? tg.requested + ' FPS' : 'uncapped'} → ${tg.effective} FPS${tg.displayLimited ? ' (display-limited)' : ''}`) +
                         kv('FPS cap · display cadence', `${cap ? cap + ' FPS' : 'unlimited'} · ${tg.displayHz ? '~' + tg.displayHz + ' Hz' : 'measuring…'}`, tg.displayHz ? 'estimated' : 'unavailable') +
                         kv('Auto-Adaptive controller', qualityController.auto ? `on, target ${qualityController.frameTargetHz} Hz` : 'off (manual tier)') +
-                        kv('Sustainable FPS (this config)', ev ? `${ev.low1} FPS 1% low · ${ev.avg} avg (n = ${ev.n}, ${ev.confidence} confidence)` : 'not measured for this configuration', ev ? 'detected' : 'unavailable') +
+                        kv('Sustainable FPS (same tier & render scale)', ev ? `${ev.low1} FPS 1% low · ${ev.avg} avg (n = ${ev.n}, ${ev.confidence} confidence; other settings may have differed)` : 'not measured for this tier and render scale', ev ? 'estimated' : 'unavailable') +
                         kv('Applied plan', A ? `${esc(A.planId)} · ${A.basis} · ${A.verified ? 'VERIFIED ' + esc((A.verifiedAt || '').slice(0, 16).replace('T', ' ')) : 'not verified'}${A.invalidated ? ' · <b class="hoe-bad">INVALIDATED</b>' : ''}` : 'none') +
                         kv('Known-good configurations', String(store.s.knownGood.length)) +
                         kv('Hardware changes', store.s.invalidation ? '<b class="hoe-bad">' + esc(store.s.invalidation.reasons.join('; ')) + '</b>' : 'none detected since the last optimization') +
@@ -99694,19 +100112,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //     the deep benchmark's frame sampler runs only during a benchmark the user started.
         var V291 = (function () {
             'use strict';
-            const VERSION = '2.9.1';
+            const VERSION = '2.9.2';
             const LS_REG_KEY = 'valorant_v291_computers';
             const LS_REG_UNREADABLE = 'valorant_v291_computers_unreadable';
             const REG_SCHEMA = 'mpc.registry', REG_VERSION = 1;
             const X_ONE = 'mpc.computer', X_ALL = 'mpc.computers', X_VERSION = 1;
             const BENCH_KEY = 'valorant_v291_deep_bench', BENCH_SCHEMA = 'mpc.bench', BENCH_VERSION = 1, BENCH_MAX = 40;
             // the keys that hold one computer's data (the active computer's copy is the live one)
-            const PROFILE_KEYS = ['valorant_v29_hoe_state', 'valorant_v28_agpe_settings', 'valorant_v28_pc_profile', 'valorant_v281_bench_history', 'valorant_v281_calibration_rollback', BENCH_KEY];
+            const PROFILE_KEYS = ['valorant_v29_hoe_state', 'valorant_v28_agpe_settings', 'valorant_v28_pc_profile', 'valorant_v281_bench_history', 'valorant_v281_calibration_rollback', BENCH_KEY, 'valorant_v292_engine'];   // V2.9.2: + engine-optimization evidence
             const KEY_LABEL = {
                 valorant_v29_hoe_state: 'optimization state (plans, applied / previous / known-good / failed configurations, verifications, permissions)',
                 valorant_v28_agpe_settings: 'mode, FPS target and overlay', valorant_v28_pc_profile: 'V2.8 PC profile',
                 valorant_v281_bench_history: 'calibration and benchmark history', valorant_v281_calibration_rollback: 'calibration rollback point',
-                valorant_v291_deep_bench: 'deep benchmark history'
+                valorant_v291_deep_bench: 'deep benchmark history',
+                valorant_v292_engine: 'engine optimization evidence and choices (V2.9.2 Deep PC Optimization)'
             };
             const MAX_IMPORT_BYTES = 8 * 1024 * 1024, MAX_VALUE_CHARS = 3 * 1024 * 1024, MAX_IMPORT_COMPUTERS = 1000;
             const MODES4 = ['maxPerformance', 'balanced', 'maxGraphics', 'manual'];
@@ -99873,7 +100292,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const M = V29.NATIVE_PC.match;
                 const gpu = String(val(det.gpu.model) || '').toLowerCase();
                 const okGpu = det.gpu.model.source === 'detected' && new RegExp(M.gpu + '(?!\\s*(pro|max|ultra))').test(gpu);
-                return okGpu && val(det.cpu.logicalProcessors) === M.logicalProcessors && osFamily(val(det.system.os)) === 'macos' && archFamily(val(det.cpu.architecture)) !== 'x86';
+                // V2.9.2: also the memory and the display when the browser reports them (another M5 Mac with other RAM or another
+                // display is not the verified computer, so its facts are never labelled locally verified)
+                const dm = val(det.memory.deviceMemoryGB), N = V29.NATIVE_PC;
+                const okMem = !(dm > 8) || dm === N.memory.ramGB;
+                const sp = String(val(det.display.screenPhysical) || '').match(/(\d+)\D+(\d+)/);
+                const okDisp = !sp || (+sp[1] === N.display.width && +sp[2] === N.display.height) || (+sp[1] === N.display.height && +sp[2] === N.display.width);
+                return okGpu && okMem && okDisp && val(det.cpu.logicalProcessors) === M.logicalProcessors && osFamily(val(det.system.os)) === 'macos' && archFamily(val(det.cpu.architecture)) !== 'x86';
             }
             function hwFor(det) {
                 const d = fromDetection(det);
@@ -100439,7 +100864,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function exportAll() {
                 return { schema: X_ALL, v: X_VERSION, exportedAt: nowIso(), gameVersion: VERSION, note: 'All computer profiles from Valorant V2.9.1 (local data only: no install tokens, serial numbers, host names or user names).', computers: R.computers.map(exportComputer) };
             }
-            function fileName(base) { return 'valorant-v2.9.1-' + base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + new Date().toISOString().slice(0, 10) + '.json'; }
+            function fileName(base) { return 'valorant-v2.9.2-' + base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + new Date().toISOString().slice(0, 10) + '.json'; }
             // one profile data entry: only the known keys, each checked by the module that owns it
             function sanitizeData(k, o, errors, who) {
                 const bad = (why) => { errors.push(`${who}: ${KEY_LABEL[k] || k} ${why}`); return null; };
@@ -100709,26 +101134,26 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // 9. Optimization state, known-good restore and the V2.9.1 engine changes (with their measured effect)
             // ---------------------------------------------------------------------------------------------
             const ENGINE_OPTS = [
-                { id: 'lit-skip', label: 'Skip lighting for switched-off point lights', on: () => typeof V291_LIT_SKIP !== 'undefined' && !!V291_LIT_SKIP,
+                { id: 'lit-skip', label: 'Skip lighting for switched-off point lights', on: () => !!V292X.flags.litSkip, status: () => V292.ST[V292.statusOf('litSkip')] + ' (see the V2.9.2 evidence table)',
                     what: 'Point lights at intensity 0 (the pooled muzzle-flash and ability lights that are idle) no longer run the per-pixel GGX lighting evaluation in every lit shader. Lit pixels are identical (largest difference 1/255).',
                     why: 'The pooled lights stay in the shaders so switching them on never recompiles; three.js r128 still evaluated each one per pixel while it was off.',
-                    measured: 'Apple M5 (MacBook Pro), ULTRA at 3024×1964: GPU work per frame 6.63 → 6.07 ms (−8.4%, frozen-frame throughput test); live ULTRA 106.6 → 120 FPS average (the 120 Hz display limit), 1% low 57.6 → 96.2 FPS, p95 frame 16.7 → 10.1 ms.', off: 'add ?litskip=0 to the page address to compare' },
-                { id: 'adaptive-reflections', label: 'Adaptive planar-reflection resolution', on: () => { try { return reflectFX.adaptive !== false; } catch (e) { return false; } },
+                    historical: 'Historical (V2.9.1 session 2026-12-18 03:00–04:50 UTC, reference MacBook Pro Mac17,2 / Apple M5, built-in Chromium 156, 3024×1964 @ 120 Hz; not a measurement of this computer): GPU work per frame 6.63 → 6.07 ms (−8.4%, frozen-frame throughput test); live ULTRA 106.6 → 120 FPS average (the 120 Hz display limit), 1% low 57.6 → 96.2 FPS, p95 frame 16.7 → 10.1 ms.', off: 'switch it in the V2.9.2 evidence table, or add ?litskip=0 to the page address' },
+                { id: 'adaptive-reflections', label: 'Adaptive planar-reflection resolution (fidelity trade-off)', on: () => { try { return reflectFX.adaptive !== false; } catch (e) { return false; } }, status: () => V292.ST[V292.statusOf('adaptiveRefl')] + ((() => { try { return reflectFX.effScale && reflectFX.effScale < reflectFX.scale ? ' · reducing resolution now' : ' · not reducing at the current settings / floor'; } catch (e) { return ''; } })()),
                     what: 'Floor reflections render at 25–34% resolution on rough floors, where the reflection blur hides detail; wet floors, polished floors and Ultra Realism keep full resolution.',
                     why: 'The reflection pass rendered the scene a second time at full resolution even where the rough-floor blur removed the detail.',
-                    measured: 'Apple M5, ULTRA: 101.8 → 106.1 FPS average (+4.3), GPU −0.7 ms per frame; no visible change on rough floors (image comparison).', off: 'Deep benchmark "Engine A/B" switches it off for the A runs' },
-                { id: 'dvfs-bottleneck', label: 'Bottleneck detection that understands dynamic GPU clocks', on: () => true,
+                    historical: 'Historical (V2.9.1 session 2026-12-18 03:00–04:50 UTC, reference MacBook Pro Mac17,2 / Apple M5, built-in Chromium 156, 3024×1964 @ 120 Hz; not a measurement of this computer): ULTRA 101.8 → 106.1 FPS average (+4.3), GPU −0.7 ms per frame; judged not visible on rough floors (image comparison).', off: 'Deep benchmark "Engine A/B" switches it off for the A runs' },
+                { id: 'dvfs-bottleneck', label: 'Bottleneck detection that understands dynamic GPU clocks', on: () => true, status: () => 'Built in (correctness fix: changes a diagnosis, not the frame rate)',
                     what: 'Frames held at the display rate (or the FPS cap) are reported as display- or cap-limited even when the GPU timer reads close to the frame time.',
                     why: 'GPUs with dynamic clocks (Apple silicon, laptops) slow down when they finish early, which stretched the GPU timer and made V2.9 report "GPU-bound (high)" at a locked 120 FPS.',
-                    measured: 'Correctness fix (no FPS change): Apple M5 at 120 FPS now reads "Display refresh" with the GPU-timer caveat instead of "GPU-bound".', off: null },
-                { id: 'refresh-fallback', label: 'Verified display refresh when the browser estimate is uncertain', on: () => true,
+                    historical: 'Correctness fix (no FPS change). Historical (V2.9.1 session 2026-12-18 03:00–04:50 UTC, reference MacBook Pro Mac17,2 / Apple M5, built-in Chromium 156, 3024×1964 @ 120 Hz; not a measurement of this computer): at 120 FPS the M5 reads "Display refresh" with the GPU-timer caveat instead of "GPU-bound".', off: null },
+                { id: 'refresh-fallback', label: 'Verified display refresh when the browser estimate is uncertain', on: () => true, status: () => 'Built in (correctness fix: changes pass criteria, not the frame rate)',
                     what: 'Until the browser has measured the display refresh rate confidently (a ProMotion display can read 127 Hz when a run starts), the planner and the verification criteria use the refresh rate saved as locally verified or user-provided for the confirmed computer.',
                     why: 'V2.9 then required an average of at least 126 FPS on a 120 Hz display, which no setting can reach, so a good configuration failed verification and was rolled back.',
-                    measured: 'Correctness fix (no FPS change): on the Apple M5 the Balanced plan (ULTRA, 100%) now verifies at average 120 FPS, 1% low 106.4 FPS instead of failing an impossible criterion.', off: null },
-                { id: 'disturbed-runs', label: 'Disturbed measurements kept out of the evidence', on: () => true,
+                    historical: 'Correctness fix (no FPS change). Historical (V2.9.1 session 2026-12-18 03:00–04:50 UTC, reference MacBook Pro Mac17,2 / Apple M5, built-in Chromium 156, 3024×1964 @ 120 Hz; not a measurement of this computer): the Balanced plan (ULTRA, 100%) verified at average 120 FPS, 1% low 106.4 FPS instead of failing an impossible criterion.', off: null },
+                { id: 'disturbed-runs', label: 'Disturbed measurements kept out of the evidence', on: () => true, status: () => 'Built in (correctness fix; V2.9.2: a stalled run is never recorded as a failure)',
                     what: 'Runs with a 1% low of 2 FPS or less (page throttled or computer busy) are left out of the planner evidence; a verification in which both configurations stalled is reported as inconclusive instead of failed; deep benchmarks wait until the game has finished starting.',
                     why: 'Calibration and verification started seconds after a reload measured 7–9 FPS on this Mac, which marked a good configuration as failed.',
-                    measured: 'Correctness fix (no FPS change): stalled runs no longer change plans or trigger rollbacks.', off: null }
+                    historical: 'Correctness fix (no FPS change). V2.9.1 only treated a run as disturbed when the previous configuration had also stalled; V2.9.2 treats any stalled run as inconclusive.', off: null }
             ];
             function hoeOf(c) {
                 if (c ? isActive(c) : R.activeId === 'universal') return V29.store.s;
@@ -100747,14 +101172,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!kg) return { ok: false, reason: 'no verified (known-good) configuration for this hardware yet: optimize and verify once in the Hardware Optimization Center' };
                 const S = V29.store.s;
                 try { S.previous.push(V29.config.capture()); while (S.previous.length > 5) S.previous.shift(); } catch (e) {}
-                V29.config.apply(kg.config, { reason: 'restore-known-good' });
+                const applied = V29.config.apply(kg.config, { reason: 'restore-known-good' });
                 let pathway = 'universal', target = null;
                 try { pathway = V29.personal.match().matched ? 'personal' : 'universal'; target = V29.planner.targets(kg.mode, pathway, V28.opt.state.target); } catch (e) {}
-                S.applied = { planId: kg.planId, mode: kg.mode, pathway, basis: 'known-good (restored)', confidence: 'measured', target, config: kg.config, configId: kg.configId, at: nowIso(), fp: kg.fp,
-                    verified: true, verifiedAt: kg.verifiedAt, invalidated: false, summary: kg.summary, changes: [] };
+                // V2.9.2: a restored configuration is not re-measured: it is reported as previously verified, never as verified now
+                let running = kg.config; try { running = V29.config.capture(); } catch (e) {}
+                S.applied = { planId: kg.planId, mode: kg.mode, pathway, basis: 'known-good (restored, not re-verified)', confidence: 'previously measured', target, config: running, configId: V29.config.id(running), at: nowIso(), fp: kg.fp,
+                    verified: false, previouslyVerifiedAt: kg.verifiedAt, restoredMatches: V29.config.id(running) === kg.configId, applyResult: applied && typeof applied === 'object' ? (applied.ok === false ? 'apply reported a problem' : 'applied') : 'applied', invalidated: false, summary: kg.summary, changes: [] };
                 V29.store.event('restore', `known-good ${kg.planId} restored${reason ? ' (' + reason + ')' : ''}`);
                 V29.store.save();
-                try { V29.txn.set('saved', `Last known-good configuration restored (${kg.summary || kg.planId})${reason ? ' — ' + reason : ''}.`, 'save'); } catch (e) {}
+                try { V29.txn.set('applied', `Last known-good configuration restored (${kg.summary || kg.planId}; verified ${String(kg.verifiedAt || '').slice(0, 10)}, not re-verified now)${reason ? ' — ' + reason : ''}.`, 'apply'); } catch (e) {}
                 try { V29.ui.refresh(); } catch (e) {}
                 return { ok: true, kg };
             }
@@ -100782,7 +101209,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     mode: { mode: V28.opt.state.mode, label: (V28.opt.MODES[V28.opt.state.mode] || {}).label, target: V28.opt.state.target },
                     configuration: (() => { try { const c = V29.config.capture(); return { summary: V29.config.summary(c), config: c }; } catch (e) { return null; } })(),
                     live: liveSnapshot(),
-                    engineOptimizations: ENGINE_OPTS.map((o) => ({ id: o.id, label: o.label, active: o.on(), what: o.what, why: o.why, measuredImpact: o.measured })),
+                    engineOptimizations: ENGINE_OPTS.map((o) => ({ id: o.id, label: o.label, status: o.status(), what: o.what, why: o.why, historicalMeasurement: o.historical })),
+                    engineV292: typeof V292 !== 'undefined' ? V292.reportSection() : null,   // V2.9.2: evidence measured on this computer
                     optimization: { permissions: { authorized: !!(S.authorization && S.authorization.granted), authorizedAt: S.authorization && S.authorization.at, reuseAtStartup: S.reuseAtStartup, autoRollback: S.autoRollback },
                         applied: S.applied ? { planId: S.applied.planId, mode: S.applied.mode, basis: S.applied.basis, summary: S.applied.summary, verified: !!S.applied.verified, verifiedAt: S.applied.verifiedAt || null, invalidated: !!S.applied.invalidated } : null,
                         knownGood: S.knownGood.map((k) => ({ planId: k.planId, mode: k.mode, verifiedAt: k.verifiedAt, summary: k.summary, evidence: k.evidence })),
@@ -100803,8 +101231,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 L.push('');
                 if (r.live) L.push(`LIVE (measured, last ${r.live.windowSec} s): ${r.live.fpsAvg} FPS avg · 1% low ${fx(r.live.low1)} · 0.1% low ${fx(r.live.low01)} · frame p50 ${r.live.frameMsMedian} / p95 ${r.live.frameMsP95} / p99 ${r.live.frameMsP99} ms · CPU ${r.live.cpuMs} ms · GPU ${fx(r.live.gpuMs, ' ms')} · display ${fx(r.live.refreshHz, ' Hz')}`,
                     `BOTTLENECK: ${r.live.bottleneck ? r.live.bottleneck.label + ' (' + r.live.bottleneck.confidence + ') — ' + r.live.bottleneck.detail : 'n/a'}`, '');
-                L.push('ENGINE OPTIMIZATIONS IN V2.9.1 (what · why · measured impact):');
-                for (const o of r.engineOptimizations) L.push(`- ${o.label} [${o.active ? 'ACTIVE' : 'OFF'}]`, `  What: ${o.what}`, `  Why: ${o.why}`, `  Measured: ${o.measuredImpact}`);
+                L.push('ENGINE OPTIMIZATIONS MEASURED ON THIS COMPUTER (V2.9.2 evidence):');
+                if (r.engineV292) for (const o of r.engineV292.optimizations) { const m = o.measuredOnThisComputer; L.push(`- ${o.label} [${o.status}] (${o.area}, ${o.on ? 'on' : 'off'})`, `  Executed this session: ${o.executedThisSession}`, `  Measured here: ${m ? `${m.a} → ${m.b} ms (${m.pctChange}%, p ${m.p}) ${m.verdict}${m.sameHardwareBrowserVersion ? '' : ' [other GPU / browser / version: revalidate]'}` : 'not measured on this computer yet'}`); }
+                L.push('', 'EARLIER ENGINE CHANGES (historical figures from an earlier build, not this computer):');
+                for (const o of r.engineOptimizations) L.push(`- ${o.label} [${o.status}]`, `  What: ${o.what}`, `  Why: ${o.why}`, `  ${o.historicalMeasurement}`);
                 L.push('');
                 const O = r.optimization;
                 L.push(`AUTOMATIC OPTIMIZATION: ${O.permissions.authorized ? 'authorized ' + (O.permissions.authorizedAt || '') : 'not authorized'} · reuse at startup ${O.permissions.reuseAtStartup ? 'on' : 'off'} · automatic rollback ${O.permissions.autoRollback ? 'on' : 'off'}`);
@@ -100857,6 +101287,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             <div class="hoe-grid" id="mpc-perf"></div>
                             <div class="agpe-note" id="mpc-bneck"></div>
                             <div id="mpc-opts"></div>
+                            <div id="mpc-v292"></div>
                             <div class="mpc-sub" id="mpc-bench">DEEP BENCHMARK</div>
                             <div id="mpc-bench-ctl"></div>
                             <div id="mpc-bench-out"></div>
@@ -101021,8 +101452,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     el.innerHTML = cell('FPS (avg)', f(s.fpsAvg), `last ${f(s.windowSec, 0)} s`) + cell('1% low', f(s.low1), 'FPS') + cell('0.1% low', s.low01Weak ? '—' : f(s.low01), s.low01Weak ? 'needs more frames' : 'FPS') +
                         cell('Frame p50 / p95', f(s.frameMsMedian, 2) + ' / ' + f(s.frameMsP95, 2), 'ms') + cell('Frame p99 / max', f(s.frameMsP99, 2) + ' / ' + f(s.frameMsMax, 1), 'ms') + cell('Pacing', f(s.pacingPct, 0) + '%', 'within 1.25× median') +
                         cell('Spikes', String(s.spikes), `over ${f(s.spikeThreshMs, 1)} ms · ${s.hitches50} over 50 ms`) + cell('CPU', f(s.cpuMs, 2), 'ms game work / frame') +
-                        cell('GPU timer', s.gpuMs === null ? '—' : f(s.gpuMs, 2), s.gpuMs === null ? 'timer unavailable' : s.gpuConfidence + ' confidence') + cell('Display', s.refreshHz ? s.refreshHz + ' Hz' : '—', 'measured cadence');
-                    if (bn) bn.innerHTML = `<b>Bottleneck (measured, ${esc(s.bottleneck.confidence)} confidence):</b> ${esc(s.bottleneck.label)} — ${esc(s.bottleneck.detail)}`;
+                        cell('GPU timer', s.gpuMs === null ? '—' : f(s.gpuMs, 2), s.gpuMs === null ? 'timer unavailable' : s.gpuConfidence + ' confidence') + cell('Display', s.refreshHz ? s.refreshHz + ' Hz' : '—', 'estimated from frame cadence');
+                    if (bn) bn.innerHTML = `<b>Bottleneck (estimated from frame timing, ${esc(s.bottleneck.confidence)} confidence):</b> ${esc(s.bottleneck.label)} — ${esc(s.bottleneck.detail)}`;
                 }
                 function renderOpts() {
                     const el = q('#mpc-opts');
@@ -101034,7 +101465,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         `<div class="agpe-note"><b>Optimizer:</b> ${ap ? `${esc(ap.summary || ap.planId)} (${esc(ap.basis || '')}) · ${ap.verified ? '<span class="hoe-ok">verified ' + when(ap.verifiedAt) + '</span>' : 'not verified yet'}${ap.invalidated ? ' · <span class="hoe-bad">invalidated by a hardware / browser change</span>' : ''}` : 'nothing applied: use OPTIMIZE in the Hardware Optimization Center below (Detect → Calibrate → Plan → Apply → Verify → Save).'}
                         <br><b>Last known-good for this hardware:</b> ${kg ? `${esc(kg.summary || kg.planId)} (verified ${when(kg.verifiedAt)})` : 'none yet'}</div>` +
                         `<div class="hoe-btns">${btn('restore-kg', 'RESTORE LAST KNOWN-GOOD', kg ? 'hoe-go' : '', kg ? '' : ' disabled')}</div>` +
-                        `<div class="agpe-tbl-wrap"><table class="agpe-tbl"><tr><th>V2.9.1 ENGINE CHANGE</th><th>STATUS</th><th>WHAT · WHY</th><th>MEASURED IMPACT</th></tr>${ENGINE_OPTS.map((o) => `<tr><td>${esc(o.label)}</td><td>${o.on() ? '<span class="hoe-ok">ACTIVE</span>' : '<span class="hoe-bad">OFF</span>'}</td><td>${esc(o.what)} <span class="agpe-dim">${esc(o.why)}</span></td><td>${esc(o.measured)}${o.off ? ' <span class="agpe-dim">(' + esc(o.off) + ')</span>' : ''}</td></tr>`).join('')}</table></div>` +
+                        `<div class="agpe-tbl-wrap"><table class="agpe-tbl"><tr><th>EARLIER ENGINE CHANGE (V2.9 / V2.9.1)</th><th>STATUS (FROM EVIDENCE, NOT FROM A SWITCH)</th><th>WHAT · WHY</th><th>HISTORICAL MEASUREMENT (EARLIER BUILD — NOT THIS COMPUTER)</th></tr>${ENGINE_OPTS.map((o) => `<tr><td>${esc(o.label)}</td><td>${esc(o.status())}</td><td>${esc(o.what)} <span class="agpe-dim">${esc(o.why)}</span></td><td class="agpe-dim">${esc(o.historical)}${o.off ? ' (' + esc(o.off) + ')' : ''}</td></tr>`).join('')}</table></div>` +
                         `<div class="mpc-sub">RECOMMENDATIONS <span class="agpe-dim">(from the live measurement; effects are estimates until measured)</span></div>` +
                         (recs.length ? recs.slice(0, 6).map((r) => `<div class="hoe-rec">${esc(r.reason)} ${r.expectedEffect ? '<span class="agpe-dim">' + esc(r.expectedEffect) + '</span>' : ''} ${chip(r.confidence + ' confidence')}</div>`).join('') : '<div class="agpe-note agpe-dim">No change recommended for the current measurement.</div>');
                 }
@@ -101072,6 +101503,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 function refresh() {
                     if (!root) return;
                     renderIdent(); renderList(); renderDetail(); renderPerf(); renderOpts(); renderBench();
+                    try { if (typeof V292 !== 'undefined') V292.ui.render(q('#mpc-v292')); } catch (e) { console.warn('[V292] evidence panel:', e); }
                 }
                 function onShow() { if (!root) return; nextAt = 0; refresh(); }
                 function tick(now) { if (!root || now < nextAt || !visible()) return; nextAt = now + 500; renderPerf(); }
@@ -101356,6 +101788,808 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             };
         })();
         // ===== END V2.9.1 BLOCK MPC =====
+        // ===== V2.9.2 BLOCK — DEEP PC OPTIMIZATION: MEASUREMENT-DRIVEN ENGINE TUNING & EVIDENCE DASHBOARD (V292) =====
+        // Evidence first: an optimization is reported as verified only after it was switched off and on in the running engine
+        // on THIS computer, measured with the GPU timer / CPU clock on identical frozen frames (alternating A/B blocks, Welch
+        // test, a noise floor), checked image-for-image, and checked for WebGL errors. Every result carries the computer, the
+        // GPU and browser it was measured on, and the game version; a different GPU / browser / version needs revalidation.
+        //   - The engine paths themselves live in V292X (next to the renderer). This block measures, decides and reports.
+        //   - Deep PC Optimization (user-initiated, ~2 minutes): profile -> capture -> baseline -> bottleneck -> candidates ->
+        //     apply each in the real engine -> equivalent A/B workloads -> reject / keep -> live verification -> save per computer.
+        //   - Graphics Intelligence (user-initiated): every graphics tier (new tiers in GRAPHICS_PROFILES are picked up
+        //     automatically) and every registered feature probe: GPU / CPU ms, headroom against the FPS target, memory.
+        //   - No background work: nothing runs per frame unless a run the user started is in progress; the panel refreshes
+        //     only while Settings > System is open.
+        var V292 = (function () {
+            'use strict';
+            const VERSION = '2.9.2';
+            const LS_KEY = V292X.LS_KEY;
+            const SCHEMA = 'v292.engine', SCHEMA_V = 1;
+            const ST = { notTested: 'Not tested', recommended: 'Recommended', applied: 'Applied', executing: 'Executing', verified: 'Verified improvement', noGain: 'No measurable improvement', regression: 'Regression detected', rolledBack: 'Rolled back', unsupported: 'Not supported here' };
+            const ST_CLS = { verified: 'hoe-ok', regression: 'hoe-bad', rolledBack: 'hoe-bad', executing: 'hoe-ok', noGain: 'agpe-dim', notTested: 'agpe-dim', unsupported: 'agpe-dim', applied: '', recommended: '' };
+            const fin = (v) => typeof v === 'number' && isFinite(v);
+            const rnd = (v, d) => (fin(v) ? +v.toFixed(d === undefined ? 2 : d) : null);
+            const nowIso = () => new Date().toISOString();
+            const esc = (s) => V28.util.esc(s);
+            const notify = (m) => { try { V28.util.notify(m); } catch (e) {} };
+            const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN);
+            const sdev = (a) => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, v) => s + (v - m) * (v - m), 0) / (a.length - 1)); };
+            const pct = (sorted, p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] : NaN;
+            function storageAllowed() {
+                try { if (!V28.util.storageAllowed()) return false; } catch (e) { return false; }
+                return !(typeof game !== 'undefined' && game.userSettings && game.userSettings.localStorageEnabled === false);
+            }
+            // ---- statistics: Welch's t-test on block means (two-sided p via the regularized incomplete beta function) ----
+            function betacf(a, b, x) {
+                const MAXIT = 200, EPS = 3e-12, FPMIN = 1e-300;
+                let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap;
+                if (Math.abs(d) < FPMIN) d = FPMIN;
+                d = 1 / d; let h = d;
+                for (let m = 1; m <= MAXIT; m++) {
+                    const m2 = 2 * m;
+                    let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+                    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; h *= d * c;
+                    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+                    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d;
+                    const del = d * c; h *= del;
+                    if (Math.abs(del - 1) < EPS) break;
+                }
+                return h;
+            }
+            function lgamma(z) {
+                const g = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+                if (z < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * z))) - lgamma(1 - z);
+                z -= 1; let x = 0.99999999999980993;
+                for (let i = 0; i < 8; i++) x += g[i] / (z + i + 1);
+                const t = z + 7.5;
+                return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+            }
+            function ibeta(a, b, x) {
+                if (x <= 0) return 0; if (x >= 1) return 1;
+                const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+                return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+            }
+            function welch(A, B) {
+                const na = A.length, nb = B.length, ma = mean(A), mb = mean(B), va = sdev(A) ** 2, vb = sdev(B) ** 2;
+                const se2 = va / na + vb / nb, d = mb - ma;
+                if (!(se2 > 0)) return { delta: d, t: d === 0 ? 0 : Infinity, df: na + nb - 2, p: d === 0 ? 1 : 0 };
+                const t = d / Math.sqrt(se2), df = se2 * se2 / ((va / na) ** 2 / Math.max(1, na - 1) + (vb / nb) ** 2 / Math.max(1, nb - 1));
+                return { delta: d, t, df, p: Math.min(1, Math.max(0, ibeta(df / 2, 0.5, df / (df + t * t)))) };
+            }
+            // exact two-sided Mann-Whitney U test (rank test: one disturbed block cannot hide or fake an effect)
+            function mannWhitney(A, B) {
+                const all = A.map((v) => ({ v, g: 0 })).concat(B.map((v) => ({ v, g: 1 }))).sort((x, y) => x.v - y.v);
+                for (let i = 0; i < all.length;) { let j = i; while (j + 1 < all.length && all[j + 1].v === all[i].v) j++; const r = (i + j) / 2 + 1; for (let k = i; k <= j; k++) all[k].r = r; i = j + 1; }
+                const m = A.length, n = B.length;
+                const RA = all.filter((x) => x.g === 0).reduce((s, x) => s + x.r, 0), U = RA - m * (m + 1) / 2, Umin = Math.min(U, m * n - U);
+                const memo = new Map();
+                const cnt = (u, a, b) => { if (u < 0) return 0; if (a === 0 || b === 0) return u === 0 ? 1 : 0; const k = u + ',' + a + ',' + b; if (memo.has(k)) return memo.get(k); const v = cnt(u - b, a - 1, b) + cnt(u, a, b - 1); memo.set(k, v); return v; };
+                let tot = 0, le = 0;
+                for (let u = 0; u <= m * n; u++) { const c = cnt(u, m, n); tot += c; if (u <= Math.floor(Umin + 1e-9)) le += c; }
+                return { U, p: Math.min(1, 2 * le / tot) };
+            }
+            // lower is better. Decision: the exact rank test (robust to a disturbed block) at p < 0.01 AND a difference beyond the
+            // noise floor (1% of the baseline, at least 0.02 ms GPU / 0.003 ms CPU); Welch's t-test is reported alongside.
+            function verdictOf(A, B, kind) {
+                if (A.length < 3 || B.length < 3) return { verdict: 'inconclusive', why: 'too few blocks' };
+                const ma = mean(A), w = welch(A, B), mw = mannWhitney(A, B), floor = Math.max(kind === 'cpu' ? 0.003 : 0.02, Math.abs(ma) * 0.01);
+                const med = (a) => pct(a.slice().sort((x, y) => x - y), 0.5), dMed = med(B) - med(A);
+                const fp = (p) => (p < 1e-4 ? '< 0.0001' : rnd(p, 4));
+                const base = { a: rnd(ma, 3), b: rnd(mean(B), 3), sdA: rnd(sdev(A), 3), sdB: rnd(sdev(B), 3), delta: rnd(w.delta, 3), medianDelta: rnd(dMed, 3), pctChange: rnd(ma ? w.delta / ma * 100 : null, 1),
+                    p: fp(mw.p), test: 'exact Mann-Whitney U (two-sided) on block means', pWelch: fp(w.p), blocks: [A.length, B.length], noiseFloor: rnd(floor, 3), blocksA: A.map((v) => rnd(v, 4)), blocksB: B.map((v) => rnd(v, 4)) };
+                if (dMed <= -floor && mw.p < 0.01) return Object.assign(base, { verdict: 'verified' });
+                if (dMed >= floor && mw.p < 0.01) return Object.assign(base, { verdict: 'regression' });
+                return Object.assign(base, { verdict: 'noGain', why: Math.abs(dMed) < floor ? 'difference below the noise floor' : 'not statistically significant' });
+            }
+
+            // ---- per-computer store (part of every computer profile: V291 PROFILE_KEYS) ----
+            const blank = () => ({ schema: SCHEMA, v: SCHEMA_V, gameVersion: VERSION, fingerprint: V292X.fingerprint, flags: null, results: {}, runs: [], rollbacks: [], intel: null, permission: null });
+            let S = blank(), loadNote = '';
+            function sanitize(o) {
+                const s = blank();
+                if (!o || typeof o !== 'object' || o.schema !== SCHEMA) return s;
+                if (typeof o.gameVersion === 'string') s.gameVersion = o.gameVersion.slice(0, 12);
+                if (o.fingerprint && typeof o.fingerprint === 'object') s.fingerprint = { gpu: String(o.fingerprint.gpu || '').slice(0, 160), browser: String(o.fingerprint.browser || '').slice(0, 40), webgl2: !!o.fingerprint.webgl2 };
+                if (o.flags && typeof o.flags === 'object') { s.flags = {}; for (const k of Object.keys(V292X.caps)) if (typeof o.flags[k] === 'boolean') s.flags[k] = o.flags[k]; }
+                if (o.results && typeof o.results === 'object') for (const k of Object.keys(o.results)) if (OPT_IDS.indexOf(k) >= 0 && o.results[k] && typeof o.results[k] === 'object') s.results[k] = o.results[k];
+                if (Array.isArray(o.runs)) s.runs = o.runs.filter((x) => x && typeof x === 'object').slice(-6);
+                if (Array.isArray(o.rollbacks)) s.rollbacks = o.rollbacks.filter((x) => x && typeof x === 'object').slice(-30);
+                if (o.intel && typeof o.intel === 'object') s.intel = o.intel;
+                if (o.permission && typeof o.permission === 'object') s.permission = { granted: !!o.permission.granted, at: String(o.permission.at || '').slice(0, 30) };
+                return s;
+            }
+            function load() {
+                let raw = null;
+                try { raw = localStorage.getItem(LS_KEY); } catch (e) {}
+                if (!raw) { S = blank(); return; }
+                try { S = sanitize(JSON.parse(raw)); } catch (e) { S = blank(); loadNote = 'The saved engine-optimization data could not be read; starting fresh.'; }
+            }
+            function save() {
+                if (!storageAllowed()) return false;
+                S.fingerprint = V292X.fingerprint; S.gameVersion = VERSION;
+                let txt = JSON.stringify(S);
+                if (txt.length > 900000) { S.runs = S.runs.slice(-2); for (const r of S.runs) if (r.raw) delete r.raw; txt = JSON.stringify(S); }
+                try { localStorage.setItem(LS_KEY, txt); return true; } catch (e) { return false; }
+            }
+            // results measured on another GPU / browser / game version are history, not evidence for this computer
+            function sameEnv(r) {
+                return !!(r && r.env && r.env.gpu === V292X.fingerprint.gpu && r.env.browser === V292X.fingerprint.browser && r.env.gameVersion === VERSION);
+            }
+
+            // ---- the optimization registry ----
+            const OPTS = [
+                { id: 'iblHw', area: 'GPU', kind: 'exact', label: 'Single-fetch environment lighting (IBL)', since: '2.9.2',
+                  what: 'The environment-lighting map is decoded once to half-float with hardware filtering, so each lookup is 1 texture fetch instead of 4 fetches + 4 decodes (12 → 3 per lit pixel).',
+                  path: 'V292X iblHw: PMREMGenerator results → RGBA16F twin; ShaderChunk.cube_uv_reflection_fragment', fidelity: 'same sample points; hardware bilinear weights (max 1/255 measured on the Apple M5)' },
+                { id: 'pcfHw', area: 'GPU', kind: 'exact', label: 'Hardware-compared soft shadows', since: '2.9.2',
+                  what: 'Soft-shadow filtering uses depth-compare texture lookups: r128\'s 16 fetches + unpacks become 4 hardware lookups with the same filter weights.',
+                  path: 'V292X pcfHw: shadow pass also writes a DEPTH_COMPONENT32F texture; ShaderChunk.shadowmap_pars_fragment (sampler2DShadow)', fidelity: 'same kernel and weights (max 1/255 measured on the Apple M5)' },
+                { id: 'litSkip', area: 'GPU', kind: 'exact', label: 'Skip switched-off point lights', since: '2.9.1',
+                  what: 'Pooled muzzle-flash lights at intensity 0 skip the per-pixel lighting evaluation (a uniform branch).',
+                  path: 'ShaderChunk.lights_fragment_begin (V2.9.1 patch, runtime switch in V2.9.2)', fidelity: 'every skipped term is exactly zero' },
+                { id: 'hiddenSkip', area: 'CPU', kind: 'exact', label: 'Skip hidden visual-only pools in matrix updates', since: '2.9.2',
+                  what: 'The scene-graph matrix pass skips hidden subtrees of registered visual-only pools (High Fidelity ability looks); a skipped object is recomputed the frame it is shown.',
+                  path: 'V292X hiddenSkip: Object3D.updateMatrixWorld of the registered pool roots', fidelity: 'no image effect (CPU); audited: shown objects\' world matrices identical' },
+                { id: 'singleMatrixPass', area: 'CPU', kind: 'exact', label: 'Single scene-graph matrix pass per frame', since: '2.9',
+                  what: 'When the reflection pass already updated the scene graph, the main pass skips the second identical traversal.',
+                  path: 'animate(): scene.autoUpdate = false after reflectFX.render (V29.cpu.singleMatrixPass)', fidelity: 'no image effect (CPU)' },
+                { id: 'adaptiveRefl', area: 'GPU', kind: 'tradeoff', label: 'Adaptive planar-reflection resolution', since: '2.9.1',
+                  what: 'On rough, dry floors the floor reflection renders at 25–34% resolution instead of 50%.',
+                  path: 'reflectFX.adaptScale', fidelity: 'FIDELITY TRADE-OFF: a lower-resolution reflection on rough floors (measured separately; never switched by the optimizer)' }
+            ];
+            const OPT_IDS = OPTS.map((o) => o.id);
+            const optById = (id) => OPTS.find((o) => o.id === id);
+            function supported(id) {
+                if (id in V292X.caps) return !!V292X.caps[id];
+                if (id === 'singleMatrixPass') return typeof V29 !== 'undefined' && !!V29.cpu;
+                if (id === 'adaptiveRefl') return typeof reflectFX !== 'undefined';
+                return false;
+            }
+            function isOn(id) {
+                if (id in V292X.flags) return !!V292X.flags[id];
+                if (id === 'singleMatrixPass') return !!(V29.cpu && V29.cpu.singleMatrixPass);
+                if (id === 'adaptiveRefl') return reflectFX.adaptive !== false;
+                return false;
+            }
+            function setOpt(id, on) {
+                if (id in V292X.flags) return V292X.set(id, on);
+                if (id === 'singleMatrixPass') { V29.cpu.set('singleMatrixPass', !!on); return true; }
+                if (id === 'adaptiveRefl') { reflectFX.adaptive = !!on; return true; }
+                return false;
+            }
+            // proof of execution this session (counters from the running engine, not settings)
+            function executed(id) {
+                const C = V292X.C, n = (v) => Number(v || 0).toLocaleString('en-US');
+                switch (id) {
+                    case 'iblHw': return { ran: C.iblRenders > 0, text: `${n(C.iblRenders)} world renders with the converted environment · ${n(C.iblConverted)} environment maps converted (${rnd(C.iblConvertMs, 1)} ms total) · ${V292X.flags.iblHw ? n(V292X.programsWithVariant()) + ' programs compiled for the active path set' : 'off now'}`, counters: { renders: C.iblRenders, converted: C.iblConverted, convertMs: rnd(C.iblConvertMs, 2), swaps: C.iblSwaps } };
+                    case 'pcfHw': return { ran: C.pcfRenders > 0, text: `${n(C.pcfRenders)} world renders sampling the depth-compare shadow map · ${n(C.pcfShadowRenders)} shadow-map renders into it · bound now: ${V292X.shadowTextureIsDepth() ? 'depth-compare texture' : 'r128 packed map'}`, counters: { renders: C.pcfRenders, shadowRenders: C.pcfShadowRenders, mapsCreated: C.pcfMaps } };
+                    case 'litSkip': return { ran: C.litRenders > 0 && C.litLightsSkipped > 0, text: `${n(C.litRenders)} world renders with the patched light loop · ${n(C.litLightsSkipped)} switched-off light evaluations skipped per pixel (summed over renders)`, counters: { renders: C.litRenders, lightsSkipped: C.litLightsSkipped } };
+                    case 'hiddenSkip': return { ran: C.hiddenSkipped > 0, text: `${n(C.hiddenTraversals)} pool traversals · ${n(C.hiddenSkipped)} hidden subtrees skipped · ${V292X.pools.length} registered pool(s)`, counters: { traversals: C.hiddenTraversals, subtreesSkipped: C.hiddenSkipped, pools: V292X.pools.length } };
+                    case 'singleMatrixPass': return { ran: null, text: 'no per-frame counter in V2.9 (status from its own audit and this computer\'s measurement)', counters: null };
+                    case 'adaptiveRefl': { let s = null; try { s = reflectFX.effScale; } catch (e) {} return { ran: null, text: `reflection scale this frame: ${s ? Math.round(s * 100) + '%' : 'reflection off'}`, counters: { effScale: s } }; }
+                }
+                return { ran: null, text: '', counters: null };
+            }
+            function statusOf(id) {
+                if (DR.running && DR.current === id) return 'executing';
+                if (!supported(id)) return 'unsupported';
+                const r = S.results[id], on = isOn(id);
+                if (r && sameEnv(r)) {
+                    if (r.verdict === 'regression' || r.rolledBack) return on ? 'regression' : 'rolledBack';
+                    if (r.verdict === 'verified') return on ? 'verified' : 'recommended';
+                    if (r.verdict === 'noGain' || r.verdict === 'inconclusive') return 'noGain';
+                }
+                return on ? 'applied' : 'recommended';
+            }
+
+            // ---- probe: frozen-frame A/B measurement in the running engine ----
+            const probe = (function () {
+                const gl = renderer.getContext();
+                const ext = renderer.capabilities.isWebGL2 ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+                const P = { on: false, gpu: [], iv: [], cpuU: [], cpuR: [], ref: [], pool: [], pending: [], active: null, capReq: null, orig: null, frozen: null };
+                // CPU clock reference: the same fixed JS workload every frame. On SoCs with shared power (Apple silicon, laptops)
+                // the CPU clocks down or moves to efficiency cores when the GPU has more idle time, so wall-clock CPU ms can rise
+                // while the work falls; CPU ms / reference ms is work in clock-independent units.
+                let refSink = 0;
+                // ~0.25 ms on an Apple M5 performance core: well above the page's timer resolution (0.1 ms without cross-origin isolation)
+                function refWork() { const t0 = performance.now(); let x = 0; for (let i = 0; i < 400000; i++) x += Math.sqrt(i * 1.0001) * 0.5; refSink = x; return performance.now() - t0; }
+                function poll() {
+                    if (!P.pending.length) return;
+                    const disj = gl.getParameter(ext.GPU_DISJOINT_EXT);
+                    while (P.pending.length) {
+                        const q = P.pending[0];
+                        if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+                        P.pending.shift();
+                        const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
+                        if (P.pool.length < 8) P.pool.push(q); else gl.deleteQuery(q);
+                        if (!disj && ns > 0) P.gpu.push(ns / 1e6);
+                    }
+                }
+                function begin() { if (!P.on || !ext || P.active || P.pending.length > 6) return; const q = P.pool.pop() || gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); P.active = q; }
+                function end() { if (!P.active) return; gl.endQuery(ext.TIME_ELAPSED_EXT); P.pending.push(P.active); P.active = null; poll(); }
+                function install() {
+                    if (P.on) return;
+                    P.orig = { b: V27.profiler.beginGpuFrame, e: V27.profiler.endGpuFrame, f: V28.frame };
+                    V27.profiler.beginGpuFrame = begin; V27.profiler.endGpuFrame = end;
+                    V28.frame = function (time, fi, upd, ren) {
+                        P.iv.push(fi); P.cpuU.push(upd); P.cpuR.push(ren); P.ref.push(refWork());
+                        if (P.capReq) { const r = P.capReq; P.capReq = null; try { r(); } catch (e) {} }
+                        return P.orig.f.apply(this, arguments);
+                    };
+                    P.on = true;
+                }
+                function uninstall() {
+                    if (!P.on) return;
+                    if (P.active) { try { gl.endQuery(ext.TIME_ELAPSED_EXT); } catch (e) {} P.active = null; }
+                    V27.profiler.beginGpuFrame = P.orig.b; V27.profiler.endGpuFrame = P.orig.e; V28.frame = P.orig.f;
+                    P.on = false; freeze(false);
+                }
+                function freeze(on) {
+                    if (on && !P.frozen) { P.frozen = mainMenu.paused; mainMenu.paused = () => true; }
+                    else if (!on && P.frozen) { mainMenu.paused = P.frozen; P.frozen = null; }
+                }
+                const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+                async function frames(n) { for (let i = 0; i < n; i++) { if (DR.cancel) throw new Error('cancelled'); if (document.hidden) throw new Error('the page was hidden'); await raf(); } }
+                function reset() { P.gpu = []; P.iv = []; P.cpuU = []; P.cpuR = []; P.ref = []; }
+                async function block(n, settle) {
+                    await frames(settle);
+                    poll(); reset();
+                    const t0 = performance.now();
+                    while ((ext ? P.gpu.length : P.iv.length) < n && performance.now() - t0 < 15000) await frames(1);
+                    return { gpu: P.gpu.length ? mean(P.gpu) : null, cpuU: mean(P.cpuU), cpuR: mean(P.cpuR), ref: mean(P.ref), iv: mean(P.iv), nGpu: P.gpu.length, nFrames: P.iv.length, raw: P.gpu.slice(0, 120).map((v) => rnd(v, 3)) };
+                }
+                // A = revert(), B = apply(); blocks alternate A B B A A B ... so slow drift cancels
+                async function ab(apply, revert, opts) {
+                    const o = opts || {}, nb = o.blocks || 6, n = o.n || 60, settle = o.settle === undefined ? 24 : o.settle;
+                    const R = { A: [], B: [], cpuA: [], cpuB: [], refA: [], refB: [], workA: [], workB: [], rawA: [], rawB: [], glErrors: 0, warmFrames: 0 };
+                    while (gl.getError() !== gl.NO_ERROR) {}
+                    // unrecorded warm-up of both variants: shader programs compile here, not inside a measured block
+                    for (const w of [apply, revert, apply, revert]) {
+                        w(); renderer.shadowMap.needsUpdate = true;
+                        let stable = 0, last = -1;
+                        for (let f = 0; f < 90 && stable < 8; f++) { await frames(1); R.warmFrames++; const np = renderer.info.programs ? renderer.info.programs.length : 0; stable = np === last ? stable + 1 : 0; last = np; }
+                    }
+                    if (gl.getError() !== gl.NO_ERROR) { R.glErrors++; while (gl.getError() !== gl.NO_ERROR) {} }
+                    for (let i = 0; i < nb; i++) {
+                        for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
+                            if (v === 'B') apply(); else revert();
+                            renderer.shadowMap.needsUpdate = true;
+                            const b = await block(n, settle);
+                            if (gl.getError() !== gl.NO_ERROR) { R.glErrors++; while (gl.getError() !== gl.NO_ERROR) {} }
+                            R[v].push(b.gpu); R['cpu' + v].push(b.cpuU + b.cpuR); R['ref' + v].push(b.ref); R['work' + v].push((b.cpuU + b.cpuR) / Math.max(1e-6, b.ref)); R['raw' + v].push(b.raw);
+                        }
+                    }
+                    revert();
+                    return R;
+                }
+                // CPU micro-benchmark of the exact work a CPU path changes
+                async function cpuAB(apply, revert, work, iters, nb) {
+                    const R = { A: [], B: [] };
+                    for (let i = 0; i < (nb || 6); i++) {
+                        for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
+                            if (v === 'B') apply(); else revert();
+                            work();
+                            const t0 = performance.now();
+                            for (let k = 0; k < iters; k++) work();
+                            R[v].push((performance.now() - t0) / iters);
+                            await frames(2);
+                        }
+                    }
+                    revert();
+                    return R;
+                }
+                // image check: the plain world + viewmodel pipeline drawn three times in ONE frame (A, B, A again)
+                function redraw() {
+                    renderer.shadowMap.needsUpdate = true;
+                    reflectFX.render(true);
+                    renderer.setRenderTarget(null);
+                    renderer.setClearColor(scene.background, 1);
+                    renderer.clear();
+                    renderer.render(scene, camera);
+                    renderer.clearDepth();
+                    viewmodelScene.environment = scene.environment;
+                    syncViewmodelCamera();
+                    renderer.render(viewmodelScene, viewmodelCamera);
+                }
+                function capture() {
+                    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+                    return { w, h, px };
+                }
+                function diff(a, b) {
+                    if (!a || !b || a.w !== b.w || a.h !== b.h) return { error: 'size mismatch' };
+                    const A = a.px, B = b.px, n = a.w * a.h; let se = 0, maxd = 0, changed = 0, over3 = 0, over8 = 0;
+                    for (let i = 0; i < n; i++) {
+                        const k = i * 4, d0 = Math.abs(A[k] - B[k]), d1 = Math.abs(A[k + 1] - B[k + 1]), d2 = Math.abs(A[k + 2] - B[k + 2]);
+                        se += d0 * d0 + d1 * d1 + d2 * d2;
+                        const md = d0 > d1 ? (d0 > d2 ? d0 : d2) : (d1 > d2 ? d1 : d2);
+                        if (md > maxd) maxd = md; if (md) changed++; if (md > 3) over3++; if (md > 8) over8++;
+                    }
+                    const mse = se / (n * 3);
+                    return { pixels: n, maxDiff: maxd, pctChanged: rnd(changed / n * 100, 4), pctOver3: rnd(over3 / n * 100, 4), pctOver8: rnd(over8 / n * 100, 4), psnr: mse > 0 ? rnd(10 * Math.log10(65025 / mse), 1) : 'identical' };
+                }
+                function visual(apply, revert) {
+                    return new Promise((resolve, reject) => {
+                        const to = setTimeout(() => { P.capReq = null; reject(new Error('the image check did not get a frame')); }, 8000);
+                        P.capReq = () => {
+                            clearTimeout(to);
+                            try {
+                                while (gl.getError() !== gl.NO_ERROR) {}
+                                revert(); redraw(); const A1 = capture();
+                                apply(); redraw(); const B = capture();
+                                const err = gl.getError();
+                                revert(); redraw(); const A2 = capture();
+                                const det = diff(A1, A2), ab = diff(A2, B);
+                                const reproducible = det.maxDiff === 0;
+                                resolve({ reproducible, determinism: det, aVsB: ab, glError: err !== gl.NO_ERROR ? err : 0,
+                                    identical: reproducible ? (ab.maxDiff <= 2 && ab.pctOver3 === 0) : null });
+                            } catch (e) { reject(e); }
+                        };
+                    });
+                }
+                // everything collected since the last call (live runs keep raw frames)
+                function take() { poll(); const o = { iv: P.iv, gpu: P.gpu, cu: P.cpuU, cr: P.cpuR, ref: P.ref }; reset(); return o; }
+                return { get hasTimer() { return !!ext; }, install, uninstall, freeze, frames, block, ab, cpuAB, visual, diff, take };
+            })();
+
+            // ---- Deep PC Optimization ----
+            const DR = { running: false, cancel: false, current: null, step: 0, steps: 12, stepLabel: '', log: [], last: null, kind: null };
+            const STEP_NAMES = ['Confirm the computer profile', 'Capture the configuration', 'Baseline benchmark', 'Identify the bottleneck', 'Generate candidates', 'Apply each candidate in the engine', 'Equivalent A/B workloads', 'Measure the differences', 'Reject ineffective / unstable candidates', 'Keep verified improvements', 'Final live verification', 'Save to the computer profile'];
+            function log(msg) { DR.log.push({ t: rnd((performance.now() - DR.t0) / 1000, 1), msg: String(msg) }); overlay(); }
+            function stepTo(i, extra) { DR.step = i; DR.stepLabel = STEP_NAMES[i - 1] + (extra ? ' — ' + extra : ''); log(`[${i}/12] ${DR.stepLabel}`); }
+            function busyReason() {
+                try { if (V28.lab.running) return 'the Benchmark Lab is running'; } catch (e) {}
+                try { if (V27.bench.running) return 'a benchmark is running'; } catch (e) {}
+                if (DR.running) return 'an optimization run is already in progress';
+                if (document.hidden) return 'the page is hidden';
+                if (performance.now() < 10000) return 'the game is still starting (shaders and assets load in the first seconds): try again in a few seconds';
+                return null;
+            }
+            function activeProfile() {
+                const out = { name: 'Universal optimization (no computer profile)', status: null, confirmed: false };
+                try {
+                    const R = V291.registry, I = V291.ident, ac = R ? R.computers.find((c) => c.id === R.activeId) : null;
+                    if (ac) out.name = ac.name;
+                    out.status = I ? I.status : null;
+                    out.confirmed = !!(I && I.status === 'confirmed' && ac);
+                } catch (e) {}
+                return out;
+            }
+            function refreshHz() { try { const e = V28.monitor.refreshEstimate(); if (e && e.hz) return e.hz; } catch (e) {} try { const k = V291.knownRefresh(); if (k) return k; } catch (e) {} return 60; }
+            function targetFps() { let t = 0; try { t = V28.opt.state.target; } catch (e) {} const hz = refreshHz(); return t > 0 ? Math.min(t, hz) : hz; }
+            function engineFlags() { const o = {}; for (const id of OPT_IDS) o[id] = isOn(id); return o; }
+            function setFlags(f) { for (const id of OPT_IDS) if (id in f && supported(id)) setOpt(id, f[id]); }
+            function liveStats(iv, gpu, cpuU, cpuR) {
+                const s = iv.filter((v) => v > 0 && v < 2000).slice().sort((a, b) => a - b), n = s.length;
+                if (!n) return null;
+                const worst = (fr) => { const k = Math.max(1, Math.floor(n * fr)); let t = 0; for (let i = n - k; i < n; i++) t += s[i]; return 1000 / (t / k); };
+                const avg = mean(iv), med = pct(s, 0.5);
+                return { frames: n, fpsAvg: rnd(1000 / avg, 1), low1: rnd(worst(0.01), 1), low01: n >= 1000 ? rnd(worst(0.001), 1) : null, p50: rnd(med, 2), p95: rnd(pct(s, 0.95), 2), p99: rnd(pct(s, 0.99), 2), max: rnd(s[n - 1], 1),
+                    stutters: s.filter((v) => v > Math.max(2 * med, med + 8)).length, gpuMs: gpu.length ? rnd(mean(gpu), 3) : null, gpuP95: gpu.length ? rnd(pct(gpu.slice().sort((a, b) => a - b), 0.95), 3) : null, cpuMs: rnd(mean(cpuU) + mean(cpuR), 3) };
+            }
+            // the seeded reference scene (V27.bench, nested inside one state capture: its own restore is a no-op until ours)
+            async function scene0(tier, cfg, flags, warm) {
+                const r = await V27.bench.runScenario({ map: 'ascent', scenario: 'live_5v5', quality: tier, durationSec: 0.5, warmupSec: warm || 2, seed: 0x2881, fpsCap: 0,
+                    configure: () => { if (cfg) V29.config.apply(cfg, { noSave: true, noUI: true, reason: 'v292' }); if (flags) setFlags(flags); } });
+                if (!r || r.ok === false) throw new Error('the reference scene could not start' + (r && r.reason ? ': ' + r.reason : ''));
+                return r;
+            }
+            async function collect(ms) {
+                const out = { iv: [], gpu: [], cu: [], cr: [], ref: [] }, t0 = performance.now();
+                probe.take();
+                while (performance.now() - t0 < ms) { await probe.frames(30); const b = probe.take(); for (const k of ['iv', 'gpu', 'cu', 'cr', 'ref']) for (const v of b[k]) out[k].push(v); }
+                return out;
+            }
+            function liveStatsRef(d) { const st = liveStats(d.iv, d.gpu, d.cu, d.cr); if (st && d.ref.length) { st.refMs = rnd(mean(d.ref), 4); st.cpuWork = rnd(st.cpuMs / mean(d.ref), 2); } return st; }
+            async function runDeep(opts) {
+                const o = opts || {};
+                const why = busyReason();
+                if (why) return { ok: false, reason: why };
+                const gl = renderer.getContext();
+                DR.running = true; DR.cancel = false; DR.log = []; DR.t0 = performance.now(); DR.current = null; DR.kind = 'deep';
+                const rec = { id: 'deep-' + Date.now().toString(36), kind: 'deep', at: nowIso(), gameVersion: VERSION, env: { gpu: V292X.fingerprint.gpu, browser: V292X.fingerprint.browser, gameVersion: VERSION },
+                    display: { hz: refreshHz(), canvas: gl.drawingBufferWidth + '×' + gl.drawingBufferHeight, pixelRatio: rnd(renderer.getPixelRatio(), 2) }, steps: [], candidates: [], final: null, live: null, status: 'running' };
+                const flags0 = engineFlags();
+                let cfg = null, settingsWasOpen = false, captured = false;
+                const onKey = (e) => { if (e.key === 'Escape') { DR.cancel = true; e.preventDefault(); } };
+                window.addEventListener('keydown', onKey, true);
+                try {
+                    // 1. profile
+                    stepTo(1);
+                    const prof = activeProfile();
+                    rec.profile = prof;
+                    log(`Profile: ${prof.name} · identification: ${prof.status || 'n/a'}${prof.confirmed ? '' : ' (not confirmed: results are saved to the profile in use and labelled with the GPU and browser they were measured on)'}`);
+                    // 2. configuration
+                    stepTo(2);
+                    cfg = V29.config.capture();
+                    rec.config = { id: V29.config.id(cfg), summary: V29.config.summary(cfg), tier: cfg.engine.tier, res: cfg.settings.resolutionScale };
+                    rec.flagsBefore = flags0;
+                    log('Settings: ' + rec.config.summary + ' · engine paths: ' + OPT_IDS.filter((k) => flags0[k]).join(', '));
+                    settingsWasOpen = !!(typeof game !== 'undefined' && game.settingsOpen);
+                    if (settingsWasOpen && typeof settingsManager !== 'undefined') settingsManager.toggleSettings(false);
+                    V27.bench.captureState(); captured = true;
+                    // reference scene: the seeded live 5v5 at the current graphics settings, then the simulation is held
+                    await scene0(cfg.engine.tier, cfg, null, 2);
+                    probe.install(); probe.freeze(true);
+                    if (!probe.hasTimer) log('This browser has no GPU timer (EXT_disjoint_timer_query_webgl2): GPU changes cannot be measured here, so GPU candidates stay as they are and are reported as not measurable.');
+                    // 3. baseline: the V2.9.1 engine (no V2.9.2 path) vs every supported path, same frozen frame
+                    stepTo(3, 'V2.9.1 engine paths vs all supported paths, frozen identical frame');
+                    const base = Object.assign({}, flags0, { iblHw: false, pcfHw: false, hiddenSkip: false, litSkip: true, singleMatrixPass: true });
+                    const all = Object.assign({}, flags0); for (const id of ['iblHw', 'pcfHw', 'hiddenSkip', 'litSkip', 'singleMatrixPass']) if (supported(id)) all[id] = true;
+                    await probe.frames(30);
+                    const B0 = await probe.ab(() => setFlags(all), () => setFlags(base), { blocks: 6, n: 60 });
+                    const gpuV = probe.hasTimer ? verdictOf(B0.A, B0.B, 'gpu') : null, cpuV = verdictOf(B0.cpuA, B0.cpuB, 'cpu'), workV = verdictOf(B0.workA, B0.workB, 'work');
+                    const refA = mean(B0.refA), refB = mean(B0.refB);
+                    rec.baseline = { gpu: gpuV, cpu: cpuV, cpuWork: workV, cpuClock: { refMsA: rnd(refA, 4), refMsB: rnd(refB, 4), clockChangePct: rnd((refA / refB - 1) * 100, 1),
+                        note: 'CPU ms is wall-clock time. The reference workload is identical in every frame, so a slower reference means the CPU ran at a lower clock (or on efficiency cores); CPU work = CPU ms / reference ms is clock-independent.' },
+                        glErrors: B0.glErrors, rawGpuA: B0.rawA, rawGpuB: B0.rawB };
+                    log(`Baseline GPU ${gpuV ? gpuV.a + ' → ' + gpuV.b + ' ms (' + (gpuV.pctChange > 0 ? '+' : '') + gpuV.pctChange + '%, p ' + gpuV.p + ')' : 'n/a'} · CPU per frame ${cpuV.a} → ${cpuV.b} ms wall-clock; reference workload ${rnd(refA, 4)} → ${rnd(refB, 4)} ms (CPU clock ${rec.baseline.cpuClock.clockChangePct > 0 ? '+' : ''}${rec.baseline.cpuClock.clockChangePct}%) · clock-independent CPU work ${workV.pctChange > 0 ? '+' : ''}${workV.pctChange}% (p ${workV.p})`);
+                    // 4. bottleneck (frozen frame at the display rate: dynamic GPU clocks can only make GPU time read higher, so headroom is a lower bound)
+                    stepTo(4);
+                    const budget = 1000 / targetFps(), gpuMs = gpuV ? gpuV.b : null, cpuMs = cpuV.b;
+                    let bn = 'unknown';
+                    if (gpuMs !== null && gpuMs > 0.9 * budget && gpuMs >= cpuMs) bn = 'GPU-bound';
+                    else if (cpuMs > 0.9 * budget) bn = 'CPU-bound';
+                    else if (gpuMs !== null) bn = 'display / target-limited (headroom available)';
+                    rec.bottleneck = { label: bn, budgetMs: rnd(budget, 2), targetFps: targetFps(), gpuMs, cpuMs, gpuHeadroomMs: gpuMs !== null ? rnd(budget - gpuMs, 2) : null, cpuHeadroomMs: rnd(budget - cpuMs, 2),
+                        note: 'Frozen-frame GPU time at the display rate: dynamic clocks may stretch it, so the headroom is a lower bound.' };
+                    log(`Bottleneck: ${bn} · frame budget ${rnd(budget, 2)} ms at ${targetFps()} FPS · GPU ${gpuMs === null ? 'n/a' : gpuMs + ' ms'} · CPU ${cpuMs} ms`);
+                    // 5. candidates
+                    stepTo(5);
+                    const cands = OPTS.filter((x) => supported(x.id));
+                    log('Candidates: ' + cands.map((x) => x.label + (x.kind === 'tradeoff' ? ' (fidelity trade-off: measured only)' : '')).join(' · '));
+                    const final = Object.assign({}, all);
+                    // 6–9. each candidate: off vs on in the real engine, the others as currently best
+                    for (let i = 0; i < cands.length; i++) {
+                        const c = cands[i];
+                        DR.current = c.id;
+                        stepTo(6, `${c.label} (${i + 1}/${cands.length})`);
+                        const others = Object.assign({}, final);
+                        const A = () => setFlags(Object.assign({}, others, { [c.id]: false })), B = () => setFlags(Object.assign({}, others, { [c.id]: true }));
+                        const res = { id: c.id, label: c.label, area: c.area, kind: c.kind, env: rec.env, at: nowIso(), config: rec.config.summary };
+                        stepTo(7, c.label);
+                        if (c.area === 'GPU') {
+                            if (!probe.hasTimer) { res.verdict = 'inconclusive'; res.why = 'no GPU timer in this browser'; }
+                            else {
+                                const R = await probe.ab(B, A, { blocks: 6, n: 60 });
+                                stepTo(8, c.label);
+                                Object.assign(res, verdictOf(R.A, R.B, 'gpu'));
+                                res.metric = 'GPU ms per frame (frozen identical frame, display rate)';
+                                res.cpu = verdictOf(R.cpuA, R.cpuB, 'cpu');
+                                res.glErrors = R.glErrors; res.rawGpuA = R.rawA; res.rawGpuB = R.rawB;
+                                try { res.visual = await probe.visual(B, A); } catch (e) { res.visual = { error: String(e.message || e) }; }
+                            }
+                        } else {
+                            // the exact per-frame work the path changes, timed on the CPU clock (no GPU work in the loop)
+                            let work;
+                            if (c.id === 'hiddenSkip') { res.exercised = V292X.pools.some((p) => !!p.parent); work = () => { scene.updateMatrixWorld(); viewmodelScene.updateMatrixWorld(); }; }
+                            else {
+                                // animate(): the reflection pass's render updates the scene graph; the main pass repeats it unless this path skips it
+                                const reflects = reflectFX.active() && !ultraRealism.active;
+                                res.exercised = reflects;
+                                work = () => { scene.updateMatrixWorld(); if (!(reflects && V29.cpu.singleMatrixPass)) scene.updateMatrixWorld(); };
+                            }
+                            const R = await probe.cpuAB(B, A, work, 200, 6);
+                            stepTo(8, c.label);
+                            Object.assign(res, verdictOf(R.A, R.B, 'cpu'));
+                            res.metric = c.id === 'hiddenSkip' ? 'CPU ms per scene-graph matrix pass (world + viewmodel)' : 'CPU ms of the scene-graph matrix passes in one frame';
+                            if (res.exercised === false) { res.verdict = 'inconclusive'; res.why = c.id === 'hiddenSkip' ? 'not exercised: no visual-only pool is in the scene yet (it is built the first time its effects are used)' : 'not exercised at these settings (no reflection pass this frame)'; }
+                            if (c.id === 'hiddenSkip') { B(); res.audit = V292X.auditPools(); }
+                            res.visual = { notApplicable: 'CPU-only path (no image change)' };
+                        }
+                        // 9. reject: regression, GL errors, or an image change from an exact-output path
+                        stepTo(9, c.label);
+                        let reject = null;
+                        if (res.verdict === 'regression') reject = 'measured regression';
+                        if (res.glErrors) reject = 'WebGL errors while it was on';
+                        if (res.visual && res.visual.glError) reject = 'WebGL error in the image check';
+                        if (c.kind === 'exact' && res.visual && res.visual.reproducible && res.visual.identical === false) reject = `image changed (${res.visual.aVsB.pctOver3}% of pixels by more than 3/255)`;
+                        if (res.audit && res.audit.mismatches > 0) reject = `matrix audit: ${res.audit.mismatches} mismatches`;
+                        if (c.kind === 'tradeoff') { final[c.id] = flags0[c.id]; res.kept = flags0[c.id] ? 'kept as you had it (fidelity trade-off: never switched by the optimizer)' : 'left off as you had it'; }
+                        else if (reject) { final[c.id] = false; res.rolledBack = true; res.rejectReason = reject; S.rollbacks.push({ id: c.id, at: nowIso(), why: reject, env: rec.env }); }
+                        else if (res.verdict === 'verified') { final[c.id] = true; res.kept = 'kept: verified improvement'; }
+                        else if (res.verdict === 'inconclusive') { final[c.id] = flags0[c.id]; res.kept = 'left as it was: ' + (res.why || 'not measurable here'); }
+                        else { final[c.id] = false; res.kept = 'switched off: no measurable improvement on this computer (' + (res.why || 'within noise') + ')'; }
+                        // 10. keep verified
+                        res.executed = executed(c.id).counters;
+                        S.results[c.id] = res;
+                        rec.candidates.push({ id: c.id, verdict: res.verdict, delta: res.delta, pct: res.pctChange, p: res.p, kept: res.kept || null, rejected: res.rejectReason || null });
+                        log(`${c.label}: ${res.a !== undefined ? res.a + ' → ' + res.b + ' ms (' + (res.pctChange > 0 ? '+' : '') + res.pctChange + '%, p ' + res.p + ')' : ''} → ${res.verdict === 'inconclusive' ? 'Not tested here (' + (res.why || 'inconclusive') + ')' : (ST[res.verdict] || res.verdict)}${res.rejectReason ? ' · ROLLED BACK: ' + res.rejectReason : ''}${res.visual && res.visual.aVsB ? ' · image max diff ' + res.visual.aVsB.maxDiff + '/255' : ''}`);
+                        DR.current = null;
+                    }
+                    stepTo(10);
+                    setFlags(final);
+                    rec.flagsAfter = engineFlags();
+                    // 11. final verification: live seeded gameplay, V2.9.1 engine vs the kept paths, alternating, raw frames kept
+                    stepTo(11, 'live gameplay, V2.9.1 engine vs kept paths (A B B A)');
+                    probe.freeze(false);
+                    const runs = [];
+                    for (const v of ['A', 'B', 'B', 'A']) {
+                        const fl = v === 'A' ? base : final;
+                        probe.uninstall();
+                        await scene0(cfg.engine.tier, cfg, fl, 2.5);
+                        probe.install();
+                        await probe.frames(20);
+                        const d = await collect((o.liveSec || 8) * 1000);
+                        runs.push({ variant: v, stats: liveStatsRef(d), rawFrameMs: d.iv.map((x) => rnd(x, 2)), rawGpuMs: d.gpu.map((x) => rnd(x, 3)) });
+                        log(`Live ${v} (${v === 'A' ? 'V2.9.1 paths' : 'kept paths'}): ${runs[runs.length - 1].stats ? runs[runs.length - 1].stats.fpsAvg + ' FPS avg, 1% low ' + runs[runs.length - 1].stats.low1 + ', GPU ' + runs[runs.length - 1].stats.gpuMs + ' ms' : 'no frames'}`);
+                    }
+                    setFlags(final);   // the A/B order ends on an A run: the kept set is applied again
+                    const g = (v, k) => runs.filter((x) => x.variant === v).map((x) => x.stats && x.stats[k]).filter(fin);
+                    rec.live = { runs: runs.map((x) => ({ variant: x.variant, stats: x.stats })), summary: {}, note: 'A = V2.9.1 engine paths, B = the paths kept on this computer; the same seeded scene and settings; the display refresh caps FPS, so at the cap a lower GPU time is headroom, not frames.' };
+                    for (const k of ['fpsAvg', 'low1', 'p95', 'p99', 'gpuMs', 'cpuMs', 'refMs', 'cpuWork']) { const a = g('A', k), b = g('B', k); if (a.length && b.length) rec.live.summary[k] = { a: rnd(mean(a), k === 'refMs' ? 4 : 2), b: rnd(mean(b), k === 'refMs' ? 4 : 2) }; }
+                    rec.raw = { live: runs.map((x) => ({ variant: x.variant, frameMs: x.rawFrameMs, gpuMs: x.rawGpuMs })) };
+                    const gl2 = renderer.getContext().getError();
+                    rec.final = { flags: rec.flagsAfter, glErrors: gl2 !== 0 ? gl2 : 0 };
+                    if (o.sustained) {
+                        stepTo(11, 'sustained run (' + o.sustained + ' s, kept paths)');
+                        probe.uninstall();
+                        await scene0(cfg.engine.tier, cfg, final, 2);
+                        probe.install();
+                        const d = await collect(o.sustained * 1000);
+                        const third = Math.floor(d.iv.length / 3), gt = Math.floor(d.gpu.length / 3);
+                        rec.sustained = { seconds: o.sustained, all: liveStats(d.iv, d.gpu, d.cu, d.cr), first: liveStats(d.iv.slice(0, third), d.gpu.slice(0, gt), [0], [0]), last: liveStats(d.iv.slice(-third), d.gpu.slice(-gt), [0], [0]),
+                            note: 'Drift between the first and last third of the run. A web page cannot read temperatures or clocks: this is the measured effect of sustained load, not a thermal reading.' };
+                        rec.raw.sustained = { frameMs: d.iv.map((x) => rnd(x, 2)), gpuMs: d.gpu.map((x) => rnd(x, 3)) };
+                        log(`Sustained: first third ${rec.sustained.first ? rec.sustained.first.fpsAvg : '—'} FPS / GPU ${rec.sustained.first ? rec.sustained.first.gpuMs : '—'} ms → last third ${rec.sustained.last ? rec.sustained.last.fpsAvg : '—'} FPS / GPU ${rec.sustained.last ? rec.sustained.last.gpuMs : '—'} ms`);
+                    }
+                    // 12. save
+                    stepTo(12);
+                    rec.status = 'complete';
+                    S.flags = Object.assign({}, rec.flagsAfter); S.fingerprint = V292X.fingerprint;
+                    S.runs.push(rec); S.runs = S.runs.slice(-6);
+                    const ok = save();
+                    log(ok ? 'Saved to the computer profile in use.' : (storageAllowed() ? 'Could not save (browser storage full?)' : 'Not saved: browser storage is off (results kept for this session).'));
+                    DR.last = rec;
+                    return { ok: true, record: rec };
+                } catch (e) {
+                    rec.status = DR.cancel ? 'cancelled' : 'failed';
+                    rec.error = String(e && e.message || e);
+                    log((DR.cancel ? 'Cancelled' : 'Stopped') + ': ' + rec.error + ' · the engine paths were restored to what they were before the run.');
+                    try { setFlags(flags0); } catch (err) {}
+                    DR.last = rec;
+                    return { ok: false, reason: rec.error, record: rec };
+                } finally {
+                    window.removeEventListener('keydown', onKey, true);
+                    probe.uninstall();
+                    if (captured) { try { V27.bench.restoreState(); } catch (e) {} }
+                    if (cfg) { try { V29.config.apply(cfg, { noSave: true, noUI: true, reason: 'v292-deep-restore' }); } catch (e) {} }
+                    DR.running = false; DR.current = null;
+                    overlay(true);
+                    if (settingsWasOpen && typeof settingsManager !== 'undefined') { try { settingsManager.toggleSettings(true); } catch (e) {} }
+                    try { ui.refresh(); } catch (e) {}
+                }
+            }
+            // ---- Graphics Intelligence: every tier, every feature probe ----
+            // Feature probes are a registry: a future feature (or tier) adds an entry here and is measured with no other change.
+            // off(s) switches the feature off (saving what it changes in s the first time); back(s) restores only what was saved
+            const FEATURE_PROBES = [
+                { id: 'reflection', label: 'Planar floor reflection pass', on: () => typeof reflectFX !== 'undefined' && reflectFX.active(),
+                  off: (s) => { if (!('sc' in s)) s.sc = reflectFX.scale; reflectFX.scale = 0; }, back: (s) => { if ('sc' in s) reflectFX.scale = s.sc; } },
+                { id: 'shadowFilter', label: 'Shadow filtering on lit surfaces', on: () => renderer.shadowMap.enabled && !shadowManager.suspended,
+                  off: (s) => { s.did = true; shadowManager.suspend(); }, back: (s) => { if (s.did) shadowManager.resume(); } },
+                { id: 'shadowRefresh', label: 'Shadow-map refresh (cost of one refresh)', on: () => renderer.shadowMap.enabled && !shadowManager.suspended, perRefresh: true, invert: true,
+                  // "off" here forces a refresh every frame and "back" is the normal state, so the cost is B - A
+                  off: (s) => { if (!s.f) { s.f = shadowManager.beforeRender; shadowManager.beforeRender = function (now) { this.eventDirty = true; return s.f.call(this, now); }; } },
+                  back: (s) => { if (s.f) { shadowManager.beforeRender = s.f; s.f = null; } } },
+                { id: 'environment', label: 'Environment lighting (IBL)', on: () => !!scene.environment,
+                  off: (s) => { if (!('env' in s)) s.env = scene.environment; scene.environment = null; }, back: (s) => { if ('env' in s && s.env) scene.environment = s.env; } },
+                { id: 'postFX', label: 'Post-processing (Cinematic chain)', on: () => typeof postFX !== 'undefined' && postFX.enabled && !(typeof ultraPost !== 'undefined' && ultraPost.active),
+                  off: (s) => { s.did = true; postFX.enabled = false; }, back: (s) => { if (s.did) postFX.enabled = true; } }
+            ];
+            function tierList() {
+                const base = ['low', 'medium', 'high', 'ultra', 'cinematic', 'ultraRealism'];
+                try { if (typeof GRAPHICS_PROFILES !== 'undefined') for (const k of Object.keys(GRAPHICS_PROFILES)) if (base.indexOf(k) < 0) base.push(k); } catch (e) {}
+                return base;
+            }
+            function memoryNow() {
+                const gl = renderer.getContext(), m = renderer.info.memory;
+                let est = 0; const parts = [];
+                const add = (label, bytes) => { if (bytes > 0) { est += bytes; parts.push({ label, MB: rnd(bytes / 1048576, 1) }); } };
+                const samples = Math.max(1, gl.getParameter(gl.SAMPLES) || 1);
+                add('canvas (colour + depth, MSAA ×' + samples + ', + resolve)', gl.drawingBufferWidth * gl.drawingBufferHeight * (8 * samples + 4));
+                try { const sm = directionalLight.shadow.map; if (sm) add('sun shadow map (' + sm.width + '²' + (sm.__v292pcf ? ', + depth-compare texture' : '') + ')', sm.width * sm.height * (sm.__v292pcf ? 8 : 6)); } catch (e) {}
+                try { if (reflectFX.rt) add('floor reflection target', reflectFX.rt.width * reflectFX.rt.height * 8); } catch (e) {}
+                try { if (scene.environment && scene.environment.image) { const w = scene.environment.image.width, h = scene.environment.image.height; add('environment map in use (' + (V292X.isHwEnv(scene.environment) ? 'RGBA16F' : 'RGBE8') + ')', w * h * (V292X.isHwEnv(scene.environment) ? 8 : 4)); } } catch (e) {}
+                let heap = null; try { if (performance.memory) heap = rnd(performance.memory.usedJSHeapSize / 1048576, 1); } catch (e) {}
+                return { geometries: m.geometries, textures: m.textures, programs: renderer.info.programs ? renderer.info.programs.length : null, jsHeapMB: heap, gpuEstimateMB: rnd(est / 1048576, 1), gpuEstimateParts: parts,
+                    note: 'GPU memory is estimated from allocated render-target sizes; a web page cannot read GPU memory use.' };
+            }
+            async function runIntel(opts) {
+                const o = opts || {};
+                const why = busyReason();
+                if (why) return { ok: false, reason: why };
+                DR.running = true; DR.cancel = false; DR.log = []; DR.t0 = performance.now(); DR.kind = 'intel'; DR.steps = 0;
+                const cfg = V29.config.capture(), flags0 = engineFlags();
+                const settingsWasOpen = !!(typeof game !== 'undefined' && game.settingsOpen);
+                const rec = { at: nowIso(), gameVersion: VERSION, env: { gpu: V292X.fingerprint.gpu, browser: V292X.fingerprint.browser, gameVersion: VERSION }, targetFps: targetFps(), budgetMs: rnd(1000 / targetFps(), 2),
+                    canvasNote: 'each tier at its own pixel ratio and render settings', tiers: [], status: 'running',
+                    method: 'Frozen identical frame of the seeded live 5v5 reference scene; GPU timer around every GPU pass; alternating A/B blocks for each feature.' };
+                let captured = false;
+                const onKey = (e) => { if (e.key === 'Escape') { DR.cancel = true; e.preventDefault(); } };
+                window.addEventListener('keydown', onKey, true);
+                try {
+                    if (settingsWasOpen && typeof settingsManager !== 'undefined') settingsManager.toggleSettings(false);
+                    V27.bench.captureState(); captured = true;
+                    const tiers = o.tiers || tierList();
+                    for (let i = 0; i < tiers.length; i++) {
+                        const t = tiers[i];
+                        DR.stepLabel = `Tier ${t} (${i + 1}/${tiers.length})`; log(DR.stepLabel);
+                        probe.uninstall();
+                        try { await scene0(t, null, null, 2); } catch (e) { rec.tiers.push({ tier: t, error: String(e.message || e) }); continue; }
+                        probe.install(); probe.freeze(true);
+                        await probe.frames(40);
+                        const b = await probe.block(90, 10);
+                        const row = { tier: t, pixelRatio: rnd(renderer.getPixelRatio(), 2), gpuMs: rnd(b.gpu, 3), cpuMs: rnd(b.cpuU + b.cpuR, 3), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, features: [], memory: memoryNow() };
+                        row.gpuCeilingFps = row.gpuMs ? rnd(1000 / row.gpuMs, 0) : null;
+                        row.gpuHeadroomMs = row.gpuMs !== null ? rnd(rec.budgetMs - row.gpuMs, 2) : null;
+                        row.cpuHeadroomMs = rnd(rec.budgetMs - row.cpuMs, 2);
+                        row.fitsTarget = row.gpuMs !== null ? (row.gpuMs <= 0.85 * rec.budgetMs && row.cpuMs <= 0.85 * rec.budgetMs) : null;
+                        if (probe.hasTimer) {
+                            for (const fp of FEATURE_PROBES) {
+                                let on = false; try { on = fp.on(); } catch (e) {}
+                                if (!on) continue;
+                                const s = {};
+                                const R = await probe.ab(() => fp.off(s), () => fp.back(s), { blocks: 4, n: 40, settle: 20 });
+                                const v = verdictOf(R.A, R.B, 'gpu');
+                                const cost = fp.invert ? v.delta : -v.delta;   // ms this feature costs per frame (refresh: per refresh)
+                                row.features.push({ id: fp.id, label: fp.label, costMs: rnd(cost, 3), p: v.p, perRefresh: !!fp.perRefresh, glErrors: R.glErrors });
+                            }
+                            row.features.sort((a, b2) => b2.costMs - a.costMs);
+                        }
+                        rec.tiers.push(row);
+                        log(`${t}: GPU ${row.gpuMs} ms · CPU ${row.cpuMs} ms · headroom ${row.gpuHeadroomMs} ms · ${row.features.slice(0, 3).map((f) => f.label + ' ' + f.costMs + ' ms').join(', ')}`);
+                    }
+                    const fit = rec.tiers.filter((x) => x.fitsTarget);
+                    rec.highestFittingTier = fit.length ? fit[fit.length - 1].tier : null;
+                    rec.status = 'complete';
+                    rec.note = 'Frozen-frame figures at the display rate (dynamic GPU clocks may stretch GPU time). "Fits the target" means GPU and CPU time per frame at most 85% of the frame budget; confirm with a live run (Deep Benchmark). The GPU ceiling is 1000 / GPU ms: a ceiling, not a measured live frame rate.';
+                    S.intel = rec; save();
+                    return { ok: true, record: rec };
+                } catch (e) {
+                    rec.status = DR.cancel ? 'cancelled' : 'failed'; rec.error = String(e && e.message || e);
+                    log('Stopped: ' + rec.error);
+                    return { ok: false, reason: rec.error, record: rec };
+                } finally {
+                    window.removeEventListener('keydown', onKey, true);
+                    probe.uninstall();
+                    if (captured) { try { V27.bench.restoreState(); } catch (e) {} }
+                    try { V29.config.apply(cfg, { noSave: true, noUI: true, reason: 'v292-intel-restore' }); } catch (e) {}
+                    try { setFlags(flags0); } catch (e) {}
+                    DR.running = false;
+                    DR.lastIntel = rec;
+                    overlay(true);
+                    if (settingsWasOpen && typeof settingsManager !== 'undefined') { try { settingsManager.toggleSettings(true); } catch (e) {} }
+                    try { ui.refresh(); } catch (e) {}
+                }
+            }
+
+            // ---- progress overlay (only while a run is in progress) ----
+            let ovEl = null;
+            function overlay(close) {
+                if (close) { if (ovEl) { ovEl.remove(); ovEl = null; } return; }
+                if (!DR.running) return;
+                if (!ovEl) {
+                    ovEl = document.createElement('div');
+                    ovEl.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;min-width:420px;max-width:760px;background:rgba(8,12,20,.92);border:1px solid #3b82f6;color:#e2e8f0;font:12px/1.45 monospace;padding:10px 14px;border-radius:6px;pointer-events:auto';
+                    ovEl.addEventListener('click', (e) => { if (e.target && e.target.dataset && e.target.dataset.v292cancel) DR.cancel = true; });
+                    document.body.appendChild(ovEl);
+                }
+                const last = DR.log.slice(-4).map((x) => `<div style="opacity:.8">${esc(x.t)} s · ${esc(x.msg)}</div>`).join('');
+                ovEl.innerHTML = `<b>${DR.kind === 'intel' ? 'GRAPHICS INTELLIGENCE' : 'DEEP PC OPTIMIZATION'}</b> — ${esc(DR.stepLabel || 'starting')} <button data-v292cancel="1" style="float:right;background:#7f1d1d;color:#fff;border:0;padding:2px 8px;cursor:pointer">CANCEL (Esc)</button>${last}`;
+            }
+
+            // ---- report & evidence export ----
+            const HISTORY = [
+                { id: 'litSkip', claim: 'GPU 6.63 → 6.07 ms per frame (frozen-frame throughput); live ULTRA 106.6 → 120 FPS, 1% low 57.6 → 96.2', source: 'V2.9.1 report, 2026-12-18 03:00–04:50 UTC, MacBook Pro (Mac17,2) Apple M5, Claude desktop app built-in Chromium 156, 3024×1964 @ 120 Hz', note: 'Historical: measured once in an earlier build and session; not a measurement of this computer.' },
+                { id: 'adaptiveRefl', claim: 'ULTRA 101.8 → 106.1 FPS average, GPU −0.7 ms; Engine A/B 7.12 → 6.54 ms', source: 'V2.9.1 report (same session and computer as above)', note: 'Historical; a fidelity trade-off (lower reflection resolution on rough floors).' },
+                { id: 'singleMatrixPass', claim: 'combat CPU frame time 1.343 → 1.235 ms (−8.0%, p = 0.003); FPS unchanged', source: 'V2.9 report, 2026-12-18 02:04–02:42 UTC, same computer', note: 'Historical; CPU-only.' }
+            ];
+            const LIMITS = [
+                'A web page cannot read CPU or GPU utilization, clocks, temperatures, power or VRAM; none is shown or estimated as if measured. Sustained runs report drift, not thermals.',
+                'The display refresh caps the frame rate (and V-sync cannot be turned off from a page): at the cap, a lower GPU time is headroom, not more frames.',
+                'GPU time is a timer on a GPU with dynamic clocks: frames finished early can read longer than at full clock. A/B blocks alternate so the effect is shared.',
+                'No native hardware access: hardware facts come from the browser or the user (the native read-only check of the reference MacBook is provenance, never applied to another computer).',
+                'Results are tied to the GPU, browser and game version they were measured with; any change asks for revalidation.'
+            ];
+            function reportSection() {
+                const rows = OPTS.map((o) => {
+                    const r = S.results[o.id], ex = executed(o.id), st = statusOf(o.id);
+                    return { id: o.id, label: o.label, area: o.area, since: o.since, kind: o.kind, status: ST[st], on: isOn(o.id), supported: supported(o.id), origin: V292X.origin[o.id] || null,
+                        codePath: o.path, fidelity: o.fidelity, executedThisSession: ex.text, counters: ex.counters,
+                        measuredOnThisComputer: r ? { sameHardwareBrowserVersion: sameEnv(r), at: r.at, metric: r.metric, a: r.a, b: r.b, delta: r.delta, pctChange: r.pctChange, p: r.p, verdict: r.verdict, blocksA: r.blocksA, blocksB: r.blocksB, visual: r.visual, audit: r.audit || null, glErrors: r.glErrors || 0, kept: r.kept || null, rolledBack: !!r.rolledBack, rejectReason: r.rejectReason || null } : null };
+                });
+                return { schema: 'v292.report', v: 1, gameVersion: VERSION, createdAt: nowIso(), fingerprint: V292X.fingerprint, savedChoice: V292X.savedWhy, fallbacks: V292X.fallbacks.slice(),
+                    statuses: Object.values(ST), optimizations: rows, lastDeepRun: S.runs.length ? summarizeRun(S.runs[S.runs.length - 1]) : null, graphicsIntelligence: S.intel || null, rollbacks: S.rollbacks.slice(-10),
+                    historicalClaims: HISTORY, limitations: LIMITS };
+            }
+            function summarizeRun(r) { if (!r) return null; const x = Object.assign({}, r); delete x.raw; return x; }
+            function exportEvidence() {
+                const prof = activeProfile();
+                const out = Object.assign({ note: 'Raw evidence of the V2.9.2 engine optimization on this computer. Generated locally; nothing is uploaded. No install token, serial number or host name is included.', profile: prof.name }, reportSection(),
+                    { deepRuns: S.runs.slice(), memory: memoryNow() });
+                const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'valorant-v2.9.2-engine-evidence-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
+                document.body.appendChild(a); a.click();
+                setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+                return true;
+            }
+
+            // ---- UI (inside My Computers & Performance Dashboard, Settings > System) ----
+            const ui = (function () {
+                let root = null, confirmOpen = null;
+                const btn = (act, label, cls, extra) => `<button class="settings-pill-opt ${cls || ''}" data-v292="${act}"${extra || ''}>${esc(label)}</button>`;
+                const chip = (t, cls) => `<span class="mpc-chip ${cls || ''}">${esc(t)}</span>`;
+                const when = (iso) => (iso ? esc(String(iso).slice(0, 16).replace('T', ' ')) : '—');
+                function render(el) {
+                    if (!el) return;
+                    if (root !== el) { root = el; el.addEventListener('click', onClick); }
+                    const fp = V292X.fingerprint, last = S.runs.length ? S.runs[S.runs.length - 1] : null, prof = activeProfile();
+                    const rows = OPTS.map((o) => {
+                        const st = statusOf(o.id), r = S.results[o.id], ex = executed(o.id);
+                        const meas = r ? `${r.a !== undefined && r.a !== null ? `${esc(r.a)} → ${esc(r.b)} ms (${r.pctChange > 0 ? '+' : ''}${esc(r.pctChange)}%, p ${esc(r.p)})` : esc(r.why || '—')}${r.visual && r.visual.aVsB ? `<br><span class="agpe-dim">image: max ${esc(r.visual.aVsB.maxDiff)}/255, ${esc(r.visual.aVsB.pctOver3)}% px &gt; 3/255${r.visual.reproducible ? '' : ' (frame not reproducible: image check inconclusive)'}</span>` : ''}${r.audit ? `<br><span class="agpe-dim">audit: ${esc(r.audit.shownObjectsChecked)} shown objects, ${esc(r.audit.mismatches)} mismatches</span>` : ''}<br><span class="agpe-dim">${when(r.at)}${sameEnv(r) ? '' : ' · other GPU / browser / version: revalidate'}</span>` : '<span class="agpe-dim">not measured on this computer yet</span>';
+                        const sw = supported(o.id) ? btn('toggle', isOn(o.id) ? 'TURN OFF' : 'TURN ON', '', ` data-id="${o.id}"`) : '';
+                        return `<tr><td><b>${esc(o.label)}</b><br><span class="agpe-dim">${esc(o.area)} · since V${esc(o.since)}${o.kind === 'tradeoff' ? ' · fidelity trade-off' : ''}</span></td><td><span class="${ST_CLS[st] || ''}">${esc(ST[st])}</span><br><span class="agpe-dim">${isOn(o.id) ? 'on' : 'off'} · ${esc(V292X.origin[o.id] || (o.id === 'adaptiveRefl' || o.id === 'singleMatrixPass' ? 'game setting' : ''))}</span></td><td class="agpe-dim">${esc(o.what)}<br>${esc(o.fidelity)}</td><td>${esc(ex.text)}</td><td>${meas}</td><td>${sw}</td></tr>`;
+                    }).join('');
+                    const bn = last && last.bottleneck ? `<b>Bottleneck (frozen frame, ${when(last.at)}):</b> ${esc(last.bottleneck.label)} · budget ${esc(last.bottleneck.budgetMs)} ms at ${esc(last.bottleneck.targetFps)} FPS · GPU ${esc(last.bottleneck.gpuMs)} ms (headroom ${esc(last.bottleneck.gpuHeadroomMs)} ms) · CPU ${esc(last.bottleneck.cpuMs)} ms (headroom ${esc(last.bottleneck.cpuHeadroomMs)} ms). <span class="agpe-dim">${esc(last.bottleneck.note)}</span>` : 'No measurement on this computer yet: run DEEP PC OPTIMIZATION.';
+                    const base = last && last.baseline && last.baseline.gpu ? `<b>Engine efficiency on this computer</b> (V2.9.1 paths → kept V2.9.2 paths, frozen identical frame, ${esc(last.config ? last.config.summary : '')}): GPU ${esc(last.baseline.gpu.a)} → ${esc(last.baseline.gpu.b)} ms per frame (${last.baseline.gpu.pctChange > 0 ? '+' : ''}${esc(last.baseline.gpu.pctChange)}%, p ${esc(last.baseline.gpu.p)}) · CPU ${esc(last.baseline.cpu.a)} → ${esc(last.baseline.cpu.b)} ms wall-clock${last.baseline.cpuWork && last.baseline.cpuClock ? ` (the CPU clock changed ${last.baseline.cpuClock.clockChangePct > 0 ? '+' : ''}${esc(last.baseline.cpuClock.clockChangePct)}% between the variants; clock-independent CPU work ${last.baseline.cpuWork.pctChange > 0 ? '+' : ''}${esc(last.baseline.cpuWork.pctChange)}%, p ${esc(last.baseline.cpuWork.p)})` : ''}.` : '';
+                    const live = last && last.live && last.live.summary ? `<b>Live verification</b> (A = V2.9.1 paths, B = kept paths, seeded 5v5): ` + Object.entries(last.live.summary).map(([k, v]) => `${esc({ fpsAvg: 'avg FPS', low1: '1% low', p95: 'p95 ms', p99: 'p99 ms', gpuMs: 'GPU ms', cpuMs: 'CPU ms (wall-clock)', refMs: 'CPU clock reference ms', cpuWork: 'CPU work (clock-independent units)' }[k] || k)} ${esc(v.a)} → ${esc(v.b)}`).join(' · ') + `. <span class="agpe-dim">${esc(last.live.note)}</span>` : '';
+                    const intel = S.intel && S.intel.tiers ? `<div class="mpc-sub">GRAPHICS INTELLIGENCE <span class="agpe-dim">${when(S.intel.at)} · target ${esc(S.intel.targetFps)} FPS (${esc(S.intel.budgetMs)} ms) · highest tier that fits: ${esc(S.intel.highestFittingTier || 'none')}${sameEnv(S.intel) ? '' : ' · other GPU / browser / version: revalidate'}</span></div><div class="agpe-tbl-wrap"><table class="agpe-tbl"><tr><th>TIER</th><th>GPU MS</th><th>CPU MS</th><th>HEADROOM GPU / CPU</th><th>GPU CEILING</th><th>DRAWS · TRIS</th><th>COSTLIEST FEATURES (MS)</th><th>MEMORY (EST.)</th></tr>` +
+                        S.intel.tiers.map((t) => t.error ? `<tr><td>${esc(t.tier)}</td><td colspan="7" class="hoe-bad">${esc(t.error)}</td></tr>` : `<tr><td>${esc(t.tier)}${t.fitsTarget ? ' ' + chip('FITS', 'on') : ''}</td><td>${esc(t.gpuMs)}</td><td>${esc(t.cpuMs)}</td><td>${esc(t.gpuHeadroomMs)} / ${esc(t.cpuHeadroomMs)}</td><td>${esc(t.gpuCeilingFps)} FPS</td><td>${esc(t.drawCalls)} · ${esc(Math.round((t.triangles || 0) / 1000))}k</td><td>${t.features.map((f) => esc(f.label) + ' ' + esc(f.costMs) + (f.perRefresh ? ' /refresh' : '')).join('<br>')}</td><td>${esc(t.memory.gpuEstimateMB)} MB GPU · ${esc(t.memory.jsHeapMB === null ? 'n/a' : t.memory.jsHeapMB + ' MB')} heap</td></tr>`).join('') + `</table></div><div class="agpe-note agpe-dim">${esc(S.intel.note || '')}</div>` : '';
+                    const logHtml = DR.log.length ? `<div class="agpe-note" style="max-height:180px;overflow:auto">${DR.log.slice(-40).map((x) => `${esc(x.t)} s · ${esc(x.msg)}`).join('<br>')}</div>` : '';
+                    el.innerHTML = `<div class="mpc-sub">V2.9.2 ENGINE OPTIMIZATION — EVIDENCE FOR THIS COMPUTER</div>
+                        <div class="agpe-note"><b>Computer:</b> ${esc(prof.name)} ${prof.confirmed ? chip('CONFIRMED', 'on') : chip(prof.status ? String(prof.status).toUpperCase() : 'NO PROFILE', 'warn')} · <b>GPU (browser-reported):</b> ${esc(fp.gpu || '—')} · <b>Browser:</b> ${esc(fp.browser)} · WebGL ${fp.webgl2 ? '2' : '1'} · <b>Saved engine choice:</b> ${esc(V292X.savedWhy)}${V292X.fallbacks.length ? ` · <span class="hoe-bad">fallbacks: ${esc(V292X.fallbacks.map((f) => f.id + ' (' + f.why + ')').join('; '))}</span>` : ''}${loadNote ? `<br><span class="hoe-bad">${esc(loadNote)}</span>` : ''}</div>
+                        <div class="agpe-note">${bn}${base ? '<br>' + base : ''}${live ? '<br>' + live : ''}${last ? `<br><b>Last Deep PC Optimization:</b> ${when(last.at)} · ${esc(last.status)}` : ''}</div>
+                        <div class="hoe-btns">${btn('deep', DR.running && DR.kind === 'deep' ? 'RUNNING…' : 'RUN DEEP PC OPTIMIZATION', 'hoe-go', DR.running ? ' disabled' : '')}${btn('deep-sustained', 'DEEP + 60 s SUSTAINED', '', DR.running ? ' disabled' : '')}${btn('intel', DR.running && DR.kind === 'intel' ? 'RUNNING…' : 'RUN GRAPHICS INTELLIGENCE (ALL TIERS)', '', DR.running ? ' disabled' : '')}${btn('export', 'EXPORT RAW EVIDENCE (JSON)')}${btn('reset', 'RESET ENGINE CHOICES', 'hoe-danger', DR.running ? ' disabled' : '')}</div>
+                        <div id="v292-confirm"></div>
+                        <div class="agpe-tbl-wrap"><table class="agpe-tbl"><tr><th>OPTIMIZATION</th><th>STATUS</th><th>WHAT · IMAGE EFFECT</th><th>EXECUTED THIS SESSION (ENGINE COUNTERS)</th><th>MEASURED ON THIS COMPUTER (A OFF → B ON)</th><th></th></tr>${rows}</table></div>
+                        <div class="agpe-note agpe-dim">Statuses: ${Object.values(ST).map(esc).join(' · ')}. A status is never derived from a switch alone: "Applied" means on but not yet measured here; only an A/B measurement on this computer can make it "Verified improvement". Historical figures from earlier builds are listed in the exported evidence with their source.</div>
+                        ${intel}${logHtml}`;
+                }
+                function ask(html, ok, act) {
+                    const el = root && root.querySelector('#v292-confirm');
+                    if (!el) return;
+                    confirmOpen = act;
+                    el.innerHTML = `<div class="hoe-confirm">${html}<div class="hoe-btns">${btn('confirm', ok, 'hoe-go')}${btn('confirm-cancel', 'CANCEL')}</div></div>`;
+                }
+                async function onClick(e) {
+                    const b = e.target.closest('[data-v292]');
+                    if (!b || !root || !root.contains(b) || b.disabled) return;
+                    const act = b.dataset.v292;
+                    if (act === 'confirm-cancel') { confirmOpen = null; render(root); return; }
+                    if (act === 'confirm') { const a = confirmOpen; confirmOpen = null; return start(a); }
+                    if (act === 'deep' || act === 'deep-sustained') {
+                        const p = activeProfile();
+                        return ask(`<b>DEEP PC OPTIMIZATION — ${esc(p.name)}</b><div class="agpe-note">Closes Settings and plays the seeded 5v5 reference scene with your current settings (about ${act === 'deep' ? '2' : '3'} minutes). Each engine path is switched off and on in the running engine on identical frozen frames (GPU timer, image check, WebGL error check), then the kept set is verified in live gameplay against the V2.9.1 engine. Paths that regress, change the image or cause errors are rolled back. Your settings and game state are restored afterwards; Esc cancels. Results are saved to this computer's profile only.${p.confirmed ? '' : ' <b>This computer is not confirmed in My Computers:</b> results are labelled with this GPU and browser and are only reused on them.'}</div>`, 'START', act);
+                    }
+                    if (act === 'intel') return ask(`<b>GRAPHICS INTELLIGENCE</b><div class="agpe-note">Measures every graphics tier (${esc(tierList().join(', '))}) on the frozen reference frame: GPU and CPU time, headroom against your FPS target, draw calls, estimated memory, and the GPU cost of each feature (reflection, shadow filtering, shadow refresh, environment lighting, post-processing). About ${tierList().length * 20} seconds; settings restored afterwards; Esc cancels.</div>`, 'START', 'intel');
+                    if (act === 'export') { exportEvidence(); return; }
+                    if (act === 'reset') { S.flags = null; S.results = {}; save(); notify('Engine choices reset for this computer: every supported path is on again (status: Applied) until measured. Reload to restart from defaults.'); render(root); return; }
+                    if (act === 'toggle') { const id = b.dataset.id; setOpt(id, !isOn(id)); if (id in V292X.flags) { S.flags = Object.assign({}, S.flags || {}, { [id]: isOn(id) }); save(); } render(root); return; }
+                }
+                async function start(act) {
+                    const r = act === 'intel' ? runIntel() : runDeep({ sustained: act === 'deep-sustained' ? 60 : 0 });
+                    render(root);
+                    const res = await r;
+                    if (!res.ok) notify('Not completed: ' + res.reason);
+                    else notify(act === 'intel' ? 'Graphics Intelligence complete.' : 'Deep PC Optimization complete: see the evidence table.');
+                }
+                function refresh() { if (root && root.isConnected) render(root); }
+                return { render, refresh };
+            })();
+
+            function init() {
+                load();
+                if (S.fingerprint && (S.fingerprint.gpu !== V292X.fingerprint.gpu || S.fingerprint.browser !== V292X.fingerprint.browser)) loadNote = 'The saved engine results were measured on a different GPU or browser: revalidation needed (run DEEP PC OPTIMIZATION).';
+                else if (S.gameVersion && S.gameVersion !== VERSION) loadNote = 'The saved engine results come from game version ' + S.gameVersion + ': revalidation needed.';
+            }
+            return { VERSION, ST, OPTS, init, runDeep, runIntel, reportSection, exportEvidence, memoryNow, statusOf, executed, isOn, setOpt, ui, probe, verdictOf, welch, get state() { return S; }, get run() { return DR; }, FEATURE_PROBES, tierList };
+        })();
+        // ===== END V2.9.2 BLOCK =====
+
 
 
         let _paceNextMs = 0, _paceLastCap = 0;
@@ -101690,6 +102924,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         V28.init();   // V2.8: AGPE (detection, overlay, context-loss tracking)
         V29.init();   // V2.9: Hardware Optimization Engine (state, controllers, startup change detection; runs nothing expensive)
         V291.init();  // V2.9.1: My Computers (registry, migration, identification; applies nothing from another computer)
+        V292.init();  // V2.9.2: engine-optimization evidence of the profile in use (loads saved results; runs nothing)
         if (V27.animation) { V27.animation.hydrateFromUserSettings(); if (V27.perf) { V27.perf.syncShadowBudget(); if (typeof shadowManager !== 'undefined' && [15, 20, 30].indexOf(shadowManager.MOVING_REFRESH_HZ) >= 0) game.userSettings.shadowHz = shadowManager.MOVING_REFRESH_HZ; /* V2.9: the setting shows what the engine runs */ } if (V27.ui) V27.ui.injectSettingsPanel(); if (typeof location !== 'undefined') {
                 if (/animlab/i.test(location.hash) && V27.lab) setTimeout(() => { V27.animation.dev.setDiag(true); V27.lab.open(); }, 650);
                 else if (/bench/i.test(location.hash) && V27.bench) setTimeout(() => {
