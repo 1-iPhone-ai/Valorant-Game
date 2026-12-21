@@ -19,7 +19,7 @@ const runs = arg('runs', 'ascent:advanced/advanced:1').split(',').map((r) => {
     return { map, blue, red, seed: +seed };
 });
 const out = arg('out', null);
-const file = arg('file', '(V2.5) valorant-fps.html');
+const file = arg('file', 'archive/versions/(V2.5) valorant-fps.html');
 const swap = process.argv.includes('--swap');
 
 (async () => {

@@ -1,6 +1,6 @@
 'use strict';
 // V2.3 agent roster (design 17.1, WP2): one boot of the V2.3 build with the start screen open (the sim is paused), data-
-// driven by AGENT_ORDER (ROLE=<role> narrows the per-agent rows), after one baseline boot of '(V2.2) valorant-fps.html'
+// driven by AGENT_ORDER (ROLE=<role> narrows the per-agent rows), after one baseline boot of 'archive/versions/(V2.2) valorant-fps.html'
 // (same quality and menu) that gives the program count and watermark V2.3 must match (design 15: programs +0). Since V2.4
 // (whose warm-up adds its world's programs) the count to match is the same build's, booted with Agent Identity off; a
 // build without V2.4's world must still equal V2.2 there. Checks:
@@ -107,7 +107,7 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     // ---- the baseline: V2.2's own program count and watermark, booted the same way (menu, Medium) -----------------------
     // (programs == watermark inside V2.3 alone cannot catch a program V2.3's boot adds: its warm-up folds it into the
     // watermark; V2.2's numbers can)
-    const base = await boot({ file: '(V2.2) valorant-fps.html', menu: true });
+    const base = await boot({ file: 'archive/versions/(V2.2) valorant-fps.html', menu: true });
     await base.frames(10);
     const v22 = await programState(base.page);
     assert.deepEqual(base.errors, [], 'V2.2 boots cleanly');

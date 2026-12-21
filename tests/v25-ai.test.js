@@ -7,7 +7,7 @@ const { boot, closeBrowser } = require('./harness');
 
 after(closeBrowser);
 
-const FILE = process.env.GAME_FILE ? undefined : '(V2.5) valorant-fps.html';
+const FILE = process.env.GAME_FILE ? undefined : 'archive/versions/(V2.5) valorant-fps.html';
 const skipPhase = (evaluate) => evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
 
 test('5v5 set-up: teams, figures, fair health, the buy by the rules, plans, HUD; Squad AI off is the V2.4.1 round', { timeout: 300000 }, async () => {

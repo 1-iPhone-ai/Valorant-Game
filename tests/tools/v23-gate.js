@@ -119,7 +119,7 @@ const path = require('path'), fs = require('fs'), os = require('os');
 const { chromium } = require('playwright');
 
 const REPO = path.resolve(__dirname, '..', '..');
-const GAME = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.html');
+const GAME = path.resolve(REPO, process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
 const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
 
@@ -178,7 +178,7 @@ const RANGES = [];
 // content only earlier, accepted by the coordinator), so a game-stream draw on one of these lines in a V2.3 page means
 // V2.2 code filled a buffer after V2.3 made the context (review round 1: a preview's context left the reverb to V2.2's
 // acoustics.update, 176,400 draws)
-const V22_FILE = path.resolve(REPO, '(V2.2) valorant-fps.html');
+const V22_FILE = path.resolve(REPO, 'archive/versions/(V2.2) valorant-fps.html');
 function bufferLines(src) {
     const out = {};
     src.forEach((l, i) => {

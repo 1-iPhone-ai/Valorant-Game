@@ -14,7 +14,7 @@
 // that ran on the real clock between two scenarios (realFrames: always 0; nothing resets what such a frame would leave).
 //
 // Usage (from the repository root, NODE_PATH=tests/node_modules):
-//   node tests/tools/same.js --a '(V2.2) valorant-fps.html' --b '(V2.3) valorant-fps.html' [--parts defaults,game]
+//   node tests/tools/same.js --a 'archive/versions/(V2.2) valorant-fps.html' --b 'archive/versions/(V2.3) valorant-fps.html' [--parts defaults,game]
 //        [--profile defaults|off] [--only wave-ascent,wave-bind] [--keys sage.c,omen.q] [--every 3] [--render]
 //        [--dump] [--out <dir>] [--tag <name>]
 // Parts (default all four, in this order):
@@ -70,8 +70,8 @@ const resolveBuild = (f) => {
     const c = path.resolve(process.cwd(), f);
     return fs.existsSync(c) ? c : path.resolve(REPO, f);
 };
-const FILE_A = resolveBuild(opt('a', 'SAME_A') || '(V2.2) valorant-fps.html');
-const FILE_B = resolveBuild(opt('b', 'SAME_B') || '(V2.3) valorant-fps.html');
+const FILE_A = resolveBuild(opt('a', 'SAME_A') || 'archive/versions/(V2.2) valorant-fps.html');
+const FILE_B = resolveBuild(opt('b', 'SAME_B') || 'archive/versions/(V2.3) valorant-fps.html');
 const ALL_PARTS = ['defaults', 'views', 'game', 'abilities'];
 const PARTS = String(opt('parts', 'PARTS') || ARGS._[0] || 'all').split(',').flatMap((p) => (p === 'all' ? ALL_PARTS : [p]));
 const PROFILE_ARG = opt('profile', 'PROFILE');

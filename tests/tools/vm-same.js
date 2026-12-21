@@ -13,7 +13,7 @@
 // Cases (gun:kind:p): reloads (tac, empty), inspects, draws from another slot, the knife's flourish, and 'last', the
 // pistol right after its last round (V2.3's slide lock is a 'v23' look only). Enhanced Animations off, then on.
 // Usage (from the repository root, NODE_PATH=tests/node_modules):
-//   node tests/tools/vm-same.js [--a '(V2.2) valorant-fps.html'] [--b '(V2.3) valorant-fps.html'] [--mode classic|v23]
+//   node tests/tools/vm-same.js [--a 'archive/versions/(V2.2) valorant-fps.html'] [--b 'archive/versions/(V2.3) valorant-fps.html'] [--mode classic|v23]
 //        [--out <dir>] [--cases vandal:tac:0.3,...]
 // Writes <out>/vm-same-<mode>.json and, for a case that differs, <out>/<mode>-<case>-{a,b}.png. Exit code 1 when a
 // 'classic' case differs (or a 'v23' reload, draw or inspect does not).
@@ -32,8 +32,8 @@ for (let i = 2; i < process.argv.length; i++) {
     else if (process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) args[a.slice(2)] = process.argv[++i];
     else args[a.slice(2)] = true;
 }
-const FILE_A = path.resolve(REPO, args.a || '(V2.2) valorant-fps.html');
-const FILE_B = path.resolve(REPO, args.b || '(V2.3) valorant-fps.html');
+const FILE_A = path.resolve(REPO, args.a || 'archive/versions/(V2.2) valorant-fps.html');
+const FILE_B = path.resolve(REPO, args.b || 'archive/versions/(V2.3) valorant-fps.html');
 const MODE = String(args.mode || 'classic');
 const OUT = path.resolve(args.out || path.join(os.tmpdir(), 'v23-vm-same'));
 const CASES = String(args.cases || [

@@ -147,7 +147,7 @@ const SHOOT = ({ v21Src, turn, identityOn }) => {
 };
 
 test('off, bots draw exactly as V2.1 drew them turned to face their target (same posed bots in both looks; and against V2.1 shader code in the same frame)', { timeout: 400000 }, async () => {
-    const src = fs.readFileSync(path.resolve(__dirname, '..', '(V2.1) valorant-fps.html'), 'utf8');
+    const src = fs.readFileSync(path.resolve(__dirname, '..', 'archive/versions/(V2.1) valorant-fps.html'), 'utf8');
     const a = src.indexOf('function installEnemyAnimation(material, partIndex) {');
     const b = src.indexOf("material.customProgramCacheKey = () => 'enemyAnim';", a);
     assert.ok(a > 0 && b > a, 'V2.1 bot animation found');
@@ -161,7 +161,7 @@ test('off, bots draw exactly as V2.1 drew them turned to face their target (same
     assert.equal(r.identity, 0, 'identity off: uIdentity 0');
     assert.equal(r.on.identity, 1, 'identity on: uIdentity 1');
     assert.ok(r.on.kits > 0 && r.on.diff > 500 && r.on.bot >= r.detailed.bot, `identity on: kits drawn (${JSON.stringify(r.on)})`);
-    const v21 = await boot({ quality: 'high', file: '(V2.1) valorant-fps.html' });
+    const v21 = await boot({ quality: 'high', file: 'archive/versions/(V2.1) valorant-fps.html' });
     const old = await v21.evaluate(SHOOT, { v21Src: null, turn: Math.PI });
     assert.deepEqual(v21.errors, []);
     assert.equal(r.uniform, 0);

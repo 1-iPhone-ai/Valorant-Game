@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { boot, closeBrowser } = require('./harness');
 
-const FILE = process.env.GAME_FILE_V281 || '(V2.8.1) valorant-fps.html';
+const FILE = process.env.GAME_FILE_V281 || 'archive/versions/(V2.8.1) valorant-fps.html';
 const V28_SHA256 = '47210135cf3b4447b738f2c2a199f49bed679315738dd0e374cceecaa2656d38';
 
 test.after(closeBrowser);
@@ -25,7 +25,7 @@ const STATE = () => ({
 
 test('the V2.8 source is preserved and V2.8.1 is a real, separate upgrade', async () => {
     const root = path.resolve(__dirname, '..');
-    const v28 = fs.readFileSync(path.join(root, '(V2.8) valorant-fps.html'));
+    const v28 = fs.readFileSync(path.join(root, 'archive/versions/(V2.8) valorant-fps.html'));
     const v281 = fs.readFileSync(path.join(root, FILE));
     assert.strictEqual(crypto.createHash('sha256').update(v28).digest('hex'), V28_SHA256, 'V2.8 must be byte-identical to the merged V2.8');
     assert.notStrictEqual(crypto.createHash('sha256').update(v281).digest('hex'), V28_SHA256);

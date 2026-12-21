@@ -7,7 +7,7 @@ const { boot, closeBrowser } = require('./harness');
 
 after(closeBrowser);
 
-const FILE = process.env.GAME_FILE ? undefined : '(V2.4.1) valorant-fps.html';
+const FILE = process.env.GAME_FILE ? undefined : 'archive/versions/(V2.4.1) valorant-fps.html';
 
 test('adaptive world detail: off by default; on AUTO it steps down after 3 slow windows, back after 6 good ones; a picked level is never changed', { timeout: 240000 }, async () => {
     const { errors, frames, evaluate } = await boot({ quality: 'high', file: FILE });

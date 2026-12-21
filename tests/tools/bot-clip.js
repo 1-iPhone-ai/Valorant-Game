@@ -27,7 +27,7 @@
 //   --build-note s  a line saying where the build came from (for a scratch merge: the branches and commits merged);
 //                   it goes into clip.json's build record with the file's own identity (below).
 // The build: clip.json's 'build' names the game file the frames come from (its path, size, SHA-256 and git blob id,
-// so `git rev-parse <commit or tree>:'(V2.3) valorant-fps.html'` can be compared with it) and, when the file sits in
+// so `git rev-parse <commit or tree>:'archive/versions/(V2.3) valorant-fps.html'` can be compared with it) and, when the file sits in
 // a git checkout, that checkout's HEAD, branch and whether the file equals HEAD's; the note above. The console prints it.
 // The windup shown: clip.json's 'windupShown' says what the frames can show during the windup: 'gesture' (Enhanced
 // Animations on and BOTMOTION's windup is not the WP1 stub), 'orb' (BOTKIT's windup orb, enemy.v23Orb, was on a tick
@@ -45,7 +45,7 @@
 const path = require('path'), fs = require('fs'), crypto = require('crypto'), { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 const REPO = path.resolve(__dirname, '..', '..');
-const GAME = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.html');
+const GAME = path.resolve(REPO, process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
 const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : d; };

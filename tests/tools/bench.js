@@ -4,7 +4,7 @@
 // none of which match tests/tools/bench.js.
 //
 // Run from the repository root (it uses tests/harness.js and the tests' node_modules):
-//   NODE_PATH=tests/node_modules node tests/tools/bench.js --mode D --a '(V2.2) valorant-fps.html' --b '(V2.3) valorant-fps.html' --out /tmp/bench-d.json
+//   NODE_PATH=tests/node_modules node tests/tools/bench.js --mode D --a 'archive/versions/(V2.2) valorant-fps.html' --b 'archive/versions/(V2.3) valorant-fps.html' --out /tmp/bench-d.json
 //   NODE_PATH=tests/node_modules node tests/tools/bench.js --mode R --seconds 60 --res --out /tmp/bench-r.json
 //   ... --quick            smoke check: 300 frames, 1 pair (Mode R records 300 frames)
 //   ... --bOpts '{"enhancedAnim":true}'   a variant: settings applied after boot (see --help)
@@ -24,8 +24,8 @@ const harness = require(path.join(REPO, 'tests', 'harness.js'));
 const HELP = `V2.3 benchmark tool (tests/tools/bench.js)
 
   --mode D|R        D: deterministic driver and scripted route (default); R: the real rAF loop, same route
-  --a <file>        build A (default '(V2.2) valorant-fps.html'); a path from the cwd or the repository root
-  --b <file>        build B (default '(V2.3) valorant-fps.html'); 'none' runs build A only
+  --a <file>        build A (default 'archive/versions/(V2.2) valorant-fps.html'); a path from the cwd or the repository root
+  --b <file>        build B (default 'archive/versions/(V2.3) valorant-fps.html'); 'none' runs build A only
   --pairs <n>       interleaved pairs A B, B A, A B ... (default 5); each run is a fresh browser and the
                     first pair is discarded when there is more than one (--keep-first keeps it)
   --frames <n>      Mode D: route length in frames (default 3600). Mode R: record n frames instead of --seconds
@@ -77,7 +77,7 @@ const STALL_MS = 180000;   // a wait fails only when no frame at all is rendered
 // ---- options ------------------------------------------------------------------------------------------------
 function parseArgs(argv) {
     const o = {
-        mode: 'D', a: '(V2.2) valorant-fps.html', b: '(V2.3) valorant-fps.html', pairs: 5, frames: null, seconds: 60, warm: 300,
+        mode: 'D', a: 'archive/versions/(V2.2) valorant-fps.html', b: 'archive/versions/(V2.3) valorant-fps.html', pairs: 5, frames: null, seconds: 60, warm: 300,
         viewport: { width: 480, height: 270 }, aOpts: {}, bOpts: {}, aPre: {}, bPre: {}, out: null, quick: false, chunk: 60,
         hashEvery: null, seed: 20221, minHealth: 25, trace: false, keepFirst: false, framesGiven: false, pairsGiven: false, noRender: false, preroll: 120, probe: null, resetJs: null,
         keepGoing: false, runDir: null, allowLoad: false, waitIdle: 600, staged: [], gpu: false, headless: false, chromeArgs: []

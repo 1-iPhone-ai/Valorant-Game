@@ -5,7 +5,7 @@
 // test; listening is not verifiable in this environment, so the files are for a person to hear).
 //
 // Usage (from the repository root): NODE_PATH=tests/node_modules node tests/tools/audio-render.js --out <dir>
-//   [--file '(V2.3) valorant-fps.html'] [--only sage.motif.c,omen.ult] [--steps 16]
+//   [--file 'archive/versions/(V2.3) valorant-fps.html'] [--only sage.motif.c,omen.ult] [--steps 16]
 // How: the game boots once (tests/harness.js); a click (the first user gesture) makes the AudioContext and the shared
 // noise and reverb buffers (V23.audio.prebuild). Each sound is then rendered offline: soundFX.ctx is swapped for an
 // OfflineAudioContext at the live sample rate and soundFX._out for a gain on it, so every voice the game builds for

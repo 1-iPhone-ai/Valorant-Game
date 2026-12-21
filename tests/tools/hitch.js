@@ -7,7 +7,7 @@
 // Run from the repository root (it uses tests/harness.js and the tests' node_modules):
 //   NODE_PATH=tests/node_modules node tests/tools/hitch.js --out /tmp/hitch.json
 //   NODE_PATH=tests/node_modules node tests/tools/hitch.js --res --out /tmp/hitch-960.json
-//   NODE_PATH=tests/node_modules node tests/tools/hitch.js --build '(V2.2) valorant-fps.html' --out /tmp/hitch-v22.json
+//   NODE_PATH=tests/node_modules node tests/tools/hitch.js --build 'archive/versions/(V2.2) valorant-fps.html' --out /tmp/hitch-v22.json
 //   ... --only casts,chunk --agents sage --slots c,x       a subset (see --help)
 //   ... --repeat 3                                          every session three times (a hitch that reproduces)
 //
@@ -52,7 +52,7 @@ const SLOTS = ['c', 'q', 'e', 'x'];
 
 const HELP = `V2.3 hitch probes (tests/tools/hitch.js; DESIGN.md 18)
 
-  --build <file>     the build to probe (default '(V2.3) valorant-fps.html'); a path from the cwd or the repository
+  --build <file>     the build to probe (default 'archive/versions/(V2.3) valorant-fps.html'); a path from the cwd or the repository
                      root. A build without the V2.3 namespace (V2.2) runs only the cast, chunk, killcam and showroom-open
                      probes (the baseline): it has none of the other events
   --only <list>      probes to run (default all): ${ALL_PROBES.join(', ')}
@@ -131,7 +131,7 @@ const STALL_MS = 180000;   // a wait fails only when no frame at all is rendered
 // ---- options ------------------------------------------------------------------------------------------------
 function parseArgs(argv) {
     const o = {
-        build: '(V2.3) valorant-fps.html', only: ALL_PROBES.slice(), agents: ['sage', 'omen'], slots: SLOTS.slice(), casts: 'fresh', castInput: 'key', agent: 'sage',
+        build: 'archive/versions/(V2.3) valorant-fps.html', only: ALL_PROBES.slice(), agents: ['sage', 'omen'], slots: SLOTS.slice(), casts: 'fresh', castInput: 'key', agent: 'sage',
         directAgent: false, previewAgents: 'all', interrupts: 30, rounds: 3, tail: 2, baseline: 60, viewport: { width: 480, height: 270 },
         repeat: 1, keepGoing: false, out: null, runDir: null, allowLoad: false, waitIdle: 600, minHealth: 25, seed: 20221, trace: false
     };

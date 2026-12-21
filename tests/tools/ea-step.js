@@ -9,13 +9,13 @@
 // each boot runs --rounds rounds of --calls calls (after 300 warm calls, 3000 before the first) with the game's own loop stopped, and reports
 // microseconds per call (the loop's own bot moves timed apart and taken off); the report gives each build's minimum,
 // lower quartile and median of rounds and B/A, with the machine load.
-// Usage: NODE_PATH=tests/node_modules node tests/tools/ea-step.js [--a '(V2.2) valorant-fps.html'] [--b '(V2.3) valorant-fps.html']
+// Usage: NODE_PATH=tests/node_modules node tests/tools/ea-step.js [--a 'archive/versions/(V2.2) valorant-fps.html'] [--b 'archive/versions/(V2.3) valorant-fps.html']
 //        [--boots 2] [--rounds 5] [--calls 3000] [--bots 6] [--out <file.json>]
 const path = require('path'), fs = require('fs'), os = require('os');
 const REPO = path.resolve(__dirname, '..', '..');
 const { boot, closeBrowser } = require(path.join(REPO, 'tests', 'harness.js'));
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const A = arg('a', '(V2.2) valorant-fps.html'), B = arg('b', '(V2.3) valorant-fps.html');
+const A = arg('a', 'archive/versions/(V2.2) valorant-fps.html'), B = arg('b', 'archive/versions/(V2.3) valorant-fps.html');
 const BOOTS = +arg('boots', 2), ROUNDS = +arg('rounds', 5), CALLS = +arg('calls', 3000), BOTS = +arg('bots', 6);
 const OUT = arg('out', null);
 

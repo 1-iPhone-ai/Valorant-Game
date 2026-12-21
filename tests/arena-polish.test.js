@@ -84,7 +84,7 @@ let ref = null;   // V2.2's facts on Ascent
 let g = null;     // the V2.3 game (one boot for every test below)
 
 test('V2.2 reference: Ascent\'s gameplay facts', { timeout: 300000 }, async () => {
-    const r = await boot({ quality: 'low', file: '(V2.2) valorant-fps.html' });
+    const r = await boot({ quality: 'low', file: 'archive/versions/(V2.2) valorant-fps.html' });
     ref = await r.evaluate(GAMEPLAY_FACTS);
     assert.equal(ref.map, 'ascent');
     assert.ok(ref.pieces > 150 && ref.colliders > 150, JSON.stringify(ref));

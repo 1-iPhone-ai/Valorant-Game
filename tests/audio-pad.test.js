@@ -39,7 +39,7 @@ const { GAME_FILE } = require('./harness');
 
 const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
-const V22 = path.resolve(__dirname, '..', '(V2.2) valorant-fps.html');
+const V22 = path.resolve(__dirname, '..', 'archive/versions/(V2.2) valorant-fps.html');
 const GP = { A: 0, RT: 7, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const LOCK_AT = 360;   // the driven frame LOCK IN is pressed at, in both builds (the D-pad path to it takes less)
 // V2.3 (EP-C, review 1): the agent both sessions inspect (A on its card) and lock in: a card in V2.3's last grid row at

@@ -6,7 +6,7 @@
 // Writes <out>/<map>/<view>-<build>.png and one side-by-side sheet per map, <out>/<map>.png (A left, B right).
 //
 // Usage (from the repository root): NODE_PATH=tests/node_modules node tests/tools/world-shots.js --out <dir>
-//   [--a '(V2.3) valorant-fps.html'] [--b '(V2.4) valorant-fps.html'] [--b none] [--quality high] [--size 640x360]
+//   [--a 'archive/versions/(V2.3) valorant-fps.html'] [--b 'archive/versions/(V2.4) valorant-fps.html'] [--b none] [--quality high] [--size 640x360]
 //   [--dpr 1] [--maps ascent,bind] [--views spawn,aSite] [--atmos daylight] [--js '<code run in each page after boot>']
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
@@ -18,7 +18,7 @@ const args = {};
 for (let i = 2; i < process.argv.length; i++) { const a = process.argv[i]; if (a.startsWith('--')) { const n = process.argv[i + 1]; if (n === undefined || n.startsWith('--')) args[a.slice(2)] = true; else { args[a.slice(2)] = n; i++; } } }
 if (args.help) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 10).join('\n')); process.exit(0); }
 const OUT = path.resolve(args.out || 'world-shots');
-const BUILDS = [args.a || '(V2.3) valorant-fps.html', args.b || '(V2.4) valorant-fps.html'].filter((b) => b !== 'none');
+const BUILDS = [args.a || 'archive/versions/(V2.3) valorant-fps.html', args.b || 'archive/versions/(V2.4) valorant-fps.html'].filter((b) => b !== 'none');
 const DPR = +(args.dpr || 1);
 const [W, H] = String(args.size || '640x360').split('x').map(Number);
 const MAPS = String(args.maps || 'ascent,bind,haven,icebox,lotus,split,skyline').split(',');

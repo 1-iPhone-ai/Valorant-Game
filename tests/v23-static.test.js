@@ -24,9 +24,10 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.html');
-const V22_FILE = '(V2.2) valorant-fps.html';
-// SHA-256 of '(V2.2) valorant-fps.html' as merged on main (b19aacf); used when git history is not available (CI clones
+const FILE = path.resolve(REPO, process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
+const V22_FILE = 'archive/versions/(V2.2) valorant-fps.html';
+const V22_GIT_PATH = '(V2.2) valorant-fps.html';   // where that commit has it (the repository root, before archive/)
+// SHA-256 of V22_FILE as merged on main (b19aacf); used when git history is not available (CI clones
 // one commit)
 const V22_MAIN_COMMIT = 'b19aacf';
 const V22_MAIN_SHA256 = 'bbcf424b4446800711276cc085a192606aa9e1d6d6f57349ee629f6ba6f7d74c';
@@ -837,7 +838,7 @@ test("the V2.2 file is unchanged (SHA-256 equal to main's)", () => {
     const here = crypto.createHash('sha256').update(fs.readFileSync(path.join(REPO, V22_FILE))).digest('hex');
     let main = null;
     try {
-        const buf = execFileSync('git', ['show', `${V22_MAIN_COMMIT}:${V22_FILE}`], { cwd: REPO, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
+        const buf = execFileSync('git', ['show', `${V22_MAIN_COMMIT}:${V22_GIT_PATH}`], { cwd: REPO, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
         main = crypto.createHash('sha256').update(buf).digest('hex');
     } catch (e) { main = null; }   // a shallow clone has no b19aacf: the recorded hash stands in
     if (main) assert.equal(main, V22_MAIN_SHA256, 'the recorded hash is main\'s');

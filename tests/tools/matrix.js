@@ -232,7 +232,7 @@ function main(argv) {
         console.log(lines.slice(0, n < 0 ? lines.length : n).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
         return 0;
     }
-    const game = path.resolve(REPO, o.game || process.env.GAME_FILE || '(V2.3) valorant-fps.html');
+    const game = path.resolve(REPO, o.game || process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
     const src = fs.readFileSync(game, 'utf8');
     const roster = readRoster(src);
     const logs = listLogs(o.inputs).map((f) => readLog(f, fs.readFileSync(f, 'utf8')));

@@ -1259,7 +1259,7 @@ test("a preview that makes the AudioContext builds the reverb too: the next fram
         const [programs, watermark, stalls] = await programState(page);
         return Object.assign({ r0, programs, watermark, stalls, errors: errors.slice() }, r1);
     };
-    const v22 = await run('(V2.2) valorant-fps.html');
+    const v22 = await run('archive/versions/(V2.2) valorant-fps.html');
     const v23 = await run();
     assert.deepEqual([v22.r0.menu, v22.r0.ctx0, v22.r0.hasPreview, v22.ctx], [true, false, false, false], 'V2.2 on the start screen: no context before or after');
     assert.deepEqual([v23.r0.menu, v23.r0.ctx0, v23.r0.ac0, v23.r0.activation], [true, false, 0, true], 'V2.3 on the start screen: no context yet, the page holds a user activation');

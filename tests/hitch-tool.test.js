@@ -308,7 +308,7 @@ test('the session plan: a fresh boot per cast; V2.2 runs the baseline probes onl
     assert.equal(p.sessions.find((s) => s.name === 'killcam boot agent').kind, 'killcam');
     assert.deepEqual(p.sessions.find((s) => s.name === 'showroom').probes, ['open', 'highlights', 'previews', 'interrupted']);
     assert.deepEqual(p.skipped, []);
-    const v22 = hitch.planSessions(hitch.parseArgs(['--build', '(V2.2) valorant-fps.html']), { hasV23: false });
+    const v22 = hitch.planSessions(hitch.parseArgs(['--build', 'archive/versions/(V2.2) valorant-fps.html']), { hasV23: false });
     assert.deepEqual(v22.skipped, ['variant', 'mvp', 'highlights', 'previews', 'interrupted']);
     assert.deepEqual(v22.sessions.map((s) => s.name), ['cast sage.c', 'cast sage.q', 'cast sage.e', 'cast sage.x', 'cast omen.c', 'cast omen.q', 'cast omen.e', 'cast omen.x', 'world', 'killcam boot agent', 'showroom']);
     assert.deepEqual(v22.sessions.find((s) => s.name === 'world').probes, ['chunk', 'killcam']);
@@ -406,9 +406,9 @@ test('the command: refusals exit 2 with one hint; nothing to run on V2.2 is an e
     const unk = run('--frobnicate');
     assert.equal(unk.status, 2);
     assert.equal((unk.stderr.match(/see --help/g) || []).length, 1, unk.stderr);
-    const none = run('--build', '(V2.2) valorant-fps.html', '--only', 'mvp,highlights');
+    const none = run('--build', 'archive/versions/(V2.2) valorant-fps.html', '--only', 'mvp,highlights');
     assert.equal(none.status, 2, none.stdout + none.stderr);
-    assert.match(none.stderr, /no session to run on \(V2\.2\) valorant-fps\.html: mvp, highlights need the V2\.3 namespace/);
+    assert.match(none.stderr, /no session to run on archive\/versions\/\(V2\.2\) valorant-fps\.html: mvp, highlights need the V2\.3 namespace/);
     const dev = run('--out', os.devNull);
     assert.equal(dev.status, 2);
     assert.equal(fs.statSync(os.devNull).isCharacterDevice(), true, os.devNull + ' is still a device');
@@ -718,8 +718,8 @@ test('the report: per-label verdicts over runs, the totals and the exit decision
 
 test('the builds: the V2.3 namespace is found in V2.3, not in V2.2', () => {
     const root = path.resolve(__dirname, '..');
-    assert.equal(hitch.fileInfo(path.join(root, '(V2.3) valorant-fps.html')).hasV23, true);
-    assert.equal(hitch.fileInfo(path.join(root, '(V2.2) valorant-fps.html')).hasV23, false);
+    assert.equal(hitch.fileInfo(path.join(root, 'archive/versions/(V2.3) valorant-fps.html')).hasV23, true);
+    assert.equal(hitch.fileInfo(path.join(root, 'archive/versions/(V2.2) valorant-fps.html')).hasV23, false);
 });
 
 test('no Node test pattern matches the tools (CI runs node --test in tests/)', () => {

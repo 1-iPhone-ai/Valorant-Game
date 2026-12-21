@@ -7,7 +7,7 @@
 // setting differs between a pair. Writes <out>/<tier>/<view>-off.png, -on.png and a side-by-side sheet <out>/<tier>.png.
 //
 // Usage (from the repository root): NODE_PATH=tests/node_modules node tests/tools/arena-shots.js --out <dir>
-//   [--file '(V2.3) valorant-fps.html'] [--dpr 2] [--size 640x360] [--tiers medium,high,competitive] [--views aMain,mid]
+//   [--file 'archive/versions/(V2.3) valorant-fps.html'] [--dpr 2] [--size 640x360] [--tiers medium,high,competitive] [--views aMain,mid]
 // A last pair ('marks', kept unless --views leaves it out) shows a frost and a scorch mark placed through V23.arena.mark in A main.
 const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
@@ -19,7 +19,7 @@ const args = {};
 for (let i = 2; i < process.argv.length; i++) { const a = process.argv[i]; if (a.startsWith('--')) { const n = process.argv[i + 1]; if (n === undefined || n.startsWith('--')) args[a.slice(2)] = true; else { args[a.slice(2)] = n; i++; } } }
 if (args.help) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 11).join('\n')); process.exit(0); }
 const OUT = path.resolve(args.out || 'arena-shots');
-const FILE = path.resolve(REPO, args.file || '(V2.3) valorant-fps.html');
+const FILE = path.resolve(REPO, args.file || 'archive/versions/(V2.3) valorant-fps.html');
 const DPR = +(args.dpr || 2);
 const [W, H] = String(args.size || '640x360').split('x').map(Number);
 const TIERS = String(args.tiers || 'medium,high,competitive').split(',');

@@ -3,7 +3,7 @@
 // does not run; this tool measures a live Match round instead, drawn by the game's own render loop.
 //
 //   NODE_PATH=tests/node_modules node tests/tools/v25-bench.js --out /path/bench25.json [--pairs 3] [--frames 600]
-//       [--quality medium] [--configs "v241:(V2.4.1) valorant-fps.html:-,off:(V2.5) valorant-fps.html:off,on:(V2.5) valorant-fps.html:on"]
+//       [--quality medium] [--configs "v241:archive/versions/(V2.4.1) valorant-fps.html:-,off:archive/versions/(V2.5) valorant-fps.html:off,on:archive/versions/(V2.5) valorant-fps.html:on"]
 //
 // A config is name:file:aiSquad ('-' leaves the setting alone: a build without it). Each run is a fresh page: Ascent,
 // Match, the buy phase cut short, 120 frames to settle, then the wall time of --frames frames. The configs run
@@ -14,7 +14,7 @@ const fs = require('fs');
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const pairs = +arg('pairs', 3), N = +arg('frames', 600), quality = arg('quality', 'medium'), out = arg('out', null);
-const configs = arg('configs', 'v241:(V2.4.1) valorant-fps.html:-,off:(V2.5) valorant-fps.html:off,on:(V2.5) valorant-fps.html:on')
+const configs = arg('configs', 'v241:archive/versions/(V2.4.1) valorant-fps.html:-,off:archive/versions/(V2.5) valorant-fps.html:off,on:archive/versions/(V2.5) valorant-fps.html:on')
     .split(',').map((c) => { const [name, file, squad] = c.split(':'); return { name, file, squad }; });
 
 (async () => {

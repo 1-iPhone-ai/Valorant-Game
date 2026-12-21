@@ -7,13 +7,13 @@
 // switch time. Prints one JSON document.
 //
 // Usage (repository root): NODE_PATH=tests/node_modules node tests/tools/v241-check.js
-//   [--a '(V2.4) valorant-fps.html'] [--b '(V2.4.1) valorant-fps.html'] [--quality high] [--maps ascent,bind]
+//   [--a 'archive/versions/(V2.4) valorant-fps.html'] [--b 'archive/versions/(V2.4.1) valorant-fps.html'] [--quality high] [--maps ascent,bind]
 const path = require('path');
-process.env.GAME_FILE = process.env.GAME_FILE || '(V2.4.1) valorant-fps.html';
+process.env.GAME_FILE = process.env.GAME_FILE || 'archive/versions/(V2.4.1) valorant-fps.html';
 const { boot, closeBrowser } = require(path.resolve(__dirname, '..', 'harness.js'));
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
-const A = args.a || '(V2.4) valorant-fps.html', B = args.b || '(V2.4.1) valorant-fps.html';
+const A = args.a || 'archive/versions/(V2.4) valorant-fps.html', B = args.b || 'archive/versions/(V2.4.1) valorant-fps.html';
 const MAPS = String(args.maps || 'ascent,bind,haven,icebox,lotus,split,skyline').split(',');
 const QUALITY = args.quality || 'high';
 

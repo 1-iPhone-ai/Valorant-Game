@@ -499,7 +499,7 @@ test('OFF: bots move exactly as in V2.1 (same seeded rounds of Wave and Match on
     };
     const maps = ['bind', 'icebox', 'lotus', 'split'];
     const out = {};
-    for (const [label, file] of [['v21', '(V2.1) valorant-fps.html'], ['v22', null]]) {
+    for (const [label, file] of [['v21', 'archive/versions/(V2.1) valorant-fps.html'], ['v22', null]]) {
         const { errors, evaluate } = await boot(file ? { quality: 'low', file } : { quality: 'low' });
         await evaluate(HELPERS);
         await evaluate(RUN);

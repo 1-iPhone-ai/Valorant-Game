@@ -367,7 +367,7 @@ test(`bot identity (${TIER ? TIER + ' content tier' : 'the machine\'s content ti
     // ---- the crosshair preview's practice bot (H27.2): V2.2's strings for red, yellow and purple (read from the reference
     // build), cyan's own, and the canvas pixel inside the bot (clear of the crosshair and the grid) in each mode's fill
     // over the preview's own background (the pixel beside it on the same row) -------------------------------------------
-    const v22 = fs.readFileSync(path.resolve(__dirname, '..', '(V2.2) valorant-fps.html'), 'utf8');
+    const v22 = fs.readFileSync(path.resolve(__dirname, '..', 'archive/versions/(V2.2) valorant-fps.html'), 'utf8');
     const pick = (name) => {
         const m = v22.match(new RegExp('const ' + name + " = hlMode === 'yellow' \\? '([^']+)' : \\(hlMode === 'purple' \\? '([^']+)' : '([^']+)'\\);"));
         return m && { yellow: m[1], purple: m[2], red: m[3] };

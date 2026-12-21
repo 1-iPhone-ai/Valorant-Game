@@ -24,7 +24,7 @@ const OUT = path.resolve(args.out || 'showroom-shots');
 const VIEWS = String(args.views || '1920x1080,1024x600,480x270,390x844').split(',').map((v) => v.split('x').map(Number));
 const AGENTS = String(args.agents || 'sage,omen').split(',');
 const DPR = +(args.dpr || 2);
-const FILE = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.html');
+const FILE = path.resolve(REPO, process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
 
 (async () => {
     fs.mkdirSync(OUT, { recursive: true });

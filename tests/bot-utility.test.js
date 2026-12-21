@@ -15,7 +15,7 @@ after(closeBrowser);
 // scenarios run in the V2.2 build (booted with the harness 'file' option) and in V2.3, and their traces must be equal.
 // The V2.3 build is booted once; the second test goes on in the same page.
 
-const V22 = '(V2.2) valorant-fps.html';
+const V22 = 'archive/versions/(V2.2) valorant-fps.html';
 const TICK = 1000 / 60;
 
 const HELPERS = () => {

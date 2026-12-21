@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
 const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
 const REPO = path.resolve(__dirname, '..', '..');
-const GAME = path.resolve(REPO, process.env.GAME_FILE || '(V2.3) valorant-fps.html');
+const GAME = path.resolve(REPO, process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
 
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {

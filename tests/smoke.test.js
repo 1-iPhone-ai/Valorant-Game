@@ -2,9 +2,13 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
+const fs = require('fs');
 const { boot, closeBrowser, programState, GAME_FILE } = require('./harness');
-// the build under test names its version in its file name, e.g. "(V2.5) valorant-fps.html"
-const VERSION = (/^\((V[\d.]+)\)/.exec(path.basename(GAME_FILE)) || [null, 'V2.4'])[1];
+// the build under test names its version in its file name (archive/versions/) or, for the active build
+// game/valorant-fps.html, in its <title>
+const VERSION = (/^\((V[\d.]+)\)/.exec(path.basename(GAME_FILE))
+    || /<title>[^<]*?\b(V\d+(?:\.\d+)+)/.exec(fs.readFileSync(GAME_FILE, 'utf8'))
+    || [null, 'V2.4'])[1];
 
 after(closeBrowser);
 

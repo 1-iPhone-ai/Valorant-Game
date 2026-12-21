@@ -12,7 +12,7 @@
 // and reports what the arena did in B (marks, pops, lights, signature bursts) so a run that never exercised it shows.
 //
 // Usage (from the repository root): NODE_PATH=tests/node_modules node tests/tools/arena-play.js --out <dir>
-//   [--tiers medium,high] [--frames 1800] [--allow-load] [--file '(V2.3) valorant-fps.html']
+//   [--tiers medium,high] [--frames 1800] [--allow-load] [--file 'archive/versions/(V2.3) valorant-fps.html']
 // Exit code 0 when every tier plays the same game with the same draws; 1 otherwise.
 const path = require('path'), fs = require('fs'), { spawnSync } = require('child_process');
 const REPO = path.resolve(__dirname, '..', '..');
@@ -26,7 +26,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 if (args.help) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 17).join('\n')); process.exit(0); }
 const OUT = path.resolve(args.out || 'arena-play');
-const FILE = args.file || '(V2.3) valorant-fps.html';
+const FILE = args.file || 'archive/versions/(V2.3) valorant-fps.html';
 const TIERS = String(args.tiers || 'medium,high').split(',');
 const FRAMES = +(args.frames || 1800);
 fs.mkdirSync(OUT, { recursive: true });
