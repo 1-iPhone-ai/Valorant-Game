@@ -1,0 +1,26 @@
+# Versioning
+
+Each permanent branch has its own numbers, tags and changelog.
+
+| Branch | Tag | Changelog | Next |
+|---|---|---|---|
+| `main` | `vX.Y.Z` | `CHANGELOG.md` | `v2.8.2` for fixes, `v2.10.0` for features |
+| `graphics` | `graphics-vX.Y.Z` | `docs/branches/graphics/CHANGELOG.md` | see that branch's status |
+| `engine` | `engine-vX.Y.Z` | `docs/branches/engine/CHANGELOG.md` | `engine-v1.0.0` is the baseline |
+
+**Why main skips 2.9:** V2.9, V2.9.1 and V2.9.2 already name builds on the graphics line. `v2.9.x` is kept for the case where that work is approved into main; other mainline features start at 2.10.
+
+## Releasing
+
+1. Make sure the branch's tests pass or every failure is written down in `KNOWN-ISSUES.md`.
+2. Update the version shown in the game (page title, loading screen, menu) if the game changed.
+3. Add the changelog entry and update `STATUS.md`: version, commit, SHA-256 of `game/valorant-fps.html`.
+4. Tag the commit and push the tag: `git tag -a <tag> -m "<summary>"`, then `git push origin <tag>`.
+
+Never move, reuse or delete a published tag. A bad release gets a new, higher number.
+
+`graphics` and `engine` numbers are branch release numbers. The label inside the game file is a separate thing: the graphics baseline, for example, still shows "V2.9.2" on screen.
+
+## Tags from before this scheme
+
+Tags `v1.5.0` to `v2.8.0` were added in December 2026 to existing commits, where each build reached its final form. In those commits the builds sit in the repository root under their `(Vx)` names. V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tag because they were never committed; they are in `archive/versions/`.

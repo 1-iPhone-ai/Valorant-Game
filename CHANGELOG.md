@@ -1,0 +1,75 @@
+# Changelog: main branch
+
+Mainline releases, newest first. Graphics and Engine keep their own changelogs in `docs/branches/<branch>/CHANGELOG.md` on their own branch.
+
+Up to V2.8.1 every build was a separate file; those are frozen in [`archive/versions/`](archive/versions/) under their original names, which is what the entries below refer to. From now on the active build is `game/valorant-fps.html` and releases are Git tags.
+
+## Repository reorganization (2026-12-21, no version change)
+
+- The active build is `game/valorant-fps.html`, byte-identical to V2.8.1.
+- All earlier builds moved, unchanged, to `archive/versions/`; reports moved to `docs/reports/`.
+- V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 added to the archive. They had never been committed.
+- Added branch architecture, agent instructions, per-branch status documents and a CI check of the active build.
+
+## v2.8.1
+
+**V2.8.1 (Advanced CPU & GPU Benchmarking, Hardware Calibration & Diagnostic Accuracy)** is `(V2.8.1) valorant-fps.html`, built from an unchanged copy of `(V2.8) valorant-fps.html`. It adds:
+
+- More accurate diagnostics:
+  - CPU work paired with the frame it produced; stalls kept and counted.
+  - Exact values for long frames, and a fix for a V2.8 histogram bug.
+  - Statistics per context (gameplay, menu, showroom, photo, replay, benchmark).
+  - GPU sample expiry and invalidation, and a full-frame GPU timer.
+  - A pacing breakdown, target-consistency checks, a gated 360 Hz adaptive target and a statistics self-check.
+- A **Benchmark & Calibration Center** in **Settings → 8. System & Performance**:
+  - CPU benchmarks on the real engine (raycasting, collision, pathfinding, scene graph, JS, Web Workers).
+  - Bounded GPU benchmarks that use the GPU timer, or are labelled indirect.
+  - Deterministic gameplay benchmarks, extending V27.bench.
+  - Quick (~25 s), Standard (~3 min) and Extended (~8 min) modes, with progress, ETA and cancel at any time; settings are always restored.
+  - CPU, GPU, gameplay and stability scores with a documented method, and a bottleneck verdict from controlled comparisons.
+  - Calibration profiles with explicit apply and rollback.
+  - Local history, comparison and JSON, CSV or text export.
+
+Nothing runs or changes without the user starting it. Details: [docs/V2.8.1-benchmark-calibration-report.md](docs/reports/V2.8.1-benchmark-calibration-report.md). Tests: `tests/v281-agpe.test.js`.
+
+## v2.8.0
+
+**V2.8 (Hardware Intelligence & Performance Diagnostics)** is `(V2.8) valorant-fps.html`. The file previously uploaded under that name held V2.7.3; it is kept unchanged as `(V2.7.3) valorant-fps.html`, the baseline. V2.8 adds:
+
+- Hardware and capability detection, with every value tagged detected, estimated, manual or unavailable.
+- A Personal PC Profile.
+- Low-overhead rolling performance statistics (lows, percentiles, CPU update and render split, GPU timer where supported, bottleneck estimate).
+- An optional in-game overlay (Off, Minimal, Detailed or Advanced).
+- A **Settings → 8. System & Performance** center with an exportable system report.
+- 165 and 360 FPS caps, and tracking of WebGL context loss and restore.
+
+It changes no graphics setting automatically. Details, measurements and limitations: [docs/V2.8-AGPE-report.md](docs/reports/V2.8-AGPE-report.md). Tests: `tests/v28-agpe.test.js`.
+
+## Earlier releases
+
+Summaries from commit and pull request titles and, for builds that had neither, from the page title inside the file.
+
+| Version | Summary | Source |
+|---|---|---|
+| V2.7.3 | Animation 3.0, QA & Performance Polish | page title |
+| V2.7.2 | Performance & Polish 2.0 | page title; recovered file |
+| V2.7.1 | Animation Fidelity 2.0 | page title; recovered file |
+| V2.7 | Animation, Performance & Gameplay Polish | page title |
+| V2.6.1 | Competitive Ecosystem Refinement | page title; recovered file |
+| V2.6 | Competitive Evolution | page title; recovered file |
+| V2.5.1 | Tactical Intelligence Refinement | page title; recovered file |
+| V2.5 | Tactical Intelligence: 5v5 squad AI | PR #42 |
+| V2.4.1 | World refinement | PR #42 |
+| V2.4 | World & Environment Overhaul | PR #41 |
+| V2.3 | Agent Identity: looks and identity for all 29 agents | PRs #36 to #40 |
+| V2.2 | Ability timers on game time, Enhanced Animations, High Fidelity for every ability | PRs #32 to #35 |
+| V2.1 | Own layouts for Bind, Haven, Icebox, Lotus, Split and Skyline | PRs #29 to #31 |
+| V2.0 | High Fidelity ability effects | PR #28 |
+| V1.9.1 | `AGENT_TUNING` table for the Duelists' ability numbers | PR #27 |
+| V1.9 | HUD layout rework, Ability Names, Classic HUD option | PR #26 |
+| V1.8.1 | Content tier, Bandit ammo and weapon name fixes (in the `(V1.8)` file) | PR #24 |
+| V1.8 | Gunplay depth, real Ascent layout, Ultra Realism tier | PR #23 |
+| V1.7 | Graphics and lighting, controller support, bots, match mode, ranked ladder | PRs #1 to #22 |
+| V1 to V1.5 | Initial uploads | no notes recorded |
+
+There is no V1.6 release: the only file with that number was a renamed copy of V1.5.
