@@ -98397,6 +98397,535 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK WORLD =====
+        // V3.0 Ascension: the persistent circuit. Pure data and simulation, no DOM: four regions of six teams, named
+        // players with ids az_, a fifteen-week season (ten league weeks, regional semi-finals and finals, an
+        // international cup), development, retirement, transfers, new talent, a Hall of Fame, and news written only
+        // from events that happened. Everything repeatable comes from the world seed through V30.rng; background
+        // fixtures use the V26 statistical simulator in batches of at most one week.
+        (function () {
+            const W = V30.world = {};
+            const ROLES = ['DUELIST', 'INITIATOR', 'CONTROLLER', 'SENTINEL'];
+            const SQUAD = ['DUELIST', 'INITIATOR', 'CONTROLLER', 'SENTINEL', 'DUELIST'];
+            const SKILLS = ['aim', 'reaction', 'tracking', 'recoil', 'positioning', 'tactical', 'utility', 'coordination', 'communication', 'economy', 'adaptation', 'consistency', 'objective', 'clutch'];
+            const PERS = ['aggression', 'patience', 'riskTolerance', 'teamOrientation', 'independence', 'positioningDiscipline', 'communicationFreq', 'mechanicalConsistency', 'adaptability', 'utilityPreference', 'clutchComposure'];
+            const MAPS = ['ascent', 'bind', 'haven', 'icebox', 'lotus', 'split', 'skyline'];
+            const STAGES = ['league', 'semi', 'final', 'iq', 'is', 'if'];
+            const LEAGUE_WEEKS = 10, SEASON_WEEKS = 15, FA_TARGET = 44, FA_MAX = 70;
+            // Stats tuple: matches, wins, kills, deaths, assists, plants, defuses, MVPs
+            const M = 0, WIN = 1, K = 2, D = 3, A = 4, PL = 5, DF = 6, MVP = 7;
+            const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+
+            W.ROLES = ROLES; W.SKILLS = SKILLS; W.PERSONALITY = PERS; W.MAPS = MAPS;
+            W.LEAGUE_WEEKS = LEAGUE_WEEKS; W.SEASON_WEEKS = SEASON_WEEKS;
+            W.STATS = { M, WIN, K, D, A, PL, DF, MVP };
+            W.REGIONS = [{ id: 'north', name: 'NORTHGATE' }, { id: 'sun', name: 'SUNREACH' }, { id: 'coast', name: 'IRONCOAST' }, { id: 'verd', name: 'VERDANCE' }];
+            W.EMBLEMS = [['peak', '▲'], ['orbit', '◎'], ['shard', '◆'], ['crown', '♛'], ['bolt', '⚡'], ['eye', '◉'], ['star', '✦'], ['anvil', '⬢'], ['wave', '≋'], ['fang', '⋀'], ['delta', '△'], ['leaf', '❖']].map(([id, glyph]) => ({ id, glyph, name: id.toUpperCase() }));
+            W.COLORS = ['#38f6ff', '#ff4655', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#3b82f6', '#eab308', '#ea580c', '#e2e8f0', '#10b981'];
+            W.DIFFICULTY = { rookie: 1050, pro: 1450, elite: 1900 };
+            const EXTRA_TEAMS = [
+                ['hal', 'HAL', 'HALCYON RELAY', '#7dd3fc', '#0369a1'], ['mrd', 'MRD', 'MERIDIAN ARC', '#fca5a5', '#b91c1c'],
+                ['gls', 'GLS', 'GLASSFALL', '#d9f99d', '#4d7c0f'], ['tdb', 'TDB', 'TIDEBREAKERS', '#67e8f9', '#0e7490'],
+                ['emb', 'EMB', 'EMBERLINE', '#fdba74', '#c2410c'], ['nwu', 'NWU', 'NORTHWIND UNIT', '#c7d2fe', '#4338ca'],
+                ['vrg', 'VRG', 'VERGE COLLECTIVE', '#f0abfc', '#a21caf'], ['llc', 'LLC', 'LOWLIGHT CREW', '#a3a3a3', '#404040']
+            ].map(([id, tag, name, color, accent]) => ({ id, tag, name, color, accent, strat: 'default', favMaps: [] }));
+
+            const rngFor = (...parts) => V30.rng(V30.hash(parts.join('|')) || 1);
+            W.rngFor = rngFor;
+            const zeros = () => [0, 0, 0, 0, 0, 0, 0, 0];
+            const shuffle = (arr, rng) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; };
+            const skillAvg = (p) => p.sk.reduce((s, v) => s + v, 0) / p.sk.length / 1000;
+            const baseSkillOf = (mmr) => clamp((mmr - 320) / 2250, 0.08, 0.96);
+
+            W.index = (world) => {
+                const players = new Map(), teams = new Map();
+                for (const p of world.players) players.set(p.id, p);
+                for (const t of world.teams) teams.set(t.id, t);
+                return { players, teams };
+            };
+            W.teamOf = (world, id) => world.teams.find((t) => t.id === id) || null;
+            W.playerOf = (world, id) => world.players.find((p) => p.id === id) || null;
+            W.teamStrength = (world, team, idx) => {
+                const I = idx || W.index(world);
+                return team.st.reduce((s, id) => s + (I.players.get(id) ? I.players.get(id).mmr : 0), 0) / Math.max(1, team.st.length);
+            };
+            W.wage = (p) => Math.max(200, Math.round((200 + Math.max(0, p.mmr - 900) * 1.2) / 50) * 50);
+            W.stageName = (st) => ({ league: 'LEAGUE', semi: 'REGIONAL SEMI-FINAL', final: 'REGIONAL FINAL', iq: 'CUP QUARTER-FINAL', is: 'CUP SEMI-FINAL', if: 'ASCENSION CUP FINAL' })[st] || String(st).toUpperCase();
+
+            W.news = (world, kind, text, refs) => {
+                world.news.unshift({ s: world.season, w: world.week, k: kind, t: String(text).slice(0, 160), r: (refs || []).slice(0, 4) });
+                if (world.news.length > 120) world.news.length = 120;
+            };
+
+            // ---- Players ---------------------------------------------------------------------------------------
+            // A generated V26 player in the compact stored form (skills and personality as thousandths)
+            function compact(g, id, mmr, age, pot, born) {
+                const shift = baseSkillOf(mmr) - baseSkillOf(g.mmr);
+                return {
+                    id, n: g.name, ic: g.icon, role: g.primaryRole, ag: g.preferredAgents.slice(0, 3), ag2: g.secondaryAgents.slice(0, 2), fm: g.favMap,
+                    sk: SKILLS.map((k) => Math.round(clamp(g.skills[k] + shift, 0.06, 0.98) * 1000)),
+                    pe: PERS.map((k) => Math.round(clamp(g.personality[k], 0, 1) * 1000)),
+                    mmr: Math.round(mmr), rd: Math.round(g.rd), fo: Math.round(g.form * 1000), age, pot: Math.round(clamp(pot, 0.1, 0.98) * 1000),
+                    tid: null, s: zeros(), c: zeros(), ti: 0, it: 0, born
+                };
+            }
+            const nextPlayerId = (world) => 'az_' + String(world.nextId++).padStart(4, '0');
+            // Rookies: a fresh batch from the V26 generator, names kept unique in the world
+            W.newTalent = (world, count, tag) => {
+                const pop = V26.competitive.generatePopulation(100, V30.hash(`${world.seed}|${world.season}|${tag || 'rookie'}|${world.nextId}`));
+                const rng = rngFor(world.seed, 'talent', world.season, world.nextId);
+                const names = new Set(world.players.map((p) => p.n));
+                const base = W.DIFFICULTY[world.difficulty] || 1050;
+                const out = [];
+                for (let i = 0; i < count && i < pop.players.length; i++) {
+                    const g = pop.players[i];
+                    const mmr = clamp(base - 260 + rng.next() * 260, 400, 2400);
+                    const p = compact(g, nextPlayerId(world), mmr, rng.int(16, 19), baseSkillOf(mmr) + 0.06 + rng.next() * 0.22, world.season);
+                    let n = p.n;
+                    for (let k = 2; names.has(n); k++) n = p.n + k;
+                    p.n = n; names.add(n);
+                    world.players.push(p);
+                    out.push(p);
+                }
+                return out;
+            };
+
+            // The V26 shape the match, the matchmaker-like helpers and the simulator read (a fresh copy every time)
+            W.toMatchPlayer = (p) => {
+                const skills = {}, personality = {}, mastery = {};
+                SKILLS.forEach((k, i) => { skills[k] = p.sk[i] / 1000; });
+                PERS.forEach((k, i) => { personality[k] = p.pe[i] / 1000; });
+                p.ag.forEach((a, i) => { mastery[a] = { matches: 10, wins: 5, xp: 400, prof: +(1.02 + (2 - i) * 0.025).toFixed(3) }; });
+                p.ag2.forEach((a) => { if (!mastery[a]) mastery[a] = { matches: 3, wins: 1, xp: 100, prof: 0.98 }; });
+                const step = V26.competitive.mmrToStep(p.mmr);
+                const sb = V26.competitive.makeStatsBlock(), cb = V26.competitive.makeStatsBlock();
+                cb.matches = p.c[M];   // the rating engine develops by match count
+                return {
+                    id: p.id, name: p.n, icon: p.ic, isAI: !p.human, mmr: p.mmr, rd: p.rd, step, rr: 50, peakStep: step,
+                    primaryRole: p.role, preferredAgents: p.ag.slice(), secondaryAgents: p.ag2.slice(), agentMastery: mastery, favMap: p.fm,
+                    personality, skills, careerStage: p.age <= 21 ? 'rising' : (p.age <= 27 ? 'prime' : (p.age <= 31 ? 'veteran' : 'plateau')),
+                    form: p.fo / 1000, orgId: p.tid, seasonStats: sb, careerStats: cb, recentMatches: [], rankHistory: [],
+                    vsHuman: { together: 0, against: 0, sharedWins: 0, sharedLosses: 0, humanWins: 0, aiWins: 0, lastMetAt: 0 },
+                    tournamentsWon: p.ti + p.it, lastMatchTick: -999
+                };
+            };
+            // What a played or simulated match changes on a stored player: rating, form, developed skills
+            W.fromMatchPlayer = (p, m) => {
+                p.mmr = Math.round(clamp(m.mmr, 300, 2680));
+                p.rd = Math.round(clamp(m.rd, 30, 240));
+                p.fo = Math.round(clamp(m.form, 0.85, 1.15) * 1000);
+                SKILLS.forEach((k, i) => { p.sk[i] = Math.round(clamp(m.skills[k], 0.05, 0.98) * 1000); });
+            };
+            // line: { win, kills, deaths, assists, plants, defuses }
+            W.addStats = (p, line) => {
+                for (const s of [p.s, p.c]) {
+                    s[M]++; if (line.win) s[WIN]++;
+                    s[K] += Math.max(0, line.kills | 0); s[D] += Math.max(0, line.deaths | 0); s[A] += Math.max(0, line.assists | 0);
+                    s[PL] += Math.max(0, line.plants | 0); s[DF] += Math.max(0, line.defuses | 0);
+                }
+            };
+
+            // ---- World creation --------------------------------------------------------------------------------
+            // opts: { seed, difficulty: 'rookie'|'pro'|'elite', org: {name, tag, color, accent, emblem, region} }
+            W.create = (opts) => {
+                const seed = (opts.seed >>> 0) || 1;
+                const difficulty = W.DIFFICULTY[opts.difficulty] ? opts.difficulty : 'rookie';
+                const base = W.DIFFICULTY[difficulty];
+                const rng = rngFor(seed, 'world');
+                const pop = V26.competitive.generatePopulation(250, seed);
+                const teamCount = W.REGIONS.length * 6, need = teamCount * 6 + FA_TARGET;
+                const pool = pop.players.slice().sort((a, b) => b.mmr - a.mmr || (a.id < b.id ? -1 : 1)).slice(0, need);
+                // Rank order kept, but spread around the chosen level: the circuit is a professional league, not a ladder
+                const rankOf = new Map(pool.map((g, i) => [g.id, 1 - i / Math.max(1, pool.length - 1)]));
+                const world = {
+                    seed, difficulty, season: 1, week: 1, phase: 'league', regions: W.REGIONS.map((r) => r.id),
+                    teams: [], players: [], fixtures: [], news: [], records: [], hof: [], nextId: 1
+                };
+                const used = new Set();
+                const take = (role) => {
+                    const g = pool.find((x) => !used.has(x.id) && (!role || x.primaryRole === role)) || pool.find((x) => !used.has(x.id));
+                    used.add(g.id);
+                    const pct = rankOf.get(g.id);
+                    const mmr = clamp(base - 270 + pct * 540 + rng.gauss() * 25, 400, 2500);
+                    const age = rng.int(17, 30);
+                    const p = compact(g, nextPlayerId(world), mmr, age, baseSkillOf(mmr) + (age < 22 ? 0.05 + rng.next() * 0.18 : rng.next() * 0.05), 1);
+                    world.players.push(p);
+                    return p;
+                };
+                const templates = shuffle(V26.competitive.ORG_TEMPLATES.concat(EXTRA_TEAMS).slice(0, teamCount), rng);
+                templates.forEach((t, i) => {
+                    world.teams.push({
+                        id: 'az_t_' + t.id.replace(/^org_/, ''), tag: t.tag, name: t.name, color: t.color, accent: t.accent,
+                        emblem: W.EMBLEMS[i % W.EMBLEMS.length].id, region: W.REGIONS[i % W.REGIONS.length].id,
+                        strat: t.strat, favMaps: (t.favMaps || []).slice(0, 2), st: [], bn: [], chem: 1, tg: rng.int(6, 30), titles: 0, intl: 0
+                    });
+                });
+                // Stronger players to the first tiers of every region, one squad role at a time
+                for (let tier = 0; tier < 6; tier++) {
+                    const row = shuffle(world.teams.slice(tier * W.REGIONS.length, (tier + 1) * W.REGIONS.length), rng);
+                    for (const role of SQUAD) for (const team of row) { const p = take(role); p.tid = team.id; team.st.push(p.id); }
+                }
+                for (const team of world.teams) { const p = take(SQUAD[rng.int(0, 4)]); p.tid = team.id; team.bn.push(p.id); }
+                for (let i = 0; i < FA_TARGET; i++) take(ROLES[i % 4]);
+                if (opts.org) foundOrg(world, opts.org);
+                const I = W.index(world);
+                for (const t of world.teams) t.chem = chemistry(world, t, I);
+                W.schedule(world);
+                W.news(world, 'circuit', `A new circuit season opens with ${world.teams.length} teams in ${W.REGIONS.length} regions.`);
+                return world;
+            };
+            // The user's organisation takes the place of the weakest team in its region and keeps that squad
+            function foundOrg(world, org) {
+                const region = world.regions.includes(org.region) ? org.region : world.regions[0];
+                const I = W.index(world);
+                const weakest = world.teams.filter((t) => t.region === region).sort((a, b) => W.teamStrength(world, a, I) - W.teamStrength(world, b, I))[0];
+                const oldId = weakest.id;
+                Object.assign(weakest, { id: 'az_t_org', tag: org.tag, name: org.name, color: org.color, accent: org.accent, emblem: org.emblem, user: true, titles: 0, intl: 0, tg: 0 });
+                for (const p of world.players) if (p.tid === oldId) p.tid = 'az_t_org';
+            }
+
+            // Bounded team chemistry, as V26 computes it (affects coordination and communication only)
+            function chemistry(world, team, idx) {
+                const members = team.st.map((id) => idx.players.get(id)).filter(Boolean).map(W.toMatchPlayer);
+                const byId = {};
+                for (const m of members) byId[m.id] = m;
+                return V26.competitive.computeTeamChemistry({ rosterIds: team.st, matchesTogether: team.tg }, byId);
+            }
+            W.chemistry = chemistry;
+
+            // ---- Calendar --------------------------------------------------------------------------------------
+            const fixture = (world, week, st, region, i, a, b, rng) => ({
+                id: `f_s${world.season}_w${week}_${region || 'intl'}${i}`, s: world.season, w: week, st, r: region || null,
+                a, b, map: MAPS[rng.int(0, MAPS.length - 1)], done: false
+            });
+            // Ten league weeks: a double round robin per region (circle method, home and away swapped in the return half)
+            W.schedule = (world) => {
+                const rng = rngFor(world.seed, 'schedule', world.season);
+                const list = [];
+                for (const region of world.regions) {
+                    const ids = shuffle(world.teams.filter((t) => t.region === region).map((t) => t.id), rng);
+                    const n = ids.length, rot = ids.slice();
+                    const rounds = [];
+                    for (let r = 0; r < n - 1; r++) {
+                        const pairs = [];
+                        for (let i = 0; i < n / 2; i++) { const x = rot[i], y = rot[n - 1 - i]; pairs.push((r + i) % 2 ? [y, x] : [x, y]); }
+                        rounds.push(pairs);
+                        rot.splice(1, 0, rot.pop());
+                    }
+                    for (let w = 0; w < LEAGUE_WEEKS; w++) {
+                        const back = w >= rounds.length;
+                        rounds[w % rounds.length].forEach(([x, y], i) => list.push(fixture(world, w + 1, 'league', region, i, back ? y : x, back ? x : y, rng)));
+                    }
+                }
+                world.fixtures = list;
+                world.week = 1;
+                world.phase = 'league';
+            };
+
+            W.weekFixtures = (world, week) => world.fixtures.filter((f) => f.w === (week || world.week));
+            W.winner = (f) => (f && f.done ? (f.sa > f.sb ? f.a : f.b) : null);
+            const loser = (f) => (f && f.done ? (f.sa > f.sb ? f.b : f.a) : null);
+
+            // [{ tid, w, l, rw, rl, pts }] for one region's league, best first; ties: round difference, head to head, seed
+            W.standings = (world, region) => {
+                const rows = new Map(world.teams.filter((t) => t.region === region).map((t) => [t.id, { tid: t.id, w: 0, l: 0, rw: 0, rl: 0, pts: 0 }]));
+                const h2h = {};
+                for (const f of world.fixtures) {
+                    if (f.st !== 'league' || !f.done || f.r !== region) continue;
+                    const a = rows.get(f.a), b = rows.get(f.b);
+                    if (!a || !b) continue;
+                    a.rw += f.sa; a.rl += f.sb; b.rw += f.sb; b.rl += f.sa;
+                    const win = f.sa > f.sb ? a : b, lose = win === a ? b : a;
+                    win.w++; win.pts += 3; lose.l++;
+                    h2h[win.tid + '>' + lose.tid] = (h2h[win.tid + '>' + lose.tid] || 0) + 1;
+                }
+                const tie = (x) => V30.hash(`${world.seed}|${world.season}|${x.tid}`);
+                return Array.from(rows.values()).sort((a, b) => (b.pts - a.pts) || ((b.rw - b.rl) - (a.rw - a.rl))
+                    || ((h2h[b.tid + '>' + a.tid] || 0) - (h2h[a.tid + '>' + b.tid] || 0)) || (tie(a) - tie(b)));
+            };
+
+            // ---- Results ----------------------------------------------------------------------------------------
+            // The single place a fixture becomes final (played or simulated)
+            W.recordFixture = (world, f, sa, sb, mvpId) => {
+                if (!f || f.done) return false;
+                sa = clamp(sa | 0, 0, 99); sb = clamp(sb | 0, 0, 99);
+                if (sa === sb) sa = Math.min(99, sa + 1);   // a fixture always has a winner; a tie goes to the home side
+                f.done = true; f.sa = sa; f.sb = sb;
+                if (mvpId) f.mvp = mvpId;
+                const I = W.index(world);
+                const winner = I.teams.get(sa > sb ? f.a : f.b);
+                for (const tid of [f.a, f.b]) { const t = I.teams.get(tid); if (t) { t.tg = Math.min(500, t.tg + 1); t.chem = chemistry(world, t, I); } }
+                if (mvpId && I.players.get(mvpId)) { I.players.get(mvpId).s[MVP]++; I.players.get(mvpId).c[MVP]++; }
+                if (winner && (f.st === 'final' || f.st === 'if')) {
+                    const intl = f.st === 'if';
+                    if (intl) winner.intl++; else winner.titles++;
+                    for (const id of winner.st) { const p = I.players.get(id); if (p) { if (intl) p.it++; else p.ti++; } }
+                    W.news(world, 'title', intl ? `${winner.name} win the Ascension Cup.` : `${winner.name} are ${W.REGIONS.find((r) => r.id === winner.region).name} champions.`, [winner.id, f.id]);
+                }
+                return true;
+            };
+
+            // One background fixture on the V26 statistical simulator, seeded by the world and the fixture
+            W.simFixture = (world, f, opts) => {
+                if (!f || f.done) return null;
+                const I = W.index(world);
+                const ta = I.teams.get(f.a), tb = I.teams.get(f.b);
+                const pa = ta.st.map((id) => I.players.get(id)), pb = tb.st.map((id) => I.players.get(id));
+                const ca = pa.map(W.toMatchPlayer), cb = pb.map(W.toMatchPlayer);
+                const rng = rngFor(world.seed, 'sim', f.id);
+                const winTarget = (opts && opts.winTarget) || 7;
+                const res = V26.competitive.simulateSingleAbstractMatch(ca, cb, f.map, rng, { chemA: ta.chem, chemB: tb.chem, winTarget, winByTwo: false, external: true });
+                let best = null, bestScore = -1e9;
+                [pa, pb].forEach((list, side) => list.forEach((p, i) => {
+                    const m = (side ? cb : ca)[i], c = m.careerStats;
+                    W.fromMatchPlayer(p, m);
+                    const win = side ? !res.aWon : res.aWon;
+                    W.addStats(p, { win, kills: c.kills, deaths: c.deaths, assists: c.assists, plants: c.plants, defuses: c.defuses });
+                    const score = c.kills + c.assists * 0.6 - c.deaths * 0.4 + (win ? 3 : 0);
+                    if (score > bestScore) { bestScore = score; best = p.id; }
+                }));
+                W.recordFixture(world, f, res.sA, res.sB, best);
+                return res;
+            };
+
+            // Simulates the current week except the fixtures in opts.hold (the user's own): at most one week a call
+            W.playWeek = (world, opts) => {
+                const hold = (opts && opts.hold) || [];
+                let n = 0;
+                for (const f of W.weekFixtures(world)) if (!f.done && !hold.includes(f.id)) { W.simFixture(world, f, opts); n++; }
+                return n;
+            };
+
+            // Closes a finished week: the next round of the bracket, or the offseason after the cup final
+            W.endWeek = (world) => {
+                if (world.phase === 'offseason') return false;
+                const done = W.weekFixtures(world);
+                if (done.some((f) => !f.done)) return false;
+                const w = world.week;
+                const rng = rngFor(world.seed, 'bracket', world.season, w);
+                if (w === LEAGUE_WEEKS) {
+                    for (const region of world.regions) {
+                        const t = W.standings(world, region);
+                        world.fixtures.push(fixture(world, w + 1, 'semi', region, 0, t[0].tid, t[3].tid, rng), fixture(world, w + 1, 'semi', region, 1, t[1].tid, t[2].tid, rng));
+                    }
+                } else if (w === 11) {
+                    for (const region of world.regions) {
+                        const semis = done.filter((f) => f.r === region);
+                        world.fixtures.push(fixture(world, w + 1, 'final', region, 0, W.winner(semis[0]), W.winner(semis[1]), rng));
+                    }
+                } else if (w === 12) {
+                    // Champions against another region's runner-up, so a region cannot meet itself before the final
+                    const c = world.regions.map((r) => W.winner(done.find((f) => f.r === r))), ru = world.regions.map((r) => loser(done.find((f) => f.r === r)));
+                    [[c[0], ru[1]], [c[2], ru[3]], [c[1], ru[0]], [c[3], ru[2]]].forEach(([a, b], i) => world.fixtures.push(fixture(world, w + 1, 'iq', null, i, a, b, rng)));
+                    W.news(world, 'qualify', 'The eight qualifiers for the Ascension Cup are confirmed.');
+                } else if (w === 13) {
+                    world.fixtures.push(fixture(world, w + 1, 'is', null, 0, W.winner(done[0]), W.winner(done[1]), rng), fixture(world, w + 1, 'is', null, 1, W.winner(done[2]), W.winner(done[3]), rng));
+                } else if (w === 14) {
+                    world.fixtures.push(fixture(world, w + 1, 'if', null, 0, W.winner(done[0]), W.winner(done[1]), rng));
+                } else if (w >= SEASON_WEEKS) {
+                    world.phase = 'offseason';
+                    return true;
+                }
+                world.week = w + 1;
+                world.phase = world.week <= LEAGUE_WEEKS ? 'league' : (world.week <= 12 ? 'playoffs' : 'international');
+                return true;
+            };
+
+            // ---- Offseason: records, development, retirement, transfers, new talent ----------------------------
+            function develop(p, rng) {
+                const a = p.age;
+                let d = a <= 20 ? 0.02 : (a <= 23 ? 0.01 : (a <= 26 ? 0.003 : (a <= 29 ? -0.004 : -0.018)));
+                if (a <= 23) d += clamp(p.pot / 1000 - skillAvg(p), 0, 0.2) * 0.15;
+                p.sk = p.sk.map((v) => Math.round(clamp(v / 1000 + d + rng.gauss() * 0.012, 0.05, 0.98) * 1000));
+                p.mmr = Math.round(clamp(p.mmr + d * 1100 + rng.gauss() * 18, 300, 2600));
+                p.rd = Math.round(clamp(p.rd * 1.15, 40, 140));
+            }
+            const notable = (p) => (p.c[M] >= 30 && (p.ti + p.it >= 2 || p.it >= 1 || p.c[MVP] >= 6)) || p.c[MVP] >= 14;
+            W.removeFromTeams = (world, id) => {
+                for (const t of world.teams) {
+                    let i = t.st.indexOf(id); if (i >= 0) t.st.splice(i, 1);
+                    i = t.bn.indexOf(id); if (i >= 0) t.bn.splice(i, 1);
+                }
+                const p = W.playerOf(world, id);
+                if (p) p.tid = null;
+            };
+            W.hallEntry = (world, p, teamName) => {
+                world.hof.unshift({ id: p.id, n: p.n, role: p.role, team: teamName || '', s: world.season, age: p.age, m: p.c[M], w: p.c[WIN], k: p.c[K], mvp: p.c[MVP], ti: p.ti, it: p.it, human: !!p.human });
+                if (world.hof.length > 100) {   // the user's own entries are never the ones pushed out
+                    const i = world.hof.map((h) => !h.human).lastIndexOf(true);
+                    world.hof.splice(i >= 0 ? i : 100, 1);
+                }
+            };
+            function retire(world, p) {
+                const t = p.tid ? W.teamOf(world, p.tid) : null;
+                if (notable(p)) { W.hallEntry(world, p, t && t.name); W.news(world, 'hof', `${p.n} retires into the Hall of Fame.`, [p.id]); }
+                else if (t) W.news(world, 'retire', `${p.n} (${t.tag}) retires at ${p.age}.`, [t.id]);
+                W.removeFromTeams(world, p.id);
+                world.players.splice(world.players.indexOf(p), 1);
+            }
+            W.freeAgents = (world) => world.players.filter((p) => !p.tid && !p.human);
+            const bestFree = (world, role) => W.freeAgents(world).filter((p) => !role || p.role === role).sort((a, b) => b.mmr - a.mmr || (a.id < b.id ? -1 : 1))[0] || null;
+            // Every team has five starters (and at most three on the bench): promote, sign a free agent, or a rookie
+            W.fillRosters = (world) => {
+                for (const t of world.teams) {
+                    const I = W.index(world);
+                    while (t.st.length < 5) {
+                        const have = t.st.map((id) => I.players.get(id).role);
+                        const want = SQUAD.slice();
+                        for (const r of have) { const i = want.indexOf(r); if (i >= 0) want.splice(i, 1); }
+                        const role = want[0] || null;
+                        const bench = t.bn.map((id) => I.players.get(id)).filter((p) => !p.human).sort((a, b) => (b.role === role) - (a.role === role) || b.mmr - a.mmr)[0];
+                        if (bench) { t.bn.splice(t.bn.indexOf(bench.id), 1); t.st.push(bench.id); continue; }
+                        const fa = bestFree(world, role) || bestFree(world) || W.newTalent(world, 1, 'fill')[0];
+                        fa.tid = t.id; I.players.set(fa.id, fa); t.st.push(fa.id);
+                        if (t.user) W.news(world, 'signing', `${fa.n} joins ${t.name} to fill the roster.`, [t.id]);
+                    }
+                    while (t.bn.length > 3) {
+                        const out = t.bn.map((id) => I.players.get(id)).filter((p) => !p.human).sort((a, b) => a.mmr - b.mmr)[0];
+                        t.bn.splice(t.bn.indexOf(out.id), 1); out.tid = null;
+                    }
+                }
+            };
+            // Swaps one roster spot; the leaving player becomes a free agent
+            W.replaceStarter = (world, team, outId, inP) => {
+                const i = team.st.indexOf(outId);
+                if (i < 0) return false;
+                const out = W.playerOf(world, outId);
+                W.removeFromTeams(world, inP.id);
+                team.st[i] = inP.id; inP.tid = team.id;
+                if (out) out.tid = null;
+                return true;
+            };
+            function transfers(world) {
+                const rng = rngFor(world.seed, 'transfers', world.season);
+                let moves = 0;
+                const I = W.index(world);
+                const ranked = world.teams.filter((t) => !t.user).sort((a, b) => W.teamStrength(world, a, I) - W.teamStrength(world, b, I));
+                for (const t of ranked) {   // weakest first: sign a clearly better free agent for the weakest spot
+                    if (rng.next() > 0.45) continue;
+                    const weak = t.st.map((id) => W.playerOf(world, id)).filter((p) => p && !p.human).sort((a, b) => a.mmr - b.mmr)[0];
+                    const fa = weak && bestFree(world, weak.role);
+                    if (!fa || fa.mmr < weak.mmr + 40) continue;
+                    W.replaceStarter(world, t, weak.id, fa);
+                    W.news(world, 'transfer', `${t.name} sign ${fa.n} and release ${weak.n}.`, [t.id]);
+                    moves++;
+                }
+                for (let k = 0; k < 3; k++) {   // a few moves up the table: a strong side swaps with a weaker one
+                    const buyer = ranked[ranked.length - 1 - rng.int(0, 5)], seller = ranked[rng.int(0, 9)];
+                    if (!buyer || !seller || buyer === seller) continue;
+                    const theirs = seller.st.map((id) => W.playerOf(world, id)).filter((p) => p && !p.human).sort((a, b) => b.mmr - a.mmr)[0];
+                    const mine = theirs && buyer.st.map((id) => W.playerOf(world, id)).filter((p) => p && !p.human && p.role === theirs.role).sort((a, b) => a.mmr - b.mmr)[0];
+                    if (!mine || theirs.mmr < mine.mmr + 70) continue;
+                    const bi = buyer.st.indexOf(mine.id), si = seller.st.indexOf(theirs.id);
+                    buyer.st[bi] = theirs.id; seller.st[si] = mine.id;
+                    theirs.tid = buyer.id; mine.tid = seller.id;
+                    W.news(world, 'transfer', `${theirs.n} moves from ${seller.name} to ${buyer.name}; ${mine.n} goes the other way.`, [buyer.id, seller.id]);
+                    moves++;
+                }
+                return moves;
+            }
+
+            // Ends the season and builds the next one. Returns the compact season record.
+            W.offseason = (world) => {
+                const rng = rngFor(world.seed, 'offseason', world.season);
+                const final = (region) => world.fixtures.find((f) => f.st === 'final' && f.r === region);
+                const cup = world.fixtures.find((f) => f.st === 'if');
+                const rec = { s: world.season, champ: {}, intl: W.winner(cup), ru: loser(cup), tables: {}, mvp: null, ret: [], moves: 0, new: 0 };
+                for (const region of world.regions) {
+                    rec.champ[region] = W.winner(final(region));
+                    rec.tables[region] = W.standings(world, region).map((r) => [r.tid, r.w, r.l, r.rw - r.rl]);
+                }
+                const rating = (p) => (p.s[K] + 0.7 * p.s[A] - 0.5 * p.s[D]) / Math.max(1, p.s[M]) + p.s[WIN] / Math.max(1, p.s[M]) * 3 + p.s[MVP] * 0.5;
+                const mvp = world.players.filter((p) => p.s[M] >= 6).sort((a, b) => rating(b) - rating(a) || (a.id < b.id ? -1 : 1))[0];
+                if (mvp) { rec.mvp = { id: mvp.id, n: mvp.n, tid: mvp.tid }; W.news(world, 'award', `${mvp.n} is named season ${world.season} MVP.`, [mvp.id]); }
+                for (const p of world.players.slice()) {
+                    p.age = Math.min(60, p.age + 1);
+                    p.s = zeros();
+                    if (p.human) continue;
+                    develop(p, rng);
+                    const chance = p.age >= 36 ? 1 : (p.age >= 30 ? (p.age - 29) * 0.14 : (!p.tid && p.age >= 28 ? 0.3 : 0));
+                    if (chance && rng.next() < chance) { rec.ret.push(p.n); retire(world, p); }
+                }
+                rec.ret = rec.ret.slice(0, 8);
+                W.fillRosters(world);
+                rec.moves = transfers(world);
+                const before = W.freeAgents(world).length;
+                rec.new = W.newTalent(world, Math.max(6, FA_TARGET - before)).length;
+                const spare = W.freeAgents(world).sort((a, b) => b.mmr - a.mmr || (a.id < b.id ? -1 : 1)).slice(FA_MAX);
+                for (const p of spare) { if (notable(p)) W.hallEntry(world, p, ''); world.players.splice(world.players.indexOf(p), 1); }
+                W.fillRosters(world);
+                const I = W.index(world);
+                for (const t of world.teams) t.chem = chemistry(world, t, I);
+                world.records.push(rec);
+                if (world.records.length > 30) world.records.shift();
+                world.season++;
+                W.schedule(world);
+                return rec;
+            };
+
+            // Headless: simulate n whole seasons (every fixture), one week at a time
+            W.simulateSeasons = (world, n, opts) => {
+                const records = [];
+                for (let s = 0; s < n; s++) {
+                    for (let guard = 0; guard < 40 && world.phase !== 'offseason'; guard++) { W.playWeek(world, opts); W.endWeek(world); }
+                    records.push(W.offseason(world));
+                }
+                return records;
+            };
+
+            // ---- Structural validation (ids unique, references resolve, numbers in bounds) ---------------------
+            W.validate = (world, errs) => {
+                const bad = (m) => { if (errs.length < 40) errs.push(m); };
+                const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+                const str = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+                if (!world || typeof world !== 'object') { bad('world missing'); return errs; }
+                if (!int(world.seed, 0, 4294967295) || !int(world.season, 1, 9999) || !int(world.week, 1, SEASON_WEEKS)) bad('world calendar out of range');
+                if (!['league', 'playoffs', 'international', 'offseason'].includes(world.phase)) bad('world phase unknown');
+                for (const k of ['regions', 'teams', 'players', 'fixtures', 'news', 'records', 'hof']) if (!Array.isArray(world[k])) { bad('world.' + k + ' is not a list'); return errs; }
+                if (world.teams.length > 40 || world.players.length > 400 || world.fixtures.length > 200 || world.news.length > 120 || world.records.length > 30 || world.hof.length > 100) bad('world list over its bound');
+                if (!int(world.nextId, 1, 999999)) bad('world.nextId out of range');
+                const players = new Map(), teams = new Map();
+                for (const p of world.players) {
+                    if (!p || !/^az_(\d{4,6}|you)$/.test(p.id)) { bad('bad player id'); continue; }
+                    if (players.has(p.id)) bad('duplicate player ' + p.id);
+                    players.set(p.id, p);
+                    if (!str(p.n, 32) || !ROLES.includes(p.role)) bad('player ' + p.id + ' name or role');
+                    if (!Array.isArray(p.ag) || !p.ag.length || !Array.isArray(p.ag2)) bad('player ' + p.id + ' agents');
+                    if (!Array.isArray(p.sk) || p.sk.length !== SKILLS.length || !p.sk.every((v) => int(v, 0, 1000))) bad('player ' + p.id + ' skills');
+                    if (!Array.isArray(p.pe) || p.pe.length !== PERS.length || !p.pe.every((v) => int(v, 0, 1000))) bad('player ' + p.id + ' personality');
+                    if (!int(p.mmr, 200, 3000) || !int(p.rd, 0, 400) || !int(p.fo, 800, 1200) || !int(p.age, 14, 60)) bad('player ' + p.id + ' rating or age');
+                    for (const s of [p.s, p.c]) if (!Array.isArray(s) || s.length !== 8 || !s.every((v) => int(v, 0, 1e6))) bad('player ' + p.id + ' stats');
+                    if (!int(p.ti, 0, 999) || !int(p.it, 0, 999)) bad('player ' + p.id + ' titles');
+                }
+                for (const t of world.teams) {
+                    if (!t || !/^az_t_[a-z]+$/.test(t.id)) { bad('bad team id'); continue; }
+                    if (teams.has(t.id)) bad('duplicate team ' + t.id);
+                    teams.set(t.id, t);
+                    if (!str(t.name, 40) || !str(t.tag, 4) || !/^#[0-9a-f]{6}$/i.test(t.color) || !/^#[0-9a-f]{6}$/i.test(t.accent)) bad('team ' + t.id + ' name or colour');
+                    if (!world.regions.includes(t.region)) bad('team ' + t.id + ' region');
+                    if (!Array.isArray(t.st) || !Array.isArray(t.bn) || t.st.length !== 5 || t.bn.length > 3) bad('team ' + t.id + ' roster size');
+                    if (!(t.chem >= 0.9 && t.chem <= 1.1)) bad('team ' + t.id + ' chemistry');
+                }
+                const seat = new Map();
+                for (const t of world.teams) for (const id of (t.st || []).concat(t.bn || [])) {
+                    const p = players.get(id);
+                    if (!p) bad('team ' + t.id + ' lists unknown player ' + id);
+                    else if (p.tid !== t.id) bad('player ' + id + ' does not record team ' + t.id);
+                    if (seat.has(id)) bad('player ' + id + ' is on ' + seat.get(id) + ' and ' + t.id);
+                    seat.set(id, t.id);
+                }
+                for (const p of players.values()) if (p.tid !== null && seat.get(p.id) !== p.tid) bad('player ' + p.id + ' claims a team that does not list it');
+                const ids = new Set(), weekly = new Set();
+                for (const f of world.fixtures) {
+                    if (!f || !str(f.id, 40) || ids.has(f.id)) { bad('bad or duplicate fixture id'); continue; }
+                    ids.add(f.id);
+                    if (!STAGES.includes(f.st) || !int(f.w, 1, SEASON_WEEKS) || f.s !== world.season || !MAPS.includes(f.map)) bad('fixture ' + f.id + ' stage, week or map');
+                    if (!teams.has(f.a) || !teams.has(f.b) || f.a === f.b) bad('fixture ' + f.id + ' teams');
+                    for (const tid of [f.a, f.b]) { if (weekly.has(f.w + ':' + tid)) bad('team ' + tid + ' plays twice in week ' + f.w); weekly.add(f.w + ':' + tid); }
+                    if (typeof f.done !== 'boolean' || (f.done && !(int(f.sa, 0, 99) && int(f.sb, 0, 99) && f.sa !== f.sb))) bad('fixture ' + f.id + ' result');
+                }
+                return errs;
+            };
+        })();
         // ===== END V3.0 BLOCK WORLD =====
 
 
