@@ -88659,7 +88659,9 @@
                     worldTick: E.worldTick,
                     matchFormatId: E.matchFormatId,
                     customFormat: E.customFormat,
-                    human: E.human,
+                    // Radiant RR is uncapped but every build's validator accepts 0..99: the excess is saved beside it, so
+                    // the save stays loadable (also by older builds, which keep the extra field and ignore it)
+                    human: E.human.rr > 99 ? Object.assign({}, E.human, { rr: 99, rrOver: E.human.rr - 99 }) : E.human,
                     season: E.season,
                     seasonArchive: E.seasonArchive,
                     players: E.players,
@@ -88874,6 +88876,9 @@
                 E.matchFormatId = MATCH_FORMATS[d.matchFormatId] ? d.matchFormatId : 'competitive';
                 if (d.customFormat) E.customFormat = Object.assign({}, MATCH_FORMATS.custom, d.customFormat);
                 E.human = Object.assign(E.human, d.human);
+                // Radiant RR above 99 (see serializeState); ignored if an older build has since moved RR off the cap
+                if (E.human.rr === 99 && E.human.rrOver > 0) E.human.rr += E.human.rrOver;
+                delete E.human.rrOver;
                 ensureHumanMapsAndAgents();
                 if (d.season) E.season = Object.assign(E.season, d.season);
                 E.seasonArchive = Array.isArray(d.seasonArchive) ? d.seasonArchive : [];
