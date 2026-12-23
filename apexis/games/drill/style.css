@@ -82,6 +82,7 @@ body:not(.menu-open) canvas#view { cursor: crosshair; }
 .banner.on { opacity: 1; transform: translate(-50%, 0); }
 .toast { position: fixed; z-index: 30; pointer-events: none; left: 50%; bottom: 100px; transform: translateX(-50%); padding: 8px 14px; font-size: 13px; width: max-content; max-width: 92vw; text-align: center; background: var(--panel); border: 1px solid var(--line); opacity: 0; transition: opacity 0.2s; }
 .toast.on { opacity: 1; }
+body:has(#menu.settings) .perf { visibility: hidden; } /* it would sit behind the text */
 .perf { position: absolute; left: 12px; top: 12px; margin: 0; padding: 8px 10px; font: 11px/1.55 ui-monospace, Menlo, Consolas, monospace; color: #bfe9e2; background: rgba(0, 0, 0, 0.72); white-space: pre-wrap; max-width: 46ch; }
 
 /* ---- menus ---- */

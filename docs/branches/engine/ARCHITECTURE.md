@@ -3,15 +3,15 @@
 APEXIS is the engine being built on this branch. Source is in `apexis/`, plain ES modules with no dependencies. A small Node script assembles it into one HTML file.
 
 ```
-apexis/src/core        math, fixed clock, seeded streams, input pipeline, replay, handles, ownership
+apexis/src/core        math, fixed clock and frame limiter, seeded streams, input pipeline, replay, handles, ownership, frame log
 apexis/src/physics     shapes, grid collision world, character controller, upright rigid bodies
 apexis/src/ai          navigation grid and A*, senses and awareness, budgeted scheduler
 apexis/src/anim        two-bone inverse kinematics
-apexis/src/framework   scene format, weapon, humanoid and hit zones, unit body, combat simulation, settings, aim assist
+apexis/src/framework   scene format, weapon, humanoid and hit zones, unit body, combat simulation, settings, aim assist, profiles and calibration
 apexis/src/render      device interface, WebGL 2 and WebGPU backends, renderer, procedural meshes and textures, effects
-apexis/src/platform    keyboard and mouse, gamepad, audio, storage, page lifecycle
+apexis/src/platform    keyboard and mouse, gamepad, audio, storage, page lifecycle, background jobs, file download
 apexis/src/ui          menus and the failure screen
-apexis/games/drill     the application (menus, HUD, presentation, replay, inspector), Cover Fire, the arena list
+apexis/games/drill     the application (menus, HUD, presentation, replay, inspector), Cover Fire, the arena list, the background jobs
 apexis/games/nightyard Night Yard: scene, tuning, sentry behaviour, rules
 apexis/build.js        the bundler
 ```
@@ -36,7 +36,9 @@ Per rendered frame (`games/drill/app.js`):
 1. Poll gamepads. Resize if needed.
 2. `FixedClock.advance` returns the ticks that are due: 60 Hz, at most 4 per frame, older time dropped and counted.
 3. Per tick: aim assist, `InputPipeline.command`, `DrillSim.step`, record for replay, presentation events.
-4. Draw with positions interpolated between the last two ticks. View angles include input not yet simulated (`peekView`), so looking is not delayed by the tick.
+4. With a frame rate limit, stop here unless a drawn frame is due (`FrameLimiter`). The limit never delays input or ticks.
+5. Draw with positions interpolated between the last two ticks. View angles include input not yet simulated (`peekView`), so looking is not delayed by the tick.
+6. Record the frame's costs in the frame log.
 
 Per tick (`framework/combat.js`): player movement, weapon and shot (walls first, then drums, then units), then the arena's own step. Cover Fire's step moves the opponent and respawns it. Night Yard's step works out how lit the player is, moves the drums, makes the noises of the tick, lets the sentries hear them, gives up to two of them a turn to think, then moves and fires them and passes on shouts. Timer and win or loss come last.
 
@@ -58,11 +60,25 @@ Per tick (`framework/combat.js`): player movement, weapon and shot (walls first,
 
 Gameplay randomness uses four seeded streams (spread, recoil, AI, spawn). Effects use their own stream, so turning them off changes nothing. A replay is the seed, tuning version, scene, build hash and one command per tick, with a state vector quantized to 1/10,000 per tick. Verification reports the first differing tick and fields. It is promised only for the same build and JavaScript engine.
 
+## Measurement, profiles and calibration
+
+Every drawn frame is logged (`core/profiler.js`, the last 3,600): the interval since the previous draw, this thread's time in input, simulation and drawing, the newest GPU time if a new one arrived, ticks, dropped time, draw calls, triangles and upload bytes. `F3` shows percentiles, the 1% low, CPU means, GPU time per pass, resources and, where the browser reports it, the JavaScript heap. Settings saves the log as CSV or JSON to the downloads folder; nothing is sent anywhere. CPU times are the main thread's own work only, not the browser's compositing.
+
+A profile (`framework/calibration.js`) is a named set of video settings: resolution scale, shadows, frame rate limit and, for Compatibility, the renderer. Profiles never touch the simulation, hit boxes or AI. Settings that match no profile show as Custom.
+
+Calibration first watches the display with nothing drawn, to learn its refresh interval, then plays the same scripted walk, with looking, aiming and bursts of fire, under one profile at a time: Balanced first, then heavier profiles while they hold the target, or lighter ones while they do not. A profile holds the target when the 95th percentile frame interval is at most 15% over the frame budget (or over the display's interval, if the display is slower), and measured CPU and GPU work fit within 85% of the budget. A display slower than the target hides any headroom, so only GPU times can judge then; without them the result says so and recommends nothing. The sound is off and the controller does not vibrate while it runs, the paused game is left as it was, and nothing changes until the player chooses the recommendation.
+
+## Background jobs
+
+The page starts workers from its own script (a `blob:` URL, so a double-clicked file works), and a script without a page only answers jobs (`games/drill/jobs.js`). Two jobs exist: generating the procedural texture layers at start, and replaying the last round to check it. Workers are optional: turned off with `#workers=off`, missing, refused, failed or silent for 30 s, each job runs on the page instead, after a turn of the event loop. Payloads are copied, so a job can still be run here if its worker dies. Verification gives the same result on either path, and says which one ran.
+
 ## Renderer
 
 `render/device.js` defines a small WebGPU-shaped interface: buffers, textures, shadow map, pipelines, bind groups, passes and diagnostics. Two backends implement it, `webgl2.js` (GLSL in `shaders-glsl.js`) and `webgpu.js` (WGSL in `shaders-wgsl.js`), and the renderer above is the same for both. Every GPU object is created from a description kept on the CPU and rebuilt after a lost context or device.
 
 **Choosing.** The default, "Automatic", is WebGL 2 until measurements on real hardware justify another. WebGPU is chosen in Settings, or with `#backend=webgpu` at the end of the address. When it cannot be used (no `navigator.gpu`, no adapter, no device, or a shader or pipeline the GPU rejects), the drill runs on WebGL 2 and the title screen says why. A lost WebGPU device is rebuilt; if that fails, it is lost more than three times within a minute, or it reports twenty unexpected errors within 120 frames, the drill carries on with WebGL 2 on a new canvas. If that cannot start either, the page says to reload. Changing the setting pauses the drill and builds the renderer again on a new canvas. WebGPU draws with 4× MSAA. The drawing buffer is never larger than the GPU's largest texture.
+
+**GPU times.** WebGPU uses timestamp queries when the adapter offers them, one pair per pass, read back a few frames later. WebGL 2 uses `EXT_disjoint_timer_query_webgl2` per pass when the browser exposes it, and discards disjoint results. Without them the GPU time is "unavailable".
 
 Passes: sun shadow map → scene (instanced static and actor boxes, sky, sprites) → first-person weapon (depth cleared, 50° vertical FOV) → debug lines. The arena is a handful of instanced draws.
 
@@ -74,4 +90,4 @@ Colliders are yawed boxes and ramps in a uniform grid; stairs expand to boxes. D
 
 ## Build
 
-`node apexis/build.js` writes `tests/out/apexis/arena.html` (ignored by Git). The bundler accepts only relative, named imports and exports, rejects cycles, and fails on `THREE.`, Three.js file names, `http(s)` or `ws` URLs, `eval` and `new Function`. The output is deterministic, carries a source hash and has a Content-Security-Policy that blocks network connections and `eval`.
+`node apexis/build.js` writes `tests/out/apexis/arena.html` (ignored by Git). The bundler accepts only relative, named imports and exports, rejects cycles, and fails on `THREE.`, Three.js file names, `http(s)` or `ws` URLs, `eval` and `new Function`. The output is deterministic, carries a source hash and has a Content-Security-Policy that blocks network connections and `eval`. The policy allows workers only from `blob:` URLs, and workers inherit the page's policy.

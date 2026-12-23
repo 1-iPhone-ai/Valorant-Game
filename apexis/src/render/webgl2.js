@@ -25,8 +25,10 @@ export class WebGL2Device {
         this.stats = emptyStats();
         this.frameStats = emptyFrame();
         this.lastFrame = emptyFrame();
-        this.queries = [];
-        this.gpuMs = null;
+        this.queries = []; // one list of pass timer queries per frame still being measured
+        this.gpuMs = null; // the latest finished frame's GPU time, if it can be measured
+        this.gpuPasses = null; // the same, per pass label
+        this.gpuSerial = 0; // counts finished measurements
 
         this.onContextLost = (event) => {
             event.preventDefault();
@@ -251,16 +253,24 @@ export class WebGL2Device {
         if (!this.lost && this.loseExtension) this.loseExtension.loseContext();
     }
 
-    /** Finished GPU timer results, oldest first; null while none is available. */
+    /** Finished GPU timer results, oldest frame first. */
     collectTimer() {
         const gl = this.gl;
         while (this.queries.length) {
-            const q = this.queries[0];
-            if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+            const frame = this.queries[0];
+            if (!frame.every((p) => gl.getQueryParameter(p.query, gl.QUERY_RESULT_AVAILABLE))) break;
             this.queries.shift();
             const disjoint = gl.getParameter(this.timer.GPU_DISJOINT_EXT);
-            if (!disjoint) this.gpuMs = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
-            gl.deleteQuery(q);
+            const passes = {};
+            for (const { query, label } of frame) {
+                if (!disjoint) passes[label] = (passes[label] || 0) + gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+                gl.deleteQuery(query);
+            }
+            if (!disjoint) {
+                this.gpuPasses = passes;
+                this.gpuMs = Object.values(passes).reduce((a, b) => a + b, 0);
+                this.gpuSerial++;
+            }
         }
     }
 }
@@ -268,17 +278,26 @@ export class WebGL2Device {
 class Frame {
     constructor(device) {
         this.device = device;
-        const gl = device.gl;
-        this.query = null;
-        if (!device.lost && device.timer && device.queries.length < 4) {
-            this.query = gl.createQuery();
-            gl.beginQuery(device.timer.TIME_ELAPSED_EXT, this.query);
-        }
+        this.timed = !device.lost && !!device.timer && device.queries.length < 4;
+        this.passes = [];
+        this.open = false;
     }
-    beginPass({ target = 'canvas', clearColor = null, clearDepth = null }) {
+    /** Timer queries cannot nest, so each pass ends the one before it. */
+    time(label) {
+        const gl = this.device.gl;
+        if (this.open) gl.endQuery(this.device.timer.TIME_ELAPSED_EXT);
+        this.open = false;
+        if (!label) return;
+        const query = gl.createQuery();
+        gl.beginQuery(this.device.timer.TIME_ELAPSED_EXT, query);
+        this.passes.push({ query, label });
+        this.open = true;
+    }
+    beginPass({ label = 'pass', target = 'canvas', clearColor = null, clearDepth = null }) {
         const device = this.device;
         const gl = device.gl;
         if (!device.lost) {
+            if (this.timed) this.time(label);
             const toCanvas = target === 'canvas';
             gl.bindFramebuffer(gl.FRAMEBUFFER, toCanvas ? null : target.framebuffer);
             // a browser may give a smaller drawing buffer than the canvas asked for (very large windows)
@@ -298,9 +317,9 @@ class Frame {
     submit() {
         const device = this.device;
         const gl = device.gl;
-        if (this.query && !device.lost) {
-            gl.endQuery(device.timer.TIME_ELAPSED_EXT);
-            device.queries.push(this.query);
+        if (this.timed && !device.lost) {
+            this.time(null);
+            if (this.passes.length) device.queries.push(this.passes);
         }
         if (!device.lost && device.timer) device.collectTimer();
         device.lastFrame = device.frameStats;

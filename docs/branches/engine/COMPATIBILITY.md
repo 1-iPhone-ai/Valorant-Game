@@ -17,4 +17,5 @@ Nothing has been migrated yet. The reference game still runs entirely on Three.j
 | Settings and saves | many keys, IndexedDB career | two versioned records | not migrated; keys do not collide |
 | Replay and shot inspector | none | yes | new |
 | Touch controls | yes | no | not migrated |
-| HUD, menus, career, shop, photo mode, benchmark | yes | drill HUD and menus only | not migrated |
+| HUD, menus, career, shop, photo mode | yes | drill HUD and menus only | not migrated |
+| Quality settings and benchmark | graphics tiers and a benchmark | profiles, a calibration that recommends one, a frame log with CSV and JSON export | own version; not migrated |

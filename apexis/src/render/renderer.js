@@ -50,10 +50,10 @@ const LINE_LAYOUT = {
  * its place on a new canvas. Returns {device, renderer, canvas, attempts}; `attempts` lists what
  * failed on the way.
  */
-export async function createRenderer(canvas, { backend = 'auto', freshCanvas, scene, shadows = true } = {}) {
+export async function createRenderer(canvas, { backend = 'auto', freshCanvas, scene, shadows = true, textures } = {}) {
     let created = await createDevice(canvas, { backend, freshCanvas });
     const attempts = [...created.attempts];
-    const build = (device) => () => new Renderer(device, { scene, shadows });
+    const build = (device) => () => new Renderer(device, { scene, shadows, textures });
     try {
         const renderer = await created.device.check(build(created.device));
         return { device: created.device, renderer, canvas: created.canvas, attempts };
@@ -70,7 +70,7 @@ export async function createRenderer(canvas, { backend = 'auto', freshCanvas, sc
 
 export class Renderer {
     /** `scene` is loaded scene data (framework/scene.js). */
-    constructor(device, { scene, shadowSize = 2048, textureSize = 256, shadows = true } = {}) {
+    constructor(device, { scene, shadowSize = 2048, textureSize = 256, shadows = true, textures } = {}) {
         this.device = device;
         this.shadows = shadows;
         this.shadowSize = shadowSize;
@@ -102,8 +102,8 @@ export class Renderer {
         this.frameUniforms = device.createBuffer({ label: 'frame', usage: 'uniform', size: FRAME_FLOATS * 4, dynamic: true });
         this.viewUniforms = device.createBuffer({ label: 'view-frame', usage: 'uniform', size: FRAME_FLOATS * 4, dynamic: true });
 
-        const layers = buildTextureLayers(textureSize);
-        this.albedo = device.createTexture({ label: 'albedo', ...layers });
+        const { width, height, layers, data } = textures || buildTextureLayers(textureSize);
+        this.albedo = device.createTexture({ label: 'albedo', width, height, layers, data });
         this.shadowMap = device.createShadowMap({ label: 'sun-shadow', size: shadowSize });
         this.setScene(scene);
 
@@ -292,7 +292,7 @@ export class Renderer {
         if (this.lineVertices) this.lineBuffer.write(lines.data.subarray(0, this.lineVertices * 6));
 
         if (this.shadows) {
-            const shadow = frame.beginPass({ target: this.shadowMap, clearDepth: 1 });
+            const shadow = frame.beginPass({ label: 'shadow', target: this.shadowMap, clearDepth: 1 });
             shadow.setPipeline(this.pipelines.depth);
             shadow.setBindGroup(this.groups.depth);
             this.drawStatic(shadow);
@@ -300,7 +300,7 @@ export class Renderer {
             shadow.end();
         }
 
-        const scene = frame.beginPass({ target: 'canvas', clearColor: [0, 0, 0, 1], clearDepth: 1 });
+        const scene = frame.beginPass({ label: 'scene', target: 'canvas', clearColor: [0, 0, 0, 1], clearDepth: 1 });
         scene.setPipeline(this.pipelines.lit);
         scene.setBindGroup(this.groups.lit);
         this.drawStatic(scene);
@@ -313,7 +313,7 @@ export class Renderer {
         scene.end();
 
         if (viewParts.length || this.viewSprites.list.count) {
-            const view = frame.beginPass({ target: 'canvas', clearDepth: 1 });
+            const view = frame.beginPass({ label: 'weapon', target: 'canvas', clearDepth: 1 });
             view.setPipeline(this.pipelines.lit);
             view.setBindGroup(this.groups.viewLit);
             this.view.draw(view);
@@ -322,7 +322,7 @@ export class Renderer {
         }
 
         if (this.lineVertices) {
-            const debug = frame.beginPass({ target: 'canvas' });
+            const debug = frame.beginPass({ label: 'debug', target: 'canvas' });
             debug.setPipeline(this.pipelines.lines);
             debug.setBindGroup(this.groups.frame);
             debug.setVertexBuffer(0, this.lineBuffer);

@@ -1,11 +1,9 @@
 // The drill host: owns the frame loop, input devices, the simulation and the screens. The loop
 // advances the simulation at a fixed rate from timestamped input and draws an interpolated view.
 
-import { CollisionWorld } from '../../src/physics/world.js';
-import { NavGrid } from '../../src/ai/navgrid.js';
-import { FixedClock } from '../../src/core/clock.js';
+import { FixedClock, FrameLimiter } from '../../src/core/clock.js';
 import { InputPipeline } from '../../src/core/input.js';
-import { Recorder, verifyReplay } from '../../src/core/replay.js';
+import { Recorder, verifyReplay, packCommands, replayReport } from '../../src/core/replay.js';
 import { Scope } from '../../src/core/ownership.js';
 import { directionFromAngles, anglesFromDirection, lerpAngle, lerp, vec3 } from '../../src/core/math.js';
 import { KeyboardMouse } from '../../src/platform/keyboard-mouse.js';
@@ -17,6 +15,9 @@ import { sanitizeSettings, defaultSettings, bindingMaps, rebind } from '../../sr
 import { AimAssist } from '../../src/framework/aim-assist.js';
 import { Menu } from '../../src/ui/menu.js';
 import { createRenderer } from '../../src/render/renderer.js';
+import { FrameLog } from '../../src/core/profiler.js';
+import { Calibration, tourCommand, profileById, profileOf, LADDER } from '../../src/framework/calibration.js';
+import { downloadText } from '../../src/platform/download.js';
 import { preferred } from '../../src/render/device.js';
 import { Effects } from '../../src/render/effects.js';
 import { LineList } from '../../src/render/lines.js';
@@ -24,9 +25,7 @@ import { Hud } from './hud.js';
 import { Presentation, verticalFov, drumParts } from './presentation.js';
 import { drawShot } from './inspector.js';
 import * as screens from './screens.js';
-import { SCENARIOS } from './scenarios.js';
-import { loadScene } from '../../src/framework/scene.js';
-import { MATERIALS } from '../../src/render/materials.js';
+import { SCENARIOS, arenaFor, simFor } from './scenarios.js';
 
 const FINISH_DELAY = 1.8; // seconds of aftermath before the results
 const RESULTS_GUARD_MS = 800; // a jump or shot still being pressed as the drill ends does nothing
@@ -62,12 +61,14 @@ export class App {
      * `renderer` draws on `canvas` through `device` (see createRenderer). `scenario` is one of
      * SCENARIOS and `scene` its loaded scene.
      */
-    constructor({ win, doc, canvas, device, renderer, scenario, scene, scenarioStore, saved = loadSettings(win), attempts = [], options = {}, onFatal = () => {} }) {
-        Object.assign(this, { win, doc, canvas, device, renderer, scenario, scene, config: scenario.config, scenarioStore, options, onFatal });
+    constructor({ win, doc, canvas, device, renderer, scenario, scene, scenarioStore, saved = loadSettings(win), attempts = [], options = {}, jobs, textures, onFatal = () => {} }) {
+        Object.assign(this, { win, doc, canvas, device, renderer, scenario, scene, config: scenario.config, scenarioStore, options, jobs, textures, onFatal });
         this.scenarios = SCENARIOS;
         this.scope = new Scope('drill');
-        this.world = new CollisionWorld(scene.colliders);
-        this.nav = new NavGrid(this.world);
+        const arena = arenaFor(scenario, scene);
+        this.world = arena.world;
+        this.nav = arena.nav;
+        this.checking = null; // the recording a background job is checking
 
         const { storage, persistent, store, settings, problems } = saved;
         this.storage = { storage, persistent };
@@ -99,9 +100,20 @@ export class App {
         this.inspectIndex = 0;
         this.showPerf = false;
         this.showHitboxes = false;
-        this.frameTimes = [];
-        this.perfText = '';
+        this.profileLog = new FrameLog();
+        this.cost = { input: 0, sim: 0, draw: 0, ticks: 0 }; // this thread's work since the last drawn frame
+        this.lastDrawAt = null;
+        this.drawDt = 0;
+        this.limiter = new FrameLimiter();
+        this.gpuSeen = 0;
+        this.droppedSeen = 0;
         this.perfNext = 0;
+        this.calibration = null;
+        this.calibrationVideo = null; // drawn with while calibrating; never saved
+        this.calibrationTimes = {}; // shortened by tests
+        this.lastCalibration = null;
+        this.targetFps = 60;
+        this.exportNote = '';
         this.restarts = 0;
         this.lastFrame = win.performance.now();
         this.frameHandle = null;
@@ -218,6 +230,7 @@ export class App {
         try {
             const next = await createRenderer(this.canvas.cloneNode(false), {
                 backend, freshCanvas: () => this.canvas.cloneNode(false), scene: this.scene, shadows: this.settings.video.shadows,
+                textures: this.textures,
             });
             const old = this.device;
             this.canvas.replaceWith(next.canvas);
@@ -309,17 +322,15 @@ export class App {
     // ------------------------------------------------------------ drill flow
 
     createSim(seed) {
-        return new this.scenario.Sim({ scene: this.scene, world: this.world, nav: this.nav, config: this.config, seed });
+        return simFor(this.scenario, this, seed);
     }
 
     /** Changes the arena, from the title screen only: a drill never changes under its player. */
     selectScenario(id) {
         const scenario = this.scenarios.find((s) => s.id === id);
         if (!scenario || scenario === this.scenario || this.state !== 'title' || this.switching) return;
-        const scene = loadScene(scenario.scene, MATERIALS);
-        Object.assign(this, { scenario, scene, config: scenario.config });
-        this.world = new CollisionWorld(scene.colliders);
-        this.nav = new NavGrid(this.world);
+        const { scene, world, nav } = arenaFor(scenario);
+        Object.assign(this, { scenario, scene, world, nav, config: scenario.config });
         this.sim = null;
         this.recorder = null;
         this.replay = null;
@@ -403,7 +414,9 @@ export class App {
     }
 
     interrupt(reason) {
+        this.lastDrawAt = null; // the gap ahead is not a frame time
         if (this.state === 'playing') this.pause(reason);
+        else if (this.state === 'calibrating') this.cancelCalibration(`Calibration stopped: ${reason}.`);
         else this.releaseInput();
     }
 
@@ -465,7 +478,7 @@ export class App {
     applySettings() {
         Object.assign(this.input.look, this.settings.look);
         this.audio.setVolume(this.settings.audio.volume);
-        this.renderer.shadows = this.settings.video.shadows;
+        this.renderer.shadows = this.video().shadows;
         this.maps = bindingMaps(this.settings);
         if (!this.settings.game.toggleAds) this.toggled.delete('ads');
         if (!this.settings.game.toggleCrouch) this.toggled.delete('crouch');
@@ -607,40 +620,107 @@ export class App {
         this.returnFrom('results');
     }
 
+    /** Replays the last round on this thread and reports whether it went the same way. */
     verifyReplayNow() {
         const started = this.now();
         const result = verifyReplay(this.recorder.toJSON(), (header) => this.createSim(header.seed));
-        const ms = (this.now() - started).toFixed(0);
-        if (result.ok) this.replayStatus = `Replay verified: ${result.ticks} ticks identical (checked in ${ms} ms).`;
+        return this.reportReplay(result, this.now() - started, 'main');
+    }
+
+    /** The same in a background worker where possible, so that the screen stays responsive. */
+    async checkReplay() {
+        const recorder = this.recorder;
+        if (!recorder || !recorder.length || this.checking === recorder) return null;
+        this.checking = recorder;
+        this.replayStatus = 'Checking the replay…';
+        this.menu.refresh();
+        const started = this.now();
+        try {
+            const { result, where } = await this.jobs.run('checkReplay', {
+                scenario: this.scenario.id, seed: recorder.header.seed,
+                commands: packCommands(recorder.commands), hashes: Uint32Array.from(recorder.hashes),
+            });
+            if (this.recorder !== recorder) return null; // a new round has started meanwhile
+            return this.reportReplay(replayReport(recorder.toJSON(), result), this.now() - started, where);
+        } catch (error) {
+            if (this.recorder !== recorder) return null;
+            return this.reportReplay({ ok: false, ticks: 0, error: error.message }, this.now() - started, 'main');
+        } finally {
+            if (this.checking === recorder) this.checking = null;
+        }
+    }
+
+    reportReplay(result, took, where) {
+        const ms = took.toFixed(0);
+        const place = where === 'worker' ? ' in the background' : '';
+        if (result.ok) this.replayStatus = `Replay verified: ${result.ticks} ticks identical (checked${place} in ${ms} ms).`;
         else if (result.error) this.replayStatus = `Replay could not be checked: ${result.error}`;
         else {
             const d = result.divergence;
             const fields = d.fields.slice(0, 4).map((f) => `${f.name}: ${f.expected} → ${f.actual}`).join('; ');
             this.replayStatus = `Replay first differs at tick ${d.tick}: ${fields}`;
         }
-        this.lastVerification = result;
+        this.lastVerification = { ...result, where, ms: took };
         this.menu.refresh();
-        return result;
+        return this.lastVerification;
     }
 
     // ------------------------------------------------------------ frame
 
     frame() {
         const now = this.now();
-        const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
+        const elapsed = now - this.lastFrame;
+        const dt = Math.min(0.1, Math.max(0, elapsed / 1000));
         this.lastFrame = now;
         this.frames++;
         this.gamepads.poll(now, this.clock.inputStamp(now));
+        this.cost.input += this.now() - now;
         this.resize();
         this.hud.tick(dt);
+        if (this.state === 'calibrating') { this.stepCalibration(now, elapsed); return; }
         if (this.state === 'playing') this.stepDrill(now, dt);
         else if (this.state === 'replay') this.stepReplay(now, dt);
-        this.draw(now, dt);
-        this.perf(now, dt);
+        // with a frame rate limit only some display frames are drawn; input and ticks never wait
+        this.drawDt += dt;
+        if (!this.limiter.due(now, this.settings.video.maxFps)) return;
+        this.timed('draw', () => this.draw(now, this.drawDt));
+        this.drawDt = 0;
+        this.record(now);
+        this.perf(now);
     }
 
+    /** Runs f, adding its time to this thread's work on `section`. */
+    timed(section, f) {
+        const started = this.now();
+        const result = f();
+        this.cost[section] += this.now() - started;
+        return result;
+    }
+
+    /** One drawn frame for the performance log. */
+    record(now) {
+        const device = this.device;
+        const fresh = device.gpuSerial !== this.gpuSeen;
+        this.gpuSeen = device.gpuSerial;
+        const interval = this.lastDrawAt === null ? 0 : now - this.lastDrawAt;
+        this.lastDrawAt = now;
+        const droppedMs = Math.max(0, this.clock.droppedMs - this.droppedSeen);
+        this.droppedSeen = this.clock.droppedMs;
+        const { drawCalls, triangles, uploadBytes } = device.lastFrame;
+        const frame = {
+            at: now, interval, input: this.cost.input, sim: this.cost.sim, draw: this.cost.draw, ticks: this.cost.ticks,
+            droppedMs, gpu: fresh ? device.gpuMs : null, drawCalls, triangles: Math.round(triangles), uploadBytes, state: this.state,
+        };
+        this.profileLog.add(frame);
+        this.cost = { input: 0, sim: 0, draw: 0, ticks: 0 };
+        return frame;
+    }
+
+    /** The video settings being drawn with: a calibration's while one runs. */
+    video() { return this.calibrationVideo || this.settings.video; }
+
     resize() {
-        const ratio = Math.min(2, this.win.devicePixelRatio || 1) * this.settings.video.renderScale;
+        const ratio = Math.min(2, this.win.devicePixelRatio || 1) * this.video().renderScale;
         this.renderer.resize(this.canvas.clientWidth || this.win.innerWidth, this.canvas.clientHeight || this.win.innerHeight, ratio);
     }
 
@@ -669,12 +749,17 @@ export class App {
 
     stepDrill(now, dt) {
         for (const tick of this.clock.advance(now)) {
-            this.updateAssist();
-            const command = this.input.command(tick.tick, tick.endMs);
-            this.sim.step(command);
-            this.markProcessed(this.sim);
-            this.recorder.record(command, this.sim);
-            this.presentation.afterTick(this.sim);
+            const command = this.timed('input', () => {
+                this.updateAssist();
+                return this.input.command(tick.tick, tick.endMs);
+            });
+            this.timed('sim', () => {
+                this.sim.step(command);
+                this.markProcessed(this.sim);
+                this.recorder.record(command, this.sim);
+            });
+            this.timed('draw', () => this.presentation.afterTick(this.sim));
+            this.cost.ticks++;
         }
         if (this.sim.phase !== 'playing') {
             // saved on the finishing tick, so pausing and restarting during the aftermath keeps it
@@ -689,8 +774,9 @@ export class App {
         for (const tick of r.clock.advance(now)) {
             if (r.index >= this.recorder.commands.length) break;
             r.previous = this.recorder.commands[Math.max(0, r.index - 1)];
-            r.sim.step(this.recorder.commands[r.index++]);
-            this.presentation.afterTick(r.sim);
+            this.timed('sim', () => r.sim.step(this.recorder.commands[r.index++]));
+            this.timed('draw', () => this.presentation.afterTick(r.sim));
+            this.cost.ticks++;
         }
         if (r.index >= this.recorder.commands.length) {
             r.done += dt;
@@ -812,24 +898,156 @@ export class App {
         }
     }
 
-    perf(now, dt) {
-        if (dt > 0) this.frameTimes.push(dt * 1000);
-        if (this.frameTimes.length > 600) this.frameTimes.shift();
-        if (!this.showPerf || now < this.perfNext || !this.frameTimes.length) return;
+    perf(now) {
+        if (!this.showPerf || now < this.perfNext) return;
         this.perfNext = now + 500;
-        const sorted = [...this.frameTimes].sort((a, b) => a - b);
-        const at = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-        const average = sorted.reduce((s, v) => s + v, 0) / sorted.length;
-        const frame = this.device.lastFrame;
-        this.hud.setPerf([
-            `${(1000 / average).toFixed(0)} frames/s over the last ${sorted.length}`,
-            `frame ms  p50 ${at(0.5).toFixed(1)}  p95 ${at(0.95).toFixed(1)}  p99 ${at(0.99).toFixed(1)}`,
-            `GPU ms    ${this.device.gpuMs === null ? 'unavailable' : this.device.gpuMs.toFixed(2)}`,
+        this.hud.setPerf(this.perfLines().join('\n'));
+    }
+
+    perfLines() {
+        const s = this.profileLog.summary(600);
+        const ms = (v, digits = 1) => (v === null || v === undefined ? '—' : v.toFixed(digits));
+        const device = this.device;
+        const frame = device.lastFrame;
+        const passes = Object.entries(device.gpuPasses || {}).map(([name, v]) => `${name} ${v.toFixed(2)}`).join(' · ');
+        const gpu = !device.caps.gpuTimer ? 'unavailable: this browser cannot time the GPU'
+            : device.gpuMs === null ? 'waiting for the first result' : `${device.gpuMs.toFixed(2)}  (${passes})`;
+        const memory = this.win.performance.memory;
+        return [
+            `${ms(s.fps, 0)} frames/s · 1% low ${ms(s.low1, 0)} · last ${s.frames} frames`,
+            `frame ms  p50 ${ms(s.interval && s.interval.p50)}  p95 ${ms(s.interval && s.interval.p95)}  p99 ${ms(s.interval && s.interval.p99)}`,
+            `CPU ms    input ${ms(s.cpu.input && s.cpu.input.mean, 2)}  sim ${ms(s.cpu.sim && s.cpu.sim.mean, 2)}  draw ${ms(s.cpu.draw && s.cpu.draw.mean, 2)}  (means)`,
+            `GPU ms    ${gpu}`,
             `draws ${frame.drawCalls}  triangles ${Math.round(frame.triangles)}  upload ${(frame.uploadBytes / 1024).toFixed(1)} KiB`,
-            `buffers ${this.device.stats.buffers}  textures ${this.device.stats.textures}  pipelines ${this.device.stats.pipelines}`,
+            `buffers ${device.stats.buffers}  textures ${device.stats.textures}  pipelines ${device.stats.pipelines}  JS heap ${memory ? `about ${(memory.usedJSHeapSize / 1048576).toFixed(0)} MB` : 'unavailable'}`,
             `dropped sim time ${this.clock.droppedMs.toFixed(0)} ms in ${this.clock.droppedFrames} frames`,
-            `${RENDERER_NAMES[this.device.kind]} · ${this.device.caps.adapter}`,
-        ].join('\n'));
+            `profile ${this.profileName()} · ${RENDERER_NAMES[device.kind]} · ${device.caps.adapter}`,
+        ];
+    }
+
+    profileName() {
+        const found = profileById(profileOf(this.settings.video));
+        return found ? found.label : 'Custom';
+    }
+
+    /** Applies a profile's video settings together; the others are left alone. */
+    applyProfile(id) {
+        const profile = profileById(id);
+        if (!profile) return;
+        const backend = this.settings.video.backend;
+        Object.assign(this.settings.video, profile.video);
+        this.applySettings();
+        this.settingsStore.save(this.settings);
+        if (this.settings.video.backend !== backend) this.followBackendSetting();
+    }
+
+    /** Saves the last frames' measurements to a file on this machine. */
+    exportPerformance(format) {
+        const build = this.win.APEXIS_BUILD;
+        const name = `apexis-performance-${this.scenario.id}.${format}`;
+        if (format === 'csv') downloadText(this.doc, this.win, name, this.profileLog.toCSV(), 'text/csv');
+        else {
+            const about = {
+                build: build ? build.sourceHash : 'dev', scenario: this.scenario.id,
+                renderer: this.device.kind, adapter: this.device.caps.adapter, gpuTimer: this.device.caps.gpuTimer,
+                canvas: { width: this.canvas.width, height: this.canvas.height, devicePixelRatio: this.win.devicePixelRatio },
+                video: { ...this.settings.video }, profile: profileOf(this.settings.video),
+                textures: this.textures ? this.textures.timing : null, userAgent: this.win.navigator.userAgent,
+                units: { interval: 'ms between drawn frames', input: 'ms', sim: 'ms', draw: 'ms (CPU, including submission)', gpu: 'ms, latest finished frame, null when not new' },
+            };
+            downloadText(this.doc, this.win, name, JSON.stringify(this.profileLog.toJSON(about)), 'application/json');
+        }
+        this.exportNote = `Saved ${name} to your downloads.`;
+        this.menu.refresh();
+    }
+
+    // ------------------------------------------------------------ calibration
+
+    /** Measures profiles from the settings screen, then returns there with a recommendation. */
+    startCalibration(from) {
+        if (this.device.lost || this.switching) return this.waitForDevice();
+        this.calibrationFrom = { from, state: this.state };
+        this.calibration = new Calibration({ targetFps: this.targetFps, ...this.calibrationTimes });
+        this.lastCalibration = null;
+        this.releaseInput();
+        this.presentation.reset(null);
+        this.setState('calibrating');
+        this.menu.open(screens.calibratingScreen(this));
+        this.lastDrawAt = null;
+        this.cost = { input: 0, sim: 0, draw: 0, ticks: 0 };
+    }
+
+    /** A fresh game for one profile to draw, the same every time. */
+    calibrationGame(level) {
+        this.calibrationVideo = { ...this.settings.video, ...profileById(level).video, maxFps: 0, backend: this.settings.video.backend };
+        this.applySettings();
+        this.audio.setVolume(0); // and the controller stays still: this is a measurement, not a game
+        this.presentation.gamepads = null;
+        const sim = this.createSim(1);
+        this.presentation.reset(sim);
+        this.calibrationRun = { sim, clock: new FixedClock({ hz: this.config.hz }) };
+        this.lastDrawAt = null;
+    }
+
+    stepCalibration(now, elapsed) {
+        const c = this.calibration;
+        if (c.level !== null) {
+            const { sim, clock } = this.calibrationRun;
+            for (const tick of clock.advance(now)) {
+                const command = tourCommand(sim, tick.tick, tick.endMs, this.config.hz);
+                this.calibrationRun.view = { yaw: command.yaw, pitch: command.pitch };
+                this.timed('sim', () => {
+                    sim.step(command);
+                    sim.health = 100; // the tour is not there to lose
+                });
+                this.timed('draw', () => this.presentation.afterTick(sim));
+                this.cost.ticks++;
+            }
+            this.timed('draw', () => this.presentation.frame(sim, {
+                view: this.calibrationRun.view || { yaw: sim.spawnYaw, pitch: 0 }, alpha: clock.alpha,
+                dt: Math.min(0.1, elapsed / 1000), time: now / 1000, fov: verticalFov(this.settings.video.fov),
+            }));
+        }
+        const frame = this.record(now);
+        // before the first level nothing is drawn: those intervals are the display's own
+        const interval = c.level === null ? Math.min(elapsed, 250) : frame.interval;
+        if (interval <= 0) return;
+        const outcome = c.add({ interval, cpu: frame.input + frame.sim + frame.draw, gpu: frame.gpu });
+        if (outcome === 'next') this.calibrationGame(c.level);
+        else if (outcome === 'done') this.finishCalibration(c.report());
+        this.menu.refresh();
+    }
+
+    calibrationProgress() {
+        const c = this.calibration;
+        if (!c) return '';
+        return c.level === null ? 'Watching the display…' : `Measuring ${profileById(c.level).label} (${c.step} of at most ${LADDER.length})`;
+    }
+
+    endCalibration() {
+        const origin = this.calibrationFrom;
+        this.calibration = null;
+        this.calibrationRun = null;
+        this.calibrationVideo = null;
+        this.presentation.gamepads = this.gamepads;
+        this.applySettings();
+        this.presentation.reset(this.sim);
+        this.setState(origin.state);
+        this.lastDrawAt = null;
+        return origin;
+    }
+
+    finishCalibration(report) {
+        const origin = this.endCalibration();
+        this.lastCalibration = report;
+        this.menu.open(screens.calibrationScreen(this, report, origin.from));
+    }
+
+    cancelCalibration(note = '') {
+        if (this.state !== 'calibrating') return;
+        const origin = this.endCalibration();
+        this.exportNote = note;
+        this.showSettings(origin.from);
     }
 
     /** Read-only snapshot for tests and bug reports. */

@@ -24,14 +24,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
     game: { toggleAds: false, toggleCrouch: false },
     aimAssist: { enabled: false, strength: 0.5 },
     audio: { volume: 0.7 },
-    video: { fov: 103, renderScale: 1, shadows: true, backend: 'auto' },
+    video: { fov: 103, renderScale: 1, shadows: true, backend: 'auto', maxFps: 0 },
 });
 
 const RANGES = {
     'look.mouseSensX': [0.1, 5], 'look.mouseSensY': [0.1, 5], 'look.mouseAdsScale': [0.1, 2],
     'look.padYawSpeed': [0.5, 10], 'look.padPitchSpeed': [0.5, 8], 'look.padAdsScale': [0.1, 1.5],
     'pad.moveDeadzone': [0, 0.5], 'pad.lookDeadzone': [0, 0.5], 'pad.outerDeadzone': [0, 0.3], 'pad.lookCurve': [1, 3],
-    'aimAssist.strength': [0, 1], 'audio.volume': [0, 1], 'video.fov': [70, 120], 'video.renderScale': [0.5, 2],
+    'aimAssist.strength': [0, 1], 'audio.volume': [0, 1], 'video.fov': [70, 120], 'video.renderScale': [0.5, 2], 'video.maxFps': [0, 240],
 };
 
 const CHOICES = { 'video.backend': ['auto', 'webgl2', 'webgpu'] };

@@ -68,7 +68,8 @@ function fakeGamepad() {
  * Opens the built drill. options: {viewport, hash (default '#test&seed=7'), initScript (or a list),
  * gamepad: true, profile: dir}. Each call is a fresh browser context unless `profile` names a
  * directory, which keeps storage on disk across calls like a player's own browser.
- * Returns page helpers plus the recorded requests and errors.
+ * Returns page helpers plus the recorded requests and errors. `requests` are loads from anywhere
+ * but memory; `blobs` are the blob: URLs the page made itself, `workers` the workers it started.
  */
 async function boot(options = {}) {
     const artifact = await build();
@@ -76,15 +77,16 @@ async function boot(options = {}) {
     const context = options.profile
         ? await require('playwright').chromium.launchPersistentContext(options.profile, { ...launchOptions(options.webgpu), viewport })
         : await (await getBrowser(options.webgpu)).newContext({ viewport });
-    const requests = [], errors = [];
+    const requests = [], blobs = [], workers = [], errors = [];
     await context.route('**/*', (route) => {
         const url = route.request().url();
-        if (url.startsWith('file:')) return route.continue();
+        if (url.startsWith('file:') || url.startsWith('blob:')) return route.continue();
         return route.abort();
     });
     const page = await context.newPage();
     page.setDefaultTimeout(90000);
-    page.on('request', (r) => requests.push(r.url()));
+    page.on('request', (r) => (r.url().startsWith('blob:') ? blobs : requests).push(r.url()));
+    page.on('worker', (w) => workers.push(w.url()));
     page.on('pageerror', (e) => errors.push(e.stack || e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
     for (const script of [].concat(options.initScript || [])) await page.addInitScript(script);
@@ -116,7 +118,7 @@ async function boot(options = {}) {
         }
     };
     const close = () => context.close();
-    return { page, context, artifact, requests, errors, inspect, frames, ticks, until, close };
+    return { page, context, artifact, requests, blobs, workers, errors, inspect, frames, ticks, until, close };
 }
 
 module.exports = { ROOT, OUT, build, boot, closeBrowser, load };

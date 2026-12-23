@@ -207,6 +207,7 @@ test('cold start from disk with the network blocked: one file, no requests, a 3D
         assert.deepEqual(game.errors, []);
         assert.deepEqual(game.requests.filter((u) => !u.startsWith('file:')), [], 'no remote requests');
         assert.equal(game.requests.length, 1, `only the page itself is loaded: ${game.requests.join(', ')}`);
+        assert.deepEqual(game.blobs.filter((u) => !game.workers.includes(u)), [], 'the only things made in memory are workers');
         console.log(`# renderer: ${info.backend} on ${info.adapter}`);
     } finally {
         await game.close();
@@ -358,6 +359,7 @@ test('finish the drill, read the results, watch the replay and restart at once',
 
         // the test hook moved the player, which a replay of the inputs cannot reproduce: it must say so
         await click(game, 'Verify replay');
+        await game.until(() => /Replay (verified|first differs)/.test(window.apexisTest.replayStatus)); // checked in the background
         assert.match(await text(page, '#menu'), /first differs at tick \d+: player\./);
 
         await click(game, 'Watch replay');

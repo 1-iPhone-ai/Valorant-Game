@@ -17,6 +17,57 @@ export function cloneCommand(c) {
     };
 }
 
+/** Commands as one array of doubles, to hand to a worker without building thousands of objects. */
+export const COMMAND_STRIDE = 12;
+
+export function packCommands(commands) {
+    const data = new Float64Array(commands.length * COMMAND_STRIDE);
+    commands.forEach((c, i) => {
+        data.set([c.tick, c.endMs, c.yaw, c.pitch, c.moveX, c.moveY, c.held, c.pressed,
+            c.fire ? 1 : 0, c.fire ? c.fire.yaw : 0, c.fire ? c.fire.pitch : 0, c.fire ? c.fire.ms : 0], i * COMMAND_STRIDE);
+    });
+    return data;
+}
+
+export function unpackCommands(data) {
+    const commands = [];
+    for (let o = 0; o < data.length; o += COMMAND_STRIDE) {
+        commands.push({
+            tick: data[o], endMs: data[o + 1], yaw: data[o + 2], pitch: data[o + 3], moveX: data[o + 4], moveY: data[o + 5],
+            held: data[o + 6], pressed: data[o + 7],
+            fire: data[o + 8] ? { yaw: data[o + 9], pitch: data[o + 10], ms: data[o + 11] } : null,
+        });
+    }
+    return commands;
+}
+
+/**
+ * Steps `sim` through `commands` and stops at the first tick whose state hash differs:
+ * {ok: true, ticks} or {ok: false, index, state, names}.
+ */
+export function checkRun(sim, commands, hashes) {
+    for (let i = 0; i < commands.length; i++) {
+        sim.step(commands[i]);
+        const state = sim.stateVector();
+        if (hashInts(state) !== hashes[i]) return { ok: false, index: i, state: [...state], names: sim.stateNames() };
+    }
+    return { ok: true, ticks: commands.length };
+}
+
+/** Turns a checkRun() outcome into the report verifyReplay() gives. */
+export function replayReport(recording, outcome) {
+    if (outcome.ok) return { ok: true, ticks: outcome.ticks, divergence: null };
+    const { index, state, names } = outcome;
+    const expected = recording.states ? recording.states[index] : null;
+    const fields = [];
+    if (expected) {
+        for (let k = 0; k < Math.max(state.length, expected.length); k++) {
+            if (state[k] !== expected[k]) fields.push({ name: names[k] || `field ${k}`, expected: expected[k], actual: state[k] });
+        }
+    }
+    return { ok: false, ticks: index, divergence: { tick: recording.commands[index].tick, index, fields } };
+}
+
 export class Recorder {
     constructor(header) {
         this.header = { replayVersion: REPLAY_VERSION, ...header };
@@ -48,23 +99,5 @@ export function verifyReplay(recording, createSim) {
     if (header.replayVersion !== REPLAY_VERSION) {
         return { ok: false, ticks: 0, error: `unsupported replay version ${header.replayVersion}` };
     }
-    const sim = createSim(header);
-    const names = sim.stateNames();
-    for (let i = 0; i < recording.commands.length; i++) {
-        sim.step(recording.commands[i]);
-        const state = sim.stateVector();
-        if (hashInts(state) !== recording.hashes[i]) {
-            const expected = recording.states ? recording.states[i] : null;
-            const fields = [];
-            if (expected) {
-                for (let k = 0; k < Math.max(state.length, expected.length); k++) {
-                    if (state[k] !== expected[k]) {
-                        fields.push({ name: names[k] || `field ${k}`, expected: expected[k], actual: state[k] });
-                    }
-                }
-            }
-            return { ok: false, ticks: i, divergence: { tick: recording.commands[i].tick, index: i, fields } };
-        }
-    }
-    return { ok: true, ticks: recording.commands.length, divergence: null };
+    return replayReport(recording, checkRun(createSim(header), recording.commands, recording.hashes));
 }

@@ -1,6 +1,6 @@
 # Engine branch: changelog
 
-## Unreleased: APEXIS drill, WebGPU backend and Night Yard (milestones 1.1–1.6)
+## Unreleased: APEXIS drill, WebGPU backend, Night Yard and measurement tools (milestones 1.1–1.7)
 
 The reference game is unchanged.
 
@@ -50,6 +50,15 @@ Fixed after a review of the drill, before release:
 - Shot inspector: weapon state as it was at the press, miss reasons that match the view (including cover in front), a camera that stays out of walls and clear of the panel, and scrolling with the right stick.
 - Muzzle flashes and tracers show in the frame of the shot. The damage arc follows the view. HUD labels have a dark background. The aiming dot stays true while moving or landing.
 - Resume, restart and replay wait for a lost graphics device, and the results say so. Results ignore presses for 0.8 s, and a win counts even if the drill is restarted before the results.
+
+Measurement, workers and calibration (milestone 1.7):
+
+- `F3` shows frame-time percentiles, the 1% low, CPU time in input, simulation and drawing, GPU time per pass where the browser can measure it, draw and upload counts, resources and dropped simulation time. Settings saves the last frames as CSV or JSON.
+- Graphics profiles (Battery Saver, Compatibility, Performance, Competitive, Balanced, Quality, Ultra, or Custom) and a frame rate limit. Profiles change only how the game is drawn.
+- Calibration plays a scripted walk under one profile at a time, recommends the most demanding one that holds the chosen target, and changes nothing until asked. A screen slower than the target, without GPU timing, gets no recommendation.
+- Texture generation at start and the replay check run in background workers started from the page itself, with the same work on the page when workers are off or fail.
+- WebGPU now reports GPU time per pass; WebGL 2 times each pass separately.
+- Tests: `tests/apexis-perf.test.js`.
 
 ## engine-v1.0.0: baseline
 

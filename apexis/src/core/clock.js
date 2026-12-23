@@ -75,3 +75,19 @@ export class FixedClock {
         this.accMs = 0;
     }
 }
+
+/**
+ * A frame rate limit: whether the display frame at `nowMs` should be drawn. Draws keep to a
+ * steady schedule, so the average rate is the limit on any display; a late frame restarts it.
+ */
+export class FrameLimiter {
+    constructor() { this.next = 0; }
+
+    due(nowMs, maxFps) {
+        if (!maxFps) return true;
+        const step = 1000 / maxFps;
+        if (nowMs + Math.min(2, step / 4) < this.next) return false; // 2 ms of timestamp jitter
+        this.next = nowMs - this.next > step ? nowMs + step : this.next + step;
+        return true;
+    }
+}

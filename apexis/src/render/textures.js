@@ -116,11 +116,11 @@ const PATTERNS = {
     },
 };
 
-/** All layers in TEXTURE_LAYERS order, RGBA8, one after another. */
-export function buildTextureLayers(size = TEXTURE_SIZE) {
-    const data = new Uint8Array(size * size * 4 * TEXTURE_LAYERS.length);
+/** The named layers (all of them by default), RGBA8, one after another. */
+export function buildTextureLayers(size = TEXTURE_SIZE, names = TEXTURE_LAYERS) {
+    const data = new Uint8Array(size * size * 4 * names.length);
     let i = 0;
-    for (const name of TEXTURE_LAYERS) {
+    for (const name of names) {
         const pattern = PATTERNS[name];
         for (let y = 0; y < size; y++) {
             for (let x = 0; x < size; x++) {
@@ -132,5 +132,13 @@ export function buildTextureLayers(size = TEXTURE_SIZE) {
             }
         }
     }
-    return { width: size, height: size, layers: TEXTURE_LAYERS.length, data };
+    return { width: size, height: size, layers: names.length, data };
+}
+
+/** All layers, each built by `buildLayer(name)` (perhaps in a worker), joined in order. */
+export async function joinTextureLayers(buildLayer, size = TEXTURE_SIZE) {
+    const parts = await Promise.all(TEXTURE_LAYERS.map((name) => buildLayer(name)));
+    const data = new Uint8Array(size * size * 4 * parts.length);
+    parts.forEach((part, i) => data.set(part, i * size * size * 4));
+    return { width: size, height: size, layers: parts.length, data };
 }

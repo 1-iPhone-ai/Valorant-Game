@@ -130,7 +130,8 @@ export function buildPage({ game = 'drill', entry } = {}) {
         }
     }
     const info = { game, sourceHash, modules: modules.length };
-    const script = `window.APEXIS_BUILD = Object.freeze(${JSON.stringify(info)});\n${code}`;
+    // the same script also runs in the background workers, where there is no window
+    const script = `globalThis.APEXIS_BUILD = Object.freeze(${JSON.stringify(info)});\n${code}`;
     if (/<\/script/i.test(script)) throw new Error('the script contains "</script"');
     if (/<\/style/i.test(style)) throw new Error('the style sheet contains "</style"');
     new vm.Script(script, { filename: 'apexis-bundle.js' }); // fail on syntax errors now, not in the browser

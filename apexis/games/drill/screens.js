@@ -1,6 +1,7 @@
 // The drill's menu screens. Each function returns a screen description for ui/menu.js.
 
 import { buttonName } from '../../src/platform/gamepad.js';
+import { PROFILES, TARGETS, profileById, profileOf } from '../../src/framework/calibration.js';
 import { describeShot } from './inspector.js';
 
 const ACTION_LABELS = {
@@ -86,7 +87,7 @@ export function resultsScreen(app, sim, extra) {
             button('Restart', () => app.startDrill({ fromClick: true }), { primary: true }),
             button('Shot inspector', () => app.showInspector('results'), { disabled: !app.hasShots() }),
             button('Watch replay', () => app.startReplay()),
-            button('Verify replay', () => app.verifyReplayNow()),
+            button('Verify replay', () => app.checkReplay()),
             button('Title screen', () => app.quit()),
             note(() => app.replayStatus),
         ],
@@ -104,6 +105,52 @@ export function replayScreen(app) {
             button('Stop', () => app.stopReplay(), { primary: true }),
         ],
         onBack: () => app.stopReplay(),
+    };
+}
+
+export function calibratingScreen(app) {
+    return {
+        id: 'calibrating',
+        className: 'corner',
+        title: 'Calibrating',
+        items: [
+            note(() => app.calibrationProgress()),
+            note(() => 'Sound and vibration are off while measuring.'),
+            button('Cancel', () => app.cancelCalibration('Calibration cancelled.'), { primary: true }),
+        ],
+        onBack: () => app.cancelCalibration('Calibration cancelled.'),
+    };
+}
+
+const fpsText = (v) => (v ? `${v.toFixed(0)} frames/s` : '—');
+
+export function calibrationScreen(app, report, returnTo) {
+    const recommended = report.recommended && profileById(report.recommended);
+    const rows = [
+        ['Profile', 'Frame time (95th)', '1% low', 'GPU (95th)', `Holds ${report.targetFps}`],
+        ...report.levels.map((level) => [
+            profileById(level.id).label, `${level.p95.toFixed(1)} ms`, fpsText(level.low1),
+            level.gpuP95 === null ? 'not measurable' : `${level.gpuP95.toFixed(1)} ms`, level.fits ? 'Yes' : 'No',
+        ]),
+    ];
+    const screen = report.refreshHz ? `The display drew about ${report.refreshHz.toFixed(0)} frames/s on its own. ` : '';
+    const verdict = report.unjudged
+        ? `${screen}That is below the target and this browser cannot time the GPU, so the target cannot be checked here.`
+        : report.meets ? `${screen}${recommended.label} is the most demanding profile that holds ${report.targetFps} frames/s.`
+            : `${screen}No profile held ${report.targetFps} frames/s; ${recommended.label} is the lightest.`;
+    return {
+        id: 'calibration',
+        className: 'settings',
+        startAtTop: true,
+        title: 'Calibration result',
+        subtitle: verdict,
+        items: [
+            { kind: 'table', rows },
+            note(() => `Now: ${app.profileName()}. Nothing changes until you choose.`),
+            ...(recommended ? [button(`Use ${recommended.label}`, () => { app.applyProfile(recommended.id); app.showSettings(returnTo); }, { primary: true })] : []),
+            button('Keep current settings', () => app.showSettings(returnTo), { primary: !recommended }),
+        ],
+        onBack: () => app.showSettings(returnTo),
     };
 }
 
@@ -149,13 +196,34 @@ export function settingsScreen(app, returnTo) {
             toggle('Crouch: press to toggle', 'game', 'toggleCrouch'),
             range('Volume', 'audio', 'volume', 0, 1, 0.05, percent),
             range('Field of view', 'video', 'fov', 70, 120, 1, (v) => `${v.toFixed(0)}° wide`),
+            {
+                // a manual change to any of these shows as Custom
+                kind: 'choice', label: 'Profile', get: () => profileOf(s.video), set: (v) => app.applyProfile(v),
+                get options() {
+                    const list = PROFILES.map((p) => [p.id, p.label]);
+                    return profileOf(s.video) === 'custom' ? [...list, ['custom', 'Custom']] : list;
+                },
+            },
             range('Resolution scale', 'video', 'renderScale', 0.5, 2, 0.1, percent),
             toggle('Shadows', 'video', 'shadows'),
+            {
+                kind: 'choice', label: 'Frame rate limit', get: () => s.video.maxFps, set: (v) => app.changeSetting('video', 'maxFps', v),
+                options: [[0, 'Off'], [30, '30'], [60, '60'], [120, '120'], [144, '144'], [240, '240']],
+            },
             {
                 kind: 'choice', label: 'Renderer', get: () => s.video.backend, set: (v) => app.changeSetting('video', 'backend', v),
                 options: [['auto', 'Automatic (WebGL 2)'], ['webgl2', 'WebGL 2'], ['webgpu', 'WebGPU (new)']],
             },
             note(() => app.rendererLine()),
+            { kind: 'heading', text: 'Performance' },
+            {
+                kind: 'choice', label: 'Calibration target', get: () => app.targetFps, set: (v) => { app.targetFps = v; },
+                options: TARGETS.map((v) => [v, `${v} frames/s`]),
+            },
+            button('Calibrate graphics', () => app.startCalibration(returnTo)),
+            button('Save performance log (CSV)', () => app.exportPerformance('csv')),
+            button('Save performance log (JSON)', () => app.exportPerformance('json')),
+            note(() => app.exportNote),
             { kind: 'heading', text: 'Keyboard and mouse bindings' },
             ...bindings('keys'),
             { kind: 'heading', text: 'Controller bindings (back buttons work when the system maps them)' },

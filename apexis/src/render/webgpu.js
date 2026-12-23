@@ -10,6 +10,7 @@ const SHADOW_FORMAT = 'depth32float';
 const SAMPLES = 4;
 const MAX_RECOVERIES = 3; // within RECOVERY_WINDOW_MS; more means the GPU keeps failing
 const RECOVERY_WINDOW_MS = 60000;
+const TIMED_PASSES = 8;
 const ERRORS_KEPT = 20;
 const ERROR_BURST = 20;       // this many errors within ERROR_BURST_FRAMES: the backend cannot draw here
 const ERROR_BURST_FRAMES = 120;
@@ -26,7 +27,8 @@ async function requestGpu() {
     const adapter = await withTimeout(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }),
         ADAPTER_TIMEOUT_MS, 'WebGPU did not answer in time.');
     if (!adapter) throw new Error('WebGPU found no usable graphics adapter.');
-    const gpu = await withTimeout(adapter.requestDevice(), ADAPTER_TIMEOUT_MS, 'WebGPU did not open a device in time.');
+    const requiredFeatures = adapter.features && adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
+    const gpu = await withTimeout(adapter.requestDevice({ requiredFeatures }), ADAPTER_TIMEOUT_MS, 'WebGPU did not open a device in time.');
     return { adapter, gpu };
 }
 
@@ -67,7 +69,9 @@ export class WebGPUDevice {
         this.stats = emptyStats();
         this.frameStats = emptyFrame();
         this.lastFrame = emptyFrame();
-        this.gpuMs = null; // timestamp queries are not used
+        this.gpuMs = null; // the latest finished frame's GPU time, if it can be measured
+        this.gpuPasses = null; // the same, per pass label
+        this.gpuSerial = 0; // counts finished measurements
         this.targets = null;
         this.setup(adapter, gpu);
     }
@@ -84,12 +88,13 @@ export class WebGPUDevice {
             zeroToOneDepth: true,
             maxAnisotropy: 16,
             maxTextureSize: gpu.limits.maxTextureDimension2D,
-            gpuTimer: false,
+            gpuTimer: !!(gpu.features && gpu.features.has('timestamp-query')),
             adapter: name || 'not exposed',
             // the browser's stand-in when there is no usable GPU for WebGPU
             software: !!(info.isFallbackAdapter ?? adapter.isFallbackAdapter),
         };
         this.context.configure({ device: gpu, format: this.format, alphaMode: 'opaque' });
+        this.timer = this.caps.gpuTimer ? this.createTimer(gpu) : null;
         this.samplers = {
             repeat: gpu.createSampler({
                 magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
@@ -101,6 +106,33 @@ export class WebGPUDevice {
             if (gpu === this.gpu && !this.destroyed) this.report(event.error.message);
         });
         gpu.lost.then((lost) => this.handleLoss(gpu, lost));
+    }
+
+    /** Timestamps around each pass, resolved into a buffer and read back a few frames later. */
+    createTimer(gpu) {
+        const size = TIMED_PASSES * 16;
+        return {
+            set: gpu.createQuerySet({ type: 'timestamp', count: TIMED_PASSES * 2 }),
+            resolve: gpu.createBuffer({ size, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+            free: [0, 1, 2].map(() => gpu.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })),
+        };
+    }
+
+    readTimes(timer, buffer, labels) {
+        buffer.mapAsync(GPUMapMode.READ).then(() => {
+            const times = new BigInt64Array(buffer.getMappedRange(0, labels.length * 16));
+            const passes = {};
+            labels.forEach((label, i) => {
+                const ns = Number(times[2 * i + 1] - times[2 * i]);
+                if (ns >= 0) passes[label] = (passes[label] || 0) + ns / 1e6;
+            });
+            buffer.unmap();
+            timer.free.push(buffer);
+            if (timer !== this.timer) return; // a new device since
+            this.gpuPasses = passes;
+            this.gpuMs = Object.values(passes).reduce((a, b) => a + b, 0);
+            this.gpuSerial++;
+        }).catch(() => {}); // the device is gone
     }
 
     /** An error nothing was checking for. Many of them in a short time count as a failed backend. */
@@ -402,15 +434,22 @@ class Frame {
         this.device = device;
         this.encoder = device.lost ? null : device.gpu.createCommandEncoder();
         this.screen = null; // this frame's canvas texture view, once something draws to the canvas
+        this.timer = this.encoder && device.timer && device.timer.free.length ? device.timer : null;
+        this.timed = [];
     }
-    beginPass({ target = 'canvas', clearColor = null, clearDepth = null }) {
+    stamps(label) {
+        if (!this.timer || this.timed.length >= TIMED_PASSES) return undefined;
+        const i = this.timed.push(label) - 1;
+        return { querySet: this.timer.set, beginningOfPassWriteIndex: 2 * i, endOfPassWriteIndex: 2 * i + 1 };
+    }
+    beginPass({ label = 'pass', target = 'canvas', clearColor = null, clearDepth = null }) {
         const device = this.device;
         if (!this.encoder || device.lost) return new Pass(device, null);
         const depthOps = (view) => ({
             view, depthStoreOp: 'store', depthLoadOp: clearDepth === null ? 'load' : 'clear', depthClearValue: clearDepth ?? 1,
         });
         if (target !== 'canvas') {
-            return new Pass(device, this.encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: depthOps(target.view) }));
+            return new Pass(device, this.encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: depthOps(target.view), timestampWrites: this.stamps(label) }));
         }
         const targets = device.ensureTargets();
         if (!this.screen) this.screen = device.context.getCurrentTexture().createView();
@@ -421,6 +460,7 @@ class Frame {
                 clearValue: clearColor ? { r: clearColor[0], g: clearColor[1], b: clearColor[2], a: clearColor[3] } : undefined,
             }],
             depthStencilAttachment: depthOps(targets.depthView),
+            timestampWrites: this.stamps(label),
         }));
     }
     submit() {
@@ -430,9 +470,17 @@ class Frame {
                 // resolve the multisampled picture onto the canvas once, after the last pass
                 this.encoder.beginRenderPass({
                     colorAttachments: [{ view: device.targets.colorView, resolveTarget: this.screen, loadOp: 'load', storeOp: 'discard' }],
+                    timestampWrites: this.stamps('resolve'),
                 }).end();
             }
+            let staging = null;
+            if (this.timer && this.timed.length) {
+                staging = this.timer.free.pop();
+                this.encoder.resolveQuerySet(this.timer.set, 0, this.timed.length * 2, this.timer.resolve, 0);
+                this.encoder.copyBufferToBuffer(this.timer.resolve, 0, staging, 0, this.timed.length * 16);
+            }
             device.gpu.queue.submit([this.encoder.finish()]);
+            if (staging) device.readTimes(this.timer, staging, this.timed);
         }
         device.lastFrame = device.frameStats;
     }
