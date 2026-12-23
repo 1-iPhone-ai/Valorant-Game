@@ -8,6 +8,9 @@ const path = require('path');
 const { boot, closeBrowser } = require('./harness');
 
 after(closeBrowser);
+
+// The playbook exists only in the active build, whatever build the rest of the suite targets
+const GAME = 'game/valorant-fps.html';
 const SHOTS = process.env.SHOT_DIR || '';
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name) }); };
 
@@ -21,7 +24,7 @@ const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, RT: 7, DOWN: 13, LEFT: 14, R
 const VIEWPORT = { width: 640, height: 360 };
 
 async function open(options = {}) {
-    const ctx = await boot(Object.assign({ viewport: VIEWPORT, quality: 'low' }, options));
+    const ctx = await boot(Object.assign({ file: GAME, viewport: VIEWPORT, quality: 'low' }, options));
     const { page, evaluate, frames } = ctx;
     const startMatch = async () => {
         await evaluate(() => document.getElementById('mode-match-btn').click());

@@ -102002,7 +102002,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function loadStore() {
                 registerCareer();
                 const c = careerNow();
-                if (c) { if (storeOwner !== c) { storeOwner = c; store = cleanStore(c.ext.playbook); } return store; }
+                if (c) { storeOwner = c; return (store = cleanStore(c.ext.playbook)); }   // re-read: the career may have reloaded it
                 if (store && storeOwner === 'local') return store;
                 storeOwner = 'local';
                 let raw = null;
@@ -102012,7 +102012,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function writeStore() {
                 if (typeof V27 !== 'undefined' && V27.bench && V27.bench.active) return false;
                 const c = careerNow();
-                if (c) { c.ext.playbook = JSON.parse(JSON.stringify(store)); if (V30.career.commit) V30.career.commit(); return true; }
+                // mutate, not commit: it first adopts a newer copy saved by another tab, then changes only the plays
+                if (c) { const next = JSON.parse(JSON.stringify(store)); return V30.career.mutate((d) => { d.ext.playbook = next; }, 'playbook').ok; }
                 try {
                     if (typeof settingsManager === 'undefined' || !settingsManager.lsEnabled) return false;
                     localStorage.setItem(KEY, JSON.stringify(store));

@@ -75,8 +75,11 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `holdSim` | the simulation is paused |
 | `menu.act`, `menu.click`, `menu.back`, `menu.key` | main-menu input |
 | `v25.planGoal` | a V3.0 block set this bot's goal instead of the built-in plan |
+| `v25.hudCall` | a squad callout `{ from, text }` is shown by COMMS instead of the V25 line |
 
-`V25.ai.v30` gives the squad helpers: `setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys, callout, agentProfile, actorSkill, liveMs, sideOf, command, state()`.
+`V25.ai.v30` gives the squad helpers: `setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys, callout, agentProfile, actorSkill, liveMs, sideOf, command, cast, state()`.
+
+The career, headquarters and playbook services are described in [career.md](career.md) and the block headers.
 
 ## Rules
 
