@@ -96921,7 +96921,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         renderer.setClearColor(0x05070c, 1);
                         renderer.clear();
                         if (b.render) b.render(renderer); else renderer.render(b.scene, b.camera);
-                    } catch (e) { S.abortReason = S.abortReason || ('GPU workload failed: ' + (e && e.message)); S.cancelled = true; }
+                    } catch (e) {
+                        // A lost context breaks the frame (three.js reads null shader logs) before the browser's lost event
+                        let lost = false; try { lost = renderer.getContext().isContextLost(); } catch (e2) {}
+                        S.abortReason = S.abortReason || (lost ? 'the WebGL context was lost' : 'GPU workload failed: ' + (e && e.message)); S.cancelled = true;
+                    }
                     const dt = performance.now() - t0;
                     if (S.collecting && rec && rec.subN < rec.sub.length) rec.sub[rec.subN++] = dt;
                     try { rec.calls = renderer.info.render.calls; rec.tris = renderer.info.render.triangles; } catch (e) {}
