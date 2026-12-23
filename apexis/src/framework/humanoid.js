@@ -1,0 +1,165 @@
+// Procedural humanoid: pose in, parts out. The same parts are drawn and hit-tested, so what
+// you see is what a shot can hit. Browser-free.
+//
+// Parts are {name, zone, material, shape, ...}:
+//   shape 'sphere'  {c, r}
+//   shape 'capsule' {a, b, r}
+//   shape 'box'     {c, half, q}
+// `zone` is 'head', 'body', 'limb', or null for parts a shot passes through (the weapon).
+
+import { quat, quatFromAxisAngle, quatMultiply, clamp, lerp, smoothstep } from '../core/math.js';
+import { solveTwoBone } from '../anim/ik.js';
+import { rayCapsule, raySphere, rayOrientedBox, closestRaySegment } from '../physics/shapes.js';
+
+const AXIS_X = { x: 1, y: 0, z: 0 }, AXIS_Y = { x: 0, y: 1, z: 0 }, AXIS_Z = { x: 0, y: 0, z: 1 };
+
+/**
+ * pose: {x, y, z, yaw, aimPitch, crouch (0..1), walkPhase, walkBlend (0..1),
+ *        strafe (-1..1), flinch (0..1), death (0..1), deathTilt (-1..1)}
+ */
+export function humanoidParts(pose) {
+    const crouch = clamp(pose.crouch || 0, 0, 1);
+    const death = smoothstep(0, 1, clamp(pose.death || 0, 0, 1));
+    const flinch = clamp(pose.flinch || 0, 0, 1);
+    const walk = clamp(pose.walkBlend || 0, 0, 1) * (1 - death);
+    const phase = pose.walkPhase || 0;
+    const pitch = clamp(pose.aimPitch || 0, -0.7, 0.7) * (1 - death);
+
+    const hipY = lerp(0.96, 0.6, crouch) + walk * 0.025 * Math.cos(phase * 2);
+    const lean = lerp(0.06, 0.38, crouch) + flinch * -0.18;
+    const parts = [];
+
+    // --- local space: x right, y up, z back (the figure faces -z)
+    const at = (x, y, z) => ({ x, y, z });
+    // upper body: rotate about the hips by the lean, then aim about the chest by pitch
+    const chestPivot = at(0, hipY + 0.38, 0);
+    const bend = (p) => {
+        const y = p.y - hipY, z = p.z;
+        const c = Math.cos(-lean), s = Math.sin(-lean);
+        return at(p.x, hipY + y * c - z * s, y * s + z * c);
+    };
+    const aim = (p) => {
+        const y = p.y - chestPivot.y, z = p.z - chestPivot.z;
+        const c = Math.cos(pitch), s = Math.sin(pitch);
+        return at(p.x, chestPivot.y + y * c - z * s, chestPivot.z + y * s + z * c);
+    };
+    const upper = (x, y, z) => bend(at(x, y, z));
+    const aimed = (x, y, z) => bend(aim(at(x, y, z)));
+
+    const torsoQ = quatFromAxisAngle(quat(), AXIS_X, -lean);
+    const chestQ = quatMultiply(quat(), torsoQ, quatFromAxisAngle(quat(), AXIS_X, pitch * 0.5));
+
+    parts.push({ name: 'pelvis', zone: 'body', material: 'armor', shape: 'box', c: at(0, hipY + 0.02, 0), half: at(0.17, 0.11, 0.12), q: quat() });
+    parts.push({ name: 'belly', zone: 'body', material: 'armor', shape: 'box', c: upper(0, hipY + 0.2, 0), half: at(0.17, 0.1, 0.11), q: torsoQ });
+    parts.push({ name: 'chest', zone: 'body', material: 'armor-light', shape: 'box', c: upper(0, hipY + 0.42, 0), half: at(0.23, 0.16, 0.14), q: chestQ });
+    parts.push({ name: 'pack', zone: 'body', material: 'armor', shape: 'box', c: upper(0, hipY + 0.42, 0.19), half: at(0.14, 0.15, 0.06), q: chestQ });
+    const headC = upper(0, hipY + 0.73, -0.01);
+    parts.push({ name: 'neck', zone: 'body', material: 'armor', shape: 'capsule', a: upper(0, hipY + 0.55, 0), b: upper(0, hipY + 0.66, 0), r: 0.055 });
+    parts.push({ name: 'head', zone: 'head', material: 'armor', shape: 'sphere', c: headC, r: 0.135 });
+    const headQ = quatMultiply(quat(), torsoQ, quatFromAxisAngle(quat(), AXIS_X, pitch));
+    parts.push({ name: 'visor', zone: 'head', material: 'visor', shape: 'box', c: at(headC.x, headC.y + 0.01, headC.z - 0.115), half: at(0.1, 0.028, 0.03), q: headQ });
+
+    // --- weapon held in front of the chest
+    const gunC = aimed(0.09, hipY + 0.39, -0.36);
+    const gunQ = quatMultiply(quat(), torsoQ, quatFromAxisAngle(quat(), AXIS_X, pitch));
+    parts.push({ name: 'rifle', zone: null, material: 'gun-body', shape: 'box', c: gunC, half: at(0.028, 0.06, 0.3), q: gunQ });
+    parts.push({ name: 'rifle-sight', zone: null, material: 'gun-accent', shape: 'box', c: aimed(0.09, hipY + 0.47, -0.34), half: at(0.012, 0.018, 0.04), q: gunQ });
+    const grip = aimed(0.1, hipY + 0.33, -0.18);
+    const fore = aimed(0.07, hipY + 0.35, -0.52);
+
+    // --- arms
+    for (const side of [1, -1]) {
+        const shoulder = upper(0.27 * side, hipY + 0.5, 0.01);
+        const hand = side > 0 ? grip : fore;
+        const pole = at(side * 0.8, -1, 0.4);
+        const { joint: elbow, end: wrist } = solveTwoBone(shoulder, hand, 0.29, 0.3, pole);
+        parts.push({ name: side > 0 ? 'shoulderR' : 'shoulderL', zone: 'limb', material: 'armor-light', shape: 'sphere', c: shoulder, r: 0.085 });
+        parts.push({ name: side > 0 ? 'upperArmR' : 'upperArmL', zone: 'limb', material: 'armor', shape: 'capsule', a: shoulder, b: elbow, r: 0.058 });
+        parts.push({ name: side > 0 ? 'forearmR' : 'forearmL', zone: 'limb', material: 'armor-light', shape: 'capsule', a: elbow, b: wrist, r: 0.05 });
+    }
+
+    // --- legs: feet swing along the direction of travel, knees solved by IK
+    const strafe = clamp(pose.strafe || 0, -1, 1);
+    const stride = 0.34 * walk;
+    for (const side of [1, -1]) {
+        const swing = Math.sin(phase + (side > 0 ? 0 : Math.PI));
+        const lift = Math.max(0, Math.cos(phase + (side > 0 ? 0 : Math.PI))) * 0.16 * walk;
+        const footX = 0.14 * side + swing * stride * strafe;
+        const footZ = -swing * stride * (1 - Math.abs(strafe)) + side * 0.05 + (crouch > 0.5 && side < 0 ? 0.22 : 0);
+        const hip = at(0.1 * side, hipY - 0.02, 0);
+        const foot = at(footX, 0.09 + lift, footZ);
+        const { joint: knee, end: ankle } = solveTwoBone(hip, foot, 0.45, 0.45, at(0.1 * side, 0, -1));
+        parts.push({ name: side > 0 ? 'thighR' : 'thighL', zone: 'limb', material: 'armor', shape: 'capsule', a: hip, b: knee, r: 0.082 });
+        parts.push({ name: side > 0 ? 'shinR' : 'shinL', zone: 'limb', material: 'armor-light', shape: 'capsule', a: knee, b: ankle, r: 0.065 });
+        parts.push({ name: side > 0 ? 'footR' : 'footL', zone: 'limb', material: 'armor', shape: 'box', c: at(ankle.x, ankle.y - 0.035, ankle.z - 0.05), half: at(0.065, 0.045, 0.12), q: quat() });
+    }
+
+    return toWorld(parts, pose, death);
+}
+
+/** Applies the death fall (about the feet), then yaw and position. */
+function toWorld(parts, pose, death) {
+    const fall = death * (Math.PI / 2 - 0.08);
+    const roll = death * (pose.deathTilt || 0) * 0.5;
+    const cy = Math.cos(pose.yaw || 0), sy = Math.sin(pose.yaw || 0);
+    const cf = Math.cos(fall), sf = Math.sin(fall);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+    const sink = death * 0.02;
+    const point = (p) => {
+        // fall backward about the feet, roll a little to one side
+        let { x, y, z } = p;
+        if (death > 0) {
+            const fy = y * cf - z * sf, fz = y * sf + z * cf;
+            const rx = x * cr - fy * sr, ry = x * sr + fy * cr;
+            x = rx; y = Math.max(0.06, ry - sink); z = fz;
+        }
+        return { x: pose.x + x * cy + z * sy, y: pose.y + y, z: pose.z - x * sy + z * cy };
+    };
+    const yawQ = quatFromAxisAngle(quat(), AXIS_Y, pose.yaw || 0);
+    const fallQ = quatMultiply(quat(), quatFromAxisAngle(quat(), AXIS_Z, roll), quatFromAxisAngle(quat(), AXIS_X, fall));
+    const worldQ = quatMultiply(quat(), yawQ, fallQ);
+    for (const part of parts) {
+        if (part.shape === 'capsule') { part.a = point(part.a); part.b = point(part.b); }
+        else part.c = point(part.c);
+        if (part.q) part.q = quatMultiply(quat(), worldQ, part.q);
+    }
+    return parts;
+}
+
+/**
+ * Nearest hittable part along a ray: {t, part, nx, ny, nz} or null. Head parts are preferred
+ * on ties within 1 cm so a visor hit counts as a head hit.
+ */
+export function rayHumanoid(parts, o, d, maxT) {
+    let best = null;
+    for (const part of parts) {
+        if (!part.zone) continue;
+        let t = -1, n = null;
+        if (part.shape === 'sphere') t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, part.c.x, part.c.y, part.c.z, part.r, maxT);
+        else if (part.shape === 'capsule') t = rayCapsule(o.x, o.y, o.z, d.x, d.y, d.z, part.a, part.b, part.r, maxT);
+        else {
+            const hit = rayOrientedBox(o.x, o.y, o.z, d.x, d.y, d.z, part.c, part.half, part.q, maxT);
+            if (hit) { t = hit.t; n = hit; }
+        }
+        if (t < 0) continue;
+        const better = !best || t < best.t - 0.01 || (t < best.t + 0.01 && part.zone === 'head' && best.part.zone !== 'head');
+        if (better) best = { t, part, nx: n ? n.nx : -d.x, ny: n ? n.ny : -d.y, nz: n ? n.nz : -d.z };
+    }
+    return best;
+}
+
+/** How close a missed ray came to each zone, for the shot inspector. */
+export function nearMiss(parts, o, d, maxT) {
+    let best = null;
+    for (const part of parts) {
+        if (!part.zone) continue;
+        const a = part.shape === 'capsule' ? part.a : part.c;
+        const b = part.shape === 'capsule' ? part.b : part.c;
+        const r = part.shape === 'box' ? Math.min(part.half.x, part.half.y, part.half.z) : part.r;
+        const c = closestRaySegment(o.x, o.y, o.z, d.x, d.y, d.z, a, b);
+        if (c.t > maxT) continue;
+        const gap = Math.max(0, c.distance - r);
+        if (!best || gap < best.gap) best = { gap, t: c.t, part: part.name, zone: part.zone };
+    }
+    return best;
+}
