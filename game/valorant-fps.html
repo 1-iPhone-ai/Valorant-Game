@@ -88688,7 +88688,37 @@
                 return typeof matchMode !== 'undefined' && matchMode.active && matchMode.phase === 'live' && (typeof mainMenu === 'undefined' || !mainMenu.open);
             }
             let _deferredSaveTimer = null;
+            // A match record is written a moment later (off the combat frames). _changeNo counts the changes asked to be
+            // saved, _savedNo the last one stored: while they differ a write is owed, and pagehide writes it at once.
+            let _changeNo = 0, _savedNo = 0, _flushDb = null;
+            // A connection held open: a page being closed cannot wait for IndexedDB to open one
+            function openFlushDb() {
+                if (_flushDb) return;
+                openIdb().then((db) => {
+                    db.onversionchange = db.onclose = () => { db.close(); if (_flushDb === db) _flushDb = null; };
+                    _flushDb = db;
+                }).catch(() => {});
+            }
+            function flushPendingSave() {
+                if (_savedNo === _changeNo || !E.booted || !E.players || E.players.length < 10) return false;
+                if (typeof V27 !== 'undefined' && V27.bench && V27.bench.active) return false;
+                if (typeof settingsManager !== 'undefined' && !settingsManager.lsEnabled) return false;
+                const payload = serializeState();
+                if (!validateSavePayload(payload).ok) return false;
+                const jsonStr = JSON.stringify(payload);
+                try {
+                    if (E.storageBackend === 'localStorage') localStorage.setItem(META_KEY, jsonStr);
+                    else if (_flushDb) {
+                        const tx = _flushDb.transaction(DB_STORE, 'readwrite');
+                        tx.objectStore(DB_STORE).put(JSON.parse(jsonStr), 'main');
+                        if (tx.commit) tx.commit();   // commit now: the page may be gone before the request succeeds
+                    } else return false;
+                } catch (e) { return false; }
+                return true;
+            }
+            window.addEventListener('pagehide', flushPendingSave);
             function scheduleIsolatedSave() {
+                _changeNo++;
                 if (isCombatHot()) {
                     if (!_deferredSaveTimer) {
                         _deferredSaveTimer = setTimeout(() => { _deferredSaveTimer = null; scheduleIsolatedSave(); }, 1500);
@@ -89222,6 +89252,7 @@
                 if (!E.booted || !E.players || E.players.length < 10) return { ok: false, reason: 'Ecosystem not initialized yet' };
                 if (typeof settingsManager !== 'undefined' && !settingsManager.lsEnabled) return { ok: false, reason: 'Local storage disabled' };
                 const t0 = performance.now();
+                const changeNo = _changeNo;
                 const payload = serializeState();
                 // Pre-write validation: never overwrite a healthy saved ecosystem with corrupted state (§6)
                 const check = validateSavePayload(payload);
@@ -89259,6 +89290,7 @@
                         }
                     }
                 }
+                _savedNo = Math.max(_savedNo, changeNo);
                 E.lastSavedAt = payload.savedAt;
                 E.perf.lastSaveMs = +(performance.now() - t0).toFixed(2);
                 return { ok: true, backend: E.storageBackend, bytes: E.perf.lastSaveBytes, ms: E.perf.lastSaveMs, checksum: payload.checksum };
@@ -89388,6 +89420,7 @@
                 if (E._initStarted) return;
                 E._initStarted = true;
                 const t0 = performance.now();
+                openFlushDb();
                 ensureHumanMapsAndAgents();
                 let loaded = null, loadedFrom = 'indexeddb';
                 try { loaded = await idbGet('main'); } catch (e) {}

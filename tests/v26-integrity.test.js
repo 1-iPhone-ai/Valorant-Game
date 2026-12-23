@@ -165,3 +165,26 @@ test('a quit match is not played again, and a match abandoned for a prepared one
     assert.deepEqual(last, { id: after.current, won: true, abandoned: false }, 'the new match still counts when it is played out');
     assert.deepEqual(errors, []);
 });
+
+test('a match record still to be written when the page closes is written on pagehide', async () => {
+    const { page, errors, evaluate } = await game();
+    const played = await evaluate(async () => {
+        const c = V26.competitive, H = c.state().human;
+        await c.saveEcosystem();
+        // The write that follows a match waits for an idle moment: here that moment never comes before the page closes
+        window.requestIdleCallback = () => 0;
+        c.prepareMatch({ ranked: false, spectator: false });
+        c.onLiveMatchFinished({ won: true, draw: false, us: 13, them: 4, rounds: 17, ranked: false, surrendered: false, abandoned: false,
+            stats: { kills: 21, deaths: 9, headshots: 7, damage: 2800, plants: 1, defuses: 1 } });
+        const stored = await __stored('main');
+        return { id: H.matchHistory[0].id, matches: H.careerStats.matches, storedMatches: stored.human.careerStats.matches };
+    });
+    assert.equal(played.storedMatches, played.matches - 1, 'the record is not written yet when the page is closed');
+
+    await page.reload();   // fires pagehide, as closing the tab does
+    await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0, null, { timeout: 180000 });
+    await ready(page);
+    const after = await evaluate(() => { const H = V26.competitive.state().human; return { id: H.matchHistory[0] && H.matchHistory[0].id, matches: H.careerStats.matches }; });
+    assert.deepEqual(after, { id: played.id, matches: played.matches });
+    assert.deepEqual(errors, []);
+});
