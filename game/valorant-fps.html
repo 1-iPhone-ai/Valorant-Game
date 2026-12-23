@@ -4106,11 +4106,77 @@
 
 
         /* ===== V3.0 CSS PLAYBOOK ===== */
+        #v30-play { position: fixed; right: 16px; top: 232px; width: 252px; display: none; pointer-events: none; z-index: 41; background: rgba(8, 12, 22, 0.66);
+            border: 1px solid rgba(56, 246, 255, 0.22); border-radius: 4px; padding: 7px 9px; color: #e2e8f0; font-size: 11px; line-height: 1.35; }
+        #v30-play.on { display: block; }
+        #v30-play .v30-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 800; letter-spacing: 0.06em; }
+        #v30-play .v30-state { color: #38f6ff; white-space: nowrap; }
+        #v30-play .v30-st-go { color: #2bf0a5; }
+        #v30-play .v30-st-fallback { color: #ffd166; }
+        .v30-mate { display: grid; grid-template-columns: 1fr auto auto; gap: 0 6px; margin-top: 4px; }
+        .v30-mate b { color: #9fe8ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .v30-mate span { color: #94a3b8; font-size: 10px; white-space: nowrap; }
+        .v30-mate em { font-style: normal; font-size: 10px; min-width: 52px; text-align: right; white-space: nowrap; }
+        .v30-mate div { grid-column: 1 / -1; font-size: 10px; color: #cbd5e1; }
+        .v30-mate i { font-style: normal; margin-right: 8px; }
+        .v30-mate i.ok { color: #2bf0a5; }
+        .v30-mate i.no { color: #ff8b94; }
+        .v30-m-set em, .v30-m-going em { color: #2bf0a5; }
+        .v30-m-down, .v30-m-blocked { opacity: 0.6; }
+        .v30-m-down em, .v30-m-blocked em { color: #ff8b94; }
+        #v30-play .v30-hint { margin-top: 5px; color: #64748b; font-size: 10px; }
+        #v30-play .v30-only { margin: 0; color: #94a3b8; letter-spacing: 0.08em; text-transform: uppercase; text-align: right; }
+        #v30-wheel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, 92vw); max-height: 86vh; overflow-y: auto; display: none;
+            z-index: 1400; background: rgba(8, 12, 22, 0.93); border: 1px solid rgba(56, 246, 255, 0.5); border-radius: 6px; padding: 10px 12px; color: #e2e8f0; font-size: 12px; }
+        #v30-wheel.on { display: block; pointer-events: auto; }
+        #v30-wheel .v30-head { display: flex; justify-content: space-between; font-weight: 800; letter-spacing: 0.12em; color: #38f6ff; }
+        #v30-wheel .v30-site { cursor: pointer; color: #ffd166; }
+        .v30-tabs { display: flex; gap: 4px; margin: 7px 0 6px; }
+        .v30-tabs span { flex: 1; text-align: center; padding: 3px 0; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: #94a3b8; border-bottom: 2px solid transparent; cursor: pointer; }
+        .v30-tabs span.on { color: #fff; border-bottom-color: #ff4655; }
+        .v30-item { display: grid; grid-template-columns: 16px auto 1fr; align-items: baseline; gap: 6px; width: 100%; text-align: left; background: rgba(148, 163, 184, 0.08);
+            border: 1px solid transparent; border-radius: 3px; color: #e2e8f0; padding: 5px 7px; margin-bottom: 3px; font: inherit; cursor: pointer; }
+        .v30-item kbd { font-family: inherit; color: #ffd166; font-size: 10px; }
+        .v30-item b { letter-spacing: 0.06em; white-space: nowrap; }
+        .v30-item small { color: #94a3b8; font-size: 10px; text-align: right; }
+        .v30-item.sel { border-color: #ff4655; background: rgba(255, 70, 85, 0.22); }
+        .v30-item.off { opacity: 0.45; }
+        #v30-wheel .v30-msg { color: #ff8b94; min-height: 14px; font-size: 11px; margin-top: 3px; }
+        #v30-wheel .v30-hint { color: #64748b; font-size: 10px; line-height: 1.5; }
+        #v30-view-playbook h3 { margin: 0 0 8px; font-size: 14px; letter-spacing: 2px; color: #38f6ff; }
+        #v30-view-playbook { color: #e2e8f0; font-size: 12px; }
+        #v30-view-playbook .mm-btn { font-size: 11px; letter-spacing: 1px; padding: 5px 9px; }
+        #v30-view-playbook .mm-btn:hover, #v30-view-playbook .mm-btn:focus, #v30-view-playbook .mm-btn.gp-focus { padding-left: 9px; }
+        #v30-view-playbook .mm-btn.selected { border-left-color: #ffd166; color: #ffd166; }
+        #v30-view-playbook .mm-btn.v30-off { opacity: 0.5; }
+        #v30-view-playbook input[type=text] { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.4); color: #e2e8f0; padding: 4px 8px; font: inherit; width: 220px; }
+        .v30-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+        .v30-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+        .v30-row > span:first-child { width: 96px; color: #94a3b8; font-size: 10px; letter-spacing: 1px; }
+        .v30-step { display: inline-flex; align-items: center; gap: 4px; }
+        .v30-step b { min-width: 110px; text-align: center; font-size: 11px; }
+        .v30-job { display: grid; grid-template-columns: 84px auto 72px auto; gap: 4px 8px; align-items: center; border-top: 1px solid rgba(148, 163, 184, 0.18); padding: 6px 0; }
+        .v30-job > span:not(.v30-step) { color: #94a3b8; font-size: 10px; letter-spacing: 1px; }
+        .v30-err { color: #ff8b94; margin: 3px 0; }
+        .v30-warn { color: #ffd166; margin: 3px 0; }
+        #v30-view-playbook .v30-msg { color: #2bf0a5; min-height: 14px; margin: 4px 0; }
+        @media (max-width: 720px) { .v30-job { grid-template-columns: 80px auto; } .v30-step b { min-width: 90px; } }
+        @media (max-height: 560px) { #v30-play { top: 128px; right: 8px; width: 204px; } }
         /* ===== END V3.0 CSS PLAYBOOK ===== */
 
 
 
         /* ===== V3.0 CSS COMMS ===== */
+        #v30-captions { position: fixed; left: 16px; top: 38%; width: 290px; pointer-events: none; z-index: 41; }
+        .v30-line { margin-top: 3px; padding: 3px 8px; background: rgba(8, 12, 22, 0.66); border-left: 2px solid #38f6ff; color: #e2e8f0; font-size: 12px; line-height: 1.35; transition: opacity 0.5s; }
+        .v30-line b { color: #38f6ff; font-weight: 800; margin-right: 6px; }
+        .v30-line.v30-p3 { border-left-color: #2bf0a5; font-weight: 700; }
+        .v30-line.v30-p3 b { color: #2bf0a5; }
+        .v30-line[data-kind="refuse"] { border-left-color: #ff8b94; }
+        .v30-line[data-kind="refuse"] b { color: #ff8b94; }
+        .v30-line.out { opacity: 0; }
+        /* Short screens: the radar fills the left side, so captions sit above the ability bar */
+        @media (max-height: 560px) { #v30-captions { left: 50%; top: auto; bottom: 74px; transform: translateX(-50%); } .v30-line { font-size: 11px; } }
         /* ===== END V3.0 CSS COMMS ===== */
 
 
@@ -86852,6 +86918,7 @@
             }
             function hudCall(from, text) {
                 if (!S.hud || S.fast || u().aiCallouts === 'off') return;
+                if (V30.claim && V30.claim('v25.hudCall', { from, text })) return;   // V3.0: COMMS captions
                 const last = S.hud.lines[S.hud.lines.length - 1];
                 if (last && last.text === text) return;
                 const el = document.createElement('div');
@@ -87280,7 +87347,7 @@
                 setExternalRoster, getEconomySnapshot, getMatchSummary, requestPlayerDrop, buyForTeammate,
                 _actors: () => S.actors,
                 // V3.0: what the Ascension blocks use to steer the squads (the same navigation and board helpers)
-                v30: { setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys: () => siteKeys(), callout, agentProfile, actorSkill, liveMs, sideOf, command, state: () => S },
+                v30: { setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys: () => siteKeys(), callout, agentProfile, actorSkill, liveMs, sideOf, command, cast: castAgentAbility, state: () => S },
                 dev, test, TIERS, GUNS, AGENT_AI_PROFILES
             };
         })();
@@ -101151,11 +101218,1467 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK PLAYBOOK =====
+        // V3.0 Ascension: the squad playbook. Preset plays for both sides on every match map (built from the layout's
+        // sites, spawns, plan callouts and the nav grid), a controller and keyboard wheel, an editor with save slots and
+        // the per-round log the debrief reads. Teammates move and use utility through V25 (v25.planGoal, v25.go and the
+        // V25.ai.v30 helpers); fighting, trading, planting and defusing stay V25's.
+        //   V30.playbook.plays(side?, mapId?) -> [{ id, name, type, side, site, mode, blurb, custom, map }]
+        //   V30.playbook.call(id | play, opts?) -> { ok, reason, acks:[{actor,name,text}], refusals:[{actor,name,want,code,text}] }
+        //   V30.playbook.go(by?) / fallback(reason?) / cancel(reason?) -> { ok, reason }
+        //   V30.playbook.current() -> { id, name, type, side, site, mode, state, deadlineMs, mates:[...] } | null
+        //   V30.playbook.log(round?) -> [LogRound] | LogRound | null     copies, this match only, rounds with a call
+        //     LogRound = { v:1, matchId, mapId, round, side,
+        //       plays: [{ no, id, name, type, site, mode, by, at }],          the calls in order (the last 20)
+        //       mates: [{ actor, name, agent, role, play (the call's no), group, optional, stage, stageAt, diedAt, dropped,
+        //           utility: [{ want, ability, target, status:'planned'|'used'|'refused'|'dropped', code, reason, at }] }],
+        //       events: [{ t, type:'call'|'ack'|'refuse'|'arrive'|'utility'|'ready'|'go'|'fallback'|'death'|'drop'|'cancel'|'end', who, text }],
+        //       go: { at, by:'player'|'ready'|'deadline'|'rush'|'squad', arrived, expected } | null,
+        //       fallback: { at, reason } | null, result: { won, reason } | null, failure: string | null, notes: [string] }
+        //     t, at, stageAt and diedAt are seconds from the round going live (negative in the buy phase).
+        //   Events: 'playbook.call' { play, result }, 'playbook.event' { round, t, type, who, text }
+        V30.playbook = (function () {
+            const KEY = 'valorant_v30_playbook', SLOTS = 6, ARRIVE = 3.2, HOLD_MS = 420, ROUNDS_MAX = 40, EVENTS_MAX = 120, CALLS_MAX = 20;
+            const TYPES = ['smoke', 'flash', 'recon', 'wall', 'molly'];
+            const KINDS = {
+                smoke: ['smoke', 'dark_smoke', 'sky_smoke', 'toxic_smoke', 'ruse_smoke', 'nebula_smoke', 'waveform_smoke', 'cyber_cage',
+                    'cove_dome', 'toxic_wall', 'water_wall', 'twin_wall', 'cascade_wall', 'moving_wall'],
+                flash: ['flash', 'wall_flash', 'info_flash', 'dizzy_flash', 'leer_eye', 'paranoia_wave'],
+                recon: ['recon_bolt', 'haunt_recon', 'suppress_knife', 'emp_drone', 'prowler'],
+                wall: ['toxic_wall', 'water_wall', 'twin_wall', 'cascade_wall', 'moving_wall', 'ice_wall', 'barrier_mesh'],
+                molly: ['molly', 'molly_heal', 'acid_molly', 'nanoswarm', 'mosh_acid', 'slow_orb', 'hinder_zone', 'razorvine', 'chokehold_zone',
+                    'shock_bolt', 'cluster_nade', 'pulse_nade', 'aftershock', 'fault_line', 'concuss_bolt', 'sticky_concuss', 'guided_salvo',
+                    'nova_concuss', 'vulnerable_bolt', 'decay_orb', 'seize_tether', 'gravity_well', 'gravnet']
+            };
+            // How far a teammate can place utility from where they stand (metres), by kind and else by type
+            const REACH = { smoke: 40, flash: 34, recon: 52, wall: 40, molly: 36, sky_smoke: 90, nebula_smoke: 90, dark_smoke: 60 };
+            const ATTACK = [
+                { type: 'default', name: '{S} DEFAULT', mode: 'call', deadline: 55, blurb: 'spread out, hit {S} on your go' },
+                { type: 'execute', name: '{S} EXECUTE', mode: 'ready', deadline: 45, blurb: 'smoke and flash in, go when set' },
+                { type: 'split', name: '{S} SPLIT', mode: 'ready', deadline: 50, blurb: 'two ways in, hit together' },
+                { type: 'rush', name: '{S} RUSH', mode: 'now', deadline: 15, blurb: 'go at the barriers' },
+                { type: 'fake', name: 'FAKE {O} > {S}', mode: 'ready', deadline: 55, blurb: 'utility on {O}, then hit {S}' }
+            ];
+            const DEFENCE = [
+                { type: 'default', name: 'DEFAULT HOLD', mode: 'call', sited: false, blurb: 'cover every site' },
+                { type: 'stack', name: '{S} STACK', mode: 'call', blurb: 'everyone on {S}' },
+                { type: 'retake', name: '{S} RETAKE', mode: 'call', blurb: 'give {S}, take it back together' }
+            ];
+            const SHORT = { kit: 'wrong kit', money: 'no money', save: "didn't buy", used: 'already used', far: 'out of range',
+                cooldown: 'recharging', suppressed: 'suppressed', covered: 'covered', route: 'no route', down: 'down', late: 'round over' };
+            V30.defineSettings({ v30PlaybookKey: 'Backquote' }, (u) => { if (!/^[A-Za-z0-9]{2,20}$/.test(u.v30PlaybookKey)) u.v30PlaybookKey = 'Backquote'; });
+
+            let play = null;                 // the call in progress
+            let rounds = [], rec = null;     // the log, and this round's entry
+            let liveAt = 0, summaryUntil = 0, summaryText = '', nextTick = 0, hudKey = '', calledSite = '';
+            const startCharges = new Map();  // actor id + slot -> charges after this round's buy
+            const reserved = new Map();      // actor id + slot -> { ab, ready, n }: charges held for a called play
+            const maps = {};
+
+            // ---- The squad, from V25 -------------------------------------------------------------------------------
+            const H = () => V25.ai.v30;
+            const S = () => H().state();
+            const inSquad = () => !!(matchMode.active && game.gameMode === 'match' && matchMode.phase !== 'over' && S().active && !S().spectator);
+            const bots = () => S().blue.filter((a) => a.kind !== 'player');
+            const alive = (a) => !!a && S().byId[a.id] === a && H().isAlive(a);
+            const nm = (a) => String(a.name || 'Teammate').replace(/ \[AI\]$/, '');
+            const agentName = (a) => String(a.agentId || 'agent').replace(/^./, (c) => c.toUpperCase());
+            const dist = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+            const playerAlive = () => game.health > 0 && !matchMode.playerDead;
+            const mapName = () => ((MAP_PRESETS[game.mapPreset] || {}).name || game.mapPreset || '').toUpperCase();
+            const otherSite = (k) => { const keys = siteKeys(); return keys[(keys.indexOf(k) + 1) % keys.length]; };
+            const fill = (s, site) => String(s).replace('{S}', site || '').replace('{O}', site ? otherSite(site) : '');
+            const zoneAt = (p) => { const L = mapLayout(); return (L.zoneName && L.zoneName(p.x, 0, p.z)) || mapName(); };
+            const say = (who, text, kind, priority, delayMs) => { if (V30.comms) V30.comms.say({ who, text, kind, priority, delayMs }); };
+            const phrase = (a, kind, data) => V30.comms ? V30.comms.phrase(a, kind, data) : (data.why || data.what || '');
+
+            // ---- Map data: callouts, ways into each site, holds ----------------------------------------------------
+            function mapData() {
+                const id = game.mapPreset;
+                if (maps[id]) return maps[id];
+                navGrid.ensure();
+                const h = H(), L = mapLayout(), P = (MAP_PRESETS[id] && MAP_PRESETS[id].plan) || {};
+                const atk = matchSpawn('attack'), def = matchSpawn('defend');
+                const near = (from, p) => h.reachableNear(from.x, from.z, h.openNear(p.x, p.z, 0.8));
+                const acc = new Map();
+                for (const k in P) {
+                    const r = P[k];
+                    if (!Array.isArray(r) || r.length < 4 || !L.zoneName) continue;
+                    for (let x = r[0] + 0.75; x < r[1]; x += 1.5) for (let z = r[2] + 0.75; z < r[3]; z += 1.5) {
+                        const name = L.zoneName(x, 0, z);
+                        if (!name) continue;
+                        let c = acc.get(name);
+                        if (!c) acc.set(name, c = { name, x: 0, z: 0, n: 0 });
+                        c.x += x; c.z += z; c.n++;
+                    }
+                }
+                const callouts = [];
+                for (const c of acc.values()) {
+                    if (c.n < 4 || c.name === mapName() || c.name === String(id).toUpperCase()) continue;
+                    const p = near(atk, { x: c.x / c.n, z: c.z / c.n });
+                    if (navGrid.routeLength(atk.x, atk.z, p.x, p.z) >= 0) callouts.push({ name: c.name, x: p.x, z: p.z });
+                }
+                callouts.sort((a, b) => (a.name < b.name ? -1 : 1));
+                const route = (from, to) => [{ x: from.x, z: from.z }].concat(navGrid.findPath(from.x, from.z, to.x, to.z) || [{ x: to.x, z: to.z }]);
+                // The point d metres short of the end of a route
+                const short = (pts, d) => {
+                    let left = d;
+                    for (let i = pts.length - 1; i > 0; i--) {
+                        const a = pts[i], b = pts[i - 1], seg = dist(a, b);
+                        if (seg >= left) return { x: a.x + (b.x - a.x) * left / seg, z: a.z + (b.z - a.z) * left / seg };
+                        left -= seg;
+                    }
+                    return pts[0];
+                };
+                const passes = (pts, p, r) => {
+                    for (let i = 1; i < pts.length; i++) {
+                        const a = pts[i - 1], dx = pts[i].x - a.x, dz = pts[i].z - a.z, l2 = dx * dx + dz * dz || 1;
+                        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2));
+                        if (Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z) < r) return true;
+                    }
+                    return false;
+                };
+                const bearing = (s, p) => Math.atan2(p.x - s.x, p.z - s.z);
+                const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+                const sites = {};
+                for (const k of siteKeys()) {
+                    const s = h.sitePos(k), main = near(atk, short(route(atk, s), 17));
+                    // A second way in: a point by the site (a callout, or a spot on a ring round it) on a clearly different
+                    // bearing whose route from the attack spawn neither runs through the main staging point nor the site itself
+                    const ring = [];
+                    for (let i = 0; i < 24; i++) ring.push(near(atk, { x: s.x + Math.sin(i / 24 * Math.PI * 2) * (i % 2 ? 14 : 19), z: s.z + Math.cos(i / 24 * Math.PI * 2) * (i % 2 ? 14 : 19) }));
+                    let flank = null, best = 1e9;
+                    for (const c of callouts.concat(ring)) {
+                        const d = dist(c, s), ang = apart(bearing(s, c), bearing(s, main));
+                        if (d < 9 || d > 34 || ang < 0.8 || /DEFENDER|SPAWN| SITE$/.test(c.name || zoneAt(c)) || navGrid.routeLength(atk.x, atk.z, c.x, c.z) < 0) continue;
+                        const pts = route(atk, c);
+                        let len = 0; for (let i = 1; i < pts.length; i++) len += dist(pts[i - 1], pts[i]);
+                        const score = len + Math.abs(d - 17) * 1.5 - ang * 8 + (passes(pts, main, 6) ? 80 : 0) + (passes(pts, s, 7) ? 120 : 0);
+                        if (score < best) { best = score; flank = { x: c.x, z: c.z }; }
+                    }
+                    const entrance = near(atk, short(route(atk, s), 8));
+                    const face = bearing(s, entrance);
+                    const holds = [-0.8, 0.8, -2.1, 2.1].map((a) => near(def, { x: s.x + Math.sin(face + a) * 6, z: s.z + Math.cos(face + a) * 6 }));
+                    sites[k] = {
+                        pos: { x: s.x, z: s.z }, main, flank, entrance, holds,
+                        flankEntrance: flank ? near(atk, short(route(flank, s), 7)) : entrance,
+                        corner: near(atk, { x: s.x + Math.sin(face + 2.6) * 4.5, z: s.z + Math.cos(face + 2.6) * 4.5 }),
+                        gather: near(def, short(route(def, s), 16)),
+                        back: near(atk, short(route(atk, s), 30))
+                    };
+                }
+                const middle = { x: (atk.x + def.x) / 2, z: (atk.z + def.z) / 2 };
+                const mids = callouts.filter((c) => /\bMID\b/.test(c.name));
+                const mid = (mids.length ? mids : callouts).slice().sort((a, b) => dist(a, middle) - dist(b, middle))[0] || near(atk, middle);
+                return (maps[id] = { id, callouts, sites, mid: { x: mid.x, z: mid.z } });
+            }
+
+            // ---- Plays: the presets and the saved ones -------------------------------------------------------------
+            const util = (type, target, when, offset) => ({ type, target, when: when || 'go', offset: offset || 0 });
+            // A preset's jobs, in the order teammates are matched to them
+            function presetRoles(type, side, site) {
+                const job = (role, stage, group, utility, extra) => Object.assign({ role, stage, group: group || 1, util: utility || [] }, extra);
+                if (side === 'attack') {
+                    if (type === 'default') return [job('entry', 'main', 1, [util('recon', 'entrance', 'arrive')]),
+                        job('support', 'flank', 2, [util('smoke', 'entrance')]), job('second', 'mid', 1), job('lurker', 'omain', 2)];
+                    if (type === 'execute') return [job('support', 'main', 1, [util('smoke', 'entrance')]), job('entry', 'main', 1),
+                        job('second', 'main', 1, [util('flash', 'site', 'go', 0.8)]), job('support', 'main', 1, [util('molly', 'corner', 'go', 0.4)])];
+                    if (type === 'split') return [job('support', 'flank', 2, [util('smoke', 'site')]), job('entry', 'main', 1),
+                        job('second', 'main', 1, [util('flash', 'entrance', 'go', 0.6)]), job('second', 'flank', 2)];
+                    if (type === 'rush') return [job('entry', 'main', 1), job('support', 'main', 1, [util('smoke', 'site', 'go', 1.5)]),
+                        job('second', 'main', 1, [util('flash', 'entrance', 'go', 1)]), job('second', 'main', 1)];
+                    return [job('lurker', 'omain', 2, [util('smoke', 'oentrance', 'arrive')], { faker: true }), job('support', 'main', 1, [util('smoke', 'entrance')]),
+                        job('entry', 'main', 1), job('second', 'main', 1, [util('flash', 'site', 'go', 0.8)])];
+                }
+                if (type === 'stack') return [job('anchor', 'hold0', 1, [util('molly', 'entrance', 'contact')], { site }),
+                    job('support', 'hold1', 1, [util('smoke', 'entrance', 'contact', 0.4)], { site }), job('anchor', 'hold2', 1, [], { site }),
+                    job('second', 'hold3', 1, [util('flash', 'entrance', 'contact', 0.9)], { site })];
+                if (type === 'retake') return [job('support', 'gather', 1, [util('smoke', 'entrance')]), job('second', 'gather', 1, [util('flash', 'site', 'go', 0.6)]),
+                    job('second', 'gather', 1), job('anchor', 'gather', 1)];
+                const keys = siteKeys();
+                return [0, 1, 2, 3].map((i) => {
+                    const k = keys[i % keys.length];
+                    return job(i < keys.length ? 'anchor' : 'support', 'hold' + Math.floor(i / keys.length), 1,
+                        i < 2 ? [util(i ? 'molly' : 'smoke', 'entrance', 'contact')] : [], { site: k });
+                });
+            }
+            function presets(side, mapId) {
+                const layout = (MAP_PRESETS[mapId] || MAP_PRESETS[game.mapPreset]).layout;
+                const keys = siteKeys(layout), out = [];
+                for (const t of side === 'attack' ? ATTACK : DEFENCE) {
+                    for (const site of t.sited === false ? [null] : keys) {
+                        if (t.type === 'fake' && keys.length < 2) continue;
+                        const other = site ? keys[(keys.indexOf(site) + 1) % keys.length] : '';
+                        const txt = (s) => s.replace('{S}', site || '').replace('{O}', other);
+                        out.push({ id: site ? t.type + ':' + site : 'hold', type: t.type, side, site, map: mapId, mode: t.mode,
+                            deadline: t.deadline || 0, name: txt(t.name), blurb: txt(t.blurb), custom: false });
+                    }
+                }
+                return out;
+            }
+            function plays(side, mapId) {
+                const sides = side ? [side] : ['attack', 'defend'], id = mapId || game.mapPreset;
+                let out = [];
+                for (const s of sides) out = out.concat(presets(s, id));
+                saved().forEach((p, i) => {
+                    if (p && sides.indexOf(p.side) >= 0 && p.map === id) out.push({ id: 'save:' + i, type: 'custom', side: p.side, site: p.site, map: p.map,
+                        mode: p.mode, deadline: p.deadline, name: p.name, blurb: 'saved play', custom: true });
+                });
+                return out;
+            }
+            // A full play (with its jobs) from an id, a list entry or an editor draft
+            function resolve(x) {
+                if (x && typeof x === 'object' && x.roles) { const d = clean(x); return d ? fromDraft(d, x.id || 'draft') : null; }
+                const id = typeof x === 'string' ? x : x && x.id;
+                if (!id) return null;
+                const m = /^save:(\d)$/.exec(id);
+                if (m) { const p = saved()[+m[1]]; return p ? fromDraft(p, id) : null; }
+                const meta = plays().find((p) => p.id === id && p.side === (x.side || matchMode.side)) || plays().find((p) => p.id === id);
+                return meta ? Object.assign({}, meta, { roles: presetRoles(meta.type, meta.side, meta.site) }) : null;
+            }
+            function fromDraft(d, id) {
+                return { id, type: 'custom', side: d.side, site: d.site, map: d.map, mode: d.mode, deadline: d.deadline, name: d.name, custom: true,
+                    fallback: d.fallback, roles: d.roles.map((r, i) => ({ role: r.role, stage: r.stage, via: r.via || '', group: i % 2 + 1, site: d.side === 'defend' ? d.site : undefined,
+                        util: r.util === 'none' ? [] : [util(r.util, r.target, d.side === 'defend' && r.when === 'go' ? 'contact' : r.when, r.when === 'go' ? 0.4 * i : 0)] })) };
+            }
+            // A job's stage or a utility's target as a point: a preset's key, or a callout name
+            function pointOf(md, key, site, other) {
+                const s = md.sites[site] || md.sites[siteKeys()[0]], o = md.sites[other] || s;
+                switch (key) {
+                    case 'main': return s.main;
+                    case 'flank': return s.flank || s.main;
+                    case 'mid': return md.mid;
+                    case 'omain': return o.main;
+                    case 'gather': return s.gather;
+                    case 'site': return s.pos;
+                    case 'entrance': return s.entrance;
+                    case 'flankentrance': return s.flankEntrance;
+                    case 'corner': return s.corner;
+                    case 'oentrance': return o.entrance;
+                }
+                const h = /^hold(\d)$/.exec(key);
+                if (h) return s.holds[+h[1] % s.holds.length];
+                return md.callouts.find((c) => c.name === key) || null;
+            }
+
+            // ---- Utility: what a teammate can really do ------------------------------------------------------------
+            const slotsFor = (a, type) => ['c', 'q', 'e'].filter((s) => a.kit && a.kit[s] && KINDS[type].indexOf(a.kit[s].kind) >= 0)
+                .sort((x, y) => KINDS[type].indexOf(a.kit[x].kind) - KINDS[type].indexOf(a.kit[y].kind));
+            const held = (a, s) => { const r = reserved.get(a.id + s); return r ? r.n : 0; };
+            const reachOf = (type, ab) => REACH[ab.kind] || REACH[type];
+            // { ok, slot, ab } or { ok: false, code, ability, text }; from = where they would cast from, or null
+            function checkUtil(a, type, from, target, now) {
+                const bad = (code, text, ab) => ({ ok: false, code, ability: ab ? ab.name : '', text });
+                if (!alive(a)) return bad('down', nm(a) + ' is down');
+                const slots = slotsFor(a, type);
+                if (!slots.length) return bad('kit', `my kit has no ${type}`);
+                const slot = slots.find((s) => a.kit[s].charges - held(a, s) > 0);
+                if (!slot) {
+                    const s = slots[0], ab = a.kit[s];
+                    if ((startCharges.get(a.id + s) || 0) > ab.charges) return bad('used', `already used ${ab.name}`, ab);
+                    if (ab.charges > 0) return bad('used', `${ab.name} is already spoken for`, ab);
+                    if (ab.cost > 0 && a.credits < ab.cost) return bad('money', `no money for ${ab.name}`, ab);
+                    return bad('save', `didn't buy ${ab.name}, saving`, ab);
+                }
+                const ab = a.kit[slot], r = reserved.get(a.id + slot);
+                if ((r ? r.ready : ab.readyAt) > now) return bad('cooldown', `${ab.name} is recharging`, ab);
+                if (from && target && dist(from, target) > reachOf(type, ab)) return bad('far', `${zoneAt(target)} is out of ${ab.name} range`, ab);
+                return { ok: true, slot, ab };
+            }
+            // Held charges cannot be spent by the bot's own utility logic: the slot reads as recharging until released
+            function reserve(a, slot) {
+                const k = a.id + slot, ab = a.kit[slot];
+                let r = reserved.get(k);
+                if (!r) reserved.set(k, r = { ab, ready: ab.readyAt, n: 0 });
+                r.n++; ab.readyAt = 1e15;
+            }
+            function release(a, slot) {
+                const k = a.id + slot, r = reserved.get(k);
+                if (r && --r.n <= 0) { r.ab.readyAt = r.ready; reserved.delete(k); }
+            }
+            function releaseAll() { for (const r of reserved.values()) r.ab.readyAt = r.ready; reserved.clear(); }
+            function cast(m, u, now) {
+                const a = m.a, k = a.id + u.slot, r = reserved.get(k), ab = a.kit[u.slot];
+                if (r) ab.readyAt = Math.min(r.ready, now);
+                const ok = H().cast(a, u.slot, u.tx, u.tz, now, null);
+                if (!ok) { if (r) ab.readyAt = 1e15; return false; }
+                if (r) { r.ready = ab.readyAt; if (--r.n <= 0) reserved.delete(k); else ab.readyAt = 1e15; }
+                return true;
+            }
+
+            // ---- The log -------------------------------------------------------------------------------------------
+            const secs = (now) => {
+                if (matchMode.phase === 'buy') return -Math.max(0, Math.round((matchMode.phaseEndsAt - now) / 100) / 10);
+                return liveAt ? Math.round((now - liveAt) / 100) / 10 : 0;
+            };
+            function roundRec() {
+                if (rec && rec.round === matchMode.round) return rec;
+                const mm = matchMode;
+                rec = { v: 1, matchId: (mm.matchId || (mm.v26 && mm.v26.id) || S().matchSeed || 0) + '', mapId: game.mapPreset, round: mm.round, side: mm.side,
+                    plays: [], mates: [], events: [], go: null, fallback: null, result: null, failure: null, notes: [] };
+                Object.defineProperty(rec, 'calls', { value: 0, writable: true });   // numbers the calls (not copied out)
+                rounds.push(rec);
+                if (rounds.length > ROUNDS_MAX) rounds.shift();
+                return rec;
+            }
+            function note(type, who, text, now) {
+                const R = roundRec(), e = { t: secs(now || performance.now()), type, who: who || '', text: text || '' };
+                R.events.push(e);
+                if (R.events.length > EVENTS_MAX) R.events.shift();
+                V30.emit('playbook.event', Object.assign({ round: R.round }, e));
+            }
+            // After the round: where the timing broke down, most important first
+            function analyse(R, last) {
+                const out = [], at = (t) => (t < 0 ? 'buy phase' : Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'));
+                const mine = R.mates.filter((m) => last && m.play === last.no);
+                if (R.fallback) out.push(`Fell back at ${at(R.fallback.at)}: ${R.fallback.reason}`);
+                const early = mine.filter((m) => m.diedAt !== null && (!R.go || m.diedAt <= R.go.at));
+                const calledOff = (R.events.filter((e) => e.type === 'call' || e.type === 'cancel').pop() || {}).type === 'cancel';
+                if (calledOff) out.push('You called the play off');
+                else if (!R.go && !R.fallback && last && last.side === 'attack') out.push('The call never went: ' + (early.length ? 'teammates died while setting up' : 'the round ended first'));
+                if (R.go && last && last.side === 'attack') {
+                    const g = [1, 2].map((n) => mine.filter((m) => m.group === n && !m.optional && m.diedAt === null));
+                    if (last.type === 'split' && g[0].length && g[1].length) {
+                        const done = g.map((list) => list.every((m) => m.stageAt !== null) ? Math.max.apply(null, list.map((m) => m.stageAt)) : null);
+                        if (done[0] === null || done[1] === null) out.push(`Split went with the ${done[0] === null ? 'main' : 'second'} group not in position`);
+                        else if (Math.abs(done[0] - done[1]) > 4) out.push(`Split out of time: main set at ${at(done[0])}, second group at ${at(done[1])}`);
+                    }
+                    if (R.go.arrived < R.go.expected) out.push(`Went on ${R.go.by === 'deadline' ? 'the deadline' : R.go.by === 'player' ? 'your call' : 'the ' + R.go.by} at ${at(R.go.at)} with ${R.go.arrived} of ${R.go.expected} in position`);
+                }
+                const when = (m) => (last.side === 'defend' ? 'holding ' + m.stage : R.go ? 'before the go' : 'while setting up');
+                for (const m of early) out.push(`${m.name} died ${when(m)} (${at(m.diedAt)})`);
+                for (const m of mine) for (const u of m.utility) if (u.status === 'refused') out.push(`No ${u.want} from ${m.name}: ${u.reason}`);
+                return out.slice(0, 8);
+            }
+
+            // ---- Calling a play ------------------------------------------------------------------------------------
+            // Which teammate does which job: utility jobs go to a kit that can do them
+            function match(roles, list) {
+                const free = list.slice(), out = [];
+                const score = (a, r) => {
+                    const prof = H().agentProfile(a.agentId);
+                    let s = 0;
+                    for (const u of r.util) { const sl = slotsFor(a, u.type); if (sl.length) s += 10 + (sl.some((k) => a.kit[k].charges > 0) ? 6 : 0); }
+                    if (r.role === 'entry') s += (prof.entryBias || 0) * 4 + a.pers.aggression * 2;
+                    if (r.role === 'lurker') s += (prof.lurkBias || 0) * 4;
+                    if (r.role === 'support' && prof.role === 'DUELIST') s -= 2;
+                    return s;
+                };
+                const order = roles.map((r, i) => ({ r, i })).sort((x, y) => ((x.r.role === 'lurker' && !x.r.faker) - (y.r.role === 'lurker' && !y.r.faker))
+                    || (y.r.util.length - x.r.util.length) || (x.i - y.i));
+                for (const { r, i } of order) {
+                    if (!free.length) break;
+                    free.sort((a, b) => score(b, r) - score(a, r) || a.id - b.id);
+                    out[i] = free.shift();
+                }
+                return out;
+            }
+            function call(x, opts) {
+                const no = (reason) => ({ ok: false, reason, acks: [], refusals: [] });
+                if (!matchMode.active || game.gameMode !== 'match') return no('plays are called in a match');
+                if (!inSquad()) return no(S().spectator ? 'you are spectating' : 'Squad AI is off');
+                if (matchMode.phase !== 'buy' && matchMode.phase !== 'live') return no('the round is over');
+                const spec = resolve(x);
+                if (!spec) return no('no such play');
+                if (spec.side !== matchMode.side) return no(spec.side === 'attack' ? 'that is an attack play' : 'that is a defence play');
+                if (spec.map !== game.mapPreset) return no('that play is for another map');
+                if (spec.site && siteKeys().indexOf(spec.site) < 0) return no(`this map has no ${spec.site} site`);
+                const planted = tacticalDirector.spikeState === 'planted';
+                if (planted && spec.side === 'attack') return no('the spike is already down');
+                const list = bots().filter(alive);
+                if (!list.length) return no('no teammate is alive');
+                const md = mapData(), now = performance.now(), h = H(), B = S().team.blue;
+                const site = spec.site || siteKeys()[0], other = otherSite(site);
+                if (play) stand('changed');
+                calledSite = site;
+                const lm = matchMode.phase === 'live' && liveAt ? now - liveAt : 0;
+                const roundMs = matchMode.cfg.roundMs || 100000;
+                play = {
+                    no: ++roundRec().calls, id: spec.id, name: spec.name, type: spec.type, side: spec.side, site, other, fallback: spec.fallback,
+                    mode: (opts && opts.mode) || spec.mode, state: 'setup', calledAt: now,
+                    deadlineMs: spec.side === 'attack' ? Math.min(roundMs - 15000, Math.max(spec.deadline * 1000, lm + 18000)) : 0,
+                    goAt: 0, armed: null, fallbackAt: 0, lastArrive: 0, deaths: 0, ready: false, mates: [], byActor: new Map()
+                };
+                const R = roundRec();
+                R.plays.push({ no: play.no, id: play.id, name: play.name, type: play.type, site: spec.site, mode: play.mode, by: (opts && opts.by) || 'player', at: secs(now) });
+                R.go = R.fallback = null;
+                if (R.plays.length > CALLS_MAX) R.plays.shift();
+                note('call', 'YOU', play.name, now);
+                say('YOU', play.name, 'plan', 3);
+                const who = match(spec.roles, list), acks = [], refusals = [], spread = {}, targets = [];
+                let order = 0;
+                spec.roles.forEach((r, i) => {
+                    const a = who[i];
+                    if (!a) return;
+                    const k = r.site || site, base = pointOf(md, r.stage, k, other) || md.sites[k].main;
+                    const n = spread[r.stage + k] = (spread[r.stage + k] || 0) + 1;
+                    // Teammates sharing a point stand a little apart
+                    const p = n === 1 ? base : h.reachableNear(base.x, base.z, h.openNear(base.x + Math.cos(n * 2.4) * 1.9, base.z + Math.sin(n * 2.4) * 1.9, 0.8));
+                    const via = r.via ? pointOf(md, r.via, k, other) : null;
+                    const m = {
+                        a, role: r.role, group: r.group, faker: !!r.faker, optional: r.role === 'lurker' && !r.faker, site: k, stage: { x: p.x, z: p.z }, stageName: zoneAt(p),
+                        via, arrivedAt: 0, exec: null, lag: 0, order: order++, released: false, blocked: false, gone: false, util: [], mark: null, stuck: 0, regroup: null,
+                        log: { actor: a.id, name: nm(a), agent: a.agentId, role: r.role, play: play.no, group: r.group, optional: r.role === 'lurker' && !r.faker,
+                            stage: zoneAt(p), stageAt: null, diedAt: null, dropped: false, utility: [] }
+                    };
+                    play.mates.push(m); play.byActor.set(a.id, m); R.mates.push(m.log);
+                    if (R.mates.length > CALLS_MAX * 4) R.mates.shift();
+                    a.assign = r.role; a.cmd = null; a.hold = null; a.rotateTo = null; a.nextThink = 0;
+                    if (play.side === 'defend') a.home = k;
+                });
+                for (const m of play.mates) {
+                    const r = spec.roles[who.indexOf(m.a)];
+                    for (const u of r.util) {
+                        const t = pointOf(md, u.target, m.site, other) || md.sites[m.site].entrance;
+                        // A second smoke on the same spot would be refused as covered: put it beside the first
+                        const close = targets.filter((q) => q.type === u.type && dist(q, t) < 6).length;
+                        const tx = t.x + close * 6, tz = t.z + close * 2;
+                        targets.push({ type: u.type, x: tx, z: tz });
+                        const from = u.when === 'contact' || u.when === 'arrive' ? m.stage : null;
+                        const c = checkUtil(m.a, u.type, from || m.stage, { x: tx, z: tz }, now);
+                        const entry = { want: u.type, ability: c.ok ? c.ab.name : c.ability, target: zoneAt({ x: tx, z: tz }), status: c.ok ? 'planned' : 'refused', code: c.ok ? '' : c.code, reason: c.ok ? '' : c.text, at: null };
+                        m.log.utility.push(entry);
+                        const item = { type: u.type, when: u.when, offset: u.offset, tx, tz, slot: c.ok ? c.slot : null, castAt: 0, log: entry };
+                        m.util.push(item);
+                        if (c.ok) reserve(m.a, c.slot);
+                        else refusals.push({ actor: m.a.id, name: nm(m.a), want: u.type, code: c.code, text: c.text, m, item });
+                    }
+                }
+                play.mates.forEach((m, i) => {
+                    const text = phrase(m.a, 'ack', { what: m.stageName });
+                    acks.push({ actor: m.a.id, name: nm(m.a), text });
+                    note('ack', nm(m.a), text, now);
+                    say(m.a, text, 'ack', 1, 350 + i * 320);
+                });
+                refusals.forEach((f, i) => {
+                    const text = phrase(f.m.a, 'refuse', { why: f.text });
+                    note('refuse', f.name, `${f.want}: ${f.text}`, now);
+                    say(f.m.a, text, 'refuse', 2, 1800 + i * 700);
+                    cover(f.m, f.item, now, 2600 + i * 700);
+                });
+                if (play.side === 'attack') {
+                    const P = B.plan;
+                    if (P) { P.site = site; P.alt = other; P.strat = play.mode === 'now' ? 'rush' : 'execute'; P.switched = true; P.faked = true; }
+                    if (B.phase === 'execute' || B.phase === 'fake') { B.phase = 'setup'; B.phaseAt = now; }
+                }
+                const result = { ok: true, reason: null, acks, refusals: refusals.map((f) => ({ actor: f.actor, name: f.name, want: f.want, code: f.code, text: f.text })) };
+                V30.emit('playbook.call', { play: current(), result });
+                hudKey = '';
+                return result;
+            }
+            // Someone else with a spare takes over a refused or orphaned utility
+            function cover(m, item, now, delayMs) {
+                for (const o of play.mates) {
+                    if (o === m || o.gone || !alive(o.a) || o.util.some((u) => u.type === item.type && u.slot)) continue;
+                    const c = checkUtil(o.a, item.type, item.when === 'go' ? null : o.stage, { x: item.tx, z: item.tz }, now);
+                    if (!c.ok) continue;
+                    const entry = { want: item.type, ability: c.ab.name, target: item.log.target, status: 'planned', code: 'cover', reason: 'covering ' + nm(m.a), at: null };
+                    o.log.utility.push(entry);
+                    const due = (item.when === 'go' && play.state === 'go') || (item.when === 'arrive' && o.arrivedAt);
+                    o.util.push({ type: item.type, when: item.when, offset: item.offset, tx: item.tx, tz: item.tz, slot: c.slot, castAt: due ? now + 600 : 0, log: entry });
+                    reserve(o.a, c.slot);
+                    say(o.a, phrase(o.a, 'cover', { what: item.type }), 'ack', 1, delayMs);
+                    note('ack', nm(o.a), 'covering the ' + item.type, now);
+                    return o;
+                }
+                return null;
+            }
+            // Stop the current call and give everyone back to Squad AI
+            function stand(why) {
+                if (!play) return;
+                for (const m of play.mates) for (const u of m.util) if (u.log.status === 'planned') { u.log.status = 'dropped'; u.log.code = why; u.log.reason = why === 'changed' ? 'the call changed' : why; }
+                releaseAll();
+                for (const m of play.mates) if (m.a) { m.a.hold = null; m.a.nextThink = 0; }
+                note('cancel', 'YOU', `${play.name} ${why}`);
+                play = null; hudKey = '';
+            }
+            function cancel(reason) {
+                if (!play) return { ok: false, reason: 'no play is called' };
+                stand(reason || 'called off');
+                say('YOU', 'Forget it, play your own', 'plan', 2);
+                return { ok: true, reason: null };
+            }
+            function go(by) {
+                if (!play) return { ok: false, reason: 'no play is called' };
+                if (play.state !== 'setup') return { ok: false, reason: play.state === 'go' ? 'already going' : 'falling back' };
+                const now = performance.now(), how = by || 'player';
+                if (matchMode.phase === 'buy') {
+                    if (!play.armed) { play.armed = how; say('YOU', 'Go as the barriers drop', 'plan', 3); }
+                    return { ok: true, reason: null };
+                }
+                if (matchMode.phase !== 'live') return { ok: false, reason: 'the round is over' };
+                play.state = 'go'; play.goAt = now;
+                const need = play.mates.filter((m) => !m.gone && !m.optional);
+                const R = roundRec();
+                R.go = { at: secs(now), by: how, arrived: need.filter((m) => m.arrivedAt).length, expected: need.length };
+                note('go', how === 'player' ? 'YOU' : how, `${play.name}: ${R.go.arrived} of ${R.go.expected} in position`, now);
+                const md = mapData(), h = H(), seen = {};
+                play.mates.forEach((m, i) => {
+                    const g = seen[m.group] = (seen[m.group] || 0) + 1;
+                    m.lag = (g - 1) * 550;
+                    if (play.side === 'attack' && !m.faker) {
+                        const s = md.sites[play.site].pos, off = 1 + (i % 3) * 2;
+                        m.exec = h.reachableNear(s.x, s.z, h.openNear(s.x + Math.sin(i * 2.2) * off, s.z + Math.cos(i * 2.2) * off, 0.6));
+                    }
+                    for (const u of m.util) if (u.slot && u.log.status === 'planned' && u.when !== 'arrive') u.castAt = now + u.offset * 1000;
+                    m.a.nextThink = 0;
+                });
+                const B = S().team.blue;
+                if (play.side === 'defend' && B.phase === 'retake') { B.phase = 'retakeGo'; B.phaseAt = now; }
+                say('YOU', play.side === 'attack' ? `GO ${play.site}!` : (play.type === 'retake' ? 'Retake now!' : 'Use it now!'), 'go', 3);
+                hudKey = '';
+                return { ok: true, reason: null };
+            }
+            function fallback(reason) {
+                if (!play) return { ok: false, reason: 'no play is called' };
+                if (play.state === 'fallback') return { ok: false, reason: 'already falling back' };
+                const now = performance.now(), md = mapData(), h = H(), why = reason || 'you called it';
+                for (const m of play.mates) {
+                    for (const u of m.util) if (u.log.status === 'planned') { u.log.status = 'dropped'; u.log.code = 'fallback'; u.log.reason = 'fell back'; }
+                    const s = md.sites[play.side === 'attack' ? play.site : m.site], p = play.side === 'attack' ? s.back : s.gather;
+                    const i = m.order;
+                    m.regroup = h.reachableNear(p.x, p.z, h.openNear(p.x + Math.cos(i * 2.4) * 2, p.z + Math.sin(i * 2.4) * 2, 0.8));
+                    m.released = false; m.a.hold = null; m.a.nextThink = 0;
+                }
+                releaseAll();
+                play.state = 'fallback'; play.fallbackAt = now; play.armed = null;
+                roundRec().fallback = { at: secs(now), reason: why };
+                note('fallback', why === 'you called it' ? 'YOU' : '', why, now);
+                say('YOU', 'Fall back!', 'fallback', 3);
+                const caller = play.mates.find((m) => !m.gone);
+                if (caller) say(caller.a, phrase(caller.a, 'ack', { what: 'fall back' }), 'ack', 1, 500);
+                hudKey = '';
+                return { ok: true, reason: null };
+            }
+            // The regroup is over: an attack goes on to the other site as a default
+            function afterFallback(now) {
+                const B = S().team.blue;
+                if (play.side === 'attack' && B.plan) {
+                    const to = play.fallback && play.fallback !== 'hold' && siteKeys().indexOf(play.fallback) >= 0 ? play.fallback : (play.fallback === 'hold' ? play.site : play.other);
+                    const lm = liveAt ? now - liveAt : 0;
+                    Object.assign(B.plan, { site: to, alt: to === play.site ? play.other : play.site, strat: 'default', commitAt: lm + 6000, deadline: Math.max(B.plan.deadline, lm + 16000), switched: true });
+                    B.phase = 'setup'; B.phaseAt = now;
+                    const c = play.mates.find((m) => !m.gone);
+                    if (c) say(c.a, phrase(c.a, 'rotate', { site: to }), 'plan', 2);
+                }
+                play.state = 'done'; hudKey = '';
+            }
+
+            // ---- Running a call ------------------------------------------------------------------------------------
+            function lose(m, now, alone) {
+                m.gone = true;
+                m.log.diedAt = secs(now);
+                note('death', m.log.name, `${m.log.name} is down, dropped from the call`, now);
+                if (play.state === 'setup') play.deaths++;
+                for (const u of m.util) {
+                    if (u.log.status !== 'planned') continue;
+                    if (u.slot) release(m.a, u.slot);
+                    u.log.status = 'dropped'; u.log.code = 'down'; u.log.reason = m.log.name + ' is down';
+                    if (!alone && play.state !== 'fallback' && play.state !== 'done') cover(m, u, now, 900);
+                }
+                hudKey = '';
+            }
+            function refuse(m, u, code, text, now) {
+                if (u.slot) release(m.a, u.slot);
+                u.log.status = 'refused'; u.log.code = code; u.log.reason = text; u.log.at = secs(now);
+                note('refuse', m.log.name, `${u.type}: ${text}`, now);
+                say(m.a, phrase(m.a, 'refuse', { why: text }), 'refuse', 2);
+                hudKey = '';
+            }
+            function tickUtility(m, now) {
+                const B = S().team.blue, me = H().posOf(m.a);
+                for (const u of m.util) {
+                    if (u.log.status !== 'planned') continue;
+                    if (u.when === 'contact' && !u.castAt && matchMode.phase === 'live') {
+                        for (const c of B.contacts.values()) if (now - c.t < 3000 && Math.hypot(c.x - u.tx, c.z - u.tz) < 16) { u.castAt = now + u.offset * 1000; break; }
+                    }
+                    if (!u.castAt || now < u.castAt || matchMode.phase !== 'live') continue;
+                    const ab = m.a.kit[u.slot], late = now - u.castAt > 7000;
+                    if (ab.charges <= 0) { refuse(m, u, 'used', `already used ${ab.name}`, now); continue; }
+                    if (dist(me, { x: u.tx, z: u.tz }) > reachOf(u.type, ab)) { if (late) refuse(m, u, 'far', `too far to land ${ab.name}`, now); continue; }
+                    if (m.a.suppressedUntil > now) { if (late) refuse(m, u, 'suppressed', "I'm suppressed", now); continue; }
+                    if (cast(m, u, now)) {
+                        u.log.status = 'used'; u.log.at = secs(now);
+                        note('utility', m.log.name, `${ab.name} ${u.log.target}`, now);
+                        hudKey = '';
+                    } else refuse(m, u, 'covered', `${u.log.target} is already covered`, now);
+                }
+            }
+            function tick(now) {
+                if (!play) return;
+                if (!inSquad()) { stand('Squad AI stopped'); return; }
+                const live = matchMode.phase === 'live', B = S().team.blue, h = H();
+                if (matchMode.phase !== 'live' && matchMode.phase !== 'buy') return;
+                if (live && !liveAt) liveAt = now;
+                const dead = play.mates.filter((m) => !m.gone && !alive(m.a));
+                const giveUp = play.side === 'attack' && play.state === 'setup' && play.mode !== 'now' && play.deaths + dead.length >= 2;
+                for (const m of dead) lose(m, now, giveUp);
+                const up = play.mates.filter((m) => !m.gone);
+                if (!up.length) {
+                    note('drop', '', 'nobody left on this call', now);
+                    stand('has nobody left');
+                    return;
+                }
+                if (!live) return;
+                if (play.side === 'attack' && play.state !== 'go' && play.state !== 'done' && tacticalDirector.spikeState === 'planted') {
+                    releaseAll(); play.state = 'done'; hudKey = '';
+                    note('drop', '', 'the spike is down: the call is over', now);
+                }
+                if (play.armed && play.state === 'setup') { go(play.armed); }
+                if (play.state === 'fallback') {
+                    if (now - play.fallbackAt > 6500 || up.every((m) => dist(h.posOf(m.a), m.regroup) < 4)) afterFallback(now);
+                    return;
+                }
+                if (play.state === 'done') return;
+                for (const m of up) {
+                    const me = h.posOf(m.a);
+                    if (play.state === 'setup' && !m.arrivedAt && !m.blocked) {
+                        if (m.via && dist(me, m.via) < 4) m.via = null;
+                        if (!m.via && dist(me, m.stage) < ARRIVE) {
+                            m.arrivedAt = play.lastArrive = now;
+                            m.log.stageAt = secs(now);
+                            note('arrive', m.log.name, m.stageName, now);
+                            for (const u of m.util) if (u.when === 'arrive' && u.log.status === 'planned') u.castAt = now + 400 + u.offset * 1000;
+                            hudKey = '';
+                        } else if (!m.mark || now - m.mark.t > 6000) {
+                            // Stuck (not moving, not fighting): try a spot beside it, then give up on this teammate
+                            if (m.mark && dist(me, m.mark) < 1.2 && !m.a.target) {
+                                if (++m.stuck === 1) m.stage = h.reachableNear(me.x, me.z, h.openNear(m.stage.x + 2.5, m.stage.z - 2.5, 0.8));
+                                else {
+                                    m.blocked = true;
+                                    note('drop', m.log.name, `can't get to ${m.stageName}`, now);
+                                    say(m.a, phrase(m.a, 'refuse', { why: `can't get to ${m.stageName}` }), 'refuse', 2);
+                                    m.log.dropped = true;
+                                }
+                            }
+                            m.mark = { x: me.x, z: me.z, t: now };
+                        }
+                    }
+                    tickUtility(m, now);
+                }
+                if (play.state !== 'setup') return;
+                const need = up.filter((m) => !m.optional && !m.blocked);
+                const staged = need.length > 0 && need.every((m) => m.arrivedAt);
+                const fakeDone = up.every((m) => !m.faker || m.util.every((u) => u.log.status !== 'planned'));
+                if (staged && !play.ready && fakeDone) {
+                    play.ready = true;
+                    note('ready', '', 'everyone in position', now);
+                    say(need[0].a, phrase(need[0].a, 'ready', {}), 'plan', 2);
+                    hudKey = '';
+                }
+                if (play.mode === 'call' && !playerAlive() && play.side === 'attack') {
+                    play.mode = 'ready';
+                    note('drop', 'YOU', 'caller down: the squad goes when set', now);
+                }
+                if (play.side === 'attack') {
+                    if (play.mode === 'now') { go('rush'); return; }
+                    if (play.deaths >= 2) { fallback('lost two before the go'); return; }
+                    if (B.phase === 'execute') { go('squad'); return; }
+                    if (play.mode === 'ready' && staged && fakeDone && now - play.lastArrive > 900) { go('ready'); return; }
+                    if (now - liveAt >= play.deadlineMs) {
+                        if (up.some((m) => m.arrivedAt)) go('deadline');
+                        else fallback('deadline passed with nobody in position');
+                    }
+                }
+            }
+
+            // ---- V25 hooks: movement and the go --------------------------------------------------------------------
+            V30.on('v25.planGoal', ({ a, now, side, B }) => {
+                if (!play || a.team !== 'blue' || play.state === 'done') return false;
+                const m = play.byActor.get(a.id);
+                if (!m || m.released || m.blocked || m.a !== a) return false;
+                const h = H(), me = h.posOf(a);
+                const move = (p, task) => { const d = dist(me, p); if (d < 1.3) h.setGoal(a, me.x, me.z, 'hold', task); else h.setGoal(a, p.x, p.z, d > 9 ? 'run' : 'walk', task); };
+                if (play.state === 'fallback') { move(m.regroup, 'regroup'); return true; }
+                if (side === 'attack') {
+                    if (B.phase === 'postplant' || tacticalDirector.spikeState === 'planted') { m.released = true; return false; }
+                    if (play.state === 'setup') {
+                        move(m.via || m.stage, 'stage');
+                        a.look = a.look || h.sitePos(m.site);
+                        return true;
+                    }
+                    if (m.optional || !m.exec) { m.released = true; return false; }   // the lurker lurks as V25 does
+                    if (now - play.goAt < m.lag) { h.setGoal(a, me.x, me.z, 'hold', 'wait'); return true; }
+                    if (dist(me, m.exec) < 2 || now - play.goAt > 12000) { m.released = true; return false; }
+                    h.setGoal(a, m.exec.x, m.exec.z, 'run', 'execute');
+                    a.look = a.look || h.sitePos(play.site);
+                    return true;
+                }
+                if (B.phase === 'retake' || B.phase === 'retakeGo') {
+                    if (play.type !== 'retake' || B.phase === 'retakeGo' || play.state === 'go') {
+                        if (play.type === 'retake' && play.state === 'setup') go('squad');
+                        m.released = true; return false;
+                    }
+                } else if (a.rotateTo && play.type !== 'retake') return false;   // V25 rotates on what the squad has seen
+                move(m.via || m.stage, 'hold');
+                a.look = a.look || mapData().sites[m.site].entrance;
+                return true;
+            });
+            // A called attack goes on the playbook's signal, not V25's own timing
+            V30.on('v25.go', (value, { team }) => {
+                if (!play || team !== 'blue' || play.side !== 'attack' || play.state === 'done') return undefined;
+                return play.state === 'go';
+            });
+
+            // ---- Match and round events ----------------------------------------------------------------------------
+            const reset = () => { releaseAll(); play = null; liveAt = 0; hudKey = ''; };
+            V30.on('matchStart', () => { reset(); rounds = []; rec = null; summaryUntil = 0; calledSite = ''; });
+            V30.on('matchStop', () => { reset(); summaryUntil = 0; closeWheel(); drawHud(performance.now()); });
+            V30.on('roundStart', () => { reset(); summaryUntil = 0; });
+            V30.on('v25.roundStart', ({ S: s }) => {
+                startCharges.clear();
+                for (const a of s.blue) if (a.kit) for (const sl of ['c', 'q', 'e']) if (a.kit[sl]) startCharges.set(a.id + sl, a.kit[sl].charges);
+            });
+            V30.on('roundLive', (e) => { liveAt = (e && e.now) || performance.now(); });
+            V30.on('roundEnd', ({ won, reason }) => {
+                closeWheel();
+                if (rec && rec.round === matchMode.round && !rec.result) {
+                    for (const m of rec.mates) for (const u of m.utility) if (u.status === 'planned') { u.status = 'dropped'; u.code = 'late'; u.reason = 'the round ended first'; }
+                    const last = rec.plays.length ? Object.assign({ side: rec.side }, rec.plays[rec.plays.length - 1]) : null;
+                    rec.result = { won: !!won, reason: reason || '' };
+                    rec.notes = analyse(rec, last);
+                    rec.failure = won ? null : (rec.notes[0] || (rec.go ? 'The timing held; the round was lost after the hit' : 'The round was lost'));
+                    note('end', '', `${won ? 'won' : 'lost'}: ${reason || ''}`);
+                    if (last) { summaryText = `${last.name}: ${rec.failure || 'worked'}`; summaryUntil = performance.now() + 6000; }
+                }
+                releaseAll(); play = null; hudKey = '';
+            });
+            V30.on('shiftTimes', (ms) => {
+                if (liveAt) liveAt += ms;
+                if (summaryUntil) summaryUntil += ms;
+                for (const r of reserved.values()) r.ready += ms;
+                if (!play) return;
+                play.calledAt += ms; if (play.goAt) play.goAt += ms; if (play.fallbackAt) play.fallbackAt += ms; if (play.lastArrive) play.lastArrive += ms;
+                for (const m of play.mates) { if (m.arrivedAt) m.arrivedAt += ms; if (m.mark) m.mark.t += ms; for (const u of m.util) if (u.castAt) u.castAt += ms; }
+            });
+
+            function current() {
+                if (!play) return null;
+                const now = performance.now();
+                return {
+                    id: play.id, name: play.name, type: play.type, side: play.side, site: play.site, mode: play.mode, state: play.state,
+                    armed: !!play.armed, ready: play.ready,
+                    deadlineMs: play.deadlineMs ? Math.max(0, play.deadlineMs - (liveAt && matchMode.phase === 'live' ? now - liveAt : 0)) : 0,
+                    mates: play.mates.map((m) => ({
+                        actor: m.a.id, name: m.log.name, agent: m.a.agentId, role: m.role, group: m.group, optional: m.optional,
+                        stageName: m.stageName, stage: { x: m.stage.x, z: m.stage.z }, arrived: !!m.arrivedAt,
+                        status: m.gone ? 'down' : m.blocked ? 'blocked' : play.state === 'fallback' ? 'fallback' : play.state === 'go' ? 'going'
+                            : play.state === 'done' ? 'free' : matchMode.phase === 'buy' ? 'ready' : m.arrivedAt ? 'set' : 'moving',
+                        utility: m.log.utility.map((u) => Object.assign({}, u))
+                    }))
+                };
+            }
+            const log = (round) => {
+                if (round === undefined) return JSON.parse(JSON.stringify(rounds));
+                const r = rounds.find((x) => x.round === round);
+                return r ? JSON.parse(JSON.stringify(r)) : null;
+            };
+
+            // ---- Save slots ----------------------------------------------------------------------------------------
+            const JOBS = ['entry', 'support', 'second', 'lurker', 'anchor'];
+            const UTIL = ['none'].concat(TYPES), WHEN = ['go', 'arrive'], MODES = ['ready', 'call', 'now'];
+            const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+            function clean(p) {
+                if (!p || typeof p !== 'object' || !Array.isArray(p.roles) || !p.roles.length) return null;
+                if (!MAP_PRESETS[p.map] || (p.side !== 'attack' && p.side !== 'defend') || !/^[ABC]$/.test(p.site)) return null;
+                return {
+                    v: 1, name: str(p.name, 24).trim() || 'MY PLAY', map: p.map, side: p.side, site: p.site,
+                    mode: MODES.indexOf(p.mode) >= 0 ? p.mode : 'ready', deadline: Math.max(10, Math.min(80, Math.round(+p.deadline) || 45)),
+                    fallback: /^[ABC]$|^hold$|^other$/.test(p.fallback) ? p.fallback : 'other',
+                    roles: p.roles.slice(0, 4).map((r) => ({
+                        role: JOBS.indexOf(r && r.role) >= 0 ? r.role : 'second', via: str(r && r.via, 32), stage: str(r && r.stage, 32),
+                        util: UTIL.indexOf(r && r.util) >= 0 ? r.util : 'none', target: str(r && r.target, 32) || 'entrance', when: WHEN.indexOf(r && r.when) >= 0 ? r.when : 'go'
+                    }))
+                };
+            }
+            const cleanStore = (d) => ({ v: 1, slots: Array.from({ length: SLOTS }, (_, i) => clean(d && Array.isArray(d.slots) ? d.slots[i] : null)) });
+            const careerNow = () => { const c = V30.career && V30.career.active && V30.career.active(); return c && typeof c === 'object' && c.ext ? c : null; };
+            let registered = false;
+            function registerCareer() {
+                if (registered || !(V30.career && V30.career.registerData)) return;
+                registered = true;
+                V30.career.registerData('playbook', { create: () => ({ v: 1, slots: [] }), validate: cleanStore });
+            }
+            let store = null, storeOwner = null;
+            function loadStore() {
+                registerCareer();
+                const c = careerNow();
+                if (c) { if (storeOwner !== c) { storeOwner = c; store = cleanStore(c.ext.playbook); } return store; }
+                if (store && storeOwner === 'local') return store;
+                storeOwner = 'local';
+                let raw = null;
+                try { if (typeof settingsManager !== 'undefined' && settingsManager.lsEnabled) raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
+                return (store = cleanStore(raw));
+            }
+            function writeStore() {
+                if (typeof V27 !== 'undefined' && V27.bench && V27.bench.active) return false;
+                const c = careerNow();
+                if (c) { c.ext.playbook = JSON.parse(JSON.stringify(store)); if (V30.career.commit) V30.career.commit(); return true; }
+                try {
+                    if (typeof settingsManager === 'undefined' || !settingsManager.lsEnabled) return false;
+                    localStorage.setItem(KEY, JSON.stringify(store));
+                    return true;
+                } catch (e) { return false; }
+            }
+            const saved = () => loadStore().slots;
+            // -> { ok, errors, warnings }
+            function validate(p) {
+                const errors = [], warnings = [];
+                if (!p || !Array.isArray(p.roles)) return { ok: false, errors: ['not a play'], warnings };
+                if (!str(p.name, 24).trim()) errors.push('Give the play a name');
+                if (!MAP_PRESETS[p.map]) errors.push('Unknown map');
+                if (p.side !== 'attack' && p.side !== 'defend') errors.push('Pick a side');
+                if (!(p.deadline >= 10 && p.deadline <= 80)) errors.push('The deadline is 10 to 80 seconds');
+                if (!p.roles.length || p.roles.length > 4) errors.push('A play has one to four teammate jobs');
+                if (p.roles.every((r) => r.role === 'lurker')) errors.push('Someone has to do more than lurk');
+                if (p.map !== game.mapPreset) { warnings.push('Made for another map: routes are checked when that map is loaded'); return { ok: !errors.length, errors, warnings }; }
+                const md = mapData(), spawn = matchSpawn(p.side);
+                if (!md.sites[p.site]) errors.push(`This map has no ${p.site} site`);
+                p.roles.forEach((r, i) => {
+                    const job = `Job ${i + 1}`;
+                    const stage = md.callouts.find((c) => c.name === r.stage), via = r.via ? md.callouts.find((c) => c.name === r.via) : null;
+                    if (!stage) { errors.push(`${job}: pick where to set up`); return; }
+                    if (r.via && !via) errors.push(`${job}: unknown route point ${r.via}`);
+                    const a = via || stage, first = navGrid.routeLength(spawn.x, spawn.z, a.x, a.z), second = via ? navGrid.routeLength(via.x, via.z, stage.x, stage.z) : 0;
+                    if (first < 0 || second < 0) errors.push(`${job}: no route to ${r.stage}`);
+                    else if (p.side === 'attack' && (first + second) / 4.6 > p.deadline - 4) warnings.push(`${job}: ${r.stage} is about ${Math.round((first + second) / 4.6)} s away, past the ${p.deadline} s deadline`);
+                    if (r.util !== 'none') {
+                        const t = pointOf(md, r.target, p.site, otherSite(p.site));
+                        if (!t) errors.push(`${job}: unknown utility target`);
+                        else if (dist(stage, t) > REACH[r.util] && r.when === 'arrive') warnings.push(`${job}: ${zoneAt(t)} may be out of ${r.util} range from ${r.stage}`);
+                        if (inSquad() && !bots().some((b) => slotsFor(b, r.util).length)) warnings.push(`${job}: nobody in this squad carries a ${r.util}`);
+                    }
+                });
+                return { ok: !errors.length, errors, warnings };
+            }
+            function save(slot, p) {
+                if (!(slot >= 0 && slot < SLOTS)) return { ok: false, errors: ['no such slot'], warnings: [] };
+                const v = validate(p);
+                if (!v.ok) return v;
+                loadStore().slots[slot] = clean(p);
+                if (!writeStore()) v.warnings.push('Saved for this session only: browser storage is off');
+                return v;
+            }
+            function remove(slot) { if (slot >= 0 && slot < SLOTS && loadStore().slots[slot]) { store.slots[slot] = null; writeStore(); } }
+            // A preset (or a saved play) as an editable draft: its points become the nearest named callouts
+            function draftFrom(id, side) {
+                const spec = resolve(side ? { id, side } : id);
+                if (!spec) return null;
+                if (spec.custom) return clean(saved()[+id.split(':')[1]]);
+                const md = mapData(), site = spec.site || siteKeys()[0];
+                const nearest = (p) => (md.callouts.slice().sort((a, b) => dist(a, p) - dist(b, p))[0] || { name: '' }).name;
+                const targets = { oentrance: null };
+                return clean({
+                    name: spec.name, map: spec.map, side: spec.side, site, mode: spec.mode, deadline: spec.deadline || 45, fallback: 'other',
+                    roles: spec.roles.map((r) => {
+                        const k = r.site || site, u = r.util[0];
+                        let target = u ? u.target : 'entrance';
+                        if (target in targets) target = nearest(pointOf(md, target, k, otherSite(k)));
+                        return { role: r.role, via: '', stage: nearest(pointOf(md, r.stage, k, otherSite(k))), util: u ? u.type : 'none', target, when: u && u.when === 'arrive' ? 'arrive' : 'go' };
+                    })
+                });
+            }
+
+            // ---- The wheel -----------------------------------------------------------------------------------------
+            const TABS = ['PLAYS', 'ORDERS', 'SAVED', 'COMMS'];
+            const wheel = { open: false, tab: 0, sel: 0, site: 0, via: 'key', el: null, message: '', items: [], armRight: false, repeatAt: 0, dir: '', polls: 0, drawnAt: 0 };
+            const padState = { down: false, at: 0, used: false, frame: -9, polls: 0 };
+            function element(id, cls) {
+                let el = document.getElementById(id);
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = id;
+                    if (cls) el.className = cls;
+                    document.getElementById('ui-root').appendChild(el);
+                }
+                return el;
+            }
+            const canOpen = () => inSquad() && (matchMode.phase === 'buy' || matchMode.phase === 'live') && !mainMenu.open && !game.settingsOpen
+                && !game.agentPickerOpen && !(typeof photoMode !== 'undefined' && photoMode.active);
+            function wheelItems() {
+                const items = [], keys = siteKeys(), site = keys[wheel.site % keys.length];
+                const add = (label, sub, act, off) => items.push({ label, sub, act, off: !!off });
+                if (wheel.tab === 0) {
+                    for (const p of presets(matchMode.side, game.mapPreset)) {
+                        if (p.site && p.site !== site) continue;
+                        add(p.name, p.blurb, () => callFromWheel(p.id));
+                    }
+                } else if (wheel.tab === 1) {
+                    const st = play && play.state;
+                    add('GO', play ? (play.armed ? 'armed for the barriers' : 'send it now') : 'call a play first', () => orderFromWheel(go('player')), st !== 'setup');
+                    add('FALL BACK', play && play.side === 'attack' ? `regroup, then ${play.fallback === 'hold' ? play.site : play.other}` : 'regroup', () => orderFromWheel(fallback()), !play || st === 'fallback' || st === 'done');
+                    add('CALL OFF', 'squad plays its own', () => orderFromWheel(cancel()), !play);
+                } else if (wheel.tab === 2) {
+                    saved().forEach((p, i) => {
+                        const here = p && p.map === game.mapPreset && p.side === matchMode.side;
+                        add(p ? p.name : `SLOT ${i + 1}`, p ? (here ? `${p.side} ${p.site}` : `${p.side} on ${(MAP_PRESETS[p.map] || {}).name}`) : 'empty', () => callFromWheel('save:' + i), !here);
+                    });
+                    add('EDIT PLAYS…', 'pauses the game', () => { closeWheel(); mainMenu.show('pause'); V30.openView('playbook'); });
+                } else if (V30.comms) {
+                    const C = V30.comms;
+                    add('CAPTIONS: ' + C.captions().toUpperCase(), 'all, important or off', () => C.cycleCaptions());
+                    add('SPOKEN CALLS: ' + (C.speech() ? 'ON' : 'OFF'), C.canSpeak() ? 'local voice, captions stay' : 'no local voice here: captions only', () => C.speech(!C.speech()));
+                    for (const a of bots()) add(`${C.muted(a) ? 'UNMUTE' : 'MUTE'} ${nm(a).toUpperCase()}`, `${a.agentId} · ${C.styleOf(a)}`, () => C.mute(a, !C.muted(a)));
+                }
+                return items;
+            }
+            const glyph = (n) => gamepadController.glyph(n);
+            function drawWheel() {
+                const el = wheel.el;
+                if (!wheel.open || !el) return;
+                wheel.items = wheelItems();
+                wheel.sel = Math.max(0, Math.min(wheel.items.length - 1, wheel.sel));
+                const keys = siteKeys(), site = keys[wheel.site % keys.length], pad = gamepadController.active;
+                const rows = wheel.items.map((it, i) => `<button type="button" class="v30-item${i === wheel.sel ? ' sel' : ''}${it.off ? ' off' : ''}" data-i="${i}">`
+                    + `<kbd>${pad ? '' : i + 1}</kbd><b>${V30.esc(it.label)}</b><small>${V30.esc(it.sub)}</small></button>`).join('');
+                const hint = pad ? `${glyph('A')} call · ${glyph('B')} close · D↔ site · ${glyph('LB')}/${glyph('RB')} tab · ${glyph('Y')} go · ${glyph('X')} fall back`
+                    : 'Enter or 1–9 call · Esc close · ←→ site · [ ] tab · G go · F fall back';
+                const html = `<div class="v30-head"><span>PLAYBOOK · ${matchMode.side === 'attack' ? 'ATTACK' : 'DEFENCE'}</span><span class="v30-site">◀ SITE ${site} ▶</span></div>`
+                    + `<div class="v30-tabs">${TABS.map((t, i) => `<span class="${i === wheel.tab ? 'on' : ''}" data-tab="${i}">${t}</span>`).join('')}</div>`
+                    + `<div class="v30-items">${rows}</div>`
+                    + `<div class="v30-msg">${V30.esc(wheel.message)}</div><div class="v30-hint">${hint}</div>`;
+                if (el.innerHTML !== html) el.innerHTML = html;
+            }
+            const block = (e) => {
+                if (!wheel.open) return;
+                e.stopPropagation();
+                if (e.type === 'wheel') move(e.deltaY > 0 ? 1 : -1);
+            };
+            function openWheel(via) {
+                if (wheel.open || !canOpen()) return false;
+                if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
+                gamepadController.releaseAll();
+                if (game.autoShootInterval !== null) { clearInterval(game.autoShootInterval); game.autoShootInterval = null; }
+                game.mouseDown = false;
+                if (!wheel.el) {
+                    wheel.el = element('v30-wheel');
+                    wheel.el.addEventListener('click', (e) => {
+                        const item = e.target.closest('[data-i]'), tab = e.target.closest('[data-tab]');
+                        if (item) { wheel.sel = +item.dataset.i; activate(); }
+                        else if (tab) setTab(+tab.dataset.tab);
+                        else if (e.target.closest('.v30-site')) turnSite(1);
+                    });
+                }
+                wheel.open = true; wheel.via = via; wheel.tab = 0; wheel.sel = 0; wheel.message = ''; wheel.armRight = false; wheel.dir = '';
+                wheel.site = Math.max(0, siteKeys().indexOf(play ? play.site : calledSite));   // where the last call was
+                window.addEventListener('mousedown', block, true);
+                window.addEventListener('wheel', block, true);
+                wheel.el.classList.add('on');
+                drawWheel();
+                return true;
+            }
+            function closeWheel() {
+                if (!wheel.open) return;
+                wheel.open = false;
+                window.removeEventListener('mousedown', block, true);
+                window.removeEventListener('wheel', block, true);
+                if (wheel.el) { wheel.el.classList.remove('on'); wheel.el.textContent = ''; }
+            }
+            function move(d) { const n = wheel.items.length; if (n) wheel.sel = (wheel.sel + d + n) % n; drawWheel(); }
+            function setTab(t) { wheel.tab = (t + TABS.length) % TABS.length; wheel.sel = 0; wheel.message = ''; drawWheel(); }
+            function turnSite(d) { const n = siteKeys().length; wheel.site = (wheel.site + d + n) % n; drawWheel(); }
+            function activate() {
+                const it = wheel.items[wheel.sel];
+                if (!it) return;
+                if (it.off) { wheel.message = 'Not available now'; drawWheel(); return; }
+                it.act();
+                drawWheel();
+            }
+            function callFromWheel(id) {
+                const r = call(id);
+                if (r.ok) closeWheel(); else wheel.message = 'Cannot call that: ' + r.reason;
+            }
+            function orderFromWheel(r) { if (r.ok) closeWheel(); else wheel.message = r.reason; }
+
+            V30.on('overlayRoot', () => (wheel.open && !mainMenu.open && !game.settingsOpen ? wheel.el : undefined));
+            V30.on('overlay.close', () => { if (!wheel.open) return false; closeWheel(); return true; });
+            // Keyboard: the key opens and closes it; while open every key but movement belongs to the wheel
+            V30.on('key', (e) => {
+                if (!matchMode.active || game.gameMode !== 'match' || mainMenu.open || game.settingsOpen || game.agentPickerOpen) return false;
+                if (typeof photoMode !== 'undefined' && photoMode.active) return false;
+                if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return false;
+                if (!wheel.open) {
+                    if (e.code === game.userSettings.v30PlaybookKey) return !e.repeat && openWheel('key');
+                    // 5 go, 6 fall back; not while V25's order wheel is up (its own 5 and 6), nor if you bound that key yourself
+                    if (play && (e.code === 'Digit5' || e.code === 'Digit6') && !S().wheel
+                        && Object.values(game.userSettings.keybinds || {}).indexOf(e.code) < 0) { if (!e.repeat) { if (e.code === 'Digit5') go('player'); else fallback(); } return true; }
+                    return false;
+                }
+                if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyZ', 'F5', 'F11', 'F12'].indexOf(e.code) >= 0 || /^(Shift|Control|Alt|Meta)/.test(e.code)) return false;
+                const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+                if (e.code === 'Escape' || e.code === 'Backspace' || e.code === game.userSettings.v30PlaybookKey) closeWheel();
+                else if (e.code === 'ArrowUp') move(-1);
+                else if (e.code === 'ArrowDown') move(1);
+                else if (e.code === 'ArrowLeft') turnSite(-1);
+                else if (e.code === 'ArrowRight') turnSite(1);
+                else if (e.code === 'BracketLeft') setTab(wheel.tab - 1);
+                else if (e.code === 'BracketRight' || e.code === 'Tab') setTab(wheel.tab + 1);
+                else if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter')) activate();
+                else if (!e.repeat && n) { if (+n[1] <= wheel.items.length) { wheel.sel = +n[1] - 1; activate(); } }
+                else if (!e.repeat && e.code === 'KeyG') { orderFromWheel(go('player')); drawWheel(); }
+                else if (!e.repeat && e.code === 'KeyF') { orderFromWheel(fallback()); drawWheel(); }
+                return true;
+            });
+            // Controller: hold D-pad right for the wheel, tap it to ping as before
+            V30.on('pad.gameplay', ({ pad, cur, now }) => {
+                if (!matchMode.active || game.gameMode !== 'match' || !S().active || S().spectator) return false;
+                const st = padState, RIGHT = 15;
+                // Back from a menu (no play polls in between): a button still held is not a new press
+                if (frameIndex - st.frame > 2) { st.down = !!cur[RIGHT]; st.used = st.down; }
+                st.frame = frameIndex;
+                if (cur[RIGHT]) {
+                    if (!st.down) { st.down = true; st.at = now; st.used = false; st.polls = 0; }
+                    pad.prev[RIGHT] = true;   // the ping waits for the release
+                    // A hold is time and frames both, so one long hitch cannot turn a tap into a hold
+                    if (++st.polls > 2 && !st.used && now - st.at >= HOLD_MS) {
+                        st.used = true; pad.holdFired[RIGHT] = true;
+                        if (openWheel('pad')) return true;
+                    }
+                } else if (st.down) {
+                    st.down = false;
+                    if (!st.used && typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.triggerCrosshairPing) tacticalEnhancements.triggerCrosshairPing();
+                }
+                return false;
+            });
+            V30.on('pad.navigate', ({ pad, cur, pressed, left, now }) => {
+                if (!wheel.open || mainMenu.open || game.settingsOpen) return false;
+                if (!cur[15]) wheel.armRight = true;   // the hold that opened the wheel does not turn the site
+                let dx = 0, dy = 0;
+                if (cur[12]) dy = -1; else if (cur[13]) dy = 1; else if (cur[14]) dx = -1; else if (cur[15] && wheel.armRight) dx = 1;
+                else if (left && left.mag > 0.6) { if (Math.abs(left.x) > Math.abs(left.y)) dx = Math.sign(left.x); else dy = Math.sign(left.y); }
+                // One step a push; only up and down repeat (held for both time and frames, as a hitch is not a hold)
+                const dir = dy ? 'y' + dy : dx ? 'x' + dx : '';
+                if (dir !== wheel.dir) {
+                    wheel.dir = dir; wheel.polls = 0; wheel.repeatAt = now + 380;
+                    if (dy) move(dy); else if (dx) turnSite(dx);
+                } else if (dy && ++wheel.polls > 4 && now >= wheel.repeatAt) { wheel.repeatAt = now + 160; move(dy); }
+                if (pressed(0)) activate();
+                else if (pressed(1)) closeWheel();
+                else if (pressed(4)) setTab(wheel.tab - 1);
+                else if (pressed(5)) setTab(wheel.tab + 1);
+                else if (pressed(3)) { pad.holdFired[3] = true; orderFromWheel(go('player')); drawWheel(); }
+                else if (pressed(2)) { orderFromWheel(fallback()); drawWheel(); }
+                else if (pressed(9)) { closeWheel(); mainMenu.show('pause'); }
+                return true;
+            });
+
+            // ---- The status panel ----------------------------------------------------------------------------------
+            const clock = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+            const STATE = { setup: 'SETTING UP', go: 'GO', fallback: 'FALLING BACK', done: 'SQUAD AI' };
+            const MARK = { down: '✕ down', blocked: '✕ no route', moving: '… moving', set: '✓ set', going: '▶ going', fallback: '↩ back', ready: '· ready', free: '· free' };
+            function drawHud(now) {
+                const show = inSquad() && (play || now < summaryUntil || matchMode.phase === 'buy');
+                if (!show) { const el = document.getElementById('v30-play'); if (el && hudKey !== 'off') { el.classList.remove('on'); el.textContent = ''; } hudKey = 'off'; return; }
+                let html;
+                if (!play) html = now < summaryUntil ? `<div class="v30-head">${V30.esc(summaryText)}</div>`
+                    : `<div class="v30-hint v30-only">${gamepadController.active ? 'hold D→' : '[`]'} · playbook</div>`;
+                else {
+                    const c = current(), pad = gamepadController.active;
+                    const state = c.armed && matchMode.phase === 'buy' ? 'GO AT BARRIERS' : c.state === 'setup' && c.ready ? 'IN POSITION' : matchMode.phase === 'buy' ? 'CALLED' : STATE[c.state];
+                    const clockText = c.state === 'setup' && c.deadlineMs ? ` · ${clock(c.deadlineMs)}` : '';
+                    html = `<div class="v30-head"><b>${V30.esc(c.name)}</b><span class="v30-state v30-st-${c.state}">${state}${clockText}</span></div>`;
+                    for (const m of c.mates) {
+                        const uts = m.utility.map((u) => u.status === 'used' ? `<i class="ok">${u.want} ✓</i>` : u.status === 'planned' ? `<i>${u.want}</i>`
+                            : u.status === 'refused' ? `<i class="no">${u.want}: ${V30.esc(SHORT[u.code] || u.code)}</i>` : '').join('');
+                        html += `<div class="v30-mate v30-m-${m.status}"><b>${V30.esc(m.name)}</b><span>${V30.esc(m.stageName)}</span><em>${MARK[m.status] || ''}</em>${uts ? `<div>${uts}</div>` : ''}</div>`;
+                    }
+                    if (c.state === 'setup') html += `<div class="v30-hint">${pad ? `hold D→ · ${glyph('Y')} go · ${glyph('X')} fall back` : '[5] go · [6] fall back · [`] playbook'}</div>`;
+                }
+                if (html !== hudKey) {
+                    hudKey = html;
+                    const el = element('v30-play');
+                    el.innerHTML = html;
+                    el.classList.add('on');
+                }
+            }
+            V30.on('frame', ({ now }) => {
+                if (mainMenu.open) { if (wheel.open) closeWheel(); return; }
+                if (wheel.open && (!canOpen() || game.buyMenuOpen)) closeWheel();
+                if (now >= nextTick) {
+                    nextTick = now + 100;
+                    tick(now);
+                    drawHud(now);
+                    if (wheel.open && now - wheel.drawnAt > 500) { wheel.drawnAt = now; drawWheel(); }
+                }
+            });
+            V30.on('wipeStorage', () => { try { localStorage.removeItem(KEY); } catch (e) {} store = null; storeOwner = null; });
+            V30.on('boot', registerCareer);
+            V30.on('settingsLoaded', () => { store = null; });   // storage may only now be known to be usable
+            V30.on('menu.init', ({ menu }) => {
+                const list = menu.el.querySelector('.mm-controls-pad');
+                if (!list) return;
+                const line = document.createElement('div');
+                line.className = 'v30-controls';
+                line.textContent = 'Playbook (in a match): ` (backtick) opens it, 5 go, 6 fall back • controller: hold D-pad right (a tap still pings)';
+                list.parentNode.insertBefore(line, list);
+            });
+
+            // ---- The editor (a main-menu view) ---------------------------------------------------------------------
+            const ed = { slot: 0, draft: null, from: 0, message: '' };
+            const MODE_NAME = { ready: 'WHEN SET', call: 'ON MY CALL', now: 'AT ONCE' }, WHEN_NAME = { go: 'ON THE GO', arrive: 'ON ARRIVAL' };
+            const starters = () => presets('attack', game.mapPreset).concat(presets('defend', game.mapPreset));
+            function options(field, i) {
+                const md = mapData(), d = ed.draft, names = md.callouts.map((c) => c.name);
+                switch (field) {
+                    case 'side': return ['attack', 'defend'];
+                    case 'site': return siteKeys();
+                    case 'mode': return MODES;
+                    case 'deadline': return [15, 20, 30, 40, 45, 50, 55, 60, 70, 80];
+                    case 'fallback': return ['other', 'hold'].concat(siteKeys().filter((k) => k !== d.site));
+                    case 'role': return JOBS;
+                    case 'via': return [''].concat(names);
+                    case 'stage': return names;
+                    case 'util': return UTIL;
+                    case 'target': return ['entrance', 'site', 'flankentrance', 'corner'].concat(names);
+                    case 'when': return WHEN;
+                }
+                return [];
+            }
+            function label(field, v) {
+                if (field === 'mode') return MODE_NAME[v] || v;
+                if (field === 'when') return ed.draft.side === 'defend' && v === 'go' ? 'ON CONTACT' : WHEN_NAME[v] || v;
+                if (field === 'deadline') return v + ' s';
+                if (field === 'fallback') return v === 'other' ? 'NEXT SITE' : v === 'hold' ? 'SAME SITE' : v + ' SITE';
+                if (field === 'via' && !v) return 'DIRECT';
+                if (field === 'target') return { entrance: 'SITE ENTRANCE', site: 'SITE', flankentrance: 'FLANK ENTRANCE', corner: 'SITE CORNER' }[v] || v;
+                return String(v).toUpperCase();
+            }
+            const stepper = (field, v, i) => `<span class="v30-step"><button type="button" class="mm-btn" data-step="-1" data-f="${field}" data-i="${i}" aria-label="previous ${field}">‹</button>`
+                + `<b>${V30.esc(label(field, v))}</b><button type="button" class="mm-btn" data-step="1" data-f="${field}" data-i="${i}" aria-label="next ${field}">›</button></span>`;
+            function drawEditor(box) {
+                if (!box) return;
+                const slots = saved(), d = ed.draft, list = starters(), from = list[ed.from % list.length];
+                let html = `<h3>SQUAD PLAYBOOK · ${V30.esc(mapName())}</h3><div class="v30-slots">`
+                    + slots.map((p, i) => `<button type="button" class="mm-btn${i === ed.slot ? ' selected' : ''}" data-slot="${i}">${i + 1} ${p ? V30.esc(p.name) : '—'}</button>`).join('') + '</div>';
+                html += `<div class="v30-row"><span>START FROM</span><span class="v30-step"><button type="button" class="mm-btn" data-from="-1" aria-label="previous preset">‹</button>`
+                    + `<b>${V30.esc(from.side === 'attack' ? 'ATK' : 'DEF')} ${V30.esc(from.name)}</b><button type="button" class="mm-btn" data-from="1" aria-label="next preset">›</button></span>`
+                    + `<button type="button" class="mm-btn" data-do="load">USE AS DRAFT</button></div>`;
+                if (d) {
+                    if (d.map !== game.mapPreset) html += `<p class="v30-warn">This play is for ${V30.esc((MAP_PRESETS[d.map] || {}).name)}. Load that map to edit its route.</p>`;
+                    else {
+                        html += `<div class="v30-row"><span>NAME</span><input type="text" maxlength="24" value="${V30.esc(d.name)}" aria-label="play name"></div>`
+                            + ['side', 'site', 'mode', 'deadline', 'fallback'].map((f) => `<div class="v30-row"><span>${{ side: 'SIDE', site: 'SITE', mode: 'GO', deadline: 'DEADLINE', fallback: 'FALL BACK TO' }[f]}</span>${stepper(f, d[f], 0)}</div>`).join('');
+                        d.roles.forEach((r, i) => {
+                            html += `<div class="v30-job"><span>TEAMMATE ${i + 1}</span>${stepper('role', r.role, i)}<span>VIA</span>${stepper('via', r.via, i)}<span>SET UP AT</span>${stepper('stage', r.stage, i)}`
+                                + `<span>UTILITY</span>${stepper('util', r.util, i)}${r.util === 'none' ? '' : `<span>ON</span>${stepper('target', r.target, i)}<span>WHEN</span>${stepper('when', r.when, i)}`}</div>`;
+                        });
+                        const v = validate(d);
+                        html += v.errors.map((e) => `<p class="v30-err">${V30.esc(e)}</p>`).join('') + v.warnings.map((e) => `<p class="v30-warn">${V30.esc(e)}</p>`).join('');
+                        html += `<button type="button" class="mm-btn${v.ok ? '' : ' v30-off'}" data-do="save">SAVE TO SLOT ${ed.slot + 1}</button>`;
+                    }
+                }
+                if (slots[ed.slot]) html += `<button type="button" class="mm-btn" data-do="delete">DELETE SLOT ${ed.slot + 1}</button>`;
+                html += `<p class="v30-msg">${V30.esc(ed.message)}</p>`;
+                if (V30.comms) html += `<div class="v30-row"><span>CAPTIONS</span><button type="button" class="mm-btn" data-do="captions">${V30.comms.captions().toUpperCase()}</button>`
+                    + `<span>SPOKEN CALLS</span><button type="button" class="mm-btn" data-do="speech">${V30.comms.speech() ? 'ON' : 'OFF'}</button></div>`;
+                box.innerHTML = html;
+                const input = box.querySelector('input');
+                if (input) input.addEventListener('input', () => { if (ed.draft) ed.draft.name = input.value.slice(0, 24); });
+            }
+            function onEditorClick(b) {
+                const box = V30.viewContainer('playbook'), data = b.dataset;
+                ed.message = '';
+                if (data.slot !== undefined) { ed.slot = +data.slot; const p = saved()[ed.slot]; if (p) ed.draft = JSON.parse(JSON.stringify(p)); }
+                else if (data.from) ed.from = (ed.from + +data.from + starters().length) % starters().length;
+                else if (data.do === 'load') { const s = starters()[ed.from]; ed.draft = draftFrom(s.id, s.side); }
+                else if (data.do === 'save') { const r = save(ed.slot, ed.draft); ed.message = r.ok ? `Saved to slot ${ed.slot + 1}` : 'Not saved: fix the errors above'; }
+                else if (data.do === 'delete') { remove(ed.slot); ed.message = 'Slot cleared'; }
+                else if (data.do === 'captions') V30.comms.cycleCaptions();
+                else if (data.do === 'speech') V30.comms.speech(!V30.comms.speech());
+                else if (data.f && ed.draft) {
+                    const f = data.f, i = +data.i, obj = f in ed.draft ? ed.draft : ed.draft.roles[i];
+                    const opts = options(f, i), at = Math.max(0, opts.indexOf(obj[f]));
+                    obj[f] = opts[(at + +data.step + opts.length) % opts.length];
+                } else return false;
+                drawEditor(box);
+                // Keep the focus where it was, so keyboard and controller can press the same button again
+                const attr = ['slot', 'from', 'do', 'f'].find((k) => data[k] !== undefined);
+                const again = attr && box.querySelector(`button[data-${attr}="${data[attr]}"]` + (attr === 'f' ? `[data-i="${data.i}"][data-step="${data.step}"]` : ''));
+                if (again) { again.focus({ preventScroll: true }); if (gamepadController.active) gamepadController.setNavFocus(again); }
+                mainMenu.render();
+                return true;
+            }
+            V30.addView({
+                id: 'playbook', label: 'PLAYBOOK', wide: true,
+                value: () => { const n = saved().filter(Boolean).length; return n ? `${n} SAVED` : 'PRESETS'; },
+                render: (box) => { ed.message = ''; drawEditor(box); },
+                onClick: onEditorClick
+            });
+
+            return {
+                plays, call, go, fallback, cancel, current, log, save, remove, validate, saved: () => JSON.parse(JSON.stringify(saved())), draftFrom,
+                open: () => openWheel(gamepadController.active ? 'pad' : 'key'), close: closeWheel, isOpen: () => wheel.open,
+                callouts: () => mapData().callouts.map((c) => Object.assign({}, c)),
+                _map: mapData
+            };
+        })();
         // ===== END V3.0 BLOCK PLAYBOOK =====
 
 
 
         // ===== V3.0 BLOCK COMMS =====
+        // V3.0 Ascension: every V3.0 line goes through one path, V30.comms.say, and V25's own callouts are restyled and
+        // shown by the same captions. Nothing here reads enemy state: a speaker on the other team is only heard when the
+        // line is marked public, and the automatic calls use what the player's own team sees on the HUD.
+        //   V30.comms.say({ who, text, kind, priority, public, delayMs }) -> true when the line was accepted
+        //     who: a V25 actor, { name, team, kind } or 'YOU'. priority 3 go / fall back (interrupts), 2 contact, refusal
+        //     or plan, 1 acknowledgement or request, 0 chatter. A speaker pauses between lines: low lines are dropped,
+        //     important ones wait. public: a line anyone may hear (a rival, a commentator); it must hold public facts only
+        //   V30.comms.phrase(who, kind, data) -> text in that speaker's style (ack, refuse, cover, ready, rotate, trade, save)
+        //   V30.comms.styleOf(who) -> 'terse' | 'calm' | 'hype' | 'methodical' | 'dry'
+        //   V30.comms.captions(mode?) 'all' | 'important' | 'off'    V30.comms.speech(on?)    V30.comms.canSpeak()
+        //   V30.comms.mute(who, on)    V30.comms.muted(who)    V30.comms.history() -> the last lines
+        V30.comms = (function () {
+            const STYLES = ['terse', 'calm', 'hype', 'methodical', 'dry'];
+            const CAPTIONS = ['all', 'important', 'off'];
+            const MAX_LINES = 4, LIFE_MS = 5200, COOL_MS = 1400, QUEUE_MAX = 10, HISTORY_MAX = 40, MUTE_MAX = 24;
+            V30.defineSettings({ v30Captions: 'all', v30Speech: 'off', v30Muted: [] }, (u) => {
+                if (CAPTIONS.indexOf(u.v30Captions) < 0) u.v30Captions = 'all';
+                if (u.v30Speech !== 'on') u.v30Speech = 'off';
+                u.v30Muted = Array.isArray(u.v30Muted) ? u.v30Muted.filter((n) => typeof n === 'string').slice(-MUTE_MAX) : [];
+            });
+            const PHRASES = {
+                ack: { terse: 'Copy, {what}.', calm: 'Alright, {what} is mine.', hype: "Let's go, {what}!", methodical: 'Copy: taking {what}.', dry: 'Fine. {what}.' },
+                refuse: { terse: "Can't: {why}.", calm: 'Sorry, {why}.', hype: 'No can do, {why}!', methodical: 'Negative: {why}.', dry: 'Love to. {Why}.' },
+                cover: { terse: 'My {what}.', calm: "I've got the {what}, no worries.", hype: 'My {what}, I got you!', methodical: 'Covering the {what}.', dry: "I'll do the {what}, then." },
+                ready: { terse: 'Set.', calm: "We're all in place.", hype: "We're set, let's go!", methodical: 'All positions confirmed.', dry: 'Everyone made it. Amazing.' },
+                rotate: { terse: 'Moving {site}.', calm: 'Easy, we rotate to {site}.', hype: 'Rotate, {site}, {site}!', methodical: 'Regrouped. Rotating to {site}.', dry: '{site} it is, then.' },
+                trade: { terse: 'Trading.', calm: "I've got the trade on {name}.", hype: 'On it, trading {name}!', methodical: 'Trading {name}, holding that angle.', dry: '{name} owes me. Trading.' },
+                save: { terse: 'Save.', calm: "Let's keep our guns, save this one.", hype: 'Save it, next one is ours!', methodical: 'Economy says save.', dry: 'Poor round. Save.' },
+                spot: { terse: '{who}, {zone}.', calm: 'Eyes on {who}, {zone}.', hype: '{who}! {zone}!', methodical: 'Confirmed {who} at {zone}.', dry: '{who} at {zone}. Shocking.' },
+                death: { terse: '{who} down, {zone}.', calm: 'We lost {who}, {zone}.', hype: "{who}'s down! {zone}!", methodical: '{who} is down at {zone}.', dry: "{who} didn't make it. {zone}." },
+                killed: { terse: '{who} down. {foe} {zone}.', calm: 'We lost {who}. {foe} is {zone}.', hype: "{who}'s down! {foe} {zone}!", methodical: '{who} is down; {foe} at {zone}.', dry: "{who} didn't make it. Ask {foe}, {zone}." },
+                help: { terse: 'Low. Backing off.', calm: "I'm hurt, falling back.", hype: "I'm cracked, backing up!", methodical: 'Low health, repositioning.', dry: 'Bleeding a bit. Leaving.' }
+            };
+            // V25 call kinds -> priority
+            const V25_PRIORITY = { spot: 2, death: 2, spike: 2, plan: 2, help: 2, req: 1, ack: 1, util: 1, ult: 1, info: 0 };
+            const U = () => game.userSettings;
+            const clean = (n) => String(n || '').replace(/ \[AI\]$/, '');
+            const queue = [], history = [], lines = [];
+            const lastSpoke = new Map(), v25Kinds = new Map();
+            let box = null, speaking = 0, tradeAt = 0, saved = -1;
+
+            function speakerOf(who) {
+                if (who === 'YOU' || (who && who.kind === 'player')) return { key: 'YOU', name: 'YOU', team: 'blue', player: true };
+                if (typeof who === 'string') return { key: clean(who), name: clean(who), team: 'blue', player: false };
+                if (!who || !who.name) return null;
+                return { key: clean(who.name), name: clean(who.name), team: who.team || 'blue', player: false };
+            }
+            // Stable per teammate: from their career traits when they have them, else from the name
+            function styleOf(who) {
+                const s = speakerOf(who);
+                if (!s) return 'calm';
+                const p = who && who.isPersistentAI ? who.pers : null;
+                if (p) {
+                    if (p.communicationFreq < 0.38) return 'terse';
+                    if (p.aggression > 0.68) return 'hype';
+                    if (p.patience > 0.68) return 'methodical';
+                    if (p.teamOrientation > 0.6) return 'calm';
+                }
+                return STYLES[V30.hash(s.key) % STYLES.length];
+            }
+            function phrase(who, kind, data) {
+                const set = PHRASES[kind];
+                if (!set) return String((data && (data.why || data.what)) || '');
+                const out = set[styleOf(who)].replace(/\{(\w+)\}/g, (_, k) => {
+                    const v = data && data[k.toLowerCase()];
+                    if (v === undefined || v === null) return '';
+                    return k[0] === 'W' && k !== 'who' ? String(v).charAt(0).toUpperCase() + String(v).slice(1) : String(v);
+                });
+                return out.charAt(0).toUpperCase() + out.slice(1);
+            }
+            // V25 writes most calls in capitals: sentence case those, keeping the site letters and the names
+            function sentence(t) {
+                const s = String(t).replace(/ \[AI\]/g, '');
+                const names = (V25.ai.v30.state().actors || []).map((x) => clean(x.name)).filter(Boolean);
+                if (/[a-z]/.test(names.reduce((r, n) => r.split(n).join(''), s))) return s;   // already written normally
+                let out = s.toLowerCase().replace(/\b([abc])(?= site| main| together| —|$)/g, (m) => m.toUpperCase())
+                    .replace(/\b(rotating|execute|retake|stacked) ([abc])\b/g, (m, w, k) => w + ' ' + k.toUpperCase());
+                for (const n of names) out = out.split(n.toLowerCase()).join(n);
+                return out.charAt(0).toUpperCase() + out.slice(1);
+            }
+            // The same facts, in the caller's voice. Never returns null: V25 posts the call to its team board regardless
+            function restyle(a, kind, text) {
+                let m;
+                const zone = (z) => z.toLowerCase().replace(/^([abc])\b/, (c) => c.toUpperCase());
+                const ZONE = '((?:[ABC] )?(?:SITE|MAIN)|MID)';
+                if (kind === 'spot' && (m = new RegExp('^(.*?) ' + ZONE + '$').exec(text))) return phrase(a, 'spot', { who: m[1] === 'ENEMY' ? 'one' : clean(m[1]), zone: zone(m[2]) });
+                if (kind === 'death' && (m = new RegExp('^(.*?) DOWN — (.*?) ' + ZONE + '$').exec(text))) return phrase(a, 'killed', { who: clean(m[1]), foe: m[2] === 'ENEMY' ? 'enemy' : clean(m[2]), zone: zone(m[3]) });
+                if (kind === 'death' && (m = new RegExp('^(.*?) DOWN AT ' + ZONE + '$').exec(text))) return phrase(a, 'death', { who: clean(m[1]), zone: zone(m[2]) });
+                if (kind === 'help' && /FALLING BACK/.test(text)) return phrase(a, 'help', {});
+                return sentence(text);
+            }
+
+            // ---- Delivery ------------------------------------------------------------------------------------------
+            const muted = (who) => { const s = speakerOf(who); return !!s && !s.player && (U().v30Muted || []).indexOf(s.key) >= 0; };
+            function say(line) {
+                const s = line && speakerOf(line.who);
+                if (!s || !line.text) return false;
+                if (s.team !== 'blue' && !line.public) return false;   // the other team is only heard when the line is public
+                const now = performance.now(), priority = Math.max(0, Math.min(3, line.priority === undefined ? 1 : line.priority | 0));
+                const item = { key: s.key, name: s.name, player: s.player, text: String(line.text).slice(0, 140), kind: line.kind || 'info', priority, at: now + Math.max(0, line.delayMs || 0) };
+                for (let i = history.length - 1; i >= 0 && i >= history.length - 8; i--) if (history[i].key === item.key && history[i].text === item.text && now - history[i].at < 3000) return false;
+                // Cooldown between one speaker's lines (V25 paces its own; the player is never held back)
+                if (!s.player && !line.v25) {
+                    const free = (lastSpoke.get(s.key) || 0) + COOL_MS;
+                    if (item.at < free) { if (priority < 2) return false; item.at = free; }
+                    if (lastSpoke.size > 40) lastSpoke.clear();
+                    lastSpoke.set(s.key, item.at);
+                }
+                if (priority === 3) for (let i = queue.length - 1; i >= 0; i--) if (queue[i].priority < 2) queue.splice(i, 1);
+                queue.push(item);
+                if (queue.length > QUEUE_MAX) queue.splice(queue.reduce((low, q, i) => (q.priority < queue[low].priority ? i : low), 0), 1);
+                history.push(item);
+                if (history.length > HISTORY_MAX) history.shift();
+                pump(now);
+                return true;
+            }
+            function pump(now) {
+                for (let i = 0; i < queue.length; i++) {
+                    if (queue[i].at > now) continue;
+                    const item = queue.splice(i--, 1)[0];
+                    show(item, now);
+                }
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    const l = lines[i], age = now - l.at;
+                    if (age > LIFE_MS) { l.el.remove(); lines.splice(i, 1); }
+                    else if (age > LIFE_MS - 600) l.el.classList.add('out');
+                }
+            }
+            function show(item, now) {
+                if (muted(item.player ? 'YOU' : item.key)) return;
+                const mode = U().v30Captions;
+                if (mode === 'all' || (mode === 'important' && item.priority >= 2)) {
+                    if (!box) {
+                        box = document.createElement('div');
+                        box.id = 'v30-captions';
+                        box.setAttribute('aria-live', 'polite');
+                        document.getElementById('ui-root').appendChild(box);
+                    }
+                    const el = document.createElement('div');
+                    el.className = 'v30-line v30-p' + item.priority;
+                    el.dataset.kind = item.kind;
+                    const b = document.createElement('b');
+                    b.textContent = item.name;
+                    el.appendChild(b);
+                    el.appendChild(document.createTextNode(item.text));
+                    box.appendChild(el);
+                    lines.push({ el, at: now, priority: item.priority });
+                    // Full: the oldest of the least important lines makes room
+                    while (lines.length > MAX_LINES) {
+                        let low = 0;
+                        for (let i = 1; i < lines.length; i++) if (lines[i].priority < lines[low].priority) low = i;
+                        lines.splice(low, 1)[0].el.remove();
+                    }
+                }
+                speak(item);
+            }
+            // Optional speech through voices installed on this computer only; the caption is always the record
+            const voices = () => (typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance === 'function'
+                ? speechSynthesis.getVoices().filter((v) => v.localService && /^en/i.test(v.lang)) : []);
+            function speak(item) {
+                if (U().v30Speech !== 'on') return;
+                const list = voices();
+                if (!list.length) return;
+                if (speechSynthesis.speaking || speechSynthesis.pending) {
+                    if (item.priority <= speaking) return;   // no backlog: a stale call is worse than a silent one
+                    speechSynthesis.cancel();
+                }
+                const u = new SpeechSynthesisUtterance(item.text);
+                u.voice = list[V30.hash(item.key) % list.length];
+                u.rate = 1.15;
+                speaking = item.priority;
+                speechSynthesis.speak(u);
+            }
+            function hush() {
+                queue.length = 0;
+                for (const l of lines) l.el.remove();
+                lines.length = 0;
+                if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+            }
+
+            // ---- V25's callouts, and the calls V25 does not make ---------------------------------------------------
+            const squad = () => (matchMode.active && game.gameMode === 'match' && V25.ai.v30.state().active && !V25.ai.v30.state().spectator ? V25.ai.v30.state() : null);
+            V30.on('v25.callout', (text, { a, kind }) => {
+                if (!text || !a || a.team !== 'blue') return undefined;
+                const out = restyle(a, kind, text);
+                if (v25Kinds.size > 64) v25Kinds.clear();
+                v25Kinds.set(a.id + '|' + out, kind);
+                return out;
+            });
+            V30.on('v25.hudCall', ({ from, text }) => {
+                const kind = v25Kinds.get(from.id + '|' + text) || 'info';
+                say({ who: from, text: v25Kinds.has(from.id + '|' + text) ? text : sentence(text), kind, priority: V25_PRIORITY[kind] === undefined ? 1 : V25_PRIORITY[kind], v25: true });
+                return true;
+            });
+            const nearestMate = (s, p, not) => {
+                let best = null, bd = 14;
+                for (const a of s.blue) {
+                    if (a.kind !== 'ally' || a === not || !V25.ai.v30.isAlive(a)) continue;
+                    const q = V25.ai.v30.posOf(a), d = Math.hypot(q.x - p.x, q.z - p.z);
+                    if (d < bd) { bd = d; best = a; }
+                }
+                return best;
+            };
+            V30.on('kill', ({ victim, now }) => {
+                const s = squad();
+                if (!s || !victim || matchMode.phase !== 'live') return;
+                const player = victim.kind === 'player';
+                if (!player && victim.team !== 'blue') return;
+                const pos = player ? characterController.position : V25.ai.v30.posOf(victim);
+                const at = now || performance.now();
+                const mate = at - tradeAt > 6000 ? nearestMate(s, pos, victim) : null;
+                if (mate) { tradeAt = at; say({ who: mate, text: phrase(mate, 'trade', { name: player ? 'you' : clean(victim.name) }), kind: 'trade', priority: 1, delayMs: 600 }); }
+                // Badly outnumbered (both counts are on the top bar): call the save once
+                const up = s.blue.filter((a) => V25.ai.v30.isAlive(a)).length, them = s.red.filter((a) => V25.ai.v30.isAlive(a)).length;
+                const planted = tacticalDirector.spikeState === 'planted';
+                if (saved !== matchMode.round && up <= 2 && them >= up + 3 && !(matchMode.side === 'attack' && planted)) {
+                    const caller = s.blue.find((a) => a.kind === 'ally' && V25.ai.v30.isAlive(a));
+                    if (caller) { saved = matchMode.round; say({ who: caller, text: phrase(caller, 'save', {}), kind: 'save', priority: 2, delayMs: 1500 }); }
+                }
+            });
+            V30.on('v25.roundStart', ({ S: s }) => {
+                if (s.spectator || !s.team.blue || s.team.blue.buy !== 'save') return;
+                const caller = s.blue.find((a) => a.kind === 'ally' && a.alive);
+                if (caller) say({ who: caller, text: phrase(caller, 'save', {}), kind: 'save', priority: 2, delayMs: 1200 });
+            });
+            V30.on('matchStart', () => { hush(); history.length = 0; lastSpoke.clear(); v25Kinds.clear(); tradeAt = 0; saved = -1; });
+            V30.on('matchStop', hush);
+            V30.on('frame', ({ now }) => { if (queue.length || lines.length) pump(now); });
+            V30.on('shiftTimes', (ms) => { for (const q of queue) q.at += ms; for (const l of lines) l.at += ms; for (const [k, v] of lastSpoke) lastSpoke.set(k, v + ms); tradeAt += tradeAt ? ms : 0; });
+
+            const persist = () => { if (typeof settingsManager !== 'undefined' && settingsManager.saveToStorage) settingsManager.saveToStorage(); };
+            function captions(mode) {
+                if (mode !== undefined && CAPTIONS.indexOf(mode) >= 0) {
+                    U().v30Captions = mode;
+                    if (mode === 'off') { for (const l of lines) l.el.remove(); lines.length = 0; }
+                    persist();
+                }
+                return U().v30Captions;
+            }
+            function speech(on) {
+                if (on !== undefined) {
+                    U().v30Speech = on ? 'on' : 'off';
+                    if (!on && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+                    persist();
+                }
+                return U().v30Speech === 'on';
+            }
+            function mute(who, on) {
+                const s = speakerOf(who);
+                if (!s || s.player) return false;
+                const list = (U().v30Muted || []).filter((n) => n !== s.key);
+                if (on) { list.push(s.key); for (let i = queue.length - 1; i >= 0; i--) if (queue[i].key === s.key) queue.splice(i, 1); }
+                U().v30Muted = list.slice(-MUTE_MAX);
+                persist();
+                return !!on;
+            }
+            return {
+                say, phrase, styleOf, captions, speech, mute, muted, hush,
+                cycleCaptions: () => captions(CAPTIONS[(CAPTIONS.indexOf(U().v30Captions) + 1) % CAPTIONS.length]),
+                canSpeak: () => voices().length > 0,
+                history: () => history.map((h) => Object.assign({}, h))
+            };
+        })();
         // ===== END V3.0 BLOCK COMMS =====
 
 
