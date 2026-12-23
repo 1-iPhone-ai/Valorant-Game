@@ -129,3 +129,39 @@ test('a tournament map is recorded for the bracket side the player is on', async
     assert.deepEqual(r, { winner: 'human_squad', teamB: 'human_squad', aWon: false, scoreA: 4, scoreB: 13, wins: [0, 1] });
     assert.deepEqual(errors, []);
 });
+
+test('a quit match is not played again, and a match abandoned for a prepared one is the one scored', async () => {
+    const { page, errors, evaluate } = await game();
+    const unranked = await evaluate(() => {
+        tacticalDirector.setGameMode('match');
+        const first = V26.competitive.state().currentMatch.id;
+        tacticalDirector.setGameMode('wave');
+        const afterQuit = V26.competitive.state().currentMatch;
+        tacticalDirector.setGameMode('match');
+        const second = V26.competitive.state().currentMatch.id;
+        tacticalDirector.setGameMode('wave');
+        return { reused: first === second, afterQuit };
+    });
+    assert.deepEqual(unranked, { reused: false, afterQuit: null });
+
+    // A ranked match under way, then the next one is started from the competitive lobby
+    const old = await evaluate(() => {
+        tacticalDirector.setGameMode('ranked');
+        matchMode.us = 1; matchMode.round = 2;
+        const id = V26.competitive.state().currentMatch.id;
+        V26.ui.openCompetitiveLobby({ ranked: true, map: 'ascent' });
+        return id;
+    });
+    await page.click('#v26-lobby-lock');
+    await page.waitForFunction((old) => matchMode.active && matchMode.round <= 1 && V26.competitive.state().currentMatch && V26.competitive.state().currentMatch.id !== old, old);
+    const after = await evaluate(() => {
+        const E = V26.competitive.state();
+        return { current: E.currentMatch.id, scored: E.human.matchHistory.map((m) => ({ id: m.id, abandoned: m.abandoned, ranked: m.ranked })), processed: E.processedMatchIds.slice() };
+    });
+    assert.deepEqual(after.scored, [{ id: old, abandoned: true, ranked: true }]);
+    assert.deepEqual(after.processed, [old]);
+    await finishMatch(evaluate, 13, 2);
+    const last = await evaluate(() => { const m = V26.competitive.state().human.matchHistory[0]; return { id: m.id, won: m.won, abandoned: m.abandoned }; });
+    assert.deepEqual(last, { id: after.current, won: true, abandoned: false }, 'the new match still counts when it is played out');
+    assert.deepEqual(errors, []);
+});

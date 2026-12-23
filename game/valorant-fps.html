@@ -70502,6 +70502,7 @@
             playerDead: false,
             stats: null,
             overlay: null,
+            v26Cm: null,        // the V26 prepared match this run is playing
 
             start: function (variant, ranked) {
                 const now = performance.now();
@@ -70514,8 +70515,10 @@
                     if (!st.currentMatch || st.currentMatch.ranked !== this.ranked) {
                         V26.competitive.prepareMatch({ ranked: this.ranked, spectator: game.userSettings.aiSquad === 'spectate' });
                     }
-                    this.cfg = V26.competitive.state().currentMatch.format;
+                    this.v26Cm = V26.competitive.state().currentMatch;
+                    this.cfg = this.v26Cm.format;
                 } else {
+                    this.v26Cm = null;
                     this.cfg = this.variant === 'spikerush' ? SPIKE_RUSH : MATCH;
                 }
                 if (this.ranked) rankedLadder.onMatchStart();
@@ -70540,13 +70543,16 @@
                 if (!this.ranked) return;
                 const played = this.round > 1 || this.us + this.them > 0;
                 const s = this.stats || { kills: 0, deaths: 0, headshots: 0, damage: 0, plants: 0, defuses: 0 };
-                if (played && typeof V26 !== 'undefined' && V26.competitive && V26.competitive.state().currentMatch) {
+                if (played && this.v26Cm) {
+                    // Score the match being played: the next one may already be prepared (the hub prepares, then switches mode)
+                    const st = V26.competitive.state(), next = st.currentMatch;
+                    st.currentMatch = this.v26Cm;
                     V26.competitive.onRankedAbandon({ us: this.us, them: this.them, rounds: Math.max(1, this.round), stats: s });
+                    if (next !== this.v26Cm) st.currentMatch = next;
                     rankedLadder.restoreDifficulty();
                 } else if (played) {
                     rankedLadder.onMatchEnd({ won: false, us: this.us, them: Math.max(this.them, this.cfg.winTarget), kills: s.kills, deaths: s.deaths, mvps: 0, abandoned: true });
                 } else {
-                    if (typeof V26 !== 'undefined' && V26.competitive) V26.competitive.state().currentMatch = null;
                     rankedLadder.restoreDifficulty();
                 }
                 this.ranked = false;
@@ -70556,6 +70562,9 @@
                 V30.emit && V30.emit('matchStop', { mode: this });
                 V25.ai && V25.ai.onMatchStop();   // V2.5
                 if (this.active && this.ranked && this.phase !== 'over') this.abandonRanked();
+                // Its prepared match ends with this run (the next start must not replay a quit one); one prepared since stays
+                if (this.v26Cm && V26.competitive.state().currentMatch === this.v26Cm) V26.competitive.state().currentMatch = null;
+                this.v26Cm = null;
                 this.ranked = false;
                 rankedLadder.restoreDifficulty();
                 this.active = false;
