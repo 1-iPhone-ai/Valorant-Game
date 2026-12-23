@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Valorant 3D FPS — V2.9.2 Verified Native Hardware &amp; Maximum Performance Engine</title>
+    <title>Valorant 3D FPS — V2.9.3 Advanced Graphics Performance &amp; Rendering Optimization</title>
     <style>
         * {
             margin: 0;
@@ -3970,7 +3970,7 @@
     <div class="loading-screen" id="loading-screen">
         <div class="logo"></div>
         <!-- V2.3: version label (Agent Identity: every agent's own 3D look, from the showroom to first person, bots and replays) -->
-        <div class="loading-text">VALORANT 3D FPS // V2.9.2 VERIFIED NATIVE HARDWARE &amp; MAXIMUM PERFORMANCE ENGINE</div>
+        <div class="loading-text">VALORANT 3D FPS // V2.9.3 ADVANCED GRAPHICS PERFORMANCE &amp; RENDERING OPTIMIZATION</div>
         <div class="progress-bar">
             <div class="progress-fill" id="progress-fill"></div>
         </div>
@@ -7452,6 +7452,7 @@
         // Shader programs: r128 keys programs on renderer.gammaFactor, which nothing in this game uses (no Gamma encoding), so
         // the active shader-path set is encoded in it (2 + bits x 1e-5). A runtime switch re-acquires each material's program
         // once; r128 caches programs per material, so switching back later compiles nothing.
+        const V293_VERSION = '2.9.3';   // V2.9.3: saved engine choices are reused only for the game version that measured them
         const V292X = (function () {
             const gl = renderer.getContext();
             const isGL2 = !!renderer.capabilities.isWebGL2;
@@ -7488,7 +7489,8 @@
             try {
                 const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
                 if (o && o.flags && o.fingerprint) {
-                    if (o.fingerprint.gpu === fpNow.gpu && o.fingerprint.browser === fpNow.browser) { saved = o.flags; savedWhy = 'saved for this GPU and browser'; }
+                    if (o.fingerprint.gpu === fpNow.gpu && o.fingerprint.browser === fpNow.browser && o.gameVersion === V293_VERSION) { saved = o.flags; savedWhy = 'saved for this GPU, browser and game version'; }
+                    else if (o.gameVersion !== V293_VERSION) savedWhy = 'saved by game version ' + String(o.gameVersion || '?').slice(0, 12) + ': not applied (revalidation needed)';   // V2.9.3
                     else savedWhy = 'saved for different hardware or browser: not applied (revalidation needed)';
                 }
             } catch (e) {}
@@ -7834,6 +7836,334 @@
             };
         })();
         // ===== END V2.9.2 ENGINE EXECUTION PATHS =====
+        // ===== V2.9.3 ENGINE EXECUTION PATHS (V293X) =====
+        // Measured on the Apple M5 (MacBook Pro Mac17,2) at 3024x1964 with a drained-throughput GPU method (the per-frame
+        // TIME_ELAPSED timer over-reads multi-pass frames 2-3x on ANGLE/Metal, see V292 probe.thr). Every path: a capability
+        // check (universal fallback: the V2.9.2 code), a runtime switch (Deep PC Optimization A/B-tests it on THIS computer),
+        // execution counters, and a saved per-computer choice that is reused only for the same GPU, browser AND game version.
+        //  - aoSparse  Ultra Realism ambient occlusion (full resolution): the 12 kernel samples project through the camera's
+        //              symmetric perspective matrix; 11 of its 16 elements are zero, so c.x = P00*S.x, c.y = P11*S.y,
+        //              c.w = -S.z exactly. Bit-identical image (5.94 Mpx frame), -0.15 ms. Measured too on Cinematic's
+        //              half-resolution AO: +0.03 ms (inside the noise floor, but every block slower), so Cinematic keeps r128's code.
+        //  - aoPack    Ultra Realism AO: the AO pass also writes the pixel's linear depth (24-bit fixed point of depth/far,
+        //              0.06 mm steps) into the AO target's spare G, B, A bytes, so each of the 2 x 9 bilateral-blur taps is ONE
+        //              exact texel fetch instead of a depth fetch + an AO fetch + a depth linearisation. Max 2/255 on 0.003% of
+        //              pixels; -0.43 ms.
+        //  - msaaResolve  Ultra Realism multisampled targets: r128 resolves (blits) a multisample target at the end of EVERY
+        //              render() into it. The view target was resolved after the AO + fog pass and again after the gun; the first
+        //              resolve is overwritten unread and is skipped; the gun pass and the soft-particle pass resolve colour only
+        //              (nothing reads those depth resolves). Bit-identical; -0.9 ms (first resolve) -0.26 ms (soft pass).
+        //  - softSkip  Ultra Realism soft particles (layer 2) were a second full multisampled pass every frame (reload, draw,
+        //              store, resolve) even with nothing on layer 2; skipped when no layer-2 object is drawable (a 0.01 ms scene
+        //              scan). Bit-identical; -0.67 ms when no soft particle is on screen.
+        //  - nearHw    Ultra Realism near shadow cascade: the 2048 px near map also gets a DEPTH_COMPONENT32F texture and the
+        //              map/floor shaders sample it through sampler2DShadow: r128's 16 fetches + unpacks become 4 hardware
+        //              depth-compare lookups with exactly r128's PCF_SOFT weights (as V2.9.2's pcfHw for the sun). Compares
+        //              against 32-bit float depth instead of RGBA-packed depth: 0.19% of pixels change by 1-3/255; -0.39 ms.
+        //  - lumQuery  Ultra Realism automatic exposure read the frame's 1x1 luminance back every 4th frame with
+        //              readPixels -> pixel buffer -> fence -> getBufferSubData. In Chromium on ANGLE/Metal that call blocks the
+        //              main thread until every frame in flight has finished (56 ms median, every read): frames came in bursts
+        //              (median 8.4 ms, p95 57 ms, 1% low 16.8 FPS at an unchanged 68 FPS average). The same 8-bit texel is now
+        //              read through 8 occlusion queries (one per bit: a 1x1 draw that discards unless its bit is set); query
+        //              results arrive asynchronously, so the CPU never waits: p95 17.8 ms, 1% low 32.2 FPS, identical byte.
+        const V293X = (function () {
+            const gl = renderer.getContext();
+            const isGL2 = !!renderer.capabilities.isWebGL2;
+            const C = {
+                aoSparseRenders: 0, aoPackRenders: 0, aoPackBlurs: 0,
+                resolvesSkipped: 0, colorOnlyResolves: 0,
+                softPassesSkipped: 0, softPassesDrawn: 0, softScanMs: 0,
+                nearHwRenders: 0, nearHwMaps: 0, nearHwPlaceholder: 0,
+                lumQueued: 0, lumCollected: 0, lumSkippedBusy: 0,
+                variantSwitches: 0, startedAt: performance.now()
+            };
+            const fallbacks = [];
+            const caps = { aoSparse: true, aoPack: isGL2, msaaResolve: isGL2, softSkip: true, nearHw: isGL2, lumQuery: isGL2 };
+            const capWhy = { aoSparse: '', aoPack: isGL2 ? '' : 'needs WebGL 2 (texelFetch)', msaaResolve: isGL2 ? '' : 'needs WebGL 2 (multisampled targets)', softSkip: '', nearHw: isGL2 ? '' : 'needs WebGL 2 (depth-compare samplers)', lumQuery: isGL2 ? '' : 'needs WebGL 2 (occlusion queries)' };
+            const LS_KEY = 'valorant_v292_engine';   // shared per-computer store with V2.9.2 (V292 block): one record per computer profile
+            const fp = V292X.fingerprint;
+            let saved = null, savedWhy = 'no saved choice';
+            try {
+                const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+                if (o && o.flags && o.fingerprint) {
+                    if (o.fingerprint.gpu === fp.gpu && o.fingerprint.browser === fp.browser && o.gameVersion === V293_VERSION) { saved = o.flags; savedWhy = 'saved for this GPU, browser and game version'; }
+                    else if (o.gameVersion !== V293_VERSION) savedWhy = 'saved by game version ' + String(o.gameVersion || '?').slice(0, 12) + ': not applied (revalidation needed)';
+                    else savedWhy = 'saved for different hardware or browser: not applied (revalidation needed)';
+                }
+            } catch (e) {}
+            const q = _gfxQuery, urlKey = { aoSparse: 'aosparse', aoPack: 'aopack', msaaResolve: 'msaaresolve', softSkip: 'softskip', nearHw: 'nearhw', lumQuery: 'lumquery' };
+            const flags = {}, origin = {};
+            for (const k of Object.keys(caps)) {
+                let on = true, src = 'default (capability check passed)';
+                if (saved && typeof saved[k] === 'boolean') { on = saved[k]; src = 'saved choice for this computer'; }
+                const u = q.get(urlKey[k]);
+                if (u === '0') { on = false; src = 'page address (?' + urlKey[k] + '=0)'; } else if (u === '1') { on = true; src = 'page address'; }
+                if (!caps[k]) { on = false; src = 'not supported here: ' + capWhy[k]; }
+                flags[k] = on; origin[k] = src;
+            }
+
+            // ---- ambient occlusion variants (one cached material per base material and variant; uniforms shared) ----
+            const PROJ_FULL = 'vec4 c = uProj * vec4(S, 1.0);\n                            vec2 suv = c.xy / c.w * 0.5 + 0.5;';
+            const PROJ_SPARSE = '// V2.9.3: symmetric perspective (11 of 16 elements are zero): the same values without the zero terms\n                            vec2 suv = vec2(uProj[0][0] * S.x, uProj[1][1] * S.y) / (-S.z) * 0.5 + 0.5;';
+            const OUT_SKY = 'if (d >= 0.9999) { gl_FragColor = vec4(1.0); return; }';
+            const OUT_AO = 'gl_FragColor = vec4(vec3(clamp(ao, 0.0, 1.0)), 1.0);';
+            const PACK_FN = 'vec3 v293Pack(float lz) { float e = floor(clamp(lz / uFar, 0.0, 1.0) * 16777215.0 + 0.5); float hi = floor(e / 65536.0); e -= hi * 65536.0; float mid = floor(e / 256.0); return vec3(hi, mid, e - mid * 256.0) / 255.0; }\n'
+                + '                    float v293Lin(float d) { return (uNear * uFar) / (uFar - d * (uFar - uNear)); }\n';
+            const aoCache = new WeakMap();
+            function aoSource(fs, sparse, pack) {
+                if (sparse) { if (fs.indexOf(PROJ_FULL) < 0) return null; fs = fs.replace(PROJ_FULL, PROJ_SPARSE); }
+                if (pack) {
+                    if (fs.indexOf(OUT_SKY) < 0 || fs.indexOf(OUT_AO) < 0 || fs.indexOf('void main() {') < 0) return null;
+                    fs = fs.replace('void main() {', '// V2.9.3: AO in R, the linear depth in G, B, A (24-bit fixed point of depth / far)\n                    ' + PACK_FN + '                    void main() {')
+                        .replace(OUT_SKY, 'if (d >= 0.9999) { gl_FragColor = vec4(1.0, v293Pack(v293Lin(d))); return; }')
+                        .replace(OUT_AO, 'gl_FragColor = vec4(clamp(ao, 0.0, 1.0), v293Pack(v293Lin(d)));');
+                }
+                return fs;
+            }
+            function allVariants(base) { const m = aoCache.get(base); return m ? Object.values(m).filter(Boolean) : []; }
+            function variantOf(base, key, make) {
+                let m = aoCache.get(base);
+                if (!m) { m = {}; aoCache.set(base, m); }
+                if (m[key] === undefined) {
+                    let v = null;
+                    try { v = make(); } catch (e) { v = null; }
+                    m[key] = v;
+                }
+                return m[key];
+            }
+            // the AO pass material to draw with (base = the tier's own AO material): both variants only for the Ultra chain
+            // (Cinematic's half-resolution AO measured no gain from aoSparse on the Apple M5)
+            function aoMat(base, ultra) {
+                const sparse = !!(ultra && flags.aoSparse), pack = !!(ultra && flags.aoPack);
+                if (!sparse && !pack) return base;
+                const key = (sparse ? 's' : '') + (pack ? 'p' : '');
+                const v = variantOf(base, key, () => {
+                    const fs = aoSource(base.fragmentShader, sparse, pack);
+                    if (!fs) return null;
+                    const m = base.clone();
+                    m.uniforms = base.uniforms;   // the same uniform objects: the per-frame code sets them on the base
+                    m.fragmentShader = fs;
+                    m.name = (base.name || 'ao') + '.v293' + key;
+                    return m;
+                });
+                if (!v) { fallback(pack ? 'aoPack' : 'aoSparse', 'r128 / game AO shader not recognised'); return base; }
+                if (sparse) C.aoSparseRenders++;
+                if (pack) C.aoPackRenders++;
+                return v;
+            }
+            const BLUR_FS = [
+                'varying vec2 vUv; uniform sampler2D tSrc; uniform sampler2D tDepth; uniform vec2 uDir; uniform float uNear; uniform float uFar;',
+                '// V2.9.3: AO in R, the linear depth in G, B, A: one exact texel fetch per tap (clamped like CLAMP_TO_EDGE)',
+                'float v293Unpack(vec3 e) { return dot(floor(e * 255.0 + 0.5), vec3(65536.0, 256.0, 1.0)) * (uFar / 16777215.0); }',
+                'void main() {',
+                '    ivec2 sz = textureSize(tSrc, 0), p0 = ivec2(gl_FragCoord.xy), st = ivec2(uDir.x > 0.0 ? 1 : 0, uDir.y > 0.0 ? 1 : 0);',
+                '    vec4 c0 = texelFetch(tSrc, p0, 0);',
+                '    float dc = v293Unpack(c0.gba);',
+                '    float sum = 0.0, wsum = 0.0;',
+                '    for (int i = -4; i <= 4; i++) {',
+                '        vec4 s = texelFetch(tSrc, clamp(p0 + st * i, ivec2(0), sz - 1), 0);',
+                '        float d = v293Unpack(s.gba);',
+                '        float w = exp(-float(i * i) / 12.0) * exp(-abs(d - dc) / (0.04 * dc + 0.08));',
+                '        sum += s.r * w;',
+                '        wsum += w;',
+                '    }',
+                '    float v = sum / max(wsum, 1e-4);',
+                '    gl_FragColor = vec4(v, c0.gba);',
+                '}'].join('\n');
+            // the bilateral blur to draw with: the packed variant reads depth from the AO target itself (same uniforms)
+            function blurMat(base) {
+                if (!flags.aoPack) return base;
+                const v = variantOf(base, 'p', () => { const m = base.clone(); m.uniforms = base.uniforms; m.fragmentShader = BLUR_FS; m.name = 'blurAO.v293p'; return m; });
+                C.aoPackBlurs++;
+                return v;
+            }
+
+            // ---- multisample resolves (r128 blits a multisample target at the end of every render() into it) ----
+            // a full-screen post pass into a multisample target whose resolve is never read (the gun is drawn into the same
+            // samples right after, and that pass resolves): the target is bound as multisample first, then r128 is told it is
+            // not one for the length of this render(), so it skips the blit
+            function passNoResolve(mat, rt) {
+                if (!flags.msaaResolve || !rt || !rt.isWebGLMultisampleRenderTarget) return postFX._pass(mat, rt);
+                if (V293X.skipPass !== null && V293X.skipPass(mat, rt)) return;
+                postFX.quad.material = mat;
+                renderer.setRenderTarget(rt);   // binds the multisample framebuffer while the target is still flagged multisample
+                rt.isWebGLMultisampleRenderTarget = false;
+                try { renderer.render(postFX.scene, postFX.cam); } finally { rt.isWebGLMultisampleRenderTarget = true; C.resolvesSkipped++; }
+            }
+            // colour-only resolve: nothing reads the depth this resolve would copy (soft particles never write depth; the view
+            // target has no depth texture, its depth resolve went to a renderbuffer nothing samples)
+            function renderColorResolve(rt, sc, cam) {
+                if (!flags.msaaResolve || !rt || !rt.isWebGLMultisampleRenderTarget || !rt.depthBuffer) return renderer.render(sc, cam);
+                rt.depthBuffer = false;   // r128 reads depthBuffer only to build the resolve mask (and when it first creates the target)
+                try { renderer.render(sc, cam); } finally { rt.depthBuffer = true; C.colorOnlyResolves++; }
+            }
+
+            // ---- soft particles: is anything on layer 2 drawable this frame? ----
+            let softN = 0;
+            const L2 = 1 << 2;
+            function softVisit(o) {
+                if (!(o.layers.mask & L2)) return;
+                if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+                if (o.isInstancedMesh && o.count === 0) return;
+                const g = o.geometry;
+                if (g && g.drawRange && g.drawRange.count === 0) return;
+                if (g && g.isInstancedBufferGeometry && g.instanceCount === 0) return;
+                softN++;
+            }
+            function softPassNeeded() {
+                if (!flags.softSkip) return true;
+                const t0 = performance.now();
+                softN = 0;
+                scene.traverseVisible(softVisit);
+                C.softScanMs += performance.now() - t0;
+                if (softN > 0) { C.softPassesDrawn++; return true; }
+                C.softPassesSkipped++;
+                return false;
+            }
+
+            // ---- nearHw: the near cascade's depth twin, compare mode, the 1x1 "lit" placeholder ----
+            let nearPh = null;
+            function compareMode(tex) {
+                const p = renderer.properties.get(tex);
+                if (!p || !p.__webglTexture) return false;
+                if (p.__v293cmp) return true;
+                renderer.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+                p.__v293cmp = true;
+                return true;
+            }
+            function depthRT(w, h, name) {
+                const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat });
+                rt.texture.name = name;
+                const dt = new THREE.DepthTexture(w, h, THREE.FloatType);   // DEPTH_COMPONENT32F
+                dt.minFilter = dt.magFilter = THREE.LinearFilter;
+                rt.depthTexture = dt;
+                rt.__v293depth = true;
+                return rt;
+            }
+            // a 1x1 depth texture cleared to 1 (lit): a sampler2DShadow must always see a depth texture in compare mode
+            function placeholder() {
+                if (nearPh) return nearPh.depthTexture;
+                nearPh = depthRT(1, 1, 'v293NearHwPlaceholder');
+                const prev = renderer.getRenderTarget();
+                renderer.setRenderTarget(nearPh);
+                renderer.state.buffers.depth.setMask(true);
+                renderer.clear(false, true, false);
+                renderer.setRenderTarget(prev);
+                compareMode(nearPh.depthTexture);
+                C.nearHwPlaceholder++;
+                return nearPh.depthTexture;
+            }
+            // before the near map renders: give the light a target with a depth twin (the colour stays r128's packed map)
+            function nearBefore(L) {
+                if (!flags.nearHw || !L || !L.shadow) return;
+                const sh = L.shadow;
+                if (sh.map && sh.map.__v293depth) return;
+                if (sh.map) { sh.map.dispose(); sh.map = null; }
+                sh.map = depthRT(sh.mapSize.x, sh.mapSize.y, L.name + '.shadowMap');
+                sh.camera.updateProjectionMatrix();
+                C.nearHwMaps++;
+            }
+            // after it rendered: the hw sampler gets the depth twin (or the placeholder)
+            function nearAfter(L, U) {
+                if (!U || !U.tNearShadowHw) return;
+                const rt = L && L.shadow && L.shadow.map;
+                if (flags.nearHw && rt && rt.__v293depth && compareMode(rt.depthTexture)) { U.tNearShadowHw.value = rt.depthTexture; C.nearHwRenders++; }
+                else U.tNearShadowHw.value = placeholder();
+            }
+            function nearPlaceholder(U) { if (U && U.tNearShadowHw) U.tNearShadowHw.value = isGL2 ? placeholder() : null; }
+            // the near-cascade GLSL for the Ultra map and floor materials (chosen when their program is built)
+            function nearGLSL(packed, hwText) { return flags.nearHw && caps.nearHw ? hwText : packed; }
+            const nearMats = [];
+            function registerNearMaterial(m) {
+                if (!m || nearMats.indexOf(m) >= 0) return;
+                nearMats.push(m);
+                m.customProgramCacheKey = function () { return (flags.nearHw && caps.nearHw ? 'v293nearhw|' : '') + this.onBeforeCompile.toString(); };
+            }
+
+            // ---- lumQuery: the auto-exposure luminance byte through 8 asynchronous occlusion queries ----
+            const LQ = { ready: false, rt: null, sc: null, cam: null, U: { tLum: { value: null } }, qs: [], pending: false };
+            function lumBuild() {
+                if (LQ.ready) return true;
+                try {
+                    LQ.rt = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+                    LQ.sc = new THREE.Scene(); LQ.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+                    const geo = new THREE.BufferGeometry();
+                    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+                    for (let k = 0; k < 8; k++) {
+                        // bit k of the same byte the pixel-buffer path reads (texel value x 255, rounded): samples pass only if it is set
+                        const m = new THREE.ShaderMaterial({ uniforms: LQ.U, depthTest: false, depthWrite: false, toneMapped: false,
+                            vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+                            fragmentShader: 'uniform sampler2D tLum;\nvoid main() {\n    float l = floor(texture2D(tLum, vec2(0.5)).r * 255.0 + 0.5);\n    if (mod(floor(l / ' + Math.pow(2, k).toFixed(1) + '), 2.0) < 0.5) discard;\n    gl_FragColor = vec4(1.0);\n}' });
+                        const mesh = new THREE.Mesh(geo, m);
+                        mesh.frustumCulled = false; mesh.renderOrder = k; mesh.name = 'v293LumBit' + k;
+                        const qq = gl.createQuery();
+                        LQ.qs.push(qq);
+                        mesh.onBeforeRender = () => { gl.beginQuery(gl.ANY_SAMPLES_PASSED, qq); };
+                        mesh.onAfterRender = () => { gl.endQuery(gl.ANY_SAMPLES_PASSED); };
+                        LQ.sc.add(mesh);
+                    }
+                    LQ.ready = true;
+                    return true;
+                } catch (e) { fallback('lumQuery', 'occlusion-query readback could not be built: ' + (e && e.message)); return false; }
+            }
+            function lumQueue(tex) {
+                if (gl.getQuery(gl.ANY_SAMPLES_PASSED, gl.CURRENT_QUERY)) { C.lumSkippedBusy++; return false; }   // another occlusion query is open
+                LQ.U.tLum.value = tex;
+                const prev = renderer.getRenderTarget(), ac = renderer.autoClear;
+                renderer.autoClear = false;
+                renderer.setRenderTarget(LQ.rt);
+                renderer.render(LQ.sc, LQ.cam);
+                renderer.setRenderTarget(prev);
+                renderer.autoClear = ac;
+                LQ.pending = true; C.lumQueued++;
+                return true;
+            }
+            // non-blocking: the byte once every query has its result (results arrive between frames), else null
+            function lumCollect() {
+                if (!LQ.pending) return null;
+                for (let k = 0; k < 8; k++) if (!gl.getQueryParameter(LQ.qs[k], gl.QUERY_RESULT_AVAILABLE)) return null;
+                let v = 0;
+                for (let k = 0; k < 8; k++) if (gl.getQueryParameter(LQ.qs[k], gl.QUERY_RESULT)) v |= (1 << k);
+                LQ.pending = false; C.lumCollected++;
+                return v;
+            }
+            // from ultraPost._exposure: true when this path handled the luminance this frame (the adaptation itself is unchanged)
+            function lumStep(P) {
+                if (!flags.lumQuery || !caps.lumQuery) return false;
+                if (!LQ.ready && !lumBuild()) return false;
+                const v = lumCollect();
+                if (v !== null) { P.lum = v / 255; P.haveLum = true; }
+                if (!LQ.pending && P.frame % 4 === 0 && P.rt && P.rt.lum && P.rt.lum[3]) lumQueue(P.rt.lum[3].texture);
+                return true;
+            }
+
+            function fallback(k, why) {
+                if (!caps[k] && !flags[k]) return;
+                caps[k] = false; capWhy[k] = why; origin[k] = 'fallback: ' + why;
+                fallbacks.push({ id: k, why, at: new Date().toISOString() });
+                set(k, false, true);
+                try { console.warn('[V2.9.3] ' + k + ' switched off (universal fallback): ' + why); } catch (e) {}
+            }
+            function set(k, on, force) {
+                if (!(k in caps)) return false;
+                on = !!on && caps[k];
+                if (flags[k] === on && !force) return true;
+                flags[k] = on;
+                C.variantSwitches++;
+                if (k === 'nearHw') { for (const m of nearMats) m.needsUpdate = true; try { ultraLight.pendingNear = !!ultraLight.on; } catch (e) {} }
+                return true;
+            }
+            return {
+                C, caps, capWhy, flags, origin, fallbacks, fingerprint: fp, savedWhy, LS_KEY, VERSION: V293_VERSION,
+                set, aoMat, blurMat, allVariants, passNoResolve, renderColorResolve, softPassNeeded, lumStep,
+                skipPass: null,   // Graphics Intelligence cost probes only: (material, target) => skip this post pass (null in play)
+                nearBefore, nearAfter, nearPlaceholder, nearGLSL, registerNearMaterial, nearMats,
+                nearDepthBound: () => { try { const v = ultraU.tNearShadowHw.value; return !!(v && v.isDepthTexture && v !== (nearPh && nearPh.depthTexture)); } catch (e) { return false; } }
+            };
+        })();
+        // ===== END V2.9.3 ENGINE EXECUTION PATHS =====
 
         // Create lights
         // V1.7: the PMREM environment map (scene.environment) is the main fill, so
@@ -10287,6 +10617,7 @@
             qualityController.resetSamples(performance.now(), qualityController.PROFILE_SETTLE_MS);
             // V1.8: the Ultra Realism tier switches its features on or off
             ultraRealism.onProfile(quality);
+            if (typeof V292 !== 'undefined' && V292.onTier) { try { V292.onTier(quality); } catch (e) {} }   // V2.9.3: this tier's engine choices
             if (typeof V27 !== 'undefined' && V27.perf) V27.perf.syncShadowBudget(quality);
             updateQualityLabel();
             if (typeof settingsManager !== 'undefined' && settingsManager.syncFromEngineProfile) {
@@ -60496,6 +60827,7 @@
             },
 
             _pass: function (mat, target) {
+                if (V293X.skipPass !== null && V293X.skipPass(mat, target)) return;   // V2.9.3: Graphics Intelligence cost probes only (null in play)
                 this.quad.material = mat;
                 renderer.setRenderTarget(target);
                 renderer.render(this.scene, this.cam);
@@ -60539,7 +60871,7 @@
                 ao.uProj.value.copy(camera.projectionMatrix);
                 ao.uNear.value = camera.near; ao.uFar.value = camera.far;
                 ao.uTanHalf.value.set(tanY * camera.aspect, tanY);
-                this._pass(M.ao, R.ao);
+                this._pass(V293X.aoMat(M.ao, false), R.ao);   // V2.9.3: Cinematic keeps r128's AO (aoSparse measured no gain here)
                 M.blur4.uniforms.tSrc.value = R.ao.texture;
                 M.blur4.uniforms.uTexel.value.set(1 / R.ao.width, 1 / R.ao.height);
                 this._pass(M.blur4, R.aoBlur);
@@ -60963,6 +61295,7 @@
                 const L = ultraLight.nearLight;
                 if (L && L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; }
                 if (ultraMats.nearPlaceholder) ultraU.tNearShadow.value = ultraMats.nearPlaceholder;
+                V293X.nearPlaceholder(ultraU);   // V2.9.3 nearHw: a depth placeholder while no near map exists
             },
             // Settings > Video: master switch, a switch per feature, status
             syncUI: function () {
@@ -61224,13 +61557,14 @@
                 renderer.setClearColor(scene.background, 1);
                 renderer.clear();
                 renderer.render(scene, camera);
-                if (this.softParticles) {
+                // V2.9.3 (V293X softSkip, msaaResolve): only when something on layer 2 is drawable, and its resolve copies colour only
+                if (this.softParticles && V293X.softPassNeeded()) {
                     // (a colour background makes r128 clear on every render: none for this pass)
                     ultraFX.bindDepth(R.world.depthTexture, this.w, this.h);
                     const bg = scene.background;
                     scene.background = null;
                     camera.layers.set(2);
-                    renderer.render(scene, camera);
+                    V293X.renderColorResolve(R.world, scene, camera);
                     camera.layers.set(0);
                     scene.background = bg;
                 }
@@ -61250,14 +61584,14 @@
                 ao.uProj.value.copy(camera.projectionMatrix);
                 ao.uNear.value = camera.near; ao.uFar.value = camera.far;
                 ao.uTanHalf.value.set(tanY * camera.aspect, tanY);
-                postFX._pass(M.ao, R.ao);
+                postFX._pass(V293X.aoMat(M.ao, true), R.ao);   // V2.9.3 aoSparse / aoPack
                 const bu = M.blurAO.uniforms;
                 bu.tDepth.value = R.world.depthTexture;
                 bu.uNear.value = camera.near; bu.uFar.value = camera.far;
                 bu.tSrc.value = R.ao.texture; bu.uDir.value.set(1 / this.w, 0);
-                postFX._pass(M.blurAO, R.aoTmp);
+                postFX._pass(V293X.blurMat(M.blurAO), R.aoTmp);   // V2.9.3 aoPack: one texel fetch per tap
                 bu.tSrc.value = R.aoTmp.texture; bu.uDir.value.set(0, 1 / this.h);
-                postFX._pass(M.blurAO, R.aoBlur);
+                postFX._pass(V293X.blurMat(M.blurAO), R.aoBlur);
                 // World x AO + height fog, then the viewmodel on top
                 const L = this.look();
                 const fu = M.applyAOFog.uniforms;
@@ -61272,11 +61606,11 @@
                 fu.uSunDir.value.copy(directionalLight.position).sub(directionalLight.target.position).normalize();
                 renderer.setRenderTarget(R.view);
                 renderer.clear();
-                postFX._pass(M.applyAOFog, R.view);
+                V293X.passNoResolve(M.applyAOFog, R.view);   // V2.9.3 msaaResolve: this resolve was overwritten unread
                 renderer.clearDepth();
                 viewmodelScene.environment = scene.environment;
                 syncViewmodelCamera();
-                renderer.render(viewmodelScene, viewmodelCamera);
+                V293X.renderColorResolve(R.view, viewmodelScene, viewmodelCamera);   // V2.9.3 msaaResolve: colour-only resolve
                 // Bloom chain (the Cinematic passes and targets)
                 let src = R.view.texture, sw = this.w, sh = this.h;
                 for (let i = 0; i < 4; i++) {
@@ -61350,7 +61684,10 @@
             // is done with it), queue the next one, ease toward the target brightness
             _exposure: function (dt) {
                 const gl = renderer.getContext();
-                if (this.fence) {
+                // V2.9.3 (V293X lumQuery): the same 8-bit luminance through 8 occlusion queries; the CPU never waits for the GPU
+                // (getBufferSubData below blocked the main thread ~56 ms per read in Chromium on ANGLE/Metal)
+                const v293q = V293X.lumStep(this);
+                if (!v293q && this.fence) {
                     const st = gl.clientWaitSync(this.fence, 0, 0);
                     if (st === gl.ALREADY_SIGNALED || st === gl.CONDITION_SATISFIED) {
                         gl.deleteSync(this.fence);
@@ -61362,7 +61699,7 @@
                         this.haveLum = true;
                     }
                 }
-                if (!this.fence && this.frame % 4 === 0) {
+                if (!v293q && !this.fence && this.frame % 4 === 0) {
                     renderer.setRenderTarget(this.rt.lum[3]);
                     if (!this.pbo) {
                         this.pbo = gl.createBuffer();
@@ -61971,7 +62308,7 @@
             tUA: { value: null }, tUN: { value: null }, uMatOn: { value: 0 }, uLightOn: { value: 0 },
             tVol: { value: null }, uVolOn: { value: 0 }, uVolMin: { value: new THREE.Vector3(-50, 0, -50) },
             uVolInvSize: { value: new THREE.Vector3(1 / 100, 1 / 12, 1 / 100) }, uVolGain: { value: 1 },
-            tNearShadow: { value: null }, uNearMatrix: { value: new THREE.Matrix4() }, uNearParams: { value: new THREE.Vector4(2048, -0.0003, 1, 0) }, uNearDir: { value: new THREE.Vector3(0, 1, 0) },
+            tNearShadow: { value: null }, tNearShadowHw: { value: null }, uNearMatrix: { value: new THREE.Matrix4() }, uNearParams: { value: new THREE.Vector4(2048, -0.0003, 1, 0) }, uNearDir: { value: new THREE.Vector3(0, 1, 0) },
             uPlaster: { value: 1 }, uLampGlow: { value: 1 }, uFloorAlb: { value: new THREE.Color(0.2, 0.2, 0.2) },
             tProbe: { value: null }, uProbeMix: { value: 0 }, uProbeGain: { value: 1.6 }
         };
@@ -62004,6 +62341,45 @@
             #else
             float ultraNearShadow(float farShadow) { return farShadow; }
             #endif`;
+        // V2.9.3 (V293X nearHw): the same near cascade through its DEPTH_COMPONENT32F twin: r128's PCF_SOFT kernel (mean of
+        // 3x3 bilinear-PCF lookups, per axis texel weights 1-f, 1, 1, f) as 4 hardware depth-compare lookups with weights
+        // 2-f and 1+f, exactly as V2.9.2's pcfHw overload does for the sun. Callers only reach it inside the map (edge > 0,
+        // 0 < z < 1), where r128's frustum test always passes.
+        const ULTRA_GLSL_NEAR_HW = `
+            #ifdef USE_SHADOWMAP
+            precision highp sampler2DShadow;
+            uniform sampler2DShadow tNearShadowHw;
+            float v293NearHw(vec4 sc4) {
+                vec3 c = sc4.xyz / sc4.w;
+                c.z += uNearParams.y;
+                vec2 t = c.xy * uNearParams.x - 0.5;
+                vec2 b = floor(t);
+                vec2 f = t - b;
+                vec2 wA = 2.0 - f;
+                vec2 wB = 1.0 + f;
+                vec2 inv = 1.0 / vec2(uNearParams.x);
+                vec2 uA = (b - 0.5 + 1.0 / wA) * inv;
+                vec2 uB = (b + 1.5 + f / wB) * inv;
+                return (wA.x * wA.y * texture(tNearShadowHw, vec3(uA, c.z))
+                    + wB.x * wA.y * texture(tNearShadowHw, vec3(uB.x, uA.y, c.z))
+                    + wA.x * wB.y * texture(tNearShadowHw, vec3(uA.x, uB.y, c.z))
+                    + wB.x * wB.y * texture(tNearShadowHw, vec3(uB, c.z))) * (1.0 / 9.0);
+            }
+            float ultraNearShadow(float farShadow) {
+                if (uNearParams.w < 0.5) return farShadow;
+                vec3 gn = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
+                float ndl = clamp(dot(gn, uNearDir), 0.0, 1.0);
+                vec4 sc = uNearMatrix * vec4(vWPos + gn * (0.02 + 0.07 * (1.0 - ndl)), 1.0);
+                vec3 p = sc.xyz / sc.w;
+                float edge = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
+                if (edge <= 0.0 || p.z >= 1.0 || p.z <= 0.0) return farShadow;
+                float nearShadow = v293NearHw(sc);
+                return mix(farShadow, nearShadow, smoothstep(0.0, 0.06, edge));
+            }
+            #else
+            float ultraNearShadow(float farShadow) { return farShadow; }
+            #endif`;
+        function ultraNearGLSL() { return V293X.nearGLSL(ULTRA_GLSL_NEAR, ULTRA_GLSL_NEAR_HW); }
         // Surface AO and the baked sky visibility darken indirect light (and occlude
         // its reflections), then the baked bounce and lamp light is added
         const ULTRA_GLSL_AO = `
@@ -62040,6 +62416,7 @@
                 this.nearPlaceholder = ns;
                 this.mapMat = this._mapMaterial();
                 this.floorMat = this._floorMaterial();
+                V293X.registerNearMaterial(this.mapMat); V293X.registerNearMaterial(this.floorMat); V293X.nearPlaceholder(ultraU);   // V2.9.3 nearHw
                 this.glassMat = this._glassMaterial();
                 // The glass panes come and go with the map: this hidden pane keeps the
                 // Ultra glass program in every warm-up compile
@@ -62090,7 +62467,7 @@
                             float uh21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
                             float uvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
                                 return mix(mix(uh21(i), uh21(i+vec2(1.0,0.0)), f.x), mix(uh21(i+vec2(0.0,1.0)), uh21(i+vec2(1.0,1.0)), f.x), f.y); }`)
-                        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + ULTRA_GLSL_NEAR)
+                        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + ultraNearGLSL())
                         .replace('#include <color_fragment>', `#include <color_fragment>
                             vec3 uNw = vec3(0.0, 1.0, 0.0); float uRgh = -1.0; float uMtl = -1.0; float uAOt = 1.0; float uEmis = 0.0; float uHas = 0.0;
                             float usid = vSurf.x;
@@ -62282,7 +62659,7 @@
                             float fh21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
                             float fnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
                                 return mix(mix(fh21(i), fh21(i+vec2(1.0,0.0)), f.x), mix(fh21(i+vec2(0.0,1.0)), fh21(i+vec2(1.0,1.0)), f.x), f.y); }`)
-                        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + ULTRA_GLSL_NEAR)
+                        .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + ultraNearGLSL())
                         // The tile texture only without the generated pavers
                         .replace('#include <map_fragment>', `
                             #ifdef USE_MAP
@@ -63592,6 +63969,7 @@
                 renderer.getClearColor(this._clear);
                 const alpha = renderer.getClearAlpha();
                 sm.needsUpdate = true;
+                V293X.nearBefore(L);   // V2.9.3 nearHw: the near map gets its depth-compare twin
                 sm.render(this._lights || (this._lights = [L]), scene, camera);
                 sm.needsUpdate = prev;
                 renderer.setClearColor(this._clear, alpha);
@@ -63599,6 +63977,7 @@
                     ultraU.tNearShadow.value = L.shadow.map.texture;
                     ultraU.uNearMatrix.value.copy(L.shadow.matrix);
                     ultraU.uNearParams.value.set(2048, L.shadow.bias, 1, this.on ? 1 : 0);
+                    V293X.nearAfter(L, ultraU);   // V2.9.3 nearHw
                 }
             },
             warm: function () {}
@@ -74896,7 +75275,7 @@
                 el.innerHTML = `
                     <div class="mm-side">
                         <div class="mm-logo">VALORANT 3D FPS</div>
-                        <div class="mm-sub">V2.9.2 VERIFIED NATIVE HARDWARE &amp; MAXIMUM PERFORMANCE ENGINE</div>
+                        <div class="mm-sub">V2.9.3 ADVANCED GRAPHICS PERFORMANCE &amp; RENDERING OPTIMIZATION</div>
                         <div class="mm-view" data-view="main">
                             <button class="mm-btn" data-act="play">PLAY</button>
                             <button class="mm-btn mm-pause-only" data-act="agent">AGENT SELECT</button>
@@ -83059,7 +83438,7 @@
             if (deviceInfo.touchEnabled) {
                 showNotification("Welcome to V2.9! [P] Settings > System: Optimize My PC, [K/N] Rank & Combat Report, [F4] 7 Maps, [F6] Wingman AI!", 5000);
             } else {
-                showNotification("Valorant V2.9.2 Ready! [K/N] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings > System: My Computers & Optimize", 5500);
+                showNotification("Valorant V2.9.3 Ready! [K/N] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings > System: My Computers & Optimize", 5500);
                 setTimeout(() => {
                     showNotification("NEW: Click the Minimap Radar to drop Sky-Smokes/Pings • Press [O] for Competitive Hub • [F11] Animation Lab", 5400);
                 }, 5800);
@@ -94624,7 +95003,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function envMetadata() {
                 const prof = V27.profiler.summary();
                 return {
-                    version: '2.9.2',   // the build that produced the report (V2.7.3 and V2.8 both wrote '2.7.3'; V2.8.1 wrote '2.8.1')
+                    version: '2.9.3',   // the build that produced the report (V2.7.3 and V2.8 both wrote '2.7.3'; V2.8.1 wrote '2.8.1')
                     gpuTimerScope: 'full-frame (V2.8.1: reflection, Ultra Realism pre-passes, world, viewmodel, post)',
                     timestamp: new Date().toISOString(),
                     browser: (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : 'node',
@@ -95235,7 +95614,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //  8. Context loss: WebGL context loss / restore tracking (three.js r128 restores its own state)
         var V28 = (function () {
             'use strict';
-            const VERSION = '2.9.2';   // V2.9: results, reports and the AGPE header carry the running build
+            const VERSION = '2.9.3';   // V2.9: results, reports and the AGPE header carry the running build
             const LS_SETTINGS_KEY = 'valorant_v28_agpe_settings';
             const LS_PROFILE_KEY = 'valorant_v28_pc_profile';
             const LS_CONSENT_KEY = 'valorant_v16_ls_consent'; // the game's storage opt-out (settingsManager.LS_CONSENT_KEY)
@@ -98538,7 +98917,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         // rules, bot counts or AI: only the game's graphics, frame-rate and animation-fidelity settings.
         var V29 = (function () {
             'use strict';
-            const VERSION = '2.9.2';
+            const VERSION = '2.9.3';
             const ENGINE = 'hoe/1';
             const LS_STATE_KEY = 'valorant_v29_hoe_state';
             const STATE_SCHEMA = 'hoe.state', STATE_VERSION = 1;
@@ -100112,7 +100491,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //     the deep benchmark's frame sampler runs only during a benchmark the user started.
         var V291 = (function () {
             'use strict';
-            const VERSION = '2.9.2';
+            const VERSION = '2.9.3';
             const LS_REG_KEY = 'valorant_v291_computers';
             const LS_REG_UNREADABLE = 'valorant_v291_computers_unreadable';
             const REG_SCHEMA = 'mpc.registry', REG_VERSION = 1;
@@ -100864,7 +101243,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function exportAll() {
                 return { schema: X_ALL, v: X_VERSION, exportedAt: nowIso(), gameVersion: VERSION, note: 'All computer profiles from Valorant V2.9.1 (local data only: no install tokens, serial numbers, host names or user names).', computers: R.computers.map(exportComputer) };
             }
-            function fileName(base) { return 'valorant-v2.9.2-' + base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + new Date().toISOString().slice(0, 10) + '.json'; }
+            function fileName(base) { return 'valorant-v2.9.3-' + base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + new Date().toISOString().slice(0, 10) + '.json'; }
             // one profile data entry: only the known keys, each checked by the module that owns it
             function sanitizeData(k, o, errors, who) {
                 const bad = (why) => { errors.push(`${who}: ${KEY_LABEL[k] || k} ${why}`); return null; };
@@ -101134,10 +101513,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // 9. Optimization state, known-good restore and the V2.9.1 engine changes (with their measured effect)
             // ---------------------------------------------------------------------------------------------
             const ENGINE_OPTS = [
-                { id: 'lit-skip', label: 'Skip lighting for switched-off point lights', on: () => !!V292X.flags.litSkip, status: () => V292.ST[V292.statusOf('litSkip')] + ' (see the V2.9.2 evidence table)',
+                { id: 'lit-skip', label: 'Skip lighting for switched-off point lights', on: () => !!V292X.flags.litSkip, status: () => V292.ST[V292.statusOf('litSkip')] + ' (see the V2.9.3 evidence table)',
                     what: 'Point lights at intensity 0 (the pooled muzzle-flash and ability lights that are idle) no longer run the per-pixel GGX lighting evaluation in every lit shader. Lit pixels are identical (largest difference 1/255).',
                     why: 'The pooled lights stay in the shaders so switching them on never recompiles; three.js r128 still evaluated each one per pixel while it was off.',
-                    historical: 'Historical (V2.9.1 session 2026-12-18 03:00–04:50 UTC, reference MacBook Pro Mac17,2 / Apple M5, built-in Chromium 156, 3024×1964 @ 120 Hz; not a measurement of this computer): GPU work per frame 6.63 → 6.07 ms (−8.4%, frozen-frame throughput test); live ULTRA 106.6 → 120 FPS average (the 120 Hz display limit), 1% low 57.6 → 96.2 FPS, p95 frame 16.7 → 10.1 ms.', off: 'switch it in the V2.9.2 evidence table, or add ?litskip=0 to the page address' },
+                    historical: 'Historical (V2.9.1 session 2026-12-18 03:00–04:50 UTC, reference MacBook Pro Mac17,2 / Apple M5, built-in Chromium 156, 3024×1964 @ 120 Hz; not a measurement of this computer): GPU work per frame 6.63 → 6.07 ms (−8.4%, frozen-frame throughput test); live ULTRA 106.6 → 120 FPS average (the 120 Hz display limit), 1% low 57.6 → 96.2 FPS, p95 frame 16.7 → 10.1 ms.', off: 'switch it in the V2.9.3 evidence table, or add ?litskip=0 to the page address' },
                 { id: 'adaptive-reflections', label: 'Adaptive planar-reflection resolution (fidelity trade-off)', on: () => { try { return reflectFX.adaptive !== false; } catch (e) { return false; } }, status: () => V292.ST[V292.statusOf('adaptiveRefl')] + ((() => { try { return reflectFX.effScale && reflectFX.effScale < reflectFX.scale ? ' · reducing resolution now' : ' · not reducing at the current settings / floor'; } catch (e) { return ''; } })()),
                     what: 'Floor reflections render at 25–34% resolution on rough floors, where the reflection blur hides detail; wet floors, polished floors and Ultra Realism keep full resolution.',
                     why: 'The reflection pass rendered the scene a second time at full resolution even where the rough-floor blur removed the detail.',
@@ -101231,7 +101610,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 L.push('');
                 if (r.live) L.push(`LIVE (measured, last ${r.live.windowSec} s): ${r.live.fpsAvg} FPS avg · 1% low ${fx(r.live.low1)} · 0.1% low ${fx(r.live.low01)} · frame p50 ${r.live.frameMsMedian} / p95 ${r.live.frameMsP95} / p99 ${r.live.frameMsP99} ms · CPU ${r.live.cpuMs} ms · GPU ${fx(r.live.gpuMs, ' ms')} · display ${fx(r.live.refreshHz, ' Hz')}`,
                     `BOTTLENECK: ${r.live.bottleneck ? r.live.bottleneck.label + ' (' + r.live.bottleneck.confidence + ') — ' + r.live.bottleneck.detail : 'n/a'}`, '');
-                L.push('ENGINE OPTIMIZATIONS MEASURED ON THIS COMPUTER (V2.9.2 evidence):');
+                L.push('ENGINE OPTIMIZATIONS MEASURED ON THIS COMPUTER (V2.9.3 evidence):');
                 if (r.engineV292) for (const o of r.engineV292.optimizations) { const m = o.measuredOnThisComputer; L.push(`- ${o.label} [${o.status}] (${o.area}, ${o.on ? 'on' : 'off'})`, `  Executed this session: ${o.executedThisSession}`, `  Measured here: ${m ? `${m.a} → ${m.b} ms (${m.pctChange}%, p ${m.p}) ${m.verdict}${m.sameHardwareBrowserVersion ? '' : ' [other GPU / browser / version: revalidate]'}` : 'not measured on this computer yet'}`); }
                 L.push('', 'EARLIER ENGINE CHANGES (historical figures from an earlier build, not this computer):');
                 for (const o of r.engineOptimizations) L.push(`- ${o.label} [${o.status}]`, `  What: ${o.what}`, `  Why: ${o.why}`, `  ${o.historicalMeasurement}`);
@@ -101802,7 +102181,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //     only while Settings > System is open.
         var V292 = (function () {
             'use strict';
-            const VERSION = '2.9.2';
+            const VERSION = '2.9.3';
             const LS_KEY = V292X.LS_KEY;
             const SCHEMA = 'v292.engine', SCHEMA_V = 1;
             const ST = { notTested: 'Not tested', recommended: 'Recommended', applied: 'Applied', executing: 'Executing', verified: 'Verified improvement', noGain: 'No measurable improvement', regression: 'Regression detected', rolledBack: 'Rolled back', unsupported: 'Not supported here' };
@@ -101883,18 +102262,25 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
 
             // ---- per-computer store (part of every computer profile: V291 PROFILE_KEYS) ----
-            const blank = () => ({ schema: SCHEMA, v: SCHEMA_V, gameVersion: VERSION, fingerprint: V292X.fingerprint, flags: null, results: {}, runs: [], rollbacks: [], intel: null, permission: null });
+            const blank = () => ({ schema: SCHEMA, v: SCHEMA_V, gameVersion: VERSION, fingerprint: V292X.fingerprint, flags: null, results: {}, runs: [], rollbacks: [], intel: null, permission: null, tiers: {} });   // V2.9.3: tiers = per-tier choices and results
             let S = blank(), loadNote = '';
             function sanitize(o) {
                 const s = blank();
                 if (!o || typeof o !== 'object' || o.schema !== SCHEMA) return s;
                 if (typeof o.gameVersion === 'string') s.gameVersion = o.gameVersion.slice(0, 12);
                 if (o.fingerprint && typeof o.fingerprint === 'object') s.fingerprint = { gpu: String(o.fingerprint.gpu || '').slice(0, 160), browser: String(o.fingerprint.browser || '').slice(0, 40), webgl2: !!o.fingerprint.webgl2 };
-                if (o.flags && typeof o.flags === 'object') { s.flags = {}; for (const k of Object.keys(V292X.caps)) if (typeof o.flags[k] === 'boolean') s.flags[k] = o.flags[k]; }
+                if (o.flags && typeof o.flags === 'object') { s.flags = {}; for (const k of Object.keys(V292X.caps).concat(Object.keys(V293X.caps))) if (typeof o.flags[k] === 'boolean') s.flags[k] = o.flags[k]; }
                 if (o.results && typeof o.results === 'object') for (const k of Object.keys(o.results)) if (OPT_IDS.indexOf(k) >= 0 && o.results[k] && typeof o.results[k] === 'object') s.results[k] = o.results[k];
                 if (Array.isArray(o.runs)) s.runs = o.runs.filter((x) => x && typeof x === 'object').slice(-6);
                 if (Array.isArray(o.rollbacks)) s.rollbacks = o.rollbacks.filter((x) => x && typeof x === 'object').slice(-30);
                 if (o.intel && typeof o.intel === 'object') s.intel = o.intel;
+                if (o.tiers && typeof o.tiers === 'object') for (const q of Object.keys(o.tiers).slice(0, 16)) {   // V2.9.3: per-tier choices
+                    const t = o.tiers[q]; if (!t || typeof t !== 'object' || !/^[A-Za-z]{1,24}$/.test(q)) continue;
+                    const f = {}; if (t.flags && typeof t.flags === 'object') for (const k of OPT_IDS) if (typeof t.flags[k] === 'boolean') f[k] = t.flags[k];
+                    const r = {}; if (t.results && typeof t.results === 'object') for (const k of Object.keys(t.results)) if (OPT_IDS.indexOf(k) >= 0 && t.results[k] && typeof t.results[k] === 'object') r[k] = t.results[k];
+                    s.tiers[q] = { flags: Object.keys(f).length ? f : null, results: r, at: typeof t.at === 'string' ? t.at.slice(0, 30) : null,
+                        env: t.env && typeof t.env === 'object' ? { gpu: String(t.env.gpu || '').slice(0, 160), browser: String(t.env.browser || '').slice(0, 40), gameVersion: String(t.env.gameVersion || '').slice(0, 12) } : null };
+                }
                 if (o.permission && typeof o.permission === 'object') s.permission = { granted: !!o.permission.granted, at: String(o.permission.at || '').slice(0, 30) };
                 return s;
             }
@@ -101916,6 +102302,30 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return !!(r && r.env && r.env.gpu === V292X.fingerprint.gpu && r.env.browser === V292X.fingerprint.browser && r.env.gameVersion === VERSION);
             }
 
+            // ---- V2.9.3: engine choices per graphics tier ----
+            // A decision measured at one tier says nothing about another (the point-light skip saves nothing at Ultra Realism
+            // and 0.66 ms at Ultra), so choices and results are kept per tier and applied when that tier is switched on.
+            let tierNow = { tier: null, source: 'not applied yet' };
+            function curTier() { return (typeof adaptiveSettings !== 'undefined' && adaptiveSettings.currentQuality) || 'medium'; }
+            function tierRec(q) { return S.tiers[q] || (S.tiers[q] = { flags: null, results: {}, at: null, env: null }); }
+            function resultFor(id) { const T = S.tiers[curTier()]; return T && T.results ? T.results[id] || null : null; }
+            function envNow() { return { gpu: V292X.fingerprint.gpu, browser: V292X.fingerprint.browser, gameVersion: VERSION }; }
+            // from applyGraphicsProfile: the tier's own saved choices, else every supported path on (the capability defaults);
+            // a path forced by the page address is left alone; nothing changes while a measurement run controls the paths
+            function onTier(q, quiet) {
+                if (DR.running || !q) return tierNow;
+                const T = S.tiers[q], use = T && T.flags && sameEnv(T) ? T.flags : null, want = {};
+                for (const id of OPT_IDS) {
+                    if (!supported(id)) continue;
+                    if (/^page address/.test(String(V292X.origin[id] || V293X.origin[id] || ''))) continue;
+                    want[id] = use && typeof use[id] === 'boolean' ? use[id] : true;
+                }
+                setFlags(want);
+                tierNow = { tier: q, source: use ? 'saved for this tier on this computer (' + String(T.at || '').slice(0, 16).replace('T', ' ') + ')'
+                    : (T && T.flags ? 'saved for other hardware, browser or game version: defaults until measured again' : 'defaults (this tier has not been optimized here yet)') };
+                return tierNow;
+            }
+
             // ---- the optimization registry ----
             const OPTS = [
                 { id: 'iblHw', area: 'GPU', kind: 'exact', label: 'Single-fetch environment lighting (IBL)', since: '2.9.2',
@@ -101935,24 +102345,47 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                   path: 'animate(): scene.autoUpdate = false after reflectFX.render (V29.cpu.singleMatrixPass)', fidelity: 'no image effect (CPU)' },
                 { id: 'adaptiveRefl', area: 'GPU', kind: 'tradeoff', label: 'Adaptive planar-reflection resolution', since: '2.9.1',
                   what: 'On rough, dry floors the floor reflection renders at 25–34% resolution instead of 50%.',
-                  path: 'reflectFX.adaptScale', fidelity: 'FIDELITY TRADE-OFF: a lower-resolution reflection on rough floors (measured separately; never switched by the optimizer)' }
+                  path: 'reflectFX.adaptScale', fidelity: 'FIDELITY TRADE-OFF: a lower-resolution reflection on rough floors (measured separately; never switched by the optimizer)' },
+                // V2.9.3 paths (V293X). kind 'precision': the same algorithm at a different numeric precision (accepted when at
+                // most 0.01% of pixels change by more than 3/255 and PSNR stays at or above 60 dB)
+                { id: 'aoSparse', area: 'GPU', kind: 'exact', label: 'Ambient occlusion without the zero projection terms', since: '2.9.3',
+                  what: 'Ultra Realism\'s full-resolution AO: the 12 occlusion samples per pixel project through the camera\'s symmetric perspective matrix; its 11 zero elements are left out of the multiply. (Cinematic\'s half-resolution AO measured no gain and keeps r128\'s code.)',
+                  path: 'V293X aoSparse: a variant of the Ultra Realism AO pass material (ultraPost)', fidelity: 'bit-identical (Apple M5, Ultra Realism 3024×1964)' },
+                { id: 'aoPack', area: 'GPU', kind: 'precision', label: 'Packed AO + depth for the bilateral blur', since: '2.9.3',
+                  what: 'The Ultra Realism AO pass also stores each pixel\'s linear depth (24-bit) beside the AO value, so each of the 18 blur taps is 1 texel fetch instead of 2 plus a depth conversion.',
+                  path: 'V293X aoPack: AO and blur variant materials (ultraPost)', fidelity: 'depth kept in 0.06 mm steps: max 2/255 on 0.003% of pixels (Apple M5)' },
+                { id: 'msaaResolve', area: 'GPU', kind: 'exact', label: 'No redundant multisample resolves', since: '2.9.3',
+                  what: 'Ultra Realism: the view target is no longer resolved before the gun is drawn into it (that copy was overwritten unread); the gun and soft-particle passes resolve colour only (nothing reads those depth copies).',
+                  path: 'V293X msaaResolve: ultraPost.render, ultraPost.drawWorld', fidelity: 'bit-identical (the skipped copies are never read)' },
+                { id: 'softSkip', area: 'GPU', kind: 'exact', label: 'Skip the empty soft-particle pass', since: '2.9.3',
+                  what: 'Ultra Realism re-entered its 4× multisampled world target every frame for soft particles; the pass now runs only when a soft particle is drawable (a 0.01 ms scene check).',
+                  path: 'V293X softSkip: ultraPost.drawWorld', fidelity: 'bit-identical (an empty pass drew nothing)' },
+                { id: 'nearHw', area: 'GPU', kind: 'precision', label: 'Hardware-compared near shadow cascade', since: '2.9.3',
+                  what: 'Ultra Realism\'s 2048 px near shadow cascade is filtered with 4 hardware depth-compare lookups instead of 16 fetches + unpacks, with r128\'s exact soft-PCF weights (as V2.9.2 did for the sun).',
+                  path: 'V293X nearHw: DEPTH_COMPONENT32F twin of the near map; sampler2DShadow in the Ultra map and floor shaders', fidelity: '32-bit float depth instead of packed RGBA depth: 0.19% of pixels change by 1–3/255 (Apple M5)' },
+                { id: 'lumQuery', area: 'pacing', kind: 'exact', label: 'Stall-free automatic-exposure readback', since: '2.9.3',
+                  what: 'Ultra Realism read its 1×1 luminance back with getBufferSubData, which blocked the main thread ~56 ms per read on this browser (bursty frames). The same byte now arrives through 8 asynchronous occlusion queries, one per bit.',
+                  path: 'V293X lumQuery: ultraPost._exposure', fidelity: 'the identical luminance byte; the exposure logic is unchanged (no image effect on a frozen frame)' }
             ];
             const OPT_IDS = OPTS.map((o) => o.id);
             const optById = (id) => OPTS.find((o) => o.id === id);
             function supported(id) {
                 if (id in V292X.caps) return !!V292X.caps[id];
+                if (id in V293X.caps) return !!V293X.caps[id];
                 if (id === 'singleMatrixPass') return typeof V29 !== 'undefined' && !!V29.cpu;
                 if (id === 'adaptiveRefl') return typeof reflectFX !== 'undefined';
                 return false;
             }
             function isOn(id) {
                 if (id in V292X.flags) return !!V292X.flags[id];
+                if (id in V293X.flags) return !!V293X.flags[id];
                 if (id === 'singleMatrixPass') return !!(V29.cpu && V29.cpu.singleMatrixPass);
                 if (id === 'adaptiveRefl') return reflectFX.adaptive !== false;
                 return false;
             }
             function setOpt(id, on) {
                 if (id in V292X.flags) return V292X.set(id, on);
+                if (id in V293X.flags) return V293X.set(id, on);
                 if (id === 'singleMatrixPass') { V29.cpu.set('singleMatrixPass', !!on); return true; }
                 if (id === 'adaptiveRefl') { reflectFX.adaptive = !!on; return true; }
                 return false;
@@ -101960,12 +102393,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // proof of execution this session (counters from the running engine, not settings)
             function executed(id) {
                 const C = V292X.C, n = (v) => Number(v || 0).toLocaleString('en-US');
+                const C3 = V293X.C;
                 switch (id) {
                     case 'iblHw': return { ran: C.iblRenders > 0, text: `${n(C.iblRenders)} world renders with the converted environment · ${n(C.iblConverted)} environment maps converted (${rnd(C.iblConvertMs, 1)} ms total) · ${V292X.flags.iblHw ? n(V292X.programsWithVariant()) + ' programs compiled for the active path set' : 'off now'}`, counters: { renders: C.iblRenders, converted: C.iblConverted, convertMs: rnd(C.iblConvertMs, 2), swaps: C.iblSwaps } };
                     case 'pcfHw': return { ran: C.pcfRenders > 0, text: `${n(C.pcfRenders)} world renders sampling the depth-compare shadow map · ${n(C.pcfShadowRenders)} shadow-map renders into it · bound now: ${V292X.shadowTextureIsDepth() ? 'depth-compare texture' : 'r128 packed map'}`, counters: { renders: C.pcfRenders, shadowRenders: C.pcfShadowRenders, mapsCreated: C.pcfMaps } };
                     case 'litSkip': return { ran: C.litRenders > 0 && C.litLightsSkipped > 0, text: `${n(C.litRenders)} world renders with the patched light loop · ${n(C.litLightsSkipped)} switched-off light evaluations skipped per pixel (summed over renders)`, counters: { renders: C.litRenders, lightsSkipped: C.litLightsSkipped } };
                     case 'hiddenSkip': return { ran: C.hiddenSkipped > 0, text: `${n(C.hiddenTraversals)} pool traversals · ${n(C.hiddenSkipped)} hidden subtrees skipped · ${V292X.pools.length} registered pool(s)`, counters: { traversals: C.hiddenTraversals, subtreesSkipped: C.hiddenSkipped, pools: V292X.pools.length } };
                     case 'singleMatrixPass': return { ran: null, text: 'no per-frame counter in V2.9 (status from its own audit and this computer\'s measurement)', counters: null };
+                    case 'aoSparse': return { ran: C3.aoSparseRenders > 0, text: `${n(C3.aoSparseRenders)} Ultra Realism AO passes drawn with the variant`, counters: { renders: C3.aoSparseRenders } };
+                    case 'aoPack': return { ran: C3.aoPackRenders > 0 && C3.aoPackBlurs > 0, text: `${n(C3.aoPackRenders)} packed AO passes · ${n(C3.aoPackBlurs)} single-fetch blur passes`, counters: { aoPasses: C3.aoPackRenders, blurPasses: C3.aoPackBlurs } };
+                    case 'msaaResolve': return { ran: C3.resolvesSkipped > 0, text: `${n(C3.resolvesSkipped)} redundant multisample resolves skipped · ${n(C3.colorOnlyResolves)} colour-only resolves`, counters: { resolvesSkipped: C3.resolvesSkipped, colorOnlyResolves: C3.colorOnlyResolves } };
+                    case 'softSkip': return { ran: C3.softPassesSkipped > 0, text: `${n(C3.softPassesSkipped)} empty soft-particle passes skipped · ${n(C3.softPassesDrawn)} drawn · scene checks ${rnd(C3.softScanMs, 1)} ms in total`, counters: { skipped: C3.softPassesSkipped, drawn: C3.softPassesDrawn, scanMs: rnd(C3.softScanMs, 2) } };
+                    case 'lumQuery': return { ran: C3.lumCollected > 0, text: `${n(C3.lumQueued)} luminance reads queued as occlusion queries · ${n(C3.lumCollected)} collected without waiting · ${n(C3.lumSkippedBusy)} skipped (another query open)`, counters: { queued: C3.lumQueued, collected: C3.lumCollected } };
+                    case 'nearHw': return { ran: C3.nearHwRenders > 0, text: `${n(C3.nearHwRenders)} near-cascade renders bound to the depth-compare twin · ${n(C3.nearHwMaps)} near maps created · bound now: ${V293X.nearDepthBound() ? 'depth-compare texture' : 'packed map / placeholder'}`, counters: { renders: C3.nearHwRenders, maps: C3.nearHwMaps } };
                     case 'adaptiveRefl': { let s = null; try { s = reflectFX.effScale; } catch (e) {} return { ran: null, text: `reflection scale this frame: ${s ? Math.round(s * 100) + '%' : 'reflection off'}`, counters: { effScale: s } }; }
                 }
                 return { ran: null, text: '', counters: null };
@@ -101973,7 +102413,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function statusOf(id) {
                 if (DR.running && DR.current === id) return 'executing';
                 if (!supported(id)) return 'unsupported';
-                const r = S.results[id], on = isOn(id);
+                const r = resultFor(id), on = isOn(id);   // V2.9.3: this tier's result
                 if (r && sameEnv(r)) {
                     if (r.verdict === 'regression' || r.rolledBack) return on ? 'regression' : 'rolledBack';
                     if (r.verdict === 'verified') return on ? 'verified' : 'recommended';
@@ -102036,7 +102476,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     poll(); reset();
                     const t0 = performance.now();
                     while ((ext ? P.gpu.length : P.iv.length) < n && performance.now() - t0 < 15000) await frames(1);
-                    return { gpu: P.gpu.length ? mean(P.gpu) : null, cpuU: mean(P.cpuU), cpuR: mean(P.cpuR), ref: mean(P.ref), iv: mean(P.iv), nGpu: P.gpu.length, nFrames: P.iv.length, raw: P.gpu.slice(0, 120).map((v) => rnd(v, 3)) };
+                    // V2.9.3: + the per-frame CPU median: right after a tier switch, a few frames carry one-time shader compiles
+                    // (tens to hundreds of ms each), which dominate a mean (V2.9.2 reported Ultra Realism CPU 10.18 ms this way)
+                    const cpuF = P.cpuU.map((v, i) => v + P.cpuR[i]).sort((x, y) => x - y);
+                    const ivF = P.iv.slice().sort((x, y) => x - y);
+                    return { gpu: P.gpu.length ? mean(P.gpu) : null, cpuU: mean(P.cpuU), cpuR: mean(P.cpuR), cpuMedian: cpuF.length ? cpuF[Math.floor((cpuF.length - 1) / 2)] : NaN, cpuP95: cpuF.length ? pct(cpuF, 0.95) : NaN, cpuMax: cpuF.length ? cpuF[cpuF.length - 1] : NaN, ivP95: ivF.length ? pct(ivF, 0.95) : NaN, ref: mean(P.ref), iv: mean(P.iv), nGpu: P.gpu.length, nFrames: P.iv.length, raw: P.gpu.slice(0, 120).map((v) => rnd(v, 3)) };
                 }
                 // A = revert(), B = apply(); blocks alternate A B B A A B ... so slow drift cancels
                 async function ab(apply, revert, opts) {
@@ -102057,6 +102501,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             const b = await block(n, settle);
                             if (gl.getError() !== gl.NO_ERROR) { R.glErrors++; while (gl.getError() !== gl.NO_ERROR) {} }
                             R[v].push(b.gpu); R['cpu' + v].push(b.cpuU + b.cpuR); R['ref' + v].push(b.ref); R['work' + v].push((b.cpuU + b.cpuR) / Math.max(1e-6, b.ref)); R['raw' + v].push(b.raw);
+                            (R['p95' + v] || (R['p95' + v] = [])).push(b.ivP95); (R['cpu95' + v] || (R['cpu95' + v] = [])).push(b.cpuP95);   // V2.9.3: frame pacing per block
                         }
                     }
                     revert();
@@ -102078,18 +102523,77 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     revert();
                     return R;
                 }
-                // image check: the plain world + viewmodel pipeline drawn three times in ONE frame (A, B, A again)
-                function redraw() {
-                    renderer.shadowMap.needsUpdate = true;
-                    reflectFX.render(true);
+                // V2.9.3: the frame as the ACTIVE pipeline draws it (plain, Cinematic or Ultra Realism post chain) at a fixed time,
+                // so A, B and A again come from identical inputs (V2.9.2 drew only the plain world + viewmodel pipeline)
+                let forceShadow = false;
+                function redraw(now, keepShadow) {
+                    const t = now === undefined ? performance.now() : now;
+                    if (!keepShadow || forceShadow) renderer.shadowMap.needsUpdate = true;
+                    if (typeof ultraRealism !== 'undefined' && ultraRealism.active && ultraRealism.is('lighting')) ultraLight.renderNear(t, false);
+                    if (reflectFX.active()) reflectFX.render(true);
+                    if (typeof ultraPost !== 'undefined' && ultraPost.active) ultraPost.render(t);
+                    else if (postFX.enabled) postFX.render(t);
+                    else {
+                        renderer.setRenderTarget(null);
+                        renderer.setClearColor(scene.background, 1);
+                        renderer.clear();
+                        renderer.render(scene, camera);
+                        renderer.clearDepth();
+                        viewmodelScene.environment = scene.environment;
+                        syncViewmodelCamera();
+                        renderer.render(viewmodelScene, viewmodelCamera);
+                    }
                     renderer.setRenderTarget(null);
-                    renderer.setClearColor(scene.background, 1);
-                    renderer.clear();
-                    renderer.render(scene, camera);
-                    renderer.clearDepth();
-                    viewmodelScene.environment = scene.environment;
-                    syncViewmodelCamera();
-                    renderer.render(viewmodelScene, viewmodelCamera);
+                }
+                // ---- V2.9.3: drained GPU throughput: the GPU cost of one frame, independent of the display and of timer queries ----
+                // A 1x1 readback returns only when the GPU has finished every earlier write to the screen; the frozen frame is drawn
+                // k times back to back between two readbacks, for k = 2 and k = 8: the slope is the steady-state GPU time of one frame
+                // (fill, drain and readback latency cancel). The per-frame TIME_ELAPSED timer sums command-buffer times that overlap on
+                // ANGLE/Metal (Apple GPUs) and reads multi-pass frames 2-3x high; it is recorded for reference only.
+                const _px = new Uint8Array(4);
+                function drain() { renderer.setRenderTarget(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, _px); }
+                function burst(k, now) {
+                    drain();
+                    const t0 = performance.now();
+                    for (let i = 0; i < k; i++) redraw(now, true);
+                    const t1 = performance.now();
+                    drain();
+                    return { wall: performance.now() - t0, issue: t1 - t0 };
+                }
+                function inFrame(fn) {
+                    return new Promise((resolve, reject) => {
+                        const to = setTimeout(() => { P.capReq = null; reject(new Error('the GPU throughput test did not get a frame')); }, 8000);
+                        P.capReq = () => { clearTimeout(to); try { resolve(fn()); } catch (e) { reject(e); } };
+                    });
+                }
+                async function thr(reps) {
+                    const slopes = [], issues = [];
+                    for (let r = 0; r < (reps || 3); r++) {
+                        const x = await inFrame(() => { const now = performance.now(); const a = burst(2, now), b = burst(8, now); return { a, b }; });
+                        slopes.push((x.b.wall - x.a.wall) / 6); issues.push(x.b.issue / 8);
+                        await frames(3);
+                    }
+                    const srt = slopes.slice().sort((a, b) => a - b);
+                    return { ms: srt[Math.floor((srt.length - 1) / 2)], issueMs: mean(issues), raw: slopes };
+                }
+                // alternating A/B blocks on the throughput metric (A B, B A, ...); programs compile in an unrecorded warm-up
+                async function abThr(apply, revert, opts) {
+                    const nb = (opts && opts.blocks) || 6, reps = (opts && opts.reps) || 3;
+                    const R = { A: [], B: [], issueA: [], issueB: [], rawA: [], rawB: [], glErrors: 0 };
+                    while (gl.getError() !== gl.NO_ERROR) {}
+                    for (const w of [apply, revert, apply, revert]) { w(); await frames(12); await thr(1); }
+                    if (gl.getError() !== gl.NO_ERROR) { R.glErrors++; while (gl.getError() !== gl.NO_ERROR) {} }
+                    for (let i = 0; i < nb; i++) {
+                        for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
+                            if (v === 'B') apply(); else revert();
+                            await frames(6);
+                            const t = await thr(reps);
+                            if (gl.getError() !== gl.NO_ERROR) { R.glErrors++; while (gl.getError() !== gl.NO_ERROR) {} }
+                            R[v].push(t.ms); R['issue' + v].push(t.issueMs); R['raw' + v].push(t.raw.map((x) => rnd(x, 3)));
+                        }
+                    }
+                    revert();
+                    return R;
                 }
                 function capture() {
                     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
@@ -102116,10 +102620,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             clearTimeout(to);
                             try {
                                 while (gl.getError() !== gl.NO_ERROR) {}
-                                revert(); redraw(); const A1 = capture();
-                                apply(); redraw(); const B = capture();
+                                const now = performance.now();   // V2.9.3: one time for all three draws
+                                revert(); redraw(now); const A1 = capture();
+                                apply(); redraw(now); const B = capture();
                                 const err = gl.getError();
-                                revert(); redraw(); const A2 = capture();
+                                revert(); redraw(now); const A2 = capture();
                                 const det = diff(A1, A2), ab = diff(A2, B);
                                 const reproducible = det.maxDiff === 0;
                                 resolve({ reproducible, determinism: det, aVsB: ab, glError: err !== gl.NO_ERROR ? err : 0,
@@ -102130,7 +102635,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 // everything collected since the last call (live runs keep raw frames)
                 function take() { poll(); const o = { iv: P.iv, gpu: P.gpu, cu: P.cpuU, cr: P.cpuR, ref: P.ref }; reset(); return o; }
-                return { get hasTimer() { return !!ext; }, install, uninstall, freeze, frames, block, ab, cpuAB, visual, diff, take };
+                return { get hasTimer() { return !!ext; }, install, uninstall, freeze, frames, block, ab, cpuAB, visual, diff, take, thr, abThr, setForceShadow: (on) => { forceShadow = !!on; } };
             })();
 
             // ---- Deep PC Optimization ----
@@ -102169,10 +102674,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     stutters: s.filter((v) => v > Math.max(2 * med, med + 8)).length, gpuMs: gpu.length ? rnd(mean(gpu), 3) : null, gpuP95: gpu.length ? rnd(pct(gpu.slice().sort((a, b) => a - b), 0.95), 3) : null, cpuMs: rnd(mean(cpuU) + mean(cpuR), 3) };
             }
             // the seeded reference scene (V27.bench, nested inside one state capture: its own restore is a no-op until ours)
+            // V2.9.3: Ultra Realism prepares its surface textures, baked light, reflection probe and sky light a few ms per frame
+            // after it is switched on or the map is rebuilt (ultraPrep, up to 4 ms of CPU a frame). V2.9.2 measured during that
+            // preparation (its Ultra Realism CPU figure included it); every measurement now waits for it to finish (max 30 s).
+            let lastPrep = null;
+            async function prepIdle(maxMs) {
+                const t0 = performance.now();
+                while (typeof ultraPrep !== 'undefined' && ultraPrep.running && performance.now() - t0 < maxMs) {
+                    if (DR.cancel) throw new Error('cancelled');
+                    await new Promise((res) => requestAnimationFrame(() => res()));
+                }
+                return { waitedMs: rnd(performance.now() - t0, 0), stillRunning: typeof ultraPrep !== 'undefined' && !!ultraPrep.running };
+            }
             async function scene0(tier, cfg, flags, warm) {
                 const r = await V27.bench.runScenario({ map: 'ascent', scenario: 'live_5v5', quality: tier, durationSec: 0.5, warmupSec: warm || 2, seed: 0x2881, fpsCap: 0,
                     configure: () => { if (cfg) V29.config.apply(cfg, { noSave: true, noUI: true, reason: 'v292' }); if (flags) setFlags(flags); } });
                 if (!r || r.ok === false) throw new Error('the reference scene could not start' + (r && r.reason ? ': ' + r.reason : ''));
+                lastPrep = r.prep = await prepIdle(30000);
                 return r;
             }
             async function collect(ms) {
@@ -102182,6 +102700,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return out;
             }
             function liveStatsRef(d) { const st = liveStats(d.iv, d.gpu, d.cu, d.cr); if (st && d.ref.length) { st.refMs = rnd(mean(d.ref), 4); st.cpuWork = rnd(st.cpuMs / mean(d.ref), 2); } return st; }
+            // V2.9.3: where a path does any work (a path that is idle at the current tier cannot be measured there)
+            function applies(id) {
+                const ur = typeof ultraPost !== 'undefined' && ultraPost.active, cin = typeof postFX !== 'undefined' && postFX.enabled && !ur;
+                switch (id) {
+                    case 'aoSparse': case 'aoPack': case 'msaaResolve': case 'lumQuery': return { now: ur, why: 'it works only in Ultra Realism' };
+                    case 'softSkip': return { now: ur && ultraPost.softParticles, why: 'it works only in Ultra Realism with its soft particles' };
+                    case 'nearHw': return { now: ur && ultraRealism.is('lighting') && renderer.shadowMap.enabled && !shadowManager.suspended, why: 'it works only in Ultra Realism with its near shadow cascade' };
+                }
+                return { now: true, why: '' };
+            }
             async function runDeep(opts) {
                 const o = opts || {};
                 const why = busyReason();
@@ -102214,12 +102742,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     probe.install(); probe.freeze(true);
                     if (!probe.hasTimer) log('This browser has no GPU timer (EXT_disjoint_timer_query_webgl2): GPU changes cannot be measured here, so GPU candidates stay as they are and are reported as not measurable.');
                     // 3. baseline: the V2.9.1 engine (no V2.9.2 path) vs every supported path, same frozen frame
-                    stepTo(3, 'V2.9.1 engine paths vs all supported paths, frozen identical frame');
-                    const base = Object.assign({}, flags0, { iblHw: false, pcfHw: false, hiddenSkip: false, litSkip: true, singleMatrixPass: true });
-                    const all = Object.assign({}, flags0); for (const id of ['iblHw', 'pcfHw', 'hiddenSkip', 'litSkip', 'singleMatrixPass']) if (supported(id)) all[id] = true;
+                    stepTo(3, 'V2.9.2 engine paths vs all supported paths, frozen identical frame (drained GPU throughput; GPU timer for reference)');
+                    const base = Object.assign({}, flags0, { iblHw: true, pcfHw: true, hiddenSkip: true, litSkip: true, singleMatrixPass: true, aoSparse: false, aoPack: false, msaaResolve: false, softSkip: false, nearHw: false, lumQuery: false });   // V2.9.2's engine
+                    const all = Object.assign({}, flags0); for (const id of ['iblHw', 'pcfHw', 'hiddenSkip', 'litSkip', 'singleMatrixPass', 'aoSparse', 'aoPack', 'msaaResolve', 'softSkip', 'nearHw', 'lumQuery']) if (supported(id)) all[id] = true;
                     await probe.frames(30);
-                    const B0 = await probe.ab(() => setFlags(all), () => setFlags(base), { blocks: 6, n: 60 });
-                    const gpuV = probe.hasTimer ? verdictOf(B0.A, B0.B, 'gpu') : null, cpuV = verdictOf(B0.cpuA, B0.cpuB, 'cpu'), workV = verdictOf(B0.workA, B0.workB, 'work');
+                    const B0 = await probe.ab(() => setFlags(all), () => setFlags(base), { blocks: 4, n: 40 });
+                    const T0 = await probe.abThr(() => setFlags(all), () => setFlags(base), { blocks: 6 });
+                    // V2.9.3: decisions use the drained throughput; the timer is kept to show how far it reads off on this computer
+                    const gpuV = verdictOf(T0.A, T0.B, 'gpu'), cpuV = verdictOf(B0.cpuA, B0.cpuB, 'cpu'), workV = verdictOf(B0.workA, B0.workB, 'work');
+                    const gpuTimerV = probe.hasTimer ? verdictOf(B0.A, B0.B, 'gpu') : null;
+                    rec.gpuMethod = { primary: 'drained GPU throughput (ms per frame)', timer: gpuTimerV, throughputRawA: T0.rawA, throughputRawB: T0.rawB,
+                        timerOverReadPct: gpuTimerV && gpuV.a ? rnd((gpuTimerV.a / gpuV.a - 1) * 100, 0) : null,
+                        note: 'The per-frame GPU timer sums command-buffer times; on ANGLE/Metal these overlap for multi-pass frames, so the timer can read well above the real GPU cost. Throughput is measured with readbacks and does not depend on the timer.' };
                     const refA = mean(B0.refA), refB = mean(B0.refB);
                     rec.baseline = { gpu: gpuV, cpu: cpuV, cpuWork: workV, cpuClock: { refMsA: rnd(refA, 4), refMsB: rnd(refB, 4), clockChangePct: rnd((refA / refB - 1) * 100, 1),
                         note: 'CPU ms is wall-clock time. The reference workload is identical in every frame, so a slower reference means the CPU ran at a lower clock (or on efficiency cores); CPU work = CPU ms / reference ms is clock-independent.' },
@@ -102250,14 +102784,28 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         const res = { id: c.id, label: c.label, area: c.area, kind: c.kind, env: rec.env, at: nowIso(), config: rec.config.summary };
                         stepTo(7, c.label);
                         if (c.area === 'GPU') {
-                            if (!probe.hasTimer) { res.verdict = 'inconclusive'; res.why = 'no GPU timer in this browser'; }
+                            const ap = applies(c.id);
+                            if (!ap.now) { res.verdict = 'inconclusive'; res.why = 'not exercised at these settings: ' + ap.why; res.exercised = false; }
                             else {
-                                const R = await probe.ab(B, A, { blocks: 6, n: 60 });
+                                // V2.9.3: drained GPU throughput (works without the GPU timer extension and is not inflated by it)
+                                const R = await probe.abThr(B, A, { blocks: 6 });
                                 stepTo(8, c.label);
                                 Object.assign(res, verdictOf(R.A, R.B, 'gpu'));
-                                res.metric = 'GPU ms per frame (frozen identical frame, display rate)';
-                                res.cpu = verdictOf(R.cpuA, R.cpuB, 'cpu');
-                                res.glErrors = R.glErrors; res.rawGpuA = R.rawA; res.rawGpuB = R.rawB;
+                                res.metric = 'GPU ms per frame: drained throughput of the frozen identical frame (back-to-back redraws between two readbacks)';
+                                res.glErrors = R.glErrors; res.rawGpuA = R.rawA; res.rawGpuB = R.rawB; res.issueMsA = R.issueA.map((x) => rnd(x, 3)); res.issueMsB = R.issueB.map((x) => rnd(x, 3));
+                                try { res.visual = await probe.visual(B, A); } catch (e) { res.visual = { error: String(e.message || e) }; }
+                            }
+                        } else if (c.area === 'pacing') {
+                            // V2.9.3: a frame-pacing path: the p95 frame interval of each block (frozen frame, display rate)
+                            const ap = applies(c.id);
+                            if (!ap.now) { res.verdict = 'inconclusive'; res.why = 'not exercised at these settings: ' + ap.why; res.exercised = false; }
+                            else {
+                                const R = await probe.ab(B, A, { blocks: 6, n: 90, settle: 30 });
+                                stepTo(8, c.label);
+                                Object.assign(res, verdictOf(R.p95A, R.p95B, 'gpu'));
+                                res.metric = 'p95 frame interval (ms) of the frozen frame at the display rate (frame pacing)';
+                                res.cpuP95 = verdictOf(R.cpu95A, R.cpu95B, 'cpu');
+                                res.glErrors = R.glErrors;
                                 try { res.visual = await probe.visual(B, A); } catch (e) { res.visual = { error: String(e.message || e) }; }
                             }
                         } else {
@@ -102285,15 +102833,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         if (res.glErrors) reject = 'WebGL errors while it was on';
                         if (res.visual && res.visual.glError) reject = 'WebGL error in the image check';
                         if (c.kind === 'exact' && res.visual && res.visual.reproducible && res.visual.identical === false) reject = `image changed (${res.visual.aVsB.pctOver3}% of pixels by more than 3/255)`;
+                        if (c.kind === 'precision' && res.visual && res.visual.reproducible && res.visual.aVsB && (res.visual.aVsB.pctOver3 > 0.01 || (typeof res.visual.aVsB.psnr === 'number' && res.visual.aVsB.psnr < 60))) reject = `image changed beyond the precision tolerance (${res.visual.aVsB.pctOver3}% of pixels by more than 3/255, PSNR ${res.visual.aVsB.psnr} dB)`;
                         if (res.audit && res.audit.mismatches > 0) reject = `matrix audit: ${res.audit.mismatches} mismatches`;
                         if (c.kind === 'tradeoff') { final[c.id] = flags0[c.id]; res.kept = flags0[c.id] ? 'kept as you had it (fidelity trade-off: never switched by the optimizer)' : 'left off as you had it'; }
                         else if (reject) { final[c.id] = false; res.rolledBack = true; res.rejectReason = reject; S.rollbacks.push({ id: c.id, at: nowIso(), why: reject, env: rec.env }); }
                         else if (res.verdict === 'verified') { final[c.id] = true; res.kept = 'kept: verified improvement'; }
                         else if (res.verdict === 'inconclusive') { final[c.id] = flags0[c.id]; res.kept = 'left as it was: ' + (res.why || 'not measurable here'); }
-                        else { final[c.id] = false; res.kept = 'switched off: no measurable improvement on this computer (' + (res.why || 'within noise') + ')'; }
+                        else { final[c.id] = false; res.kept = 'switched off at ' + qualityLabel(cfg.engine.tier) + ': no measurable improvement there (' + (res.why || 'within noise') + '); other tiers keep their own choices'; }
                         // 10. keep verified
                         res.executed = executed(c.id).counters;
-                        S.results[c.id] = res;
+                        res.tier = cfg.engine.tier; tierRec(cfg.engine.tier).results[c.id] = res;   // V2.9.3: per tier
                         rec.candidates.push({ id: c.id, verdict: res.verdict, delta: res.delta, pct: res.pctChange, p: res.p, kept: res.kept || null, rejected: res.rejectReason || null });
                         log(`${c.label}: ${res.a !== undefined ? res.a + ' → ' + res.b + ' ms (' + (res.pctChange > 0 ? '+' : '') + res.pctChange + '%, p ' + res.p + ')' : ''} → ${res.verdict === 'inconclusive' ? 'Not tested here (' + (res.why || 'inconclusive') + ')' : (ST[res.verdict] || res.verdict)}${res.rejectReason ? ' · ROLLED BACK: ' + res.rejectReason : ''}${res.visual && res.visual.aVsB ? ' · image max diff ' + res.visual.aVsB.maxDiff + '/255' : ''}`);
                         DR.current = null;
@@ -102302,7 +102851,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     setFlags(final);
                     rec.flagsAfter = engineFlags();
                     // 11. final verification: live seeded gameplay, V2.9.1 engine vs the kept paths, alternating, raw frames kept
-                    stepTo(11, 'live gameplay, V2.9.1 engine vs kept paths (A B B A)');
+                    stepTo(11, 'live gameplay, V2.9.2 engine vs kept paths (A B B A)');
                     probe.freeze(false);
                     const runs = [];
                     for (const v of ['A', 'B', 'B', 'A']) {
@@ -102313,11 +102862,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         await probe.frames(20);
                         const d = await collect((o.liveSec || 8) * 1000);
                         runs.push({ variant: v, stats: liveStatsRef(d), rawFrameMs: d.iv.map((x) => rnd(x, 2)), rawGpuMs: d.gpu.map((x) => rnd(x, 3)) });
-                        log(`Live ${v} (${v === 'A' ? 'V2.9.1 paths' : 'kept paths'}): ${runs[runs.length - 1].stats ? runs[runs.length - 1].stats.fpsAvg + ' FPS avg, 1% low ' + runs[runs.length - 1].stats.low1 + ', GPU ' + runs[runs.length - 1].stats.gpuMs + ' ms' : 'no frames'}`);
+                        log(`Live ${v} (${v === 'A' ? 'V2.9.2 paths' : 'kept paths'}): ${runs[runs.length - 1].stats ? runs[runs.length - 1].stats.fpsAvg + ' FPS avg, 1% low ' + runs[runs.length - 1].stats.low1 + ', GPU ' + runs[runs.length - 1].stats.gpuMs + ' ms' : 'no frames'}`);
                     }
                     setFlags(final);   // the A/B order ends on an A run: the kept set is applied again
                     const g = (v, k) => runs.filter((x) => x.variant === v).map((x) => x.stats && x.stats[k]).filter(fin);
-                    rec.live = { runs: runs.map((x) => ({ variant: x.variant, stats: x.stats })), summary: {}, note: 'A = V2.9.1 engine paths, B = the paths kept on this computer; the same seeded scene and settings; the display refresh caps FPS, so at the cap a lower GPU time is headroom, not frames.' };
+                    rec.live = { runs: runs.map((x) => ({ variant: x.variant, stats: x.stats })), summary: {}, note: 'A = V2.9.2 engine paths, B = the paths kept on this computer; the same seeded scene and settings; the display refresh caps FPS, so at the cap a lower GPU time is headroom, not frames.' };
                     for (const k of ['fpsAvg', 'low1', 'p95', 'p99', 'gpuMs', 'cpuMs', 'refMs', 'cpuWork']) { const a = g('A', k), b = g('B', k); if (a.length && b.length) rec.live.summary[k] = { a: rnd(mean(a), k === 'refMs' ? 4 : 2), b: rnd(mean(b), k === 'refMs' ? 4 : 2) }; }
                     rec.raw = { live: runs.map((x) => ({ variant: x.variant, frameMs: x.rawFrameMs, gpuMs: x.rawGpuMs })) };
                     const gl2 = renderer.getContext().getError();
@@ -102337,10 +102886,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     // 12. save
                     stepTo(12);
                     rec.status = 'complete';
-                    S.flags = Object.assign({}, rec.flagsAfter); S.fingerprint = V292X.fingerprint;
+                    { const TR = tierRec(cfg.engine.tier); TR.flags = Object.assign({}, rec.flagsAfter); TR.at = rec.at; TR.env = envNow(); tierNow = { tier: cfg.engine.tier, source: 'saved for this tier on this computer (just measured)' }; }   // V2.9.3: this tier only
+                    S.flags = null; S.fingerprint = V292X.fingerprint; rec.tier = cfg.engine.tier;
                     S.runs.push(rec); S.runs = S.runs.slice(-6);
                     const ok = save();
-                    log(ok ? 'Saved to the computer profile in use.' : (storageAllowed() ? 'Could not save (browser storage full?)' : 'Not saved: browser storage is off (results kept for this session).'));
+                    log(ok ? 'Saved to the computer profile in use, for ' + qualityLabel(cfg.engine.tier) + ' only (other tiers keep their own choices).' : (storageAllowed() ? 'Could not save (browser storage full?)' : 'Not saved: browser storage is off (results kept for this session).'));
                     DR.last = rec;
                     return { ok: true, record: rec };
                 } catch (e) {
@@ -102370,13 +102920,26 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 { id: 'shadowFilter', label: 'Shadow filtering on lit surfaces', on: () => renderer.shadowMap.enabled && !shadowManager.suspended,
                   off: (s) => { s.did = true; shadowManager.suspend(); }, back: (s) => { if (s.did) shadowManager.resume(); } },
                 { id: 'shadowRefresh', label: 'Shadow-map refresh (cost of one refresh)', on: () => renderer.shadowMap.enabled && !shadowManager.suspended, perRefresh: true, invert: true,
-                  // "off" here forces a refresh every frame and "back" is the normal state, so the cost is B - A
-                  off: (s) => { if (!s.f) { s.f = shadowManager.beforeRender; shadowManager.beforeRender = function (now) { this.eventDirty = true; return s.f.call(this, now); }; } },
-                  back: (s) => { if (s.f) { shadowManager.beforeRender = s.f; s.f = null; } } },
+                  // "off" here re-renders the sun's shadow map in every measured redraw and "back" is the normal state: the cost is B - A
+                  off: (s) => { s.did = true; probe.setForceShadow(true); }, back: (s) => { if (s.did) probe.setForceShadow(false); } },
                 { id: 'environment', label: 'Environment lighting (IBL)', on: () => !!scene.environment,
                   off: (s) => { if (!('env' in s)) s.env = scene.environment; scene.environment = null; }, back: (s) => { if ('env' in s && s.env) scene.environment = s.env; } },
                 { id: 'postFX', label: 'Post-processing (Cinematic chain)', on: () => typeof postFX !== 'undefined' && postFX.enabled && !(typeof ultraPost !== 'undefined' && ultraPost.active),
-                  off: (s) => { s.did = true; postFX.enabled = false; }, back: (s) => { if (s.did) postFX.enabled = true; } }
+                  off: (s) => { s.did = true; postFX.enabled = false; }, back: (s) => { if (s.did) postFX.enabled = true; } },
+                // V2.9.3: costs of the expensive parts measured in V2.9.3 (each probe removes one part from the drawn frame)
+                { id: 'ao', label: 'Ambient occlusion (pass + blur)', on: () => (typeof postFX !== 'undefined' && postFX.enabled) || (typeof ultraPost !== 'undefined' && ultraPost.active),
+                  off: (s) => { s.did = true; V293X.skipPass = (m, t) => t === postFX.rt.ao || t === postFX.rt.aoBlur || (!!ultraPost.rt && (t === ultraPost.rt.ao || t === ultraPost.rt.aoTmp || t === ultraPost.rt.aoBlur)); },
+                  back: (s) => { if (s.did) V293X.skipPass = null; } },
+                { id: 'bloom', label: 'Bloom (bright pass + blur chain)', on: () => (typeof postFX !== 'undefined' && postFX.enabled) || (typeof ultraPost !== 'undefined' && ultraPost.active),
+                  off: (s) => { s.did = true; V293X.skipPass = (m, t) => postFX.rt.bloom.indexOf(t) >= 0 || postFX.rt.bloomTmp.indexOf(t) >= 0; },
+                  back: (s) => { if (s.did) V293X.skipPass = null; } },
+                { id: 'softPass', label: 'Soft-particle pass (Ultra Realism)', on: () => typeof ultraPost !== 'undefined' && ultraPost.active && ultraPost.softParticles,
+                  off: (s) => { if (!('sp' in s)) s.sp = ultraPost.softParticles; ultraPost.softParticles = false; }, back: (s) => { if ('sp' in s) { ultraPost.softParticles = s.sp; delete s.sp; } } },
+                { id: 'nearCascade', label: 'Near shadow cascade (Ultra Realism)', on: () => typeof ultraRealism !== 'undefined' && ultraRealism.active && ultraRealism.is('lighting') && ultraU.uNearParams.value.w > 0,
+                  off: (s) => { if (!s.rn) { s.rn = ultraLight.renderNear; ultraLight.renderNear = function () { ultraU.uNearParams.value.w = 0; this.pendingNear = false; }; ultraU.uNearParams.value.w = 0; } },
+                  back: (s) => { if (s.rn) { ultraLight.renderNear = s.rn; s.rn = null; } } },
+                { id: 'worldMaterials', label: 'Procedural world materials (V2.4 map pieces)', on: () => typeof V24U !== 'undefined' && V24U.uV24MapA.value.x > 0 && !(typeof ultraRealism !== 'undefined' && ultraRealism.active),
+                  off: (s) => { if (!('x' in s)) s.x = V24U.uV24MapA.value.x; V24U.uV24MapA.value.x = 0; }, back: (s) => { if ('x' in s) { V24U.uV24MapA.value.x = s.x; delete s.x; } } }
             ];
             function tierList() {
                 const base = ['low', 'medium', 'high', 'ultra', 'cinematic', 'ultraRealism'];
@@ -102405,7 +102968,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const settingsWasOpen = !!(typeof game !== 'undefined' && game.settingsOpen);
                 const rec = { at: nowIso(), gameVersion: VERSION, env: { gpu: V292X.fingerprint.gpu, browser: V292X.fingerprint.browser, gameVersion: VERSION }, targetFps: targetFps(), budgetMs: rnd(1000 / targetFps(), 2),
                     canvasNote: 'each tier at its own pixel ratio and render settings', tiers: [], status: 'running',
-                    method: 'Frozen identical frame of the seeded live 5v5 reference scene; GPU timer around every GPU pass; alternating A/B blocks for each feature.' };
+                    method: 'Frozen identical frame of the seeded live 5v5 reference scene. GPU: drained throughput (the frame drawn back to back between two 1x1 readbacks; slope of 2 and 8 draws); the per-frame GPU timer is kept for reference. Features: alternating A/B throughput blocks.', targets: [30, 60, 90, 120] };
                 let captured = false;
                 const onKey = (e) => { if (e.key === 'Escape') { DR.cancel = true; e.preventDefault(); } };
                 window.addEventListener('keydown', onKey, true);
@@ -102420,18 +102983,22 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         try { await scene0(t, null, null, 2); } catch (e) { rec.tiers.push({ tier: t, error: String(e.message || e) }); continue; }
                         probe.install(); probe.freeze(true);
                         await probe.frames(40);
-                        const b = await probe.block(90, 10);
-                        const row = { tier: t, pixelRatio: rnd(renderer.getPixelRatio(), 2), gpuMs: rnd(b.gpu, 3), cpuMs: rnd(b.cpuU + b.cpuR, 3), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, features: [], memory: memoryNow() };
+                        const b = await probe.block(90, 60);   // V2.9.3: 60 settle frames (one-time compiles after the switch land there)
+                        const tp = await probe.thr(5);   // V2.9.3: the decision metric
+                        const row = { tier: t, pixelRatio: rnd(renderer.getPixelRatio(), 2), gpuMs: rnd(tp.ms, 3), gpuTimerMs: rnd(b.gpu, 3), gpuIssueMs: rnd(tp.issueMs, 3), gpuRaw: tp.raw.map((x) => rnd(x, 3)), timerOverReadPct: (b.gpu && tp.ms) ? rnd((b.gpu / tp.ms - 1) * 100, 0) : null, cpuMs: rnd(b.cpuMedian, 3), cpuMeanMs: rnd(b.cpuU + b.cpuR, 3), cpuP95Ms: rnd(b.cpuP95, 3), cpuMaxMs: rnd(b.cpuMax, 1), drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, features: [], memory: memoryNow() };
                         row.gpuCeilingFps = row.gpuMs ? rnd(1000 / row.gpuMs, 0) : null;
                         row.gpuHeadroomMs = row.gpuMs !== null ? rnd(rec.budgetMs - row.gpuMs, 2) : null;
                         row.cpuHeadroomMs = rnd(rec.budgetMs - row.cpuMs, 2);
                         row.fitsTarget = row.gpuMs !== null ? (row.gpuMs <= 0.85 * rec.budgetMs && row.cpuMs <= 0.85 * rec.budgetMs) : null;
-                        if (probe.hasTimer) {
+                        row.ultraPrep = lastPrep;   // V2.9.3: how long the scene waited for Ultra Realism's preparation
+                        row.budgets = {};   // V2.9.3: each FPS target's frame budget (GPU and CPU each at most 85% of it)
+                        for (const f of rec.targets) { const bm = 1000 / f; row.budgets[f] = { budgetMs: rnd(bm, 2), fits: row.gpuMs !== null && row.gpuMs <= 0.85 * bm && row.cpuMs <= 0.85 * bm, gpuHeadroomMs: row.gpuMs !== null ? rnd(bm - row.gpuMs, 2) : null, cpuHeadroomMs: rnd(bm - row.cpuMs, 2) }; }
+                        {
                             for (const fp of FEATURE_PROBES) {
                                 let on = false; try { on = fp.on(); } catch (e) {}
                                 if (!on) continue;
                                 const s = {};
-                                const R = await probe.ab(() => fp.off(s), () => fp.back(s), { blocks: 4, n: 40, settle: 20 });
+                                const R = await probe.abThr(() => fp.off(s), () => fp.back(s), { blocks: 4, reps: 2 });
                                 const v = verdictOf(R.A, R.B, 'gpu');
                                 const cost = fp.invert ? v.delta : -v.delta;   // ms this feature costs per frame (refresh: per refresh)
                                 row.features.push({ id: fp.id, label: fp.label, costMs: rnd(cost, 3), p: v.p, perRefresh: !!fp.perRefresh, glErrors: R.glErrors });
@@ -102443,8 +103010,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                     const fit = rec.tiers.filter((x) => x.fitsTarget);
                     rec.highestFittingTier = fit.length ? fit[fit.length - 1].tier : null;
+                    rec.byTarget = {};   // V2.9.3: the highest tier whose frozen frame fits each target's budget
+                    for (const f of rec.targets) { const ok = rec.tiers.filter((x) => x.budgets && x.budgets[f] && x.budgets[f].fits); rec.byTarget[f] = ok.length ? ok[ok.length - 1].tier : null; }
                     rec.status = 'complete';
-                    rec.note = 'Frozen-frame figures at the display rate (dynamic GPU clocks may stretch GPU time). "Fits the target" means GPU and CPU time per frame at most 85% of the frame budget; confirm with a live run (Deep Benchmark). The GPU ceiling is 1000 / GPU ms: a ceiling, not a measured live frame rate.';
+                    rec.note = 'GPU ms = drained throughput of the frozen frame (the timer column is the per-frame GPU timer, which over-reads multi-pass frames on ANGLE/Metal). "Fits" means GPU and CPU time per frame at most 85% of the frame budget (30 / 60 / 90 / 120 FPS = 33.33 / 16.67 / 11.11 / 8.33 ms); a frozen frame is one view, so confirm with a live run. The GPU ceiling is 1000 / GPU ms: a ceiling, not a measured live frame rate.';
                     S.intel = rec; save();
                     return { ok: true, record: rec };
                 } catch (e) {
@@ -102482,6 +103051,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             // ---- report & evidence export ----
             const HISTORY = [
+                { id: 'graphicsIntelligence292', claim: 'Ultra Realism shadow filtering 12.40 ms, Cinematic post-processing 8.28 ms, Ultra Realism reflections 3.41 ms and environment lighting 1.95 ms per frame', source: 'V2.9.2 Graphics Intelligence, 2026-12-18, MacBook Pro (Mac17,2) Apple M5, built-in Chromium 156, 3024×1964', note: 'Historical and superseded: measured with the per-frame GPU timer, which over-reads multi-pass frames on ANGLE/Metal. Re-measured for V2.9.3 on the same Mac with drained throughput (V2.9.2 build): near cascade 0.85 ms, sun shadow lookups not measurable, Cinematic post chain 1.97 ms, Ultra Realism reflection 1.14 ms, environment 0.97 ms.' },
                 { id: 'litSkip', claim: 'GPU 6.63 → 6.07 ms per frame (frozen-frame throughput); live ULTRA 106.6 → 120 FPS, 1% low 57.6 → 96.2', source: 'V2.9.1 report, 2026-12-18 03:00–04:50 UTC, MacBook Pro (Mac17,2) Apple M5, Claude desktop app built-in Chromium 156, 3024×1964 @ 120 Hz', note: 'Historical: measured once in an earlier build and session; not a measurement of this computer.' },
                 { id: 'adaptiveRefl', claim: 'ULTRA 101.8 → 106.1 FPS average, GPU −0.7 ms; Engine A/B 7.12 → 6.54 ms', source: 'V2.9.1 report (same session and computer as above)', note: 'Historical; a fidelity trade-off (lower reflection resolution on rough floors).' },
                 { id: 'singleMatrixPass', claim: 'combat CPU frame time 1.343 → 1.235 ms (−8.0%, p = 0.003); FPS unchanged', source: 'V2.9 report, 2026-12-18 02:04–02:42 UTC, same computer', note: 'Historical; CPU-only.' }
@@ -102489,30 +103059,31 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const LIMITS = [
                 'A web page cannot read CPU or GPU utilization, clocks, temperatures, power or VRAM; none is shown or estimated as if measured. Sustained runs report drift, not thermals.',
                 'The display refresh caps the frame rate (and V-sync cannot be turned off from a page): at the cap, a lower GPU time is headroom, not more frames.',
-                'GPU time is a timer on a GPU with dynamic clocks: frames finished early can read longer than at full clock. A/B blocks alternate so the effect is shared.',
+                'GPU cost is measured as drained throughput: the frozen frame drawn back to back between two 1x1 readbacks (slope of 2 and 8 draws). The per-frame GPU timer is recorded too, but on ANGLE/Metal it sums overlapping command-buffer times and reads multi-pass frames 2-3x high, so it is never used for a decision. A/B blocks alternate so clock drift is shared.',
                 'No native hardware access: hardware facts come from the browser or the user (the native read-only check of the reference MacBook is provenance, never applied to another computer).',
                 'Results are tied to the GPU, browser and game version they were measured with; any change asks for revalidation.'
             ];
             function reportSection() {
                 const rows = OPTS.map((o) => {
-                    const r = S.results[o.id], ex = executed(o.id), st = statusOf(o.id);
-                    return { id: o.id, label: o.label, area: o.area, since: o.since, kind: o.kind, status: ST[st], on: isOn(o.id), supported: supported(o.id), origin: V292X.origin[o.id] || null,
+                    const r = resultFor(o.id), ex = executed(o.id), st = statusOf(o.id);
+                    return { id: o.id, label: o.label, area: o.area, since: o.since, kind: o.kind, status: ST[st], on: isOn(o.id), supported: supported(o.id), origin: V292X.origin[o.id] || V293X.origin[o.id] || null,
                         codePath: o.path, fidelity: o.fidelity, executedThisSession: ex.text, counters: ex.counters,
                         measuredOnThisComputer: r ? { sameHardwareBrowserVersion: sameEnv(r), at: r.at, metric: r.metric, a: r.a, b: r.b, delta: r.delta, pctChange: r.pctChange, p: r.p, verdict: r.verdict, blocksA: r.blocksA, blocksB: r.blocksB, visual: r.visual, audit: r.audit || null, glErrors: r.glErrors || 0, kept: r.kept || null, rolledBack: !!r.rolledBack, rejectReason: r.rejectReason || null } : null };
                 });
-                return { schema: 'v292.report', v: 1, gameVersion: VERSION, createdAt: nowIso(), fingerprint: V292X.fingerprint, savedChoice: V292X.savedWhy, fallbacks: V292X.fallbacks.slice(),
+                return { schema: 'v292.report', v: 1, gameVersion: VERSION, createdAt: nowIso(), fingerprint: V292X.fingerprint, savedChoice: V292X.savedWhy, savedChoiceV293: V293X.savedWhy, fallbacks: V292X.fallbacks.concat(V293X.fallbacks),
                     statuses: Object.values(ST), optimizations: rows, lastDeepRun: S.runs.length ? summarizeRun(S.runs[S.runs.length - 1]) : null, graphicsIntelligence: S.intel || null, rollbacks: S.rollbacks.slice(-10),
+                    engineChoicesByTier: Object.fromEntries(Object.entries(S.tiers).map(([q, t]) => [q, { at: t.at, flags: t.flags, sameHardwareBrowserVersion: sameEnv(t), results: Object.keys(t.results || {}).length }])), tierNow: tierNow,
                     historicalClaims: HISTORY, limitations: LIMITS };
             }
             function summarizeRun(r) { if (!r) return null; const x = Object.assign({}, r); delete x.raw; return x; }
             function exportEvidence() {
                 const prof = activeProfile();
-                const out = Object.assign({ note: 'Raw evidence of the V2.9.2 engine optimization on this computer. Generated locally; nothing is uploaded. No install token, serial number or host name is included.', profile: prof.name }, reportSection(),
+                const out = Object.assign({ note: 'Raw evidence of the V2.9.3 engine optimization on this computer. Generated locally; nothing is uploaded. No install token, serial number or host name is included.', profile: prof.name }, reportSection(),
                     { deepRuns: S.runs.slice(), memory: memoryNow() });
                 const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
-                a.download = 'valorant-v2.9.2-engine-evidence-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
+                a.download = 'valorant-v2.9.3-engine-evidence-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
                 document.body.appendChild(a); a.click();
                 setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
                 return true;
@@ -102529,19 +103100,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (root !== el) { root = el; el.addEventListener('click', onClick); }
                     const fp = V292X.fingerprint, last = S.runs.length ? S.runs[S.runs.length - 1] : null, prof = activeProfile();
                     const rows = OPTS.map((o) => {
-                        const st = statusOf(o.id), r = S.results[o.id], ex = executed(o.id);
+                        const st = statusOf(o.id), r = resultFor(o.id), ex = executed(o.id);
                         const meas = r ? `${r.a !== undefined && r.a !== null ? `${esc(r.a)} → ${esc(r.b)} ms (${r.pctChange > 0 ? '+' : ''}${esc(r.pctChange)}%, p ${esc(r.p)})` : esc(r.why || '—')}${r.visual && r.visual.aVsB ? `<br><span class="agpe-dim">image: max ${esc(r.visual.aVsB.maxDiff)}/255, ${esc(r.visual.aVsB.pctOver3)}% px &gt; 3/255${r.visual.reproducible ? '' : ' (frame not reproducible: image check inconclusive)'}</span>` : ''}${r.audit ? `<br><span class="agpe-dim">audit: ${esc(r.audit.shownObjectsChecked)} shown objects, ${esc(r.audit.mismatches)} mismatches</span>` : ''}<br><span class="agpe-dim">${when(r.at)}${sameEnv(r) ? '' : ' · other GPU / browser / version: revalidate'}</span>` : '<span class="agpe-dim">not measured on this computer yet</span>';
                         const sw = supported(o.id) ? btn('toggle', isOn(o.id) ? 'TURN OFF' : 'TURN ON', '', ` data-id="${o.id}"`) : '';
                         return `<tr><td><b>${esc(o.label)}</b><br><span class="agpe-dim">${esc(o.area)} · since V${esc(o.since)}${o.kind === 'tradeoff' ? ' · fidelity trade-off' : ''}</span></td><td><span class="${ST_CLS[st] || ''}">${esc(ST[st])}</span><br><span class="agpe-dim">${isOn(o.id) ? 'on' : 'off'} · ${esc(V292X.origin[o.id] || (o.id === 'adaptiveRefl' || o.id === 'singleMatrixPass' ? 'game setting' : ''))}</span></td><td class="agpe-dim">${esc(o.what)}<br>${esc(o.fidelity)}</td><td>${esc(ex.text)}</td><td>${meas}</td><td>${sw}</td></tr>`;
                     }).join('');
                     const bn = last && last.bottleneck ? `<b>Bottleneck (frozen frame, ${when(last.at)}):</b> ${esc(last.bottleneck.label)} · budget ${esc(last.bottleneck.budgetMs)} ms at ${esc(last.bottleneck.targetFps)} FPS · GPU ${esc(last.bottleneck.gpuMs)} ms (headroom ${esc(last.bottleneck.gpuHeadroomMs)} ms) · CPU ${esc(last.bottleneck.cpuMs)} ms (headroom ${esc(last.bottleneck.cpuHeadroomMs)} ms). <span class="agpe-dim">${esc(last.bottleneck.note)}</span>` : 'No measurement on this computer yet: run DEEP PC OPTIMIZATION.';
-                    const base = last && last.baseline && last.baseline.gpu ? `<b>Engine efficiency on this computer</b> (V2.9.1 paths → kept V2.9.2 paths, frozen identical frame, ${esc(last.config ? last.config.summary : '')}): GPU ${esc(last.baseline.gpu.a)} → ${esc(last.baseline.gpu.b)} ms per frame (${last.baseline.gpu.pctChange > 0 ? '+' : ''}${esc(last.baseline.gpu.pctChange)}%, p ${esc(last.baseline.gpu.p)}) · CPU ${esc(last.baseline.cpu.a)} → ${esc(last.baseline.cpu.b)} ms wall-clock${last.baseline.cpuWork && last.baseline.cpuClock ? ` (the CPU clock changed ${last.baseline.cpuClock.clockChangePct > 0 ? '+' : ''}${esc(last.baseline.cpuClock.clockChangePct)}% between the variants; clock-independent CPU work ${last.baseline.cpuWork.pctChange > 0 ? '+' : ''}${esc(last.baseline.cpuWork.pctChange)}%, p ${esc(last.baseline.cpuWork.p)})` : ''}.` : '';
-                    const live = last && last.live && last.live.summary ? `<b>Live verification</b> (A = V2.9.1 paths, B = kept paths, seeded 5v5): ` + Object.entries(last.live.summary).map(([k, v]) => `${esc({ fpsAvg: 'avg FPS', low1: '1% low', p95: 'p95 ms', p99: 'p99 ms', gpuMs: 'GPU ms', cpuMs: 'CPU ms (wall-clock)', refMs: 'CPU clock reference ms', cpuWork: 'CPU work (clock-independent units)' }[k] || k)} ${esc(v.a)} → ${esc(v.b)}`).join(' · ') + `. <span class="agpe-dim">${esc(last.live.note)}</span>` : '';
-                    const intel = S.intel && S.intel.tiers ? `<div class="mpc-sub">GRAPHICS INTELLIGENCE <span class="agpe-dim">${when(S.intel.at)} · target ${esc(S.intel.targetFps)} FPS (${esc(S.intel.budgetMs)} ms) · highest tier that fits: ${esc(S.intel.highestFittingTier || 'none')}${sameEnv(S.intel) ? '' : ' · other GPU / browser / version: revalidate'}</span></div><div class="agpe-tbl-wrap"><table class="agpe-tbl"><tr><th>TIER</th><th>GPU MS</th><th>CPU MS</th><th>HEADROOM GPU / CPU</th><th>GPU CEILING</th><th>DRAWS · TRIS</th><th>COSTLIEST FEATURES (MS)</th><th>MEMORY (EST.)</th></tr>` +
-                        S.intel.tiers.map((t) => t.error ? `<tr><td>${esc(t.tier)}</td><td colspan="7" class="hoe-bad">${esc(t.error)}</td></tr>` : `<tr><td>${esc(t.tier)}${t.fitsTarget ? ' ' + chip('FITS', 'on') : ''}</td><td>${esc(t.gpuMs)}</td><td>${esc(t.cpuMs)}</td><td>${esc(t.gpuHeadroomMs)} / ${esc(t.cpuHeadroomMs)}</td><td>${esc(t.gpuCeilingFps)} FPS</td><td>${esc(t.drawCalls)} · ${esc(Math.round((t.triangles || 0) / 1000))}k</td><td>${t.features.map((f) => esc(f.label) + ' ' + esc(f.costMs) + (f.perRefresh ? ' /refresh' : '')).join('<br>')}</td><td>${esc(t.memory.gpuEstimateMB)} MB GPU · ${esc(t.memory.jsHeapMB === null ? 'n/a' : t.memory.jsHeapMB + ' MB')} heap</td></tr>`).join('') + `</table></div><div class="agpe-note agpe-dim">${esc(S.intel.note || '')}</div>` : '';
+                    const base = last && last.baseline && last.baseline.gpu ? `<b>Engine efficiency on this computer</b> (V2.9.2 paths → kept V2.9.3 paths, drained GPU throughput of the frozen identical frame, ${esc(last.config ? last.config.summary : '')}): GPU ${esc(last.baseline.gpu.a)} → ${esc(last.baseline.gpu.b)} ms per frame (${last.baseline.gpu.pctChange > 0 ? '+' : ''}${esc(last.baseline.gpu.pctChange)}%, p ${esc(last.baseline.gpu.p)}) · CPU ${esc(last.baseline.cpu.a)} → ${esc(last.baseline.cpu.b)} ms wall-clock${last.baseline.cpuWork && last.baseline.cpuClock ? ` (the CPU clock changed ${last.baseline.cpuClock.clockChangePct > 0 ? '+' : ''}${esc(last.baseline.cpuClock.clockChangePct)}% between the variants; clock-independent CPU work ${last.baseline.cpuWork.pctChange > 0 ? '+' : ''}${esc(last.baseline.cpuWork.pctChange)}%, p ${esc(last.baseline.cpuWork.p)})` : ''}.` : '';
+                    const live = last && last.live && last.live.summary ? `<b>Live verification</b> (A = V2.9.2 paths, B = kept paths, seeded 5v5): ` + Object.entries(last.live.summary).map(([k, v]) => `${esc({ fpsAvg: 'avg FPS', low1: '1% low', p95: 'p95 ms', p99: 'p99 ms', gpuMs: 'GPU ms', cpuMs: 'CPU ms (wall-clock)', refMs: 'CPU clock reference ms', cpuWork: 'CPU work (clock-independent units)' }[k] || k)} ${esc(v.a)} → ${esc(v.b)}`).join(' · ') + `. <span class="agpe-dim">${esc(last.live.note)}</span>` : '';
+                    const intel = S.intel && S.intel.tiers ? `<div class="mpc-sub">GRAPHICS INTELLIGENCE <span class="agpe-dim">${when(S.intel.at)} · target ${esc(S.intel.targetFps)} FPS (${esc(S.intel.budgetMs)} ms) · highest tier that fits: ${esc(S.intel.highestFittingTier || 'none')}${S.intel.byTarget ? ' · by target: ' + Object.entries(S.intel.byTarget).map(([f, t]) => esc(f) + ' FPS ' + esc(t || 'none')).join(', ') : ''}${sameEnv(S.intel) ? '' : ' · other GPU / browser / version: revalidate'}</span></div><div class="agpe-tbl-wrap"><table class="agpe-tbl"><tr><th>TIER</th><th>GPU MS (THROUGHPUT · TIMER)</th><th>CPU MS</th><th>FITS (FPS TARGETS)</th><th>HEADROOM GPU / CPU</th><th>GPU CEILING</th><th>DRAWS · TRIS</th><th>COSTLIEST FEATURES (MS)</th><th>MEMORY (EST.)</th></tr>` +
+                        S.intel.tiers.map((t) => t.error ? `<tr><td>${esc(t.tier)}</td><td colspan="8" class="hoe-bad">${esc(t.error)}</td></tr>` : `<tr><td>${esc(t.tier)}${t.fitsTarget ? ' ' + chip('FITS', 'on') : ''}</td><td>${esc(t.gpuMs)}${t.gpuTimerMs !== undefined ? ' · ' + esc(t.gpuTimerMs) : ''}</td><td>${esc(t.cpuMs)}</td><td>${t.budgets ? [30, 60, 90, 120].map((f) => t.budgets[f] && t.budgets[f].fits ? esc(f) : '<span class="agpe-dim">' + esc(f) + '</span>').join(' · ') : '—'}</td><td>${esc(t.gpuHeadroomMs)} / ${esc(t.cpuHeadroomMs)}</td><td>${esc(t.gpuCeilingFps)} FPS</td><td>${esc(t.drawCalls)} · ${esc(Math.round((t.triangles || 0) / 1000))}k</td><td>${t.features.map((f) => esc(f.label) + ' ' + esc(f.costMs) + (f.perRefresh ? ' /refresh' : '')).join('<br>')}</td><td>${esc(t.memory.gpuEstimateMB)} MB GPU · ${esc(t.memory.jsHeapMB === null ? 'n/a' : t.memory.jsHeapMB + ' MB')} heap</td></tr>`).join('') + `</table></div><div class="agpe-note agpe-dim">${esc(S.intel.note || '')}</div>` : '';
                     const logHtml = DR.log.length ? `<div class="agpe-note" style="max-height:180px;overflow:auto">${DR.log.slice(-40).map((x) => `${esc(x.t)} s · ${esc(x.msg)}`).join('<br>')}</div>` : '';
-                    el.innerHTML = `<div class="mpc-sub">V2.9.2 ENGINE OPTIMIZATION — EVIDENCE FOR THIS COMPUTER</div>
-                        <div class="agpe-note"><b>Computer:</b> ${esc(prof.name)} ${prof.confirmed ? chip('CONFIRMED', 'on') : chip(prof.status ? String(prof.status).toUpperCase() : 'NO PROFILE', 'warn')} · <b>GPU (browser-reported):</b> ${esc(fp.gpu || '—')} · <b>Browser:</b> ${esc(fp.browser)} · WebGL ${fp.webgl2 ? '2' : '1'} · <b>Saved engine choice:</b> ${esc(V292X.savedWhy)}${V292X.fallbacks.length ? ` · <span class="hoe-bad">fallbacks: ${esc(V292X.fallbacks.map((f) => f.id + ' (' + f.why + ')').join('; '))}</span>` : ''}${loadNote ? `<br><span class="hoe-bad">${esc(loadNote)}</span>` : ''}</div>
+                    el.innerHTML = `<div class="mpc-sub">V2.9.3 ENGINE OPTIMIZATION — EVIDENCE FOR THIS COMPUTER</div>
+                        <div class="agpe-note"><b>Computer:</b> ${esc(prof.name)} ${prof.confirmed ? chip('CONFIRMED', 'on') : chip(prof.status ? String(prof.status).toUpperCase() : 'NO PROFILE', 'warn')} · <b>GPU (browser-reported):</b> ${esc(fp.gpu || '—')} · <b>Browser:</b> ${esc(fp.browser)} · WebGL ${fp.webgl2 ? '2' : '1'} · <b>Engine choices for ${esc(qualityLabel(curTier()))}:</b> ${esc(tierNow.tier === curTier() ? tierNow.source : 'defaults')} <span class="agpe-dim">(each graphics tier keeps its own choices)</span>${V292X.fallbacks.length + V293X.fallbacks.length ? ` · <span class="hoe-bad">fallbacks: ${esc(V292X.fallbacks.concat(V293X.fallbacks).map((f) => f.id + ' (' + f.why + ')').join('; '))}</span>` : ''}${loadNote ? `<br><span class="hoe-bad">${esc(loadNote)}</span>` : ''}</div>
                         <div class="agpe-note">${bn}${base ? '<br>' + base : ''}${live ? '<br>' + live : ''}${last ? `<br><b>Last Deep PC Optimization:</b> ${when(last.at)} · ${esc(last.status)}` : ''}</div>
                         <div class="hoe-btns">${btn('deep', DR.running && DR.kind === 'deep' ? 'RUNNING…' : 'RUN DEEP PC OPTIMIZATION', 'hoe-go', DR.running ? ' disabled' : '')}${btn('deep-sustained', 'DEEP + 60 s SUSTAINED', '', DR.running ? ' disabled' : '')}${btn('intel', DR.running && DR.kind === 'intel' ? 'RUNNING…' : 'RUN GRAPHICS INTELLIGENCE (ALL TIERS)', '', DR.running ? ' disabled' : '')}${btn('export', 'EXPORT RAW EVIDENCE (JSON)')}${btn('reset', 'RESET ENGINE CHOICES', 'hoe-danger', DR.running ? ' disabled' : '')}</div>
                         <div id="v292-confirm"></div>
@@ -102567,8 +103138,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                     if (act === 'intel') return ask(`<b>GRAPHICS INTELLIGENCE</b><div class="agpe-note">Measures every graphics tier (${esc(tierList().join(', '))}) on the frozen reference frame: GPU and CPU time, headroom against your FPS target, draw calls, estimated memory, and the GPU cost of each feature (reflection, shadow filtering, shadow refresh, environment lighting, post-processing). About ${tierList().length * 20} seconds; settings restored afterwards; Esc cancels.</div>`, 'START', 'intel');
                     if (act === 'export') { exportEvidence(); return; }
-                    if (act === 'reset') { S.flags = null; S.results = {}; save(); notify('Engine choices reset for this computer: every supported path is on again (status: Applied) until measured. Reload to restart from defaults.'); render(root); return; }
-                    if (act === 'toggle') { const id = b.dataset.id; setOpt(id, !isOn(id)); if (id in V292X.flags) { S.flags = Object.assign({}, S.flags || {}, { [id]: isOn(id) }); save(); } render(root); return; }
+                    if (act === 'reset') { S.flags = null; S.results = {}; S.tiers = {}; save(); onTier(curTier()); notify('Engine choices reset for this computer at every tier: every supported path is on again (status: Applied) until measured.'); render(root); return; }
+                    if (act === 'toggle') { const id = b.dataset.id; setOpt(id, !isOn(id)); { const T = tierRec(curTier()); T.flags = engineFlags(); T.at = nowIso(); T.env = envNow(); save(); tierNow = { tier: curTier(), source: 'set by hand for this tier' }; } render(root); return; }
                 }
                 async function start(act) {
                     const r = act === 'intel' ? runIntel() : runDeep({ sustained: act === 'deep-sustained' ? 60 : 0 });
@@ -102583,10 +103154,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             function init() {
                 load();
+                try { onTier(curTier()); } catch (e) {}   // V2.9.3: the current tier's choices
                 if (S.fingerprint && (S.fingerprint.gpu !== V292X.fingerprint.gpu || S.fingerprint.browser !== V292X.fingerprint.browser)) loadNote = 'The saved engine results were measured on a different GPU or browser: revalidation needed (run DEEP PC OPTIMIZATION).';
                 else if (S.gameVersion && S.gameVersion !== VERSION) loadNote = 'The saved engine results come from game version ' + S.gameVersion + ': revalidation needed.';
             }
-            return { VERSION, ST, OPTS, init, runDeep, runIntel, reportSection, exportEvidence, memoryNow, statusOf, executed, isOn, setOpt, ui, probe, verdictOf, welch, get state() { return S; }, get run() { return DR; }, FEATURE_PROBES, tierList };
+            return { VERSION, ST, OPTS, init, onTier, tierRec, get tierNow() { return tierNow; }, runDeep, runIntel, reportSection, exportEvidence, memoryNow, statusOf, executed, isOn, setOpt, ui, probe, verdictOf, welch, get state() { return S; }, get run() { return DR; }, FEATURE_PROBES, tierList };
         })();
         // ===== END V2.9.2 BLOCK =====
 
