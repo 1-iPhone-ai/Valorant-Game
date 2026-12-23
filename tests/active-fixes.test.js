@@ -124,3 +124,26 @@ test('no AudioContext is made at boot; a click makes it and the game plays throu
     await page.waitForFunction(() => window.__contexts === 1 && !!soundFX.ctx, null, { timeout: 30000 });
     assert.deepEqual(errors, []);
 });
+
+test('the match result buttons can be clicked with a mouse', async () => {
+    const { page, errors, frames, evaluate } = await boot({ file: FILE, quality: 'low', viewport: { width: 1280, height: 720 } });
+    await evaluate(() => {
+        game.userSettings.aiSquad = 'off';
+        tacticalDirector.setGameMode('match');
+        matchMode.us = 6; matchMode.round = 6;
+        matchMode.endRound(true, 'TEST', performance.now());
+        if (matchMode.phase !== 'over') matchMode.finish(performance.now());
+    });
+    await frames(3);
+    // The point in the middle of each button must reach the button, not the game behind the result screen
+    const hit = await evaluate(() => ['match-again-btn', 'match-exit-btn'].map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return at ? at.id || at.tagName : null;
+    }));
+    assert.deepEqual(hit, ['match-again-btn', 'match-exit-btn']);
+    await page.click('#match-exit-btn', { timeout: 30000 });
+    await frames(3);
+    assert.equal(await evaluate(() => game.gameMode), 'wave');
+    assert.deepEqual(errors, []);
+});

@@ -416,6 +416,8 @@
             cursor: pointer;
         }
         .match-result-actions button + button { background: #334155; }
+        /* The result screen sits in the .ui layer (pointer-events: none): its buttons take the mouse themselves */
+        .match-result-actions button { pointer-events: auto; }
 
         /* V1.7 accessibility: Reduce Flashes keeps the warning but drops the pulse */
         body.reduce-flashes #low-health-vignette.active {
