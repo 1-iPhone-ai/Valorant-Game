@@ -8,7 +8,7 @@ Each permanent branch has its own numbers, tags and changelog.
 | `graphics` | `graphics-vX.Y.Z` | `docs/branches/graphics/CHANGELOG.md` | see that branch's status |
 | `engine` | `engine-vX.Y.Z` | `docs/branches/engine/CHANGELOG.md` | `engine-v1.0.0` is the baseline |
 
-**Why main skips 2.9:** V2.9, V2.9.1 and V2.9.2 already name builds on the graphics line. `v2.9.x` is kept for the case where that work is approved into main; other mainline features start at 2.10.
+**Why main skips 2.9:** V2.9 to V2.9.3 already name builds on the graphics line. `v2.9.x` is kept for the case where that work is approved into main; other mainline features start at 2.10.
 
 ## Releasing
 
@@ -19,7 +19,7 @@ Each permanent branch has its own numbers, tags and changelog.
 
 Never move, reuse or delete a published tag. A bad release gets a new, higher number.
 
-`graphics` and `engine` numbers are branch release numbers. The label inside the game file is a separate thing: the graphics baseline, for example, still shows "V2.9.2" on screen.
+`graphics` and `engine` numbers are branch release numbers. The label inside the game file is a separate thing: the graphics baseline, for example, shows "V2.9.3" on screen while the branch release is 1.0.0.
 
 ## Tags from before this scheme
 

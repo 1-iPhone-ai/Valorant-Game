@@ -7,10 +7,10 @@ What changed, what was checked, what was not, and what is still open. The state 
 | Branch | Baseline commit | Game build | SHA-256 of `game/valorant-fps.html` |
 |---|---|---|---|
 | `main` | `6fd1cd719412747579cce7ef0be693715498aab4` (`v2.8.1`) | V2.8.1 | `68f1383c0e22722279d4fb0e230ffbdfdd113810edd97290eea3b40227d5ef57` |
-| `graphics` | `683422bab020e1f5375e117beddab8fc399bb8e9` (`checkpoint/graphics-v2.9.2`) | V2.9.2, **provisional** | `c7820187ba47b97f03a1c1fb867e6ff7970d3554d4d1095286062ccad3cdfef9` |
+| `graphics` | `80c207c7de13e8e4abf99400ce5e08159d73844e` (`checkpoint/graphics-v2.9.3`) | V2.9.3 (added 2026-12-23) | `2eb9a153cf4f6789ab4b20a9d4e59bf6cb625d8c20427ebcd112ed4a78eed5c6` |
 | `engine` | `c71bcab759cb676bee954f537c1ca15f85e37189` (`engine-v1.0.0`) | V2.8.1, no engine code | `68f1383c0e22722279d4fb0e230ffbdfdd113810edd97290eea3b40227d5ef57` |
 
-`graphics` was meant to start from V2.9.3. None was found, so V2.9.2 is used and `graphics-v1.0.0` is not tagged ([why](2026-12-21-repository-audit.md#the-v29-line)).
+`graphics` was meant to start from V2.9.3, which could not be found at first. The owner supplied it on 2026-12-23; see [V2.9.3](#v293-added-2026-12-23). The rest of this report describes the reorganization as of 2026-12-21.
 
 ## Structure
 
@@ -52,7 +52,7 @@ git fetch origin && git show origin/main:docs/reports/2026-12-21-create-tags.sh 
 
 - Historical releases on existing commits: `v1.5.0`, `v1.7.0`, `v1.8.1`, `v1.9.0`, `v1.9.1`, `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0`, `v2.4.1`, `v2.5.0`, `v2.7.0`, `v2.7.3`, `v2.8.0`, `v2.8.1`
 - Checkpoints: `checkpoint/pre-reorg-2026-12-21`, `checkpoint/graphics-v2.9-wip`, `checkpoint/graphics-v2.9.1`, `checkpoint/graphics-v2.9.2`
-- Branch baseline: `engine-v1.0.0`
+- Branch baselines: `engine-v1.0.0`, `graphics-v1.0.0` (with `checkpoint/graphics-v2.9.3`)
 
 ## Verification
 
@@ -92,10 +92,27 @@ Before the change, `6fd1cd7` failed `viewmodel` and three `v281-agpe` tests (GPU
 - The full regression suite against the new features of V2.9 to V2.9.2: it has no tests for them.
 - Whether V2.9.x is complete and works as its author intended: no report for it was available.
 
+## V2.9.3, added 2026-12-23
+
+The owner supplied `(V2.9.3) valorant-fps.html`. It is committed on `graphics` on top of V2.9.2 as `80c207c`, unchanged.
+
+| Check, in headless Chromium with software rendering | Result |
+|---|---|
+| Descends from V2.9.2 | yes: 662 lines added, 90 changed or removed, all replacements in version strings and rendering code |
+| New network addresses, secrets or personal paths in the added lines | none found |
+| Ultra Realism: the six new rendering paths | all ran; no page or GL errors |
+| `smoke`, `lighting`, `ultra` (8 tests) | 7 pass; 1 fails on both V2.9.3 and V2.9.2 at a 250 ms time limit (695 ms and 586 ms) |
+| That failing test with only the time limit raised | V2.9.2 passes; **V2.9.3 fails**: one shader compiles during play |
+| The same with `?softskip=0` | V2.9.3 passes |
+
+So V2.9.3 introduces one bug: in Ultra Realism the soft-particle shader compiles at the first visible effect instead of during warm-up, a one-off hitch. It is recorded in the graphics branch's known issues and not fixed.
+
+Not run on V2.9.3: the rest of the regression suite, real hardware and play by a person. The build's performance figures were not re-measured. To run the full suite: GitHub, Actions, Tests, Run workflow, branch `graphics`, `game_file` = `game/valorant-fps.html`.
+
 ## Outstanding issues
 
 1. **Tags are not published** (see [Tags](#tags)).
-2. **V2.9.3.** If it exists on the development computer, add it on top of `graphics`; if not, confirm V2.9.2 and tag `graphics-v1.0.0`.
+2. **V2.9.3 has a new one-off hitch** in Ultra Realism ([details](#v293-added-2026-12-23)).
 3. **CI was already failing** before this work ([known issues](../branches/main/KNOWN-ISSUES.md)).
 4. **Most tests run older builds by default.** Moving the default to the active build will expose differences that need triage one by one.
 5. **Eight merged `claude/*` branches** can be deleted once approved ([cleanup](2026-12-21-branch-cleanup.md)).
@@ -104,7 +121,7 @@ Before the change, `6fd1cd7` failed `viewmodel` and three `v281-agpe` tests (GPU
 
 ## Recommendations, in order
 
-1. Publish the tags and settle V2.9.3.
+1. Publish the tags and fix the V2.9.3 hitch.
 2. Fix the failing tests on `main`, then make the active build the default test target.
 3. Turn on branch protection.
-4. Record a real-hardware benchmark for V2.8.1 and V2.9.2 before any graphics or engine change.
+4. Record a real-hardware benchmark for V2.8.1 and V2.9.3 before any graphics or engine change.
