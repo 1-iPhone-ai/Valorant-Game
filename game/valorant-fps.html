@@ -70915,6 +70915,8 @@
                 } else if (this.ranked) {
                     rankChange = rankedLadder.onMatchEnd({ won, us: this.us, them: this.them, kills: s.kills, deaths: s.deaths, mvps: mvpCount });
                 }
+                // The V2.6 path never reaches rankedLadder.onMatchEnd: give your Bot Skill back before PLAY AGAIN saves it
+                if (this.ranked) rankedLadder.restoreDifficulty();
                 const hs = s.kills ? Math.round(s.headshots / s.kills * 100) : 0;
                 const mins = Math.max(1, Math.round((now - s.startedAt) / 60000));
                 const log = this.roundLog || [];

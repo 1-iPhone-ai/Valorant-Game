@@ -174,12 +174,22 @@ test('ranked: bots play at your level; leaving after a round counts as a loss, l
         matchMode.us = 1; matchMode.them = 2; matchMode.round = 4;
         tacticalDirector.setGameMode('wave');
         out.lateLeave = [L.history[0].abandoned, L.history[0].won, L.rr < 50];
+        // A finished match gives your setting back at once, so PLAY AGAIN does not keep the ranked pin as your own
+        __placeAt(24, 50);
+        tacticalDirector.setGameMode('ranked');
+        __finish(matchMode.cfg.winTarget, 2, 20, 8);
+        const atResult = game.userSettings.botDifficulty;
+        document.getElementById('match-again-btn').click();
+        const rematch = game.userSettings.botDifficulty;
+        tacticalDirector.setGameMode('wave');
+        out.rematch = [atResult, rematch, game.userSettings.botDifficulty];
         return out;
     });
     assert.deepEqual(r.skills, ['iron', 'gold', 'immortal', 'radiant'], 'Bronze, Gold, Diamond, Radiant');
     assert.equal(r.after, 'gold', 'your setting is restored');
     assert.deepEqual(r.earlyLeave, [0, 50]);
     assert.deepEqual(r.lateLeave, [true, false, true]);
+    assert.deepEqual(r.rematch, ['gold', 'radiant', 'gold'], 'your setting at the result screen, the pin in the rematch, yours after it');
     assert.deepEqual(errors, []);
 });
 
