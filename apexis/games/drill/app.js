@@ -1,0 +1,648 @@
+// The drill host: owns the frame loop, input devices, the simulation and the screens. The loop
+// advances the simulation at a fixed rate from timestamped input and draws an interpolated view.
+
+import { CollisionWorld } from '../../src/physics/world.js';
+import { NavGrid } from '../../src/ai/navgrid.js';
+import { FixedClock } from '../../src/core/clock.js';
+import { InputPipeline } from '../../src/core/input.js';
+import { Recorder, verifyReplay } from '../../src/core/replay.js';
+import { Scope } from '../../src/core/ownership.js';
+import { directionFromAngles, anglesFromDirection, lerpAngle, lerp, vec3 } from '../../src/core/math.js';
+import { KeyboardMouse } from '../../src/platform/keyboard-mouse.js';
+import { Gamepads, padFamily, buttonName } from '../../src/platform/gamepad.js';
+import { AudioEngine } from '../../src/platform/audio.js';
+import { watchLifecycle } from '../../src/platform/lifecycle.js';
+import { JsonStore, browserStorage } from '../../src/platform/storage.js';
+import { sanitizeSettings, defaultSettings, bindingMaps, rebind } from '../../src/framework/settings.js';
+import { AimAssist } from '../../src/framework/aim-assist.js';
+import { Menu } from '../../src/ui/menu.js';
+import { Renderer } from '../../src/render/renderer.js';
+import { Effects } from '../../src/render/effects.js';
+import { LineList } from '../../src/render/lines.js';
+import { DrillSim } from './sim.js';
+import { Hud } from './hud.js';
+import { Presentation, verticalFov } from './presentation.js';
+import { drawShot } from './inspector.js';
+import * as screens from './screens.js';
+
+const FINISH_DELAY = 1.8; // seconds of aftermath before the results
+const ZONE_COLORS = { head: [1, 0.85, 0.2], body: [0.3, 1, 0.55], limb: [0.3, 0.8, 1] };
+
+export class App {
+    constructor({ win, doc, canvas, device, scene, config, options = {}, onFatal = () => {} }) {
+        Object.assign(this, { win, doc, canvas, device, scene, config, options, onFatal });
+        this.scope = new Scope('drill');
+        this.world = new CollisionWorld(scene.colliders);
+        this.nav = new NavGrid(this.world);
+
+        const { storage, persistent } = browserStorage(win);
+        this.settingsStore = new JsonStore('apexis.drill.settings', { storage, persistent });
+        this.bestStore = new JsonStore('apexis.drill.best', { storage, persistent });
+        const loaded = this.settingsStore.load();
+        const { settings, problems } = sanitizeSettings(loaded.value);
+        if (problems.length && loaded.raw) this.settingsStore.backup(loaded.raw);
+        this.settings = settings;
+        this.settingsProblems = [loaded.problem, ...problems].filter(Boolean);
+        this.maps = bindingMaps(settings);
+
+        this.renderer = new Renderer(device, { scene, shadows: settings.video.shadows });
+        this.effects = new Effects(7);
+        this.audio = new AudioEngine(win, { volume: settings.audio.volume });
+        this.hudRoot = doc.getElementById('hud');
+        this.hud = new Hud(doc, this.hudRoot);
+        this.input = new InputPipeline(settings.look);
+        this.clock = new FixedClock({ hz: config.hz });
+        this.assist = new AimAssist();
+        this.lines = new LineList();
+        this.toggled = new Set();
+        this.deviceKind = 'keyboard';
+        this.state = 'title';
+        this.sim = null;
+        this.recorder = null;
+        this.replay = null;
+        this.replayStatus = '';
+        this.capturing = null;
+        this.captureMessage = '';
+        this.inspectorView = true;
+        this.inspectIndex = 0;
+        this.showPerf = false;
+        this.showHitboxes = false;
+        this.frameTimes = [];
+        this.perfText = '';
+        this.perfNext = 0;
+        this.restarts = 0;
+        this.lastFrame = win.performance.now();
+        this.frameHandle = null;
+        this.frames = 0;
+
+        // keyboard before the menu, so a pause key is consumed before the menu sees it
+        this.keyboard = new KeyboardMouse({
+            canvas, doc, win, scope: this.scope, getKeys: () => this.maps.keys,
+            handlers: {
+                emit: (e) => this.emit(e),
+                onPause: () => this.pause(),
+                onInspect: () => { this.pause(); this.showInspector('pause'); },
+                isPlaying: () => this.state === 'playing',
+                onActivity: () => this.setDeviceKind('keyboard'),
+                onLockChange: (locked) => { if (!locked && this.state === 'playing') this.pause('the mouse was released'); },
+                onLockError: () => this.hud.showToast('Click the view to capture the mouse'),
+                onCapture: (code) => this.capture('keys', code),
+            },
+        });
+        this.gamepads = new Gamepads({
+            win, scope: this.scope, getButtons: () => this.maps.buttons, getPadSettings: () => this.settings.pad,
+            handlers: {
+                emit: (e) => this.emit(e),
+                isPlaying: () => this.state === 'playing',
+                onAction: (action) => {
+                    this.pause();
+                    if (action === 'inspect') this.showInspector('pause');
+                },
+                onMenu: (nav) => this.menuNav(nav),
+                onActivity: (kind, id) => {
+                    if (kind === 'gamepad') this.setDeviceKind('gamepad');
+                    else this.hud.showToast(`Controller connected: ${id.slice(0, 48)}`);
+                    if (this.menu && this.menu.isOpen) this.menu.refresh();
+                },
+                onDisconnect: () => {
+                    this.setDeviceKind('keyboard');
+                    if (this.state === 'playing') this.pause('the controller disconnected');
+                    this.hud.showToast('Controller disconnected');
+                    if (this.menu.isOpen) this.menu.refresh();
+                },
+                onCapture: (index) => this.capture('pad', index),
+            },
+        });
+        this.menu = new Menu({ doc, win, root: doc.getElementById('menu'), scope: this.scope, sound: () => this.audio.play('ui') });
+        this.presentation = new Presentation({
+            renderer: this.renderer, audio: this.audio, effects: this.effects, hud: this.hud,
+            world: this.world, config, gamepads: this.gamepads,
+        });
+
+        watchLifecycle({ doc, win, scope: this.scope, onInterrupt: (reason) => this.interrupt(reason), onReturn: () => {} });
+        device.onLost(() => this.interrupt('the graphics device was lost'));
+        device.onRestored(() => this.hud.showToast('Graphics restored'));
+        this.scope.listen(win, 'keydown', (e) => this.debugKey(e));
+        // browsers start audio only from a user gesture
+        for (const type of ['pointerdown', 'keydown']) this.scope.listen(win, type, () => this.audio.unlock(), { capture: true });
+    }
+
+    start() {
+        this.menu.open(screens.titleScreen(this));
+        this.setState('title');
+        const loop = () => {
+            this.frameHandle = this.win.requestAnimationFrame(loop);
+            try {
+                this.frame();
+            } catch (error) {
+                // stop, and say why, instead of repeating the same failure every frame
+                this.win.cancelAnimationFrame(this.frameHandle);
+                this.frameHandle = null;
+                this.onFatal(error);
+            }
+        };
+        this.frameHandle = this.win.requestAnimationFrame(loop);
+    }
+
+    destroy() {
+        this.win.cancelAnimationFrame(this.frameHandle);
+        this.scope.dispose();
+        this.audio.destroy();
+        this.device.destroy();
+    }
+
+    now() { return this.win.performance.now(); }
+
+    // ------------------------------------------------------------ input
+
+    emit(event) {
+        if (this.state !== 'playing') return;
+        const toggles = this.settings.game;
+        if ((event.action === 'ads' && toggles.toggleAds) || (event.action === 'crouch' && toggles.toggleCrouch)) {
+            if (event.type !== 'down') return;
+            const on = !this.toggled.has(event.action);
+            if (on) this.toggled.add(event.action);
+            else this.toggled.delete(event.action);
+            this.input.push({ ...event, type: on ? 'down' : 'up', source: 'toggle' });
+            return;
+        }
+        this.input.push(event);
+    }
+
+    /** Forgets everything held, so nothing carries across a pause, restart or focus change. */
+    releaseInput() {
+        this.input.clear();
+        this.toggled.clear();
+        this.keyboard.reset();
+        this.gamepads.rearm();
+    }
+
+    setDeviceKind(kind) {
+        if (this.deviceKind === kind) return;
+        this.deviceKind = kind;
+        if (this.menu && this.menu.isOpen) this.menu.refresh();
+    }
+
+    padFamily() {
+        return this.gamepads.active ? this.gamepads.active.family : 'playstation';
+    }
+
+    menuNav(nav) {
+        if (nav === 'activate') this.menu.activate();
+        else if (nav === 'back') this.menu.back();
+        else if (nav === 'resume') { if (this.state === 'paused') this.resume(false); }
+        else this.menu.navigate(nav);
+    }
+
+    // ------------------------------------------------------------ drill flow
+
+    createSim(seed) {
+        return new DrillSim({ scene: this.scene, world: this.world, nav: this.nav, config: this.config, seed });
+    }
+
+    nextSeed() {
+        if (this.options.seed !== undefined) return this.options.seed >>> 0;
+        const word = new Uint32Array(1);
+        this.win.crypto.getRandomValues(word);
+        return word[0];
+    }
+
+    setState(state) {
+        this.state = state;
+        this.hudRoot.hidden = state === 'title' || state === 'inspector' || state === 'results';
+    }
+
+    startDrill({ fromClick = false, seed } = {}) {
+        if (this.sim) this.restarts++;
+        const drillSeed = seed ?? this.nextSeed();
+        this.sim = this.createSim(drillSeed);
+        this.recorder = new Recorder({
+            seed: drillSeed, hz: this.config.hz, scene: this.scene.name, config: this.config.version,
+            build: this.win.APEXIS_BUILD ? this.win.APEXIS_BUILD.sourceHash : 'dev',
+        });
+        this.menu.close();
+        this.releaseInput();
+        this.input.setView(this.sim.spawnYaw, 0);
+        this.clock.reset();
+        this.assist.reset();
+        this.input.assist = null;
+        this.presentation.reset(this.sim);
+        this.finishTimer = 0;
+        this.replayStatus = '';
+        this.replay = null;
+        this.setState('playing');
+        this.audio.unlock();
+        this.keyboard.requestLock(fromClick);
+        this.canvas.focus({ preventScroll: true });
+        this.hud.showBanner('Take them down', 1.4);
+    }
+
+    pause(reason = '') {
+        if (this.state !== 'playing') return;
+        this.setState('paused');
+        this.clock.pause();
+        this.releaseInput();
+        this.keyboard.exitLock();
+        this.menu.open(screens.pauseScreen(this, reason));
+    }
+
+    resume(fromClick) {
+        if (this.state !== 'paused') return;
+        this.menu.close();
+        this.releaseInput();
+        this.setState('playing');
+        this.clock.resume(this.now());
+        this.audio.resume();
+        this.keyboard.requestLock(fromClick);
+        this.canvas.focus({ preventScroll: true });
+    }
+
+    interrupt(reason) {
+        if (this.state === 'playing') this.pause(reason);
+        else this.releaseInput();
+    }
+
+    quit() {
+        this.sim = null;
+        this.replay = null;
+        this.presentation.reset(null);
+        this.keyboard.exitLock();
+        this.releaseInput();
+        this.setState('title');
+        this.menu.open(screens.titleScreen(this));
+    }
+
+    showResults() {
+        const sim = this.sim;
+        const stored = this.bestStore.load().value;
+        let best = stored && stored.version === 1 && Number.isFinite(stored.score) ? stored.score : null;
+        if (best === null || sim.score > best) {
+            best = sim.score;
+            this.bestStore.save({ version: 1, score: best });
+        }
+        this.best = best;
+        this.releaseInput();
+        this.keyboard.exitLock();
+        this.setState('results');
+        this.menu.open(screens.resultsScreen(this, sim, { best }));
+    }
+
+    returnFrom(target) {
+        this.capturing = null;
+        this.captureMessage = '';
+        if (target === 'title') {
+            this.setState('title');
+            this.menu.open(screens.titleScreen(this));
+        } else if (target === 'results') {
+            this.setState('results');
+            this.menu.open(screens.resultsScreen(this, this.sim, { best: this.best }));
+        } else {
+            this.setState('paused');
+            this.menu.open(screens.pauseScreen(this, ''));
+        }
+    }
+
+    // ------------------------------------------------------------ settings
+
+    showSettings(from) { this.menu.open(screens.settingsScreen(this, from)); }
+    showControls(from) { this.menu.open(screens.controlsScreen(this, from)); }
+
+    changeSetting(group, key, value) {
+        this.settings[group][key] = value;
+        this.applySettings();
+        this.settingsStore.save(this.settings);
+    }
+
+    applySettings() {
+        Object.assign(this.input.look, this.settings.look);
+        this.audio.setVolume(this.settings.audio.volume);
+        this.renderer.shadows = this.settings.video.shadows;
+        this.maps = bindingMaps(this.settings);
+        if (!this.settings.game.toggleAds) this.toggled.delete('ads');
+        if (!this.settings.game.toggleCrouch) this.toggled.delete('crouch');
+    }
+
+    resetSettings() {
+        // in place: an open settings screen reads these same objects
+        for (const [group, values] of Object.entries(defaultSettings())) {
+            if (typeof values === 'object') Object.assign(this.settings[group], values);
+        }
+        this.applySettings();
+        this.settingsStore.save(this.settings);
+        this.captureMessage = 'Defaults restored.';
+        this.menu.open(this.menu.screen);
+    }
+
+    startCapture(device, action) {
+        this.capturing = { device, action };
+        this.captureMessage = device === 'keys'
+            ? 'Press a key or mouse button (Esc cancels).'
+            : 'Press a controller button (Options cancels, except when rebinding Pause).';
+        this.menu.refresh();
+    }
+
+    /** Returns true when the input was consumed by a pending rebinding. */
+    capture(device, input) {
+        const pending = this.capturing;
+        if (!pending) return false;
+        const cancel = input === 'Escape' || (device === 'pad' && input === 9 && pending.action !== 'pause');
+        if (!cancel && pending.device !== device) return false;
+        if (cancel) this.captureMessage = 'Unchanged.';
+        else {
+            const table = device === 'keys' ? this.settings.keyBindings : this.settings.padBindings;
+            const changed = rebind(table, pending.action, input);
+            this.captureMessage = changed ? 'Saved.' : 'That input opens the menu. Rebind Pause first.';
+            this.maps = bindingMaps(this.settings);
+            this.settingsStore.save(this.settings);
+        }
+        this.capturing = null;
+        this.menu.refresh();
+        return true;
+    }
+
+    // ------------------------------------------------------------ shot inspector and replay
+
+    hasShots() { return !!this.sim && this.sim.shotLog.length > 0; }
+    inspected() { return this.sim.shotLog[this.inspectIndex]; }
+
+    showInspector(from) {
+        if (!this.hasShots()) return;
+        this.inspectIndex = this.sim.shotLog.length - 1;
+        this.setState('inspector');
+        this.menu.open(screens.inspectorScreen(this, from));
+    }
+
+    stepInspector(step) {
+        this.inspectIndex = Math.min(this.sim.shotLog.length - 1, Math.max(0, this.inspectIndex + step));
+        this.menu.refresh();
+    }
+
+    /** A camera beside the shooter's eye, looking along the shot. */
+    inspectorCamera(record) {
+        if (!record || !record.origin) return null;
+        const o = record.origin, d = record.dir;
+        const right = vec3(-d.z, 0, d.x);
+        const length = Math.hypot(right.x, right.z) || 1;
+        const position = vec3(o.x - d.x * 1.4 + (right.x / length) * 0.9, o.y - d.y * 1.4 + 0.45, o.z - d.z * 1.4 + (right.z / length) * 0.9);
+        const reach = Math.min(12, Math.hypot(record.point.x - o.x, record.point.y - o.y, record.point.z - o.z));
+        const look = anglesFromDirection(vec3(o.x + d.x * reach - position.x, o.y + d.y * reach - position.y, o.z + d.z * reach - position.z));
+        return { ...position, yaw: look.yaw, pitch: look.pitch, fovY: verticalFov(75), near: 0.05, far: 200 };
+    }
+
+    startReplay() {
+        if (!this.recorder || !this.recorder.length) return;
+        const clock = new FixedClock({ hz: this.config.hz });
+        this.replay = { sim: this.createSim(this.recorder.header.seed), index: 0, clock, previous: null, done: 0 };
+        this.presentation.reset(this.replay.sim);
+        this.menu.open(screens.replayScreen(this));
+        this.setState('replay');
+    }
+
+    replayProgress() {
+        const r = this.replay;
+        return r ? `Tick ${r.index} of ${this.recorder.length}` : '';
+    }
+
+    stopReplay() {
+        this.replay = null;
+        this.presentation.reset(this.sim);
+        this.returnFrom('results');
+    }
+
+    verifyReplayNow() {
+        const started = this.now();
+        const result = verifyReplay(this.recorder.toJSON(), (header) => this.createSim(header.seed));
+        const ms = (this.now() - started).toFixed(0);
+        if (result.ok) this.replayStatus = `Replay verified: ${result.ticks} ticks identical (checked in ${ms} ms).`;
+        else if (result.error) this.replayStatus = `Replay could not be checked: ${result.error}`;
+        else {
+            const d = result.divergence;
+            const fields = d.fields.slice(0, 4).map((f) => `${f.name}: ${f.expected} → ${f.actual}`).join('; ');
+            this.replayStatus = `Replay first differs at tick ${d.tick}: ${fields}`;
+        }
+        this.lastVerification = result;
+        this.menu.refresh();
+        return result;
+    }
+
+    // ------------------------------------------------------------ frame
+
+    frame() {
+        const now = this.now();
+        const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
+        this.lastFrame = now;
+        this.frames++;
+        this.gamepads.poll(now);
+        this.resize();
+        if (this.state === 'playing') this.stepDrill(now, dt);
+        else if (this.state === 'replay') this.stepReplay(now, dt);
+        this.draw(now, dt);
+        this.perf(now, dt);
+    }
+
+    resize() {
+        const ratio = Math.min(2, this.win.devicePixelRatio || 1) * this.settings.video.renderScale;
+        this.renderer.resize(this.canvas.clientWidth || this.win.innerWidth, this.canvas.clientHeight || this.win.innerHeight, ratio);
+    }
+
+    updateAssist() {
+        const s = this.settings.aimAssist;
+        const sim = this.sim;
+        if (!s.enabled || this.deviceKind !== 'gamepad' || !sim.opponent.alive || sim.phase !== 'playing') {
+            this.input.assist = null;
+            this.assist.reset();
+            return;
+        }
+        const eye = sim.eye();
+        const part = (name) => sim.opponent.parts.find((p) => p.name === name);
+        const chest = part('chest'), head = part('head');
+        const stick = this.input.stick;
+        this.input.assist = this.assist.update({
+            strength: s.strength, eye, yaw: this.input.yaw, pitch: this.input.pitch,
+            targets: [{ id: 'chest', ...chest.c, radius: 0.3 }, { id: 'head', ...head.c, radius: head.r }],
+            visible: (target) => this.world.lineOfSight(eye, target),
+            steering: Math.hypot(stick.lx, stick.ly, stick.mx, stick.my) > 0.05,
+        });
+    }
+
+    stepDrill(now, dt) {
+        for (const tick of this.clock.advance(now)) {
+            this.updateAssist();
+            const command = this.input.command(tick.tick, tick.endMs);
+            this.sim.step(command);
+            this.recorder.record(command, this.sim);
+            this.presentation.afterTick(this.sim);
+        }
+        if (this.sim.phase !== 'playing') {
+            this.finishTimer += dt;
+            if (this.finishTimer >= FINISH_DELAY) this.showResults();
+        }
+    }
+
+    stepReplay(now, dt) {
+        const r = this.replay;
+        for (const tick of r.clock.advance(now)) {
+            if (r.index >= this.recorder.commands.length) break;
+            r.previous = this.recorder.commands[Math.max(0, r.index - 1)];
+            r.sim.step(this.recorder.commands[r.index++]);
+            this.presentation.afterTick(r.sim);
+        }
+        if (r.index >= this.recorder.commands.length) {
+            r.done += dt;
+            if (r.done > 1.5) this.stopReplay();
+        } else this.menu.refresh();
+    }
+
+    replayView() {
+        const r = this.replay;
+        const current = this.recorder.commands[Math.max(0, r.index - 1)];
+        const previous = r.previous || current;
+        if (!current) return { yaw: r.sim.spawnYaw, pitch: 0 };
+        const a = r.clock.alpha;
+        return { yaw: lerpAngle(previous.yaw, current.yaw, a), pitch: lerp(previous.pitch, current.pitch, a) };
+    }
+
+    draw(now, dt) {
+        const time = now / 1000;
+        if (!this.sim) {
+            // slow orbit over the empty court behind the title screen
+            const angle = time * 0.06;
+            const position = vec3(Math.sin(angle) * 15, 7.5, Math.cos(angle) * 17);
+            const look = anglesFromDirection(vec3(-position.x, 1 - position.y, -position.z - 3));
+            this.renderer.render({ camera: { ...position, yaw: look.yaw, pitch: look.pitch, fovY: verticalFov(85) }, time });
+            return;
+        }
+        const state = this.state;
+        const sim = state === 'replay' ? this.replay.sim : this.sim;
+        const view = state === 'playing' ? this.input.peekView(now)
+            : state === 'replay' ? this.replayView() : { yaw: this.input.yaw, pitch: this.input.pitch };
+        this.lines.clear();
+        let camera = null, opponentParts = null;
+        if (state === 'inspector') {
+            const record = this.inspected();
+            drawShot(this.lines, record);
+            if (this.inspectorView) camera = this.inspectorCamera(record);
+            opponentParts = record.parts || null; // as it stood when the shot was fired
+        } else if (this.showHitboxes) {
+            for (const part of sim.opponent.parts) if (part.zone) this.lines.part(part, ZONE_COLORS[part.zone]);
+            const last = sim.shotLog[sim.shotLog.length - 1];
+            if (last && last.origin && sim.time - last.time < 1.5) this.lines.line(last.origin, last.point, [1, 1, 1]);
+        }
+        const running = state === 'playing' || state === 'replay';
+        this.presentation.frame(sim, {
+            view,
+            alpha: state === 'playing' ? this.clock.alpha : state === 'replay' ? this.replay.clock.alpha : 1,
+            dt: running ? dt : 0,
+            hudDt: dt,
+            time,
+            fov: verticalFov(this.settings.video.fov),
+            prompt: this.prompt(),
+            lines: this.lines,
+            camera,
+            opponentParts,
+            showViewmodel: state !== 'inspector',
+        });
+        this.markSubmitted(sim);
+    }
+
+    /** Application timing only: when the first frame containing each shot was handed to the GPU. */
+    markSubmitted(sim) {
+        const log = sim.shotLog;
+        const now = this.now();
+        for (let i = log.length - 1; i >= 0 && log[i].submitMs === undefined; i--) log[i].submitMs = now;
+    }
+
+    prompt() {
+        if (this.state !== 'playing') return '';
+        if (this.deviceKind === 'keyboard' && !this.keyboard.locked && !this.keyboard.fallback) return 'Click to capture the mouse';
+        const w = this.sim.weapon;
+        const reload = this.deviceKind === 'gamepad'
+            ? buttonName(this.settings.padBindings.reload[0], this.padFamily())
+            : screens.keyName(this.settings.keyBindings.reload[0] || '');
+        if (!w.reload && w.ammo === 0) return `${reload} to reload`;
+        if (!w.reload && w.ammo <= 5) return `Low ammo · ${reload} to reload`;
+        if (this.audio.available && !this.audio.running) return 'Click or press a key to turn sound on';
+        return '';
+    }
+
+    statusText() {
+        const pad = this.gamepads.active;
+        const parts = [
+            `Renderer: WebGL 2`,
+            pad ? `Controller: ${pad.id.slice(0, 40)}${pad.mapping === 'standard' ? '' : ' (non-standard layout)'}` : 'Controller: press any button on it',
+            this.audio.running ? 'Sound: on' : this.audio.available ? 'Sound: starts after a click or key press' : `Sound: unavailable (${this.audio.error})`,
+        ];
+        if (!this.settingsStore.persistent) parts.push('Settings cannot be saved in this browser');
+        if (this.settingsProblems.length) parts.push(`Settings: ${this.settingsProblems.join('; ')}`);
+        return parts.join(' · ');
+    }
+
+    hintText() {
+        return this.deviceKind === 'gamepad'
+            ? `${buttonName(0, this.padFamily())} choose · ${buttonName(1, this.padFamily())} back · D-pad or left stick to move`
+            : 'Arrows to move · Enter to choose · Esc to go back · or use the mouse';
+    }
+
+    debugKey(e) {
+        if (e.code === 'F3') {
+            e.preventDefault();
+            this.showPerf = !this.showPerf;
+            if (!this.showPerf) this.hud.setPerf('');
+        } else if (e.code === 'F4') {
+            e.preventDefault();
+            this.showHitboxes = !this.showHitboxes;
+        }
+    }
+
+    perf(now, dt) {
+        if (dt > 0) this.frameTimes.push(dt * 1000);
+        if (this.frameTimes.length > 600) this.frameTimes.shift();
+        if (!this.showPerf || now < this.perfNext || !this.frameTimes.length) return;
+        this.perfNext = now + 500;
+        const sorted = [...this.frameTimes].sort((a, b) => a - b);
+        const at = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+        const average = sorted.reduce((s, v) => s + v, 0) / sorted.length;
+        const frame = this.device.lastFrame;
+        this.hud.setPerf([
+            `${(1000 / average).toFixed(0)} frames/s over the last ${sorted.length}`,
+            `frame ms  p50 ${at(0.5).toFixed(1)}  p95 ${at(0.95).toFixed(1)}  p99 ${at(0.99).toFixed(1)}`,
+            `GPU ms    ${this.device.gpuMs === null ? 'unavailable' : this.device.gpuMs.toFixed(2)}`,
+            `draws ${frame.drawCalls}  triangles ${Math.round(frame.triangles)}  upload ${(frame.uploadBytes / 1024).toFixed(1)} KiB`,
+            `buffers ${this.device.stats.buffers}  textures ${this.device.stats.textures}  pipelines ${this.device.stats.pipelines}`,
+            `dropped sim time ${this.clock.droppedMs.toFixed(0)} ms in ${this.clock.droppedFrames} frames`,
+            `${this.device.caps.adapter}`,
+        ].join('\n'));
+    }
+
+    /** Read-only snapshot for tests and bug reports. */
+    inspect() {
+        const sim = this.sim;
+        const last = sim && sim.shotLog[sim.shotLog.length - 1];
+        return {
+            state: this.state,
+            menu: this.menu.screen ? this.menu.screen.id : null,
+            device: this.deviceKind,
+            frames: this.frames,
+            restarts: this.restarts,
+            view: { yaw: this.input.yaw, pitch: this.input.pitch },
+            pointerLocked: this.keyboard.locked,
+            audio: { running: this.audio.running, played: this.audio.played, live: this.audio.live },
+            clock: { droppedMs: this.clock.droppedMs, droppedFrames: this.clock.droppedFrames },
+            gpu: { ...this.device.stats, lost: this.device.lost, drawCalls: this.device.lastFrame.drawCalls, triangles: this.device.lastFrame.triangles },
+            sim: sim && {
+                seed: sim.seed, tick: sim.tick, time: sim.time, phase: sim.phase, health: sim.health, score: sim.score, timeLeft: sim.timeLeft,
+                player: { x: sim.player.x, y: sim.player.y, z: sim.player.z, grounded: sim.player.grounded, crouch: sim.player.crouch },
+                weapon: { ammo: sim.weapon.ammo, adsT: sim.weapon.adsT, reloading: !!sim.weapon.reload, shots: sim.weapon.shots },
+                opponent: { phase: sim.opponent.phase, health: sim.opponent.health, x: sim.opponent.body.x, y: sim.opponent.body.y, z: sim.opponent.body.z },
+                stats: { ...sim.stats },
+                shotCount: sim.shotSerial,
+                lastShot: last ? {
+                    serial: last.serial, result: last.result, damage: last.damage, first: last.first && { ...last.first },
+                    refused: last.readiness.refused, blocked: last.blocked, source: last.source,
+                    inputMs: last.inputMs, tickEndMs: last.tickEndMs, submitMs: last.submitMs,
+                } : null,
+            },
+            recording: this.recorder ? this.recorder.length : 0,
+        };
+    }
+}

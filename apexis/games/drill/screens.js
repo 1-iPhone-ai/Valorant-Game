@@ -1,0 +1,192 @@
+// The drill's menu screens. Each function returns a screen description for ui/menu.js.
+
+import { buttonName } from '../../src/platform/gamepad.js';
+import { describeShot } from './inspector.js';
+
+const ACTION_LABELS = {
+    forward: 'Move forward', back: 'Move back', left: 'Strafe left', right: 'Strafe right', jump: 'Jump', crouch: 'Crouch',
+    walk: 'Walk (quiet)', fire: 'Fire', ads: 'Aim down sights', reload: 'Reload', pause: 'Pause', inspect: 'Shot inspector',
+};
+const CODE_NAMES = {
+    Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift',
+    ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Left Alt', Escape: 'Esc', Space: 'Space',
+};
+
+export const keyName = (code) => CODE_NAMES[code] || code.replace(/^Key|^Digit/, '');
+export const keyList = (codes) => (codes.length ? codes.map(keyName).join(' / ') : 'Unbound');
+export const padList = (buttons, family) => (buttons.length ? buttons.map((b) => buttonName(b, family)).join(' / ') : 'Unbound');
+
+const button = (label, run, extra = {}) => ({ kind: 'button', label, run, ...extra });
+const note = (text) => ({ kind: 'note', text });
+const percent = (v) => `${Math.round(v * 100)}%`;
+
+export function titleScreen(app) {
+    return {
+        id: 'title',
+        kicker: 'APEXIS engine · original training arena',
+        title: 'Cover Fire',
+        subtitle: `Take down ${app.config.rules.killsToWin} sparring units within ${app.config.rules.duration / 60} minutes before they take you down.`,
+        items: [
+            button('Start drill', () => app.startDrill({ fromClick: true }), { primary: true }),
+            button('Settings', () => app.showSettings('title')),
+            button('Controls', () => app.showControls('title')),
+            note(() => app.statusText()),
+        ],
+        hint: () => app.hintText(),
+    };
+}
+
+export function pauseScreen(app, reason) {
+    return {
+        id: 'pause',
+        kicker: reason ? `Paused: ${reason}` : 'Paused',
+        title: 'Cover Fire',
+        items: [
+            button('Resume', () => app.resume(true), { primary: true }),
+            button('Restart drill', () => app.startDrill({ fromClick: true })),
+            button('Shot inspector', () => app.showInspector('pause'), { disabled: !app.hasShots() }),
+            button('Settings', () => app.showSettings('pause')),
+            button('Controls', () => app.showControls('pause')),
+            button('Quit to title', () => app.quit()),
+        ],
+        onBack: () => app.resume(false),
+        hint: () => app.hintText(),
+    };
+}
+
+export function resultsScreen(app, sim, extra) {
+    const s = sim.stats;
+    const title = sim.phase === 'won' ? 'Drill complete' : sim.health <= 0 ? 'You were taken down' : 'Time ran out';
+    return {
+        id: 'results',
+        kicker: 'Results',
+        title,
+        items: [
+            { kind: 'table', rows: () => [
+                ['Score', sim.score], ['Best score', extra.best ?? '—'],
+                ['Targets', `${s.kills} / ${app.config.rules.killsToWin}`], ['Accuracy', `${percent(sim.accuracy())} (${s.hits}/${s.shots})`],
+                ['Headshots', s.headshots], ['Damage taken', s.damageTaken],
+                ['Time used', `${(app.config.rules.duration - sim.timeLeft).toFixed(1)} s`], ['Seed', sim.seed],
+            ] },
+            button('Restart', () => app.startDrill({ fromClick: true }), { primary: true }),
+            button('Shot inspector', () => app.showInspector('results'), { disabled: !app.hasShots() }),
+            button('Watch replay', () => app.startReplay()),
+            button('Verify replay', () => app.verifyReplayNow()),
+            button('Title screen', () => app.quit()),
+            note(() => app.replayStatus),
+        ],
+        hint: () => app.hintText(),
+    };
+}
+
+export function replayScreen(app) {
+    return {
+        id: 'replay-controls',
+        className: 'corner',
+        title: 'Replay',
+        items: [
+            note(() => app.replayProgress()),
+            button('Stop', () => app.stopReplay(), { primary: true }),
+        ],
+        onBack: () => app.stopReplay(),
+    };
+}
+
+export function settingsScreen(app, returnTo) {
+    const s = app.settings;
+    const range = (label, group, key, min, max, step, format = (v) => v.toFixed(2)) =>
+        ({ kind: 'range', label, min, max, step, format, get: () => s[group][key], set: (v) => app.changeSetting(group, key, v) });
+    const toggle = (label, group, key) => ({ kind: 'toggle', label, get: () => s[group][key], set: (v) => app.changeSetting(group, key, v) });
+    const family = app.padFamily();
+    const bindings = (device) => Object.keys(device === 'keys' ? s.keyBindings : s.padBindings).map((action) => ({
+        kind: 'binding',
+        label: ACTION_LABELS[action] || action,
+        get: () => (app.capturing && app.capturing.action === action && app.capturing.device === device ? 'Press now…'
+            : device === 'keys' ? keyList(s.keyBindings[action]) : padList(s.padBindings[action], family)),
+        capture: () => app.startCapture(device, action),
+    }));
+    return {
+        id: 'settings',
+        title: 'Settings',
+        subtitle: 'Changes apply at once and are saved in this browser.',
+        items: [
+            { kind: 'heading', text: 'Mouse' },
+            range('Sensitivity horizontal', 'look', 'mouseSensX', 0.1, 5, 0.05),
+            range('Sensitivity vertical', 'look', 'mouseSensY', 0.1, 5, 0.05),
+            toggle('Invert vertical', 'look', 'mouseInvertY'),
+            range('Aiming multiplier', 'look', 'mouseAdsScale', 0.1, 2, 0.05),
+            { kind: 'heading', text: 'Controller' },
+            range('Turn speed horizontal', 'look', 'padYawSpeed', 0.5, 10, 0.1, (v) => `${v.toFixed(1)} rad/s`),
+            range('Turn speed vertical', 'look', 'padPitchSpeed', 0.5, 8, 0.1, (v) => `${v.toFixed(1)} rad/s`),
+            toggle('Invert vertical', 'look', 'padInvertY'),
+            range('Aiming multiplier', 'look', 'padAdsScale', 0.1, 1.5, 0.05),
+            range('Look deadzone', 'pad', 'lookDeadzone', 0, 0.4, 0.01, percent),
+            range('Move deadzone', 'pad', 'moveDeadzone', 0, 0.4, 0.01, percent),
+            range('Outer deadzone', 'pad', 'outerDeadzone', 0, 0.3, 0.01, percent),
+            range('Look response curve', 'pad', 'lookCurve', 1, 3, 0.1, (v) => (v === 1 ? 'Linear' : `Power ${v.toFixed(1)}`)),
+            toggle('Vibration', 'pad', 'vibration'),
+            { kind: 'heading', text: 'Aim assistance (controller only, off by default)' },
+            toggle('Aim assistance', 'aimAssist', 'enabled'),
+            range('Strength', 'aimAssist', 'strength', 0, 1, 0.05, percent),
+            { kind: 'heading', text: 'Game and display' },
+            toggle('Aim: press to toggle', 'game', 'toggleAds'),
+            toggle('Crouch: press to toggle', 'game', 'toggleCrouch'),
+            range('Volume', 'audio', 'volume', 0, 1, 0.05, percent),
+            range('Field of view', 'video', 'fov', 70, 120, 1, (v) => `${v.toFixed(0)}° wide`),
+            range('Resolution scale', 'video', 'renderScale', 0.5, 2, 0.1, percent),
+            toggle('Shadows', 'video', 'shadows'),
+            { kind: 'heading', text: 'Keyboard and mouse bindings' },
+            ...bindings('keys'),
+            { kind: 'heading', text: 'Controller bindings (back buttons work when the system maps them)' },
+            ...bindings('pad'),
+            note(() => app.captureMessage),
+            button('Restore defaults', () => app.resetSettings()),
+            button('Back', () => app.returnFrom(returnTo), { primary: false }),
+        ],
+        onBack: () => app.returnFrom(returnTo),
+    };
+}
+
+export function controlsScreen(app, returnTo) {
+    const s = app.settings;
+    const family = app.padFamily();
+    return {
+        id: 'controls',
+        title: 'Controls',
+        items: [
+            { kind: 'table', rows: () => [
+                ['Action', 'Keyboard and mouse', 'Controller'],
+                ['Move', `${['forward', 'left', 'back', 'right'].map((a) => keyName(s.keyBindings[a][0] || '')).join(' ')}`, 'Left stick'],
+                ['Look', 'Mouse', 'Right stick'],
+                ...['fire', 'ads', 'jump', 'crouch', 'walk', 'reload', 'pause', 'inspect'].map((a) =>
+                    [ACTION_LABELS[a], keyList(s.keyBindings[a] || []), padList(s.padBindings[a] || [], family)]),
+                ['Performance overlay', 'F3', '—'],
+                ['Hit boxes', 'F4', '—'],
+            ] },
+            button('Back', () => app.returnFrom(returnTo), { primary: true }),
+        ],
+        onBack: () => app.returnFrom(returnTo),
+    };
+}
+
+export function inspectorScreen(app, returnTo) {
+    const record = () => app.inspected();
+    const description = () => describeShot(record(), { world: app.world, config: app.config });
+    return {
+        id: 'inspector',
+        className: 'side',
+        title: 'Shot inspector',
+        items: [
+            note(() => description().title),
+            note(() => description().verdict),
+            { kind: 'table', rows: () => description().rows },
+            button('‹ Older shot', () => app.stepInspector(-1)),
+            button('Newer shot ›', () => app.stepInspector(1)),
+            { kind: 'toggle', label: 'Camera beside the shot', get: () => app.inspectorView, set: (v) => { app.inspectorView = v; } },
+            button('Back', () => app.returnFrom(returnTo), { primary: true }),
+        ],
+        onBack: () => app.returnFrom(returnTo),
+        hint: 'Ray and hit boxes are shown as they were when the shot was fired. Yellow head, green body, blue limbs.',
+    };
+}

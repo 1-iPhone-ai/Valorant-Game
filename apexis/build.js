@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+// Builds one offline HTML file from the APEXIS sources. No dependencies.
+//
+//   node apexis/build.js [--game drill] [--out tests/out/apexis/arena.html]
+//
+// The sources are ES modules restricted to named imports/exports (no default exports, no
+// side-effect imports, no cycles). Each module becomes a function in a single classic script, so
+// the page runs from file:// without a server. The output is deterministic: the same sources give
+// the same bytes.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+export const APEXIS_ROOT = path.dirname(fileURLToPath(import.meta.url));
+export const REPO_ROOT = path.dirname(APEXIS_ROOT);
+export const DEFAULT_OUT = path.join(REPO_ROOT, 'tests', 'out', 'apexis', 'arena.html');
+
+const IMPORT = /^import\s+([^'";]+?)\s+from\s+(['"])([^'"]+)\2;?[ \t]*$/gm;
+// Anything that must never reach a player build.
+const FORBIDDEN = [
+    [/\bTHREE\s*\./, 'a Three.js reference'],
+    [/three(\.module|\.core)?(\.min)\.js|three\.(module|core)\.js|three@\d/i, 'a Three.js file or package reference'],
+    [/\b(?:https?|wss?):\/\//i, 'a remote URL'],
+    [/\beval\s*\(|new\s+Function\s*\(/, 'eval or new Function'],
+];
+
+const moduleId = (file) => path.relative(APEXIS_ROOT, file).split(path.sep).join('/');
+
+/** Names a module's import clause binds, as destructuring or namespace declarations. */
+function importStatement(clause, id) {
+    const namespace = clause.match(/^\*\s+as\s+(\w+)$/);
+    if (namespace) return `const ${namespace[1]} = __require(${JSON.stringify(id)});`;
+    const named = clause.match(/^\{([\s\S]*)\}$/);
+    if (!named) throw new Error(`unsupported import clause "${clause}" (default imports are not allowed)`);
+    const bindings = named[1].split(',').map((s) => s.trim()).filter(Boolean)
+        .map((s) => s.replace(/^(\w+)\s+as\s+(\w+)$/, '$1: $2'));
+    return `const { ${bindings.join(', ')} } = __require(${JSON.stringify(id)});`;
+}
+
+/** Turns one module into a factory body. Returns the code and the names it exports. */
+export function transformModule(source, file) {
+    const dependencies = [];
+    let code = source.replace(IMPORT, (match, clause, quote, spec) => {
+        if (!spec.startsWith('.')) throw new Error(`${moduleId(file)}: only relative imports are allowed, not "${spec}"`);
+        const target = path.resolve(path.dirname(file), spec);
+        dependencies.push(target);
+        // keep the line count so stack traces still point at the right source line
+        const newlines = match.split('\n').length - 1;
+        return importStatement(clause.trim(), moduleId(target)) + '\n'.repeat(newlines);
+    });
+    const exported = [];
+    code = code.replace(/^export\s+((?:async\s+)?function\s*\*?\s*(\w+)|class\s+(\w+)|(?:const|let)\s+(\w+))/gm,
+        (match, declaration, fn, cls, variable) => {
+            exported.push(fn || cls || variable);
+            return declaration;
+        });
+    code = code.replace(/^export\s*\{([^}]*)\};?/gm, (match, list) => {
+        for (const item of list.split(',').map((s) => s.trim()).filter(Boolean)) {
+            const [, local, as] = item.match(/^(\w+)(?:\s+as\s+(\w+))?$/) || [];
+            if (!local) throw new Error(`${moduleId(file)}: unsupported export list item "${item}"`);
+            exported.push({ local, as: as || local });
+        }
+        return '';
+    });
+    const left = code.match(/^\s*(import|export)\b.*$/m);
+    if (left) throw new Error(`${moduleId(file)}: unsupported module syntax: ${left[0].trim()}`);
+    const tail = exported.map((e) => (typeof e === 'string' ? `__exports.${e} = ${e};` : `__exports.${e.as} = ${e.local};`));
+    return { code: `${code}\n${tail.join('\n')}`, dependencies, exports: exported.map((e) => (typeof e === 'string' ? e : e.as)) };
+}
+
+/** Resolves the module graph from `entry`, in dependency order. */
+export function bundle(entry) {
+    const modules = [];
+    const state = new Map();
+    const visit = (file, chain) => {
+        if (state.get(file) === 'done') return;
+        if (state.get(file) === 'visiting') throw new Error(`import cycle: ${[...chain, file].map(moduleId).join(' -> ')}`);
+        state.set(file, 'visiting');
+        const source = fs.readFileSync(file, 'utf8');
+        const module = transformModule(source, file);
+        for (const dependency of module.dependencies) visit(dependency, [...chain, file]);
+        state.set(file, 'done');
+        modules.push({ id: moduleId(file), file, source, ...module });
+    };
+    visit(path.resolve(entry), []);
+    const factories = modules.map((m) => `__modules[${JSON.stringify(m.id)}] = function (__exports, __require) {\n${m.code}\n};`);
+    const code = [
+        "'use strict';",
+        '(() => {',
+        'const __modules = Object.create(null);',
+        'const __cache = Object.create(null);',
+        'const __require = (id) => {',
+        '    if (!(id in __cache)) { const exports = __cache[id] = {}; __modules[id](exports, __require); }',
+        '    return __cache[id];',
+        '};',
+        ...factories,
+        `__require(${JSON.stringify(moduleId(path.resolve(entry)))});`,
+        '})();',
+    ].join('\n');
+    return { code, modules };
+}
+
+export function buildPage({ game = 'drill', entry } = {}) {
+    const gameRoot = path.join(APEXIS_ROOT, 'games', game);
+    const template = fs.readFileSync(path.join(gameRoot, 'index.html'), 'utf8');
+    const style = fs.readFileSync(path.join(gameRoot, 'style.css'), 'utf8');
+    const { code, modules } = bundle(entry || path.join(gameRoot, 'main.js'));
+
+    const hash = crypto.createHash('sha256');
+    for (const part of [template, style, ...modules.map((m) => `${m.id}\n${m.source}`)]) hash.update(part).update('\0');
+    const sourceHash = hash.digest('hex');
+
+    for (const [name, text] of [['style.css', style], ...modules.map((m) => [m.id, m.source])]) {
+        for (const [pattern, what] of FORBIDDEN) {
+            const found = text.match(pattern);
+            if (found) throw new Error(`${name} contains ${what}: "${found[0]}"`);
+        }
+    }
+    const info = { game, sourceHash, modules: modules.length };
+    const script = `window.APEXIS_BUILD = Object.freeze(${JSON.stringify(info)});\n${code}`;
+    if (/<\/script/i.test(script)) throw new Error('the script contains "</script"');
+    if (/<\/style/i.test(style)) throw new Error('the style sheet contains "</style"');
+    new vm.Script(script, { filename: 'apexis-bundle.js' }); // fail on syntax errors now, not in the browser
+
+    const fill = (text, marker, value) => {
+        if (!text.includes(marker)) throw new Error(`index.html is missing ${marker}`);
+        return text.split(marker).join(value);
+    };
+    let html = fill(template, '__APEXIS_BUILD__', sourceHash.slice(0, 16));
+    html = fill(html, '/*__APEXIS_STYLE__*/', style);
+    html = fill(html, '/*__APEXIS_SCRIPT__*/', script);
+    return { html, sourceHash, modules };
+}
+
+export function writeBuild(options = {}) {
+    const out = path.resolve(options.out || DEFAULT_OUT);
+    const result = buildPage(options);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, result.html);
+    return { out, bytes: Buffer.byteLength(result.html), ...result };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const args = process.argv.slice(2);
+    const value = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
+    try {
+        const result = writeBuild({ game: value('--game'), out: value('--out') });
+        console.log(`Built ${path.relative(process.cwd(), result.out)} (${(result.bytes / 1024).toFixed(0)} KiB, `
+            + `${result.modules.length} modules, source ${result.sourceHash.slice(0, 16)})`);
+    } catch (error) {
+        console.error(`Build failed: ${error.message}`);
+        process.exit(1);
+    }
+}
