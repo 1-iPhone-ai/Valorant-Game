@@ -298,6 +298,8 @@ test('new guns: Ghost, Bandit, Stinger, Spectre, Bucky, Guardian, Ares and Odin 
 test('Match and Ranked: one primary + one sidearm + knife on the credit ladder; losing the pistol round leaves no rifle and heavy armour; other modes pick any gun free; Spike Rush is locked', { timeout: 500000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'low' });
     const skipPhase = () => evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+    // From V2.5 your squad plays on after you die: the round is then ended by its clock, into the same post-round pause
+    const endRound = async () => { if (await evaluate(() => matchMode.phase === 'live')) { await skipPhase(); await frames(3); } };
     const LADDER = { classic: 0, frenzy: 450, ghost: 500, bandit: 600, sheriff: 800, bucky: 850, marshal: 950, stinger: 1100, spectre: 1600, ares: 1600,
         judge: 1850, bulldog: 2050, guardian: 2250, outlaw: 2400, phantom: 2900, vandal: 2900, odin: 3200, operator: 4700 };
     await evaluate(() => tacticalDirector.setGameMode('match'));
@@ -360,6 +362,7 @@ test('Match and Ranked: one primary + one sidearm + knife on the credit ladder; 
     // Even the best lost pistol round (no buys, 4 of 5 killed) stays under rifle + heavy armour
     assert.ok(800 + 4 * 200 + 1900 < 2900 + 1000);
     assert.ok(lost.dead);
+    await endRound();
     // A buy menu opened during the post-round pause shows buying open again in the next buy phase
     await evaluate(() => tacticalDirector.toggleBuyMenu(true));
     await skipPhase();
@@ -420,6 +423,7 @@ test('Match and Ranked: one primary + one sidearm + knife on the credit ladder; 
         game.shield = 0;
         for (let i = 0; i < 6; i++) takeDamage(25, e.mesh.position, { enemy: e });
     });
+    await endRound();
     await skipPhase();
     await frames(3);
     const died = await evaluate(() => [matchMode.round, loadout.primary, loadout.sidearm, game.activeWeapon]);
