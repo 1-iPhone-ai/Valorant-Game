@@ -98122,6 +98122,276 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK STORE =====
+        // V3.0 Ascension: the career save slots. A stored copy is "header JSON\nbody JSON": the header holds the format,
+        // the career schema version, a sequence number, the body's length and FNV-1a checksum and a short summary for the
+        // slot list. A write is validated, staged and read back before it replaces the current copy, and the previous
+        // good copy is kept. A damaged current copy is moved to quarantine (never just deleted) and the previous one is
+        // used. Nothing is written while storage is switched off or during a V27 benchmark. The shape of a career is
+        // checked by the schema that owns it (V30.store.register), before anything becomes live.
+        (function () {
+            const SLOTS = 3, FORMAT = 1, MAGIC = 'ascension', CODE = 'ASC1.';
+            const MAX_BODY = 3 * 1024 * 1024;
+            const PARTS = ['', 'prev', 'staging', 'bad', 'bad2', 'premigration', 'live'];
+            const ACTIVE_KEY = 'valorant_v30_active';
+            const key = (slot, part) => `valorant_v30_career${slot}${part ? '_' + part : ''}`;
+            let schema = { version: 1, validate: () => [], summary: () => ({}), migrations: [] };
+
+            const st = V30.store = { SLOTS, FORMAT, key };
+            st.register = (s) => { schema = Object.assign({ migrations: [], summary: () => ({}) }, s); };
+            st.schema = () => schema;
+
+            const okSlot = (n) => Number.isInteger(n) && n >= 1 && n <= SLOTS;
+            const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+            const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+            const drop = (k) => { try { localStorage.removeItem(k); } catch (e) {} };
+            const blocked = () => {
+                if (typeof V27 !== 'undefined' && V27.bench && V27.bench.active) return 'benchmark';
+                return settingsManager.lsEnabled ? '' : 'storage-off';
+            };
+            st.blocked = blocked;
+            const hex = (s) => V30.hash(s).toString(16).padStart(8, '0');
+            // Keys that could reach an object's prototype never come out of a stored or imported save
+            const safeParse = (s) => JSON.parse(s, (k, v) => {
+                if (k === '__proto__' || k === 'constructor' || k === 'prototype') throw new Error('unsafe key ' + k);
+                return v;
+            });
+
+            function encode(data, seq) {
+                const body = JSON.stringify(data);
+                const header = { m: MAGIC, f: FORMAT, v: data.v, seq, t: Date.now(), len: body.length, sum: hex(body), s: schema.summary(data) };
+                return JSON.stringify(header) + '\n' + body;
+            }
+            // Header and checksum only: enough to know a stored copy is one that was written whole
+            function intact(raw) {
+                if (raw == null) return { ok: false, reason: 'empty', seq: 0 };
+                try {
+                    const nl = raw.indexOf('\n');
+                    if (nl < 0) return { ok: false, reason: 'corrupt', seq: 0 };
+                    const header = safeParse(raw.slice(0, nl));
+                    if (!header || header.m !== MAGIC) return { ok: false, reason: 'corrupt', seq: 0 };
+                    if (header.f > FORMAT || header.v > schema.version) return { ok: false, reason: 'newer', newer: true, seq: header.seq | 0, header };
+                    const body = raw.slice(nl + 1);
+                    if (body.length !== header.len || hex(body) !== header.sum) return { ok: false, reason: 'checksum', seq: 0, header };
+                    return { ok: true, seq: header.seq | 0, header, body };
+                } catch (e) { return { ok: false, reason: 'corrupt', seq: 0 }; }
+            }
+            // Full check: checksum, parse, migrations (on the parsed copy, nothing stored) and the schema
+            function decode(raw) {
+                const i = intact(raw);
+                if (!i.ok) return i;
+                try {
+                    let data = safeParse(i.body);
+                    if (!data || typeof data !== 'object' || Array.isArray(data) || !Number.isInteger(data.v) || data.v < 1) return { ok: false, reason: 'invalid', errors: ['not a save'], seq: 0 };
+                    const from = data.v;
+                    if (from > schema.version) return { ok: false, reason: 'newer', newer: true, seq: i.seq };
+                    while (data.v < schema.version) {
+                        const step = schema.migrations.find((m) => m.from === data.v);
+                        if (!step) return { ok: false, reason: 'invalid', errors: ['no migration from version ' + data.v], seq: 0 };
+                        const next = data.v + 1;
+                        data = step.run(data) || data;
+                        data.v = next;
+                    }
+                    const errors = schema.validate(data);
+                    if (errors.length) return { ok: false, reason: 'invalid', errors: errors.slice(0, 12), seq: 0 };
+                    return { ok: true, data, header: i.header, seq: i.seq, migratedFrom: from < schema.version ? from : 0 };
+                } catch (e) { return { ok: false, reason: 'corrupt', errors: [String(e && e.message || e)], seq: 0 }; }
+            }
+
+            // Keeps the two latest damaged copies; a third pushes out the oldest, and says so
+            function quarantine(slot, raw) {
+                const a = read(key(slot, 'bad'));
+                if (a === raw) return true;
+                if (a != null) {
+                    if (read(key(slot, 'bad2')) != null) console.warn('[V30] slot ' + slot + ': the oldest quarantined copy was dropped');
+                    drop(key(slot, 'bad2'));
+                    if (!write(key(slot, 'bad2'), a)) return false;
+                }
+                return write(key(slot, 'bad'), raw);
+            }
+
+            st.peek = (slot) => {
+                if (!okSlot(slot)) return null;
+                const i = intact(read(key(slot)));
+                return i.ok ? i.header : null;
+            };
+
+            const listCache = new Map();
+            st.list = () => {
+                const out = [];
+                for (let slot = 1; slot <= SLOTS; slot++) {
+                    const raw = read(key(slot)), prevRaw = read(key(slot, 'prev'));
+                    const quarantined = read(key(slot, 'bad')) != null;
+                    if (raw == null && prevRaw == null) { out.push({ slot, empty: true, quarantined }); continue; }
+                    let hit = listCache.get(slot);
+                    if (!hit || hit.raw !== raw) { const d = decode(raw); hit = { raw, ok: d.ok, reason: d.reason, header: d.header }; listCache.set(slot, hit); }
+                    if (hit.ok) out.push({ slot, empty: false, ok: true, summary: hit.header.s, savedAt: hit.header.t, bytes: raw.length, quarantined });
+                    else {
+                        const p = decode(prevRaw);
+                        out.push({ slot, empty: false, ok: false, reason: hit.reason, recoverable: p.ok, summary: p.ok ? p.header.s : null, savedAt: p.ok ? p.header.t : null, quarantined });
+                    }
+                }
+                return out;
+            };
+
+            // { ok, data, seq, recovered: null | 'previous' | 'staging', migratedFrom, quarantined, reason, errors }
+            st.load = (slot) => {
+                if (!okSlot(slot)) return { ok: false, reason: 'bad-slot' };
+                const curRaw = read(key(slot)), stageRaw = read(key(slot, 'staging')), prevRaw = read(key(slot, 'prev'));
+                const writable = !blocked();
+                const cur = decode(curRaw);
+                if (cur.newer) return { ok: false, reason: 'newer' };
+                const stage = stageRaw != null ? decode(stageRaw) : null;
+                // A staged write that was verified but never promoted (the page closed) is the newest good copy
+                if (stage && stage.ok && (!cur.ok || stage.seq > cur.seq)) {
+                    if (writable) {
+                        if (cur.ok) write(key(slot, 'prev'), curRaw);
+                        if (cur.ok || curRaw == null || quarantine(slot, curRaw)) {
+                            if (write(key(slot), stageRaw)) drop(key(slot, 'staging'));
+                        }
+                    }
+                    return finish(slot, stage, stageRaw, { recovered: 'staging' });
+                }
+                if (cur.ok) {
+                    if (stageRaw != null && writable) drop(key(slot, 'staging'));
+                    return finish(slot, cur, curRaw, { recovered: null });
+                }
+                if (curRaw == null && prevRaw == null) return { ok: false, reason: 'empty' };
+                const prev = decode(prevRaw);
+                let quarantined = false;
+                if (curRaw != null && writable) quarantined = quarantine(slot, curRaw);
+                if (prev.ok) {
+                    if (writable && (curRaw == null || quarantined)) write(key(slot), prevRaw);
+                    return finish(slot, prev, prevRaw, { recovered: 'previous', quarantined, reason: cur.reason, errors: cur.errors });
+                }
+                if (prevRaw != null && writable && !prev.newer && quarantine(slot, prevRaw)) { drop(key(slot, 'prev')); quarantined = true; }
+                if (curRaw != null && quarantined) drop(key(slot));
+                return { ok: false, reason: curRaw != null ? 'corrupt' : 'empty', quarantined, errors: cur.errors };
+            };
+            function finish(slot, d, raw, extra) {
+                const res = Object.assign({ ok: true, data: d.data, seq: d.seq, migratedFrom: d.migratedFrom || 0, quarantined: false }, extra);
+                if (d.migratedFrom && !blocked()) {   // back up the old copy before the migrated one replaces it
+                    if (write(key(slot, 'premigration'), raw)) {
+                        const r = st.save(slot, d.data);
+                        if (r.ok) res.seq = r.seq;
+                        else res.saveReason = r.reason;
+                    } else res.saveReason = 'quota';
+                }
+                return res;
+            }
+
+            // opts.baseSeq: the sequence the caller's data came from; a newer stored copy is a conflict, not overwritten
+            st.save = (slot, data, opts) => {
+                if (!okSlot(slot)) return { ok: false, reason: 'bad-slot' };
+                const why = blocked();
+                if (why) return { ok: false, reason: why };
+                let errors;
+                try { errors = schema.validate(data); } catch (e) { errors = [String(e && e.message || e)]; }
+                if (errors.length) return { ok: false, reason: 'invalid', errors: errors.slice(0, 12) };
+                const curRaw = read(key(slot));
+                const cur = intact(curRaw);
+                if (cur.newer) return { ok: false, reason: 'newer' };
+                if (opts && opts.baseSeq != null && cur.ok && cur.seq > opts.baseSeq) return { ok: false, reason: 'conflict', seq: cur.seq };
+                const seq = Math.max(cur.seq || 0, intact(read(key(slot, 'prev'))).seq || 0, intact(read(key(slot, 'staging'))).seq || 0, (opts && opts.baseSeq) || 0) + 1;
+                let raw;
+                try { raw = encode(data, seq); } catch (e) { return { ok: false, reason: 'invalid', errors: [String(e && e.message || e)] }; }
+                if (raw.length > MAX_BODY) return { ok: false, reason: 'too-large' };
+                const staging = key(slot, 'staging');
+                const fail = (reason) => { drop(staging); return { ok: false, reason }; };
+                drop(staging);
+                if (!write(staging, raw)) return fail('quota');
+                if (read(staging) !== raw) return fail('verify');
+                if (cur.ok) { if (!write(key(slot, 'prev'), curRaw)) return fail('quota'); }
+                else if (curRaw != null && !quarantine(slot, curRaw)) return fail('quota');   // never overwrite a damaged copy unsaved
+                if (!write(key(slot), raw)) return fail('quota');
+                if (read(key(slot)) !== raw) {
+                    const p = read(key(slot, 'prev'));
+                    if (p != null) write(key(slot), p);
+                    return fail('verify');
+                }
+                drop(staging);
+                listCache.delete(slot);
+                return { ok: true, seq, bytes: raw.length };
+            };
+
+            st.remove = (slot) => {
+                if (!okSlot(slot)) return { ok: false, reason: 'bad-slot' };
+                const why = blocked();
+                if (why === 'benchmark') return { ok: false, reason: why };
+                for (const p of PARTS) drop(key(slot, p));
+                listCache.delete(slot);
+                if (st.activeSlot() === slot) st.setActive(0);
+                V30.emit('store.changed', { slot, why: 'remove' });
+                return { ok: true };
+            };
+
+            // ---- Export and import: a text code of one stored copy, validated in full before it is written ----------
+            const toB64 = (s) => {
+                const bytes = new TextEncoder().encode(s);
+                let bin = '';
+                for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+                return btoa(bin);
+            };
+            const fromB64 = (s) => {
+                const bin = atob(s), bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            };
+            st.exportCode = (slot) => {
+                if (!okSlot(slot)) return { ok: false, reason: 'bad-slot' };
+                for (const part of ['', 'prev']) {
+                    const raw = read(key(slot, part));
+                    if (raw != null && decode(raw).ok) return { ok: true, code: CODE + toB64(raw), recovered: part === 'prev' };
+                }
+                return { ok: false, reason: 'empty' };
+            };
+            st.importCode = (slot, code) => {
+                if (!okSlot(slot)) return { ok: false, reason: 'bad-slot' };
+                const why = blocked();
+                if (why) return { ok: false, reason: why };
+                const text = String(code == null ? '' : code).replace(/\s+/g, '');
+                if (text.indexOf(CODE) !== 0) return { ok: false, reason: 'not-a-code' };
+                if (text.length > MAX_BODY * 2) return { ok: false, reason: 'too-large' };
+                let raw;
+                try { raw = fromB64(text.slice(CODE.length)); } catch (e) { return { ok: false, reason: 'damaged' }; }
+                const d = decode(raw);
+                if (!d.ok) return { ok: false, reason: d.reason === 'empty' ? 'damaged' : d.reason, errors: d.errors };
+                const r = st.save(slot, d.data);
+                if (!r.ok) return r;
+                drop(key(slot, 'live'));   // a checkpoint of the replaced career must not resume the imported one
+                V30.emit('store.changed', { slot, why: 'import' });
+                return { ok: true, seq: r.seq, summary: schema.summary(d.data) };
+            };
+
+            // ---- The small in-match checkpoint beside a slot (checksummed; a damaged one is simply ignored) ---------
+            st.saveLive = (slot, obj) => {
+                if (!okSlot(slot) || blocked()) return false;
+                const body = JSON.stringify(obj);
+                return write(key(slot, 'live'), hex(body) + '\n' + body);
+            };
+            st.loadLive = (slot) => {
+                if (!okSlot(slot)) return null;
+                const raw = read(key(slot, 'live'));
+                if (raw == null) return null;
+                const nl = raw.indexOf('\n'), body = raw.slice(nl + 1);
+                if (nl < 0 || hex(body) !== raw.slice(0, nl)) return null;
+                try { return safeParse(body); } catch (e) { return null; }
+            };
+            st.clearLive = (slot) => { if (okSlot(slot) && !(typeof V27 !== 'undefined' && V27.bench && V27.bench.active)) drop(key(slot, 'live')); };
+
+            st.activeSlot = () => { const n = +read(ACTIVE_KEY); return okSlot(n) ? n : 0; };
+            st.setActive = (slot) => {
+                if (blocked() === 'benchmark') return;
+                if (!slot) drop(ACTIVE_KEY); else if (!blocked()) write(ACTIVE_KEY, String(slot));
+            };
+
+            // "Erase saved data" removes every career slot with the rest of the saved data
+            V30.on('wipeStorage', () => {
+                for (let slot = 1; slot <= SLOTS; slot++) for (const p of PARTS) drop(key(slot, p));
+                drop(ACTIVE_KEY);
+                listCache.clear();
+                V30.emit('store.changed', { slot: 0, why: 'wipe' });
+            });
+        })();
         // ===== END V3.0 BLOCK STORE =====
 
 
