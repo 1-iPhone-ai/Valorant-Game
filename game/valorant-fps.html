@@ -93665,9 +93665,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function getCtx() {
                 if (masterGainVal() <= 0) { telemetry.silentSkips++; return null; }
                 if (typeof soundFX === 'undefined' || soundFX.muted) return null;
-                // No context of its own before a click or key press (the weapon drawn at boot made one)
-                if (!soundFX.ctx && navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
-                if (!soundFX.ctx) try { soundFX.init(); } catch (e) { return null; }
+                // These add-on sounds never make the context (the weapon drawn at boot did): the first gesture or game sound does
                 const ctx = soundFX.ctx;
                 if (!ctx || ctx.state === 'suspended') return null;
                 return ctx;
