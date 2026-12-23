@@ -5,6 +5,8 @@
 //   {t, type: 'look', dx, dy}                  mouse counts
 //   {t, type: 'stick', mx, my, lx, ly}         sticks in [-1, 1], already shaped (see shapeStick)
 //   {t, type: 'reset'}                         focus lost, pause, disconnect: release everything
+// `t` decides which tick an event belongs to. Polled devices also pass `ms`, the time the state
+// was read, which is what a press reports as its input time.
 //
 // command(tick, endMs) consumes the events up to the tick's end, in timestamp order, so events
 // keep their order within a tick and a press records the aim it was made with. Presses older
@@ -16,7 +18,8 @@ import { TICK_TOLERANCE_MS } from './clock.js';
 export const ACTIONS = ['forward', 'back', 'left', 'right', 'jump', 'crouch', 'walk', 'fire', 'ads', 'reload'];
 export const BIT = Object.freeze(Object.fromEntries(ACTIONS.map((a, i) => [a, 1 << i])));
 
-export const STALE_PRESS_MS = 120;
+// long enough to keep a tap made during a short hitch, short enough that a stall replays nothing
+export const STALE_PRESS_MS = 200;
 export const PITCH_LIMIT = 89 * Math.PI / 180;
 const MAX_STICK_STEP_MS = 100;
 
@@ -129,7 +132,7 @@ export class InputPipeline {
                 sources.add(e.source || 'default');
                 if (!wasHeld && endMs - e.t <= STALE_PRESS_MS) {
                     pressed |= BIT[e.action];
-                    if (e.action === 'fire' && !fire) fire = { yaw: state.yaw, pitch: state.pitch, ms: e.t };
+                    if (e.action === 'fire' && !fire) fire = { yaw: state.yaw, pitch: state.pitch, ms: e.ms ?? e.t };
                 }
             } else if (e.type === 'up') {
                 const sources = this.held.get(e.action);

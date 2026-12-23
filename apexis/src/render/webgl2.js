@@ -17,6 +17,7 @@ export class WebGL2Device {
         this.canvas = canvas;
         this.gl = gl;
         this.resources = new Set();
+        this.bindGroups = new Set();
         this.nextId = 1;
         this.lost = false;
         this.lostListeners = [];
@@ -208,10 +209,17 @@ export class WebGL2Device {
     createBindGroup(pipeline, { uniforms = [], textures = [] }) {
         this.stats.bindGroups++;
         const device = this;
-        return {
+        const group = {
             uniforms, textures, destroyed: false,
-            destroy() { if (!this.destroyed) { this.destroyed = true; device.stats.bindGroups--; } },
+            destroy() {
+                if (this.destroyed) return;
+                this.destroyed = true;
+                device.stats.bindGroups--;
+                device.bindGroups.delete(this);
+            },
         };
+        this.bindGroups.add(group);
+        return group;
     }
 
     resize(width, height) {
@@ -233,6 +241,7 @@ export class WebGL2Device {
     destroy() {
         this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
         this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+        for (const g of [...this.bindGroups]) g.destroy();
         for (const r of [...this.resources]) r.destroy();
     }
 

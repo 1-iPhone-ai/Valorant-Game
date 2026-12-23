@@ -139,7 +139,10 @@ export function writeBuild(options = {}) {
     const out = path.resolve(options.out || DEFAULT_OUT);
     const result = buildPage(options);
     fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, result.html);
+    // swap the file in whole, so a browser or test reading it never sees half a build
+    const partial = `${out}.${process.pid}.tmp`;
+    fs.writeFileSync(partial, result.html);
+    fs.renameSync(partial, out);
     return { out, bytes: Buffer.byteLength(result.html), ...result };
 }
 

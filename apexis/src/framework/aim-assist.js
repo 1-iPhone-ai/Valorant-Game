@@ -4,7 +4,7 @@
 
 import { wrapAngle, anglesFromDirection, clamp, DEG } from '../core/math.js';
 
-const WINDOW = 3.5 * DEG; // margin around the target's silhouette
+const MARGIN = 3.5 * DEG; // around the target silhouette
 const MAX_FOLLOW = 1.2 * DEG; // per tick
 
 export class AimAssist {
@@ -24,8 +24,8 @@ export class AimAssist {
             if (distance < 0.5 || distance > 60) continue;
             const angles = anglesFromDirection({ x: dx, y: dy, z: dz });
             const offset = Math.hypot(wrapAngle(angles.yaw - yaw) * Math.cos(pitch), angles.pitch - pitch);
-            const window = Math.atan2(target.radius, distance) + WINDOW;
-            if (offset > window || (best && offset >= best.offset) || !visible(target)) continue;
+            const reach = Math.atan2(target.radius, distance) + MARGIN;
+            if (offset > reach || (best && offset >= best.offset) || !visible(target)) continue;
             best = { id: target.id, offset, angles };
         }
         if (!best) {

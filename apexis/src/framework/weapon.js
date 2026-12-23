@@ -151,7 +151,9 @@ function fire(def, w, ctx, dt) {
     w.ammo -= 1;
     w.shots += 1;
     const interval = def.fireInterval;
-    w.nextShotTime = ctx.time - w.nextShotTime < dt + 1e-6 ? w.nextShotTime + interval : ctx.time + interval;
+    // a shot due between ticks keeps its place on the schedule; anything later starts a new one
+    const onSchedule = w.shots > 1 && ctx.time - w.nextShotTime < dt + 1e-6;
+    w.nextShotTime = onSchedule ? w.nextShotTime + interval : ctx.time + interval;
     w.lastShotTime = ctx.time;
     return shot;
 }

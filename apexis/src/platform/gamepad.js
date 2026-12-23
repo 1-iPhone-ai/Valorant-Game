@@ -1,5 +1,7 @@
 // Gamepads through the standard Gamepad API (DualSense, Xbox and others with the standard
-// mapping). Polled once per frame: button edges and stick positions become input events.
+// mapping). Polled once per frame: button edges and stick positions become input events. Each
+// carries `t`, the start of the time about to be simulated, so the frame that reads a press also
+// simulates it, and `ms`, the time it was read.
 
 import { shapeStick } from '../core/input.js';
 
@@ -32,10 +34,12 @@ export class Gamepads {
         this.getButtons = getButtons;
         this.getPadSettings = getPadSettings;
         this.h = handlers;
-        this.pads = new Map(); // index -> {pressed: Set, blocked: Set, stick: string}
+        this.pads = new Map(); // index -> {pressed: Set, blocked: Set, stick: string, stickHeld}
+        this.known = new Set(); // ids that have been connected before
         this.active = null; // {index, id, family, mapping}
         this.nav = { direction: null, next: 0 };
         this.connectedCount = 0;
+        this.stamp = null; // `t` for the events of the current poll
 
         scope.listen(win, 'gamepadconnected', (e) => this.h.onActivity('gamepad-connected', e.gamepad.id));
         scope.listen(win, 'gamepaddisconnected', (e) => this.drop(e.gamepad.index));
@@ -52,8 +56,10 @@ export class Gamepads {
         if (!state) return;
         const now = this.win.performance.now();
         for (const button of state.pressed) this.release(index, button, now);
-        this.h.emit({ t: now, type: 'stick', mx: 0, my: 0, lx: 0, ly: 0 });
+        this.emit({ type: 'stick', mx: 0, my: 0, lx: 0, ly: 0 }, now);
         this.pads.delete(index);
+        this.nav.direction = null;
+        this.nav.stick = null;
         if (this.active && this.active.index === index) {
             this.active = null;
             this.h.onDisconnect();
@@ -62,23 +68,38 @@ export class Gamepads {
 
     release(index, button, now) {
         const action = this.getButtons().get(button);
-        if (action) this.h.emit({ t: now, type: 'up', action, source: `pad:${index}:${button}` });
+        if (action) this.emit({ type: 'up', action, source: `pad:${index}:${button}` }, now);
+    }
+
+    emit(event, now) {
+        this.h.emit({ t: this.stamp ?? now, ms: now, ...event });
     }
 
     /** Buttons held now must be released before they act again (after pause, restart, focus loss). */
     rearm() {
         for (const pad of this.read()) {
             const state = this.stateFor(pad);
-            state.blocked = new Set(pad.buttons.map((b, i) => (this.isDown(b, false) ? i : -1)).filter((i) => i >= 0));
+            state.blocked = this.held(pad);
             state.pressed = new Set();
             state.stick = '';
         }
     }
 
+    held(pad) {
+        return new Set(pad.buttons.map((b, i) => (this.isDown(b, false) ? i : -1)).filter((i) => i >= 0));
+    }
+
+    /**
+     * A pad that reconnects, or appears during play, may arrive with a trigger or stick already
+     * held. Those count only after being released. A first connection from a menu does not
+     * wait: the browser reveals a pad on its first button press, and that press should work.
+     */
     stateFor(pad) {
         let state = this.pads.get(pad.index);
         if (!state) {
-            state = { pressed: new Set(), blocked: new Set(), stick: '' };
+            const wait = this.known.has(pad.id) || this.h.isPlaying();
+            state = { pressed: new Set(), blocked: wait ? this.held(pad) : new Set(), stick: '', stickHeld: wait };
+            this.known.add(pad.id);
             this.pads.set(pad.index, state);
         }
         return state;
@@ -90,13 +111,16 @@ export class Gamepads {
         return wasDown ? value > RELEASE : value > PRESS;
     }
 
-    poll(now) {
+    /** `stamp` is the event time to use (see core/clock.js, inputStamp). */
+    poll(now, stamp = now) {
+        this.stamp = stamp;
         const pads = this.read();
         this.connectedCount = pads.length;
         const seen = new Set(pads.map((p) => p.index));
         for (const index of [...this.pads.keys()]) if (!seen.has(index)) this.drop(index);
         for (const pad of pads) this.pollPad(pad, now);
         this.pollMenuRepeat(now);
+        this.stamp = null;
     }
 
     pollPad(pad, now) {
@@ -129,13 +153,17 @@ export class Gamepads {
         });
 
         const axis = (i) => (Number.isFinite(pad.axes[i]) ? pad.axes[i] : 0);
-        const move = shapeStick(axis(0), axis(1), { inner: settings.moveDeadzone, outer: settings.outerDeadzone });
-        const look = shapeStick(axis(2), axis(3), { inner: settings.lookDeadzone, outer: settings.outerDeadzone, exponent: settings.lookCurve });
+        let move = shapeStick(axis(0), axis(1), { inner: settings.moveDeadzone, outer: settings.outerDeadzone });
+        let look = shapeStick(axis(2), axis(3), { inner: settings.lookDeadzone, outer: settings.outerDeadzone, exponent: settings.lookCurve });
+        if (state.stickHeld) {
+            if (move.x || move.y || look.x || look.y) move = look = { x: 0, y: 0 };
+            else state.stickHeld = false;
+        }
         const key = [move.x, move.y, look.x, look.y].map((v) => v.toFixed(3)).join(',');
         if (key !== '0.000,0.000,0.000,0.000') activity();
         if (this.h.isPlaying()) {
             if (key !== state.stick || look.x || look.y) {
-                this.h.emit({ t: now, type: 'stick', mx: move.x, my: move.y, lx: look.x, ly: look.y });
+                this.emit({ type: 'stick', mx: move.x, my: move.y, lx: look.x, ly: look.y }, now);
             }
             state.stick = key;
         } else {
@@ -158,7 +186,7 @@ export class Gamepads {
         if (this.h.isPlaying()) {
             if (action === 'pause') return this.h.onAction('pause');
             if (action === 'inspect') return this.h.onAction('inspect');
-            if (action) this.h.emit({ t: now, type: 'down', action, source: `pad:${pad.index}:${i}` });
+            if (action) this.emit({ type: 'down', action, source: `pad:${pad.index}:${i}` }, now);
             return;
         }
         // menus: d-pad or stick to move, cross/A to choose, circle/B back, options to resume

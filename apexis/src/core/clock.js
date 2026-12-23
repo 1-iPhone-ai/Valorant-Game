@@ -55,6 +55,15 @@ export class FixedClock {
         return ticks;
     }
 
+    /**
+     * Timestamp for input that is polled rather than delivered as an event (a gamepad's state):
+     * the start of the time the next advance(nowMs) will simulate, so its ticks all see it.
+     */
+    inputStamp(nowMs) {
+        if (this.lastMs === null || this.paused) return nowMs;
+        return Math.max(this.lastMs - this.accMs, nowMs - this.maxStepsPerFrame * this.dtMs);
+    }
+
     /** Fraction of the way from the last tick to the next, for interpolation. */
     get alpha() { return Math.min(1, Math.max(0, this.accMs / this.dtMs)); }
 

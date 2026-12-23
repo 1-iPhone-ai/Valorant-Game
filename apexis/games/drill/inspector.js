@@ -43,10 +43,12 @@ export function describeShot(record, { world, config }) {
     const title = `Shot ${record.serial} · tick ${record.tick} · ${record.time.toFixed(2)} s`;
     const rows = [];
     const r = record.readiness;
-    const sinceInput = (ms) => `${(ms - record.inputMs).toFixed(1)} ms after the ${record.source === 'press' ? 'trigger press' : 'tick (held trigger)'}`;
+    // a held trigger has no new input, so its times count from the end of its tick
+    const since = (ms) => (ms === undefined ? 'not yet'
+        : `${Math.max(0, ms - record.inputMs).toFixed(1)} ms after the ${record.source === 'press' ? 'press was read' : 'tick ended'}`);
     rows.push(['Input', record.source === 'press' ? 'trigger press' : 'trigger held (automatic fire)']);
-    rows.push(['Simulated', sinceInput(record.tickEndMs)]);
-    rows.push(['Frame submitted', record.submitMs ? sinceInput(record.submitMs) : 'not yet']);
+    rows.push(['Simulated', `tick ${record.tick}, ${since(record.processedMs)}`]);
+    rows.push(['Frame submitted', since(record.submitMs)]);
     rows.push(['Display latency', 'not measured: needs a camera or photodiode']);
     rows.push(['Weapon', `${r.ammo}/${record.magazine} rounds · ${r.reloading ? 'reloading' : r.cooldownMs ? `cooling down ${r.cooldownMs} ms` : 'ready'} · ADS ${Math.round(r.ads * 100)}%`]);
 

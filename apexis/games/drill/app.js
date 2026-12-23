@@ -85,7 +85,7 @@ export class App {
                 isPlaying: () => this.state === 'playing',
                 onActivity: () => this.setDeviceKind('keyboard'),
                 onLockChange: (locked) => { if (!locked && this.state === 'playing') this.pause('the mouse was released'); },
-                onLockError: () => this.hud.showToast('Click the view to capture the mouse'),
+                onLockError: () => { if (this.deviceKind === 'keyboard') this.hud.showToast('Click the view to capture the mouse'); },
                 onCapture: (code) => this.capture('keys', code),
             },
         });
@@ -232,8 +232,7 @@ export class App {
         this.replay = null;
         this.setState('playing');
         this.audio.unlock();
-        this.keyboard.requestLock(fromClick);
-        this.canvas.focus({ preventScroll: true });
+        this.captureMouse(fromClick);
         this.hud.showBanner('Take them down', 1.4);
     }
 
@@ -253,7 +252,12 @@ export class App {
         this.setState('playing');
         this.clock.resume(this.now());
         this.audio.resume();
-        this.keyboard.requestLock(fromClick);
+        this.captureMouse(fromClick);
+    }
+
+    captureMouse(fromClick) {
+        // a controller player needs no mouse, and the browser would refuse a pad press anyway
+        if (this.deviceKind === 'keyboard') this.keyboard.requestLock(fromClick);
         this.canvas.focus({ preventScroll: true });
     }
 
@@ -432,7 +436,7 @@ export class App {
         const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
         this.lastFrame = now;
         this.frames++;
-        this.gamepads.poll(now);
+        this.gamepads.poll(now, this.clock.inputStamp(now));
         this.resize();
         if (this.state === 'playing') this.stepDrill(now, dt);
         else if (this.state === 'replay') this.stepReplay(now, dt);
@@ -470,6 +474,7 @@ export class App {
             this.updateAssist();
             const command = this.input.command(tick.tick, tick.endMs);
             this.sim.step(command);
+            this.markProcessed(this.sim);
             this.recorder.record(command, this.sim);
             this.presentation.afterTick(this.sim);
         }
@@ -545,7 +550,12 @@ export class App {
         this.markSubmitted(sim);
     }
 
-    /** Application timing only: when the first frame containing each shot was handed to the GPU. */
+    /** Application timing only: when each shot was simulated, and when its frame was submitted. */
+    markProcessed(sim) {
+        const last = sim.shotLog[sim.shotLog.length - 1];
+        if (last && last.processedMs === undefined) last.processedMs = this.now();
+    }
+
     markSubmitted(sim) {
         const log = sim.shotLog;
         const now = this.now();
@@ -639,7 +649,7 @@ export class App {
                 lastShot: last ? {
                     serial: last.serial, result: last.result, damage: last.damage, first: last.first && { ...last.first },
                     refused: last.readiness.refused, blocked: last.blocked, source: last.source,
-                    inputMs: last.inputMs, tickEndMs: last.tickEndMs, submitMs: last.submitMs,
+                    inputMs: last.inputMs, tickEndMs: last.tickEndMs, processedMs: last.processedMs, submitMs: last.submitMs,
                 } : null,
             },
             recording: this.recorder ? this.recorder.length : 0,
