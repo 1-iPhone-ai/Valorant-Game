@@ -108,3 +108,20 @@ test('Enhanced Animations: the setting says what is on, and choosing Off survive
     assert.deepEqual(await read(), [false, 'off', 'off']);
     assert.deepEqual(errors, []);
 });
+
+// Playwright's own evaluate counts as a user gesture, so the browser's flag is stood in for here (audio-pad.test.js
+// checks the same with the real one, driving the page without a gesture)
+function fakeActivation() {
+    window.__contexts = 0;
+    Object.defineProperty(Navigator.prototype, 'userActivation', { get: () => ({ hasBeenActive: window.__active === true, isActive: false }) });
+    const C = window.AudioContext;
+    window.AudioContext = class extends C { constructor(...a) { super(...a); window.__contexts++; } };
+}
+
+test('no AudioContext is made before the first click or key press', async () => {
+    const { page, errors, evaluate } = await boot({ file: FILE, menu: true, initScript: fakeActivation });
+    assert.equal(await evaluate(() => window.__contexts), 0, 'at boot');
+    await evaluate(() => { window.__active = true; switchWeapon('pistol'); });
+    await page.waitForFunction(() => window.__contexts === 1 && !!soundFX.ctx, null, { timeout: 30000 });
+    assert.deepEqual(errors, []);
+});
