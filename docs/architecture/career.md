@@ -1,0 +1,103 @@
+# Ascension career services (STORE, WORLD, CAREER)
+
+The services behind the career, for HQ and the other V3.0 modules. None of them builds a career screen. The blocks are
+in `game/valorant-fps.html`; the tests are `tests/ascension-career.test.js`.
+
+## Using them
+
+- Screens call `V30.career.*` and re-read after every `career.changed`. Objects returned by the read models are fresh
+  copies or must be treated as read-only.
+- `V30.career.active()` is the live career object. Its identity is stable, but every change replaces its nested
+  objects, so never keep a reference to `career.world`, `career.ext.x` and so on across a change.
+- Change the career only through the actions below, or through `mutate(fn, reason)`.
+- Player and team names can come from an imported save code or from the user: escape them with `V30.esc` in HTML.
+
+## Events
+
+| Event | Payload | When |
+|---|---|---|
+| `career.loaded` | `{ career, slot, recovered: null\|'previous'\|'staging', quarantined }` | a slot was loaded or a career created |
+| `career.changed` | `{ career (null after unload), reason, saved, saveReason }` | after every change |
+| `career.result` | `{ career, fixtureId, result }` | a fixture's consequences were applied |
+| `store.changed` | `{ slot (0 = all), why: 'remove'\|'import'\|'wipe' }` | a slot changed outside the career |
+
+The `matchResult` payload's `out.career` holds `{ ok, saved, saveReason, result }` for a career match.
+
+## V30.career
+
+Actions return `{ ok, reason?, saved?, saveReason? }`. `saved: false` means the change is live but not stored
+(`saveReason` `quota`, `storage-off`, `benchmark`, `conflict`): tell the player.
+
+| Call | Notes and refusal reasons |
+|---|---|
+| `create(opts)` -> `{ ok, career, saved, reason }` | `opts`: `slot` 1-3, `overwrite`, `name`, `role`, `agent`, `region` (`north`, `sun`, `coast`, `verd`), `path` (`player`, `coach`), `difficulty` (`rookie`, `pro`, `elite`), `format` (`short`, `competitive`), `seed`, `org {name, tag, color, accent, emblem}` (coach path). Reasons: `bad-slot`, `occupied`, `live`, `invalid` |
+| `load(slot)` -> `{ ok, recovered, quarantined, reason }` | reasons `empty`, `corrupt`, `newer`, `bad-slot`, `live`. The last used slot loads at boot |
+| `unload()` | leaving a live fixture first |
+| `active()`, `slot()`, `summary()` | `summary()`: name, role, agent, region, path, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, wages, tally, totals |
+| `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }` |
+| `nextFixture()` | `null`, or `{ id, season, week, stage, stageName, region, map, format, formatLabel, winTarget, home, myTeam, opponent, lineup[], opposition[], playing, trial, blocked: null\|'decide', resume: null\|{round, us, them, decided}, notes[] }` |
+| `playFixture()` | works from the main menu and from a pause menu mid-other-match (that match is left first). `{ ok, fixtureId, spectator, resumedFrom }`, or `{ ok, applied: true, result }` when a finished but unsaved result is applied. Reasons: `no-career`, `live`, `loading`, `benchmark`, `no-fixture`, `decide`, `lineup`, `launch` |
+| `simulateFixture()` | bench, manager or spectator fixtures only. Reasons: `no-fixture`, `decide`, `live`, `you-are-playing` |
+| `advance()` | time without a match of yours: missed playoffs, offseason, free agency. Reasons: `fixture-due`, `decide`, `retired`, `live` |
+| `liveFixture()` | `null`, `{ fixtureId, inMatch: true, round, us, them, resumedFrom }`, or `{ fixtureId, inMatch: false, resumable: true, round, us, them, decided }` |
+| `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial }` |
+| `requestTransfer()` (`not-now`), `retire()`, `setAgent(id)`, `setFormat(f)` | |
+| `train(skill)` | player path, `TRAIN_COST` (1500 MK), once a week. Reasons `unknown-skill`, `once-a-week`, `money` |
+| `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
+| `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), fee, wage, teamId }`; the estimate error shrinks with level |
+| `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region |
+| `news(n)`, `rivals()`, `rivalMemory(teamId)`, `relations()`, `history()`, `seasons()`, `milestones()`, `trophies()`, `hallOfFame()` | |
+| `money(n)`, `CURRENCY`, `FORMATS`, `TRAIN_COST`, `SCOUT_COST`, `signingFee(player)` | |
+| `mutate(fn, reason)` | `fn(draft)` edits a copy; return `{ refused: 'why' }` to cancel. Validated, swapped in, saved |
+| `commit(reason)` | save after a direct change to `active()` |
+| `validate(career)` -> `string[]` | |
+| `registerData(key, { create(career), validate(data) })`, `data(key)` | module data kept at `career.ext[key]` (at most 24 keys, 200 KB each). `validate` returns `false` or a non-empty list to have the data recreated |
+
+`rivalMemory(teamId)`: `{ name, tag, met, w, l, rw, rl, sites {A,B,C} (your plants), seen {A,B,C} (what their
+defenders observed), fast, slow, heat, last }`. Only what their side saw goes in.
+
+Career statuses: `unsigned` (trial offers), `trial` (two auditions), `deciding` (contract offers block the next
+fixture), `active`, `offseason`, `retired`.
+
+## Rules the results follow
+
+- One fixture, one result: keyed by the fixture id (`career.applied`), from `matchResult`, a forfeit or a simulation.
+- Leaving a fixture after a round has been played is a forfeit; before that, nothing happens.
+- A closed page resumes at the start of the next round from the checkpoint beside the slot (scores, loss streaks,
+  money, kept guns, stats, call and trade facts). Positions and the round in progress are not kept. If the deciding
+  round had already been played, the result is recorded when the career loads.
+- Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards.
+- Currency is fictional (MK) and only exists inside the career.
+
+## V30.store
+
+Three slots in localStorage: `key(slot, part)` with parts `''`, `prev`, `staging`, `bad`, `bad2`, `premigration`,
+`live`. A copy is a header line (format, schema version, sequence, length, FNV-1a checksum, summary) and the JSON body.
+
+`register({ version, validate, summary, migrations: [{ from, run }] })`, `schema()`, `blocked()`,
+`peek(slot)`, `list()`, `load(slot)`, `save(slot, data, { baseSeq })`, `remove(slot)`,
+`exportCode(slot)`, `importCode(slot, code)`, `saveLive / loadLive / clearLive(slot)`, `activeSlot()`,
+`setActive(slot)`.
+
+`list()` -> `{ slot, empty, ok, summary, savedAt, bytes, quarantined, reason, recoverable }`.
+Import refusals: `not-a-code`, `too-large`, `damaged`, `checksum`, `corrupt`, `invalid` (with `errors`), `newer`,
+`storage-off`, `benchmark`, `quota`.
+
+`remove` drops every copy of a slot (ask the player first). Nothing is written while storage is switched off or a
+V27 benchmark runs. "Erase saved data" removes all slots.
+
+To change the career shape: raise `SCHEMA` in the CAREER block and add a migration; the old copy is kept in
+`premigration` before the upgraded one is saved.
+
+## V30.world
+
+Pure data, no DOM, deterministic from `world.seed`. `create({ seed, difficulty, org })`, `standings(world, region)`,
+`simFixture`, `playWeek` (one week at most), `endWeek`, `offseason`, `simulateSeasons(world, n)`, `validate(world, errs)`,
+`toMatchPlayer(player)` (the V26 player shape), `teamOf`, `playerOf`, `teamStrength`, `wage`, `freeAgents`.
+
+A season: ten league weeks (double round robin in each of four regions of six), regional semi-finals and finals
+(weeks 11-12), an eight-team international cup (weeks 13-15), then the offseason. Compact stored records: team
+`{ id, tag, name, color, accent, emblem, region, strat, favMaps, st[5], bn[<=3], chem, tg, titles, intl, user? }`,
+player `{ id, n, ic, role, ag, ag2, fm, sk[14], pe[11], mmr, rd, fo, age, pot, tid, s[8], c[8], ti, it, born, human? }`
+(`sk`, `pe`, `fo`, `pot` in thousandths; `s` and `c` are season and career stats in `V30.world.STATS` order), fixture
+`{ id, s, w, st, r, a, b, map, done, sa, sb, mvp }`.

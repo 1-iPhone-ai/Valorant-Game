@@ -3920,6 +3920,21 @@
 
 
         /* ===== V3.0 CSS CAREER ===== */
+        .v30-cr-brief { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); z-index: 40; pointer-events: none; display: flex; flex-direction: column; gap: 3px; max-width: min(620px, 92vw); padding: 10px 18px; background: rgba(8, 12, 20, 0.86); border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 6px; color: #e2e8f0; font: 600 13px/1.35 system-ui, sans-serif; text-align: center; animation: v30CrBrief 0.35s ease-out; }
+        .v30-cr-brief b { color: #ffd166; letter-spacing: 0.08em; font-size: 14px; }
+        .v30-cr-brief i { font-style: normal; color: #94a3b8; font-size: 12px; }
+        @keyframes v30CrBrief { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } to { opacity: 1; transform: translateX(-50%); } }
+        .v30-cr-result { pointer-events: auto; margin: 10px 0; padding: 8px 12px; border: 1px solid rgba(255, 209, 102, 0.35); border-radius: 6px; text-align: left; font-size: 12px; max-height: 22vh; overflow-y: auto; }
+        /* The result screen sits in the HUD layer, which takes no pointer input: the career's button asks for it */
+        .match-result-actions #v30-career-continue { pointer-events: auto; background: #b45309; }
+        /* With the career panel the card can be taller than a small window: it scrolls, so the button stays reachable */
+        .match-result-card:has(.v30-cr-result) { pointer-events: auto; max-height: calc(100% - 16px); overflow-y: auto; }
+        .v30-cr-result h4 { margin: 0 0 4px; color: #ffd166; letter-spacing: 0.1em; font-size: 12px; }
+        .v30-cr-result p { margin: 0 0 4px; color: #cbd5e1; }
+        .v30-cr-result ul { margin: 0; padding: 0; list-style: none; }
+        .v30-cr-result i { font-style: normal; font-weight: 800; }
+        .v30-cr-result i.up { color: #00e5a3; }
+        .v30-cr-result i.down { color: #ff4655; }
         /* ===== END V3.0 CSS CAREER ===== */
 
 
@@ -98931,6 +98946,1209 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK CAREER =====
+        // V3.0 Ascension: the career in play. One career is loaded from a STORE slot; every change goes through mutate()
+        // (a draft is changed, validated, swapped in and saved), so a failed change leaves the live career untouched.
+        // Career fixtures are ordinary V26 matches with the career's rosters; their results apply once, keyed by the
+        // fixture id, from the matchResult event (a forfeit and a simulation use the same function). Each round leaves a
+        // checkpoint beside the slot, so a closed page resumes the fixture at the start of the next round.
+        (function () {
+            const W = V30.world, st = V30.store;
+            const cr = V30.career = {};
+            const SCHEMA = 1, YOU = 'az_you', ORG = 'az_t_org';
+            const STATUSES = ['unsigned', 'trial', 'deciding', 'active', 'offseason', 'retired'];
+            const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+            const round50 = (v) => Math.round(v / 50) * 50;
+            const clone = (o) => JSON.parse(JSON.stringify(o));
+            const benching = () => typeof V27 !== 'undefined' && V27.bench && V27.bench.active;
+            const BASE = V26.competitive.MATCH_FORMATS;
+            // Career formats: V26 match rules; the trial is a short audition (first to 4, at most 7 rounds)
+            const FORMATS = {
+                trial: Object.assign({}, BASE.short, { id: 'trial', label: 'TRIAL (FIRST TO 4)', winTarget: 4, halfRounds: 4, maxOtPairs: 0, maxRoundsCap: 7, surrenderMinRound: 3 }),
+                short: BASE.short,
+                competitive: BASE.competitive
+            };
+            cr.FORMATS = FORMATS;
+            cr.CURRENCY = 'MK';
+            cr.money = (n) => `${Math.round(n || 0).toLocaleString('en-US')} ${cr.CURRENCY}`;
+
+            let C = null, slot = 0, seq = 0, live = null, resume = null;
+
+            // ---- Schema (what STORE checks before anything becomes live) ----------------------------------------
+            function validate(c) {
+                const errs = [];
+                const bad = (m) => { if (errs.length < 40) errs.push(m); };
+                const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+                const str = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+                const list = (v, max) => Array.isArray(v) && v.length <= max;
+                const map = (v, max) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= max;
+                if (!c || typeof c !== 'object') return ['not a career'];
+                if (c.v !== SCHEMA) bad('career version ' + c.v);
+                if (!/^car_[a-z0-9]{1,16}$/.test(c.id)) bad('career id');
+                const p = c.profile;
+                if (!p || !str(p.name, 24) || !W.ROLES.includes(p.role) || !str(p.agent, 24) || !W.REGIONS.some((r) => r.id === p.region)
+                    || !['player', 'coach'].includes(p.path) || !W.DIFFICULTY[p.difficulty] || !['short', 'competitive'].includes(p.format)) bad('profile');
+                if (!STATUSES.includes(c.status)) bad('status');
+                if (!int(c.money, -1e9, 1e9) || !int(c.coachTrust, 0, 100) || !int(c.trialLeft, 0, 5)) bad('money, coach trust or trial');
+                W.validate(c.world, errs);
+                if (errs.length) return errs;
+                const I = W.index(c.world);
+                const k = c.contract;
+                if (k !== null && !(k && I.teams.has(k.teamId) && ['trial', 'starter', 'bench', 'manager'].includes(k.role) && int(k.salary, 0, 1e6)
+                    && int(k.bonus, 0, 1e6) && int(k.until, 1, 9999) && int(k.guarantee, 0, 99) && int(k.played, 0, 1e5))) bad('contract');
+                if (!list(c.offers, 8) || !c.offers.every((o) => o && str(o.id, 60) && I.teams.has(o.teamId) && int(o.salary, 0, 1e6))) bad('offers');
+                if (!map(c.relations, 120) || !Object.values(c.relations).every((r) => r && int(r.trust, 0, 100) && list(r.hist, 6) && str(r.n, 32))) bad('relations');
+                if (!map(c.rivals, 40) || !Object.values(c.rivals).every((r) => r && int(r.met, 0, 1e5) && r.sites && r.seen)) bad('rivals');
+                for (const [key, max] of [['history', 80], ['seasons', 40], ['milestones', 200], ['trophies', 100], ['applied', 60]]) if (!list(c[key], max)) bad(key + ' list');
+                if (!map(c.scouting, 400) || !Object.values(c.scouting).every((v) => int(v, 0, 3))) bad('scouting');
+                for (const t of [c.season, c.totals]) if (!t || !int(t.m, 0, 1e6) || !int(t.w, 0, 1e6)) bad('tally');
+                if (!map(c.ext, 24) || Object.values(c.ext).some((v) => JSON.stringify(v === undefined ? null : v).length > 200000)) bad('module data');
+                const me = I.players.get(YOU);
+                if (p.path === 'player') {
+                    if (!me || !me.human) bad('the player is missing');
+                    else if (k ? me.tid !== k.teamId : me.tid !== null) bad('the player is not on the contracted roster');
+                } else {
+                    if (me) bad('a manager career has no player record');
+                    if (!I.teams.has(ORG) || (k && k.teamId !== ORG)) bad('the organisation is missing');
+                }
+                if (c.lastResult !== null && typeof c.lastResult !== 'object') bad('last result');
+                return errs;
+            }
+            cr.validate = validate;
+
+            const teamName = (c) => { const t = c.contract && W.teamOf(c.world, c.contract.teamId); return t ? t.name : null; };
+            st.register({
+                version: SCHEMA,
+                validate,
+                migrations: [],
+                summary: (c) => ({ id: c.id, name: c.profile.name, path: c.profile.path, role: c.profile.role, status: c.status,
+                    season: c.world.season, week: c.world.week, team: teamName(c), money: c.money })
+            });
+
+            // ---- Module data (PLAYBOOK, AIMIND, TRAINING...): career.ext[key] -----------------------------------
+            const modules = new Map();
+            function ensureData(c) {
+                for (const [key, def] of modules) {
+                    let v = c.ext[key], ok = v !== undefined;
+                    if (ok && def.validate) { try { const r = def.validate(v); ok = !(r === false || (Array.isArray(r) && r.length)); } catch (e) { ok = false; } }
+                    if (!ok) c.ext[key] = def.create ? def.create(c) : {};
+                }
+            }
+            cr.registerData = (key, def) => { modules.set(key, def || {}); if (C) ensureData(C); };
+            cr.data = (key) => { if (!C) return null; if (C.ext[key] === undefined) ensureData(C); return C.ext[key] === undefined ? null : C.ext[key]; };
+
+            // ---- Loading, saving, changing ----------------------------------------------------------------------
+            cr.active = () => C;
+            cr.slot = () => (C ? slot : 0);
+            function replace(next) {
+                for (const k of Object.keys(C)) if (!(k in next)) delete C[k];
+                Object.assign(C, next);
+            }
+            // Another tab saved a newer copy of this career: adopt it before changing anything
+            function sync() {
+                const h = st.peek(slot);
+                if (!h || h.seq <= seq || !h.s || h.s.id !== C.id) return;
+                const r = st.load(slot);
+                if (r.ok) { replace(r.data); seq = r.seq; }
+            }
+            cr.commit = (reason) => {
+                if (!C) return { ok: false, reason: 'no-career' };
+                C.updated = Date.now();
+                const r = st.save(slot, C, { baseSeq: seq });
+                if (r.ok) seq = r.seq;
+                else if (r.reason === 'conflict') sync();
+                V30.emit('career.changed', { career: C, reason: reason || '', saved: r.ok, saveReason: r.ok ? null : r.reason });
+                return r;
+            };
+            const refuse = (reason) => ({ refused: reason });
+            // fn changes a draft; it returns refuse('why') to leave everything as it was
+            cr.mutate = (fn, reason) => {
+                if (!C) return { ok: false, reason: 'no-career' };
+                sync();
+                const draft = clone(C);
+                let out;
+                try { out = fn(draft); } catch (e) { console.error('[V30] career ' + reason + ': ' + ((e && e.stack) || e)); return { ok: false, reason: 'error' }; }
+                if (out && out.refused) return { ok: false, reason: out.refused };
+                const errors = validate(draft);
+                if (errors.length) { console.error('[V30] career ' + reason + ' refused: ' + errors[0]); return { ok: false, reason: 'invalid', errors }; }
+                replace(draft);
+                const r = cr.commit(reason);
+                return { ok: true, saved: r.ok, saveReason: r.ok ? null : r.reason, out };
+            };
+
+            cr.load = (n) => {
+                if (live && matchMode.active) return { ok: false, reason: 'live' };
+                const r = st.load(n);
+                if (!r.ok) return r;
+                C = r.data; slot = n; seq = r.seq; live = null;
+                ensureData(C);
+                const cp = st.loadLive(n);
+                const fx = cp && cp.careerId === C.id ? C.world.fixtures.find((f) => f.id === cp.fixtureId) : null;
+                resume = fx && !fx.done && !C.applied.includes(fx.id) ? cp : null;
+                if (cp && !resume) st.clearLive(n);
+                // A page closed mid-fixture may have saved the squad setting the fixture forced
+                if (cp && cp.squadForced && game.userSettings.aiSquad === cp.squadForced) { game.userSettings.aiSquad = cp.squadWas; settingsManager.saveToStorage(); }
+                st.setActive(n);
+                V30.emit('career.loaded', { career: C, slot: n, recovered: r.recovered || null, quarantined: !!r.quarantined });
+                // A fixture whose last round was played before the page closed is recorded now
+                if (resume && resume.decided) {
+                    const o = outcomeFromCheckpoint(resume);
+                    finalize(o.fixtureId, (c) => applyResult(c, o), o);
+                }
+                return { ok: true, recovered: r.recovered || null, quarantined: !!r.quarantined, reason: r.reason };
+            };
+            function forget() { C = null; slot = 0; seq = 0; live = null; resume = null; hideBrief(); }
+            cr.unload = () => {
+                if (live && matchMode.active) tacticalDirector.setGameMode('wave');   // leaving a fixture counts as leaving it
+                forget();
+                st.setActive(0);
+                V30.emit('career.changed', { career: null, reason: 'unload', saved: true, saveReason: null });
+            };
+            V30.on('store.changed', ({ slot: n, why }) => {
+                if (!C || (n && n !== slot)) return;
+                if (why === 'import') cr.load(n); else forget();
+            });
+            V30.on('boot', () => { const n = st.activeSlot(); if (n && !C) cr.load(n); });
+
+            // ---- Teams, players, the calendar -------------------------------------------------------------------
+            const myTeamId = (c) => (c.profile.path === 'coach' ? (c.status === 'retired' ? null : ORG) : (c.contract ? c.contract.teamId : null));
+            const myTeam = (c) => { const id = myTeamId(c); return id ? W.teamOf(c.world, id) : null; };
+            const isStarter = (c) => { const t = myTeam(c); return !!(t && t.st.includes(YOU)); };
+            const brief = (t) => t && ({ id: t.id, name: t.name, tag: t.tag, color: t.color, accent: t.accent, emblem: t.emblem, region: t.region });
+            const regionName = (id) => { const r = W.REGIONS.find((x) => x.id === id); return r ? r.name : id; };
+            const winTargetFor = (c) => FORMATS[c.profile.format].winTarget;
+            function pendingFixture(c) {
+                const tid = myTeamId(c);
+                if (!tid || c.world.phase === 'offseason' || ['retired', 'offseason', 'unsigned'].includes(c.status)) return null;
+                return c.world.fixtures.find((f) => f.w === c.world.week && !f.done && (f.a === tid || f.b === tid)) || null;
+            }
+            const formatFor = (c) => (c.status === 'trial' ? FORMATS.trial : FORMATS[c.profile.format]);
+            function lineupFor(c, fx) {
+                const mine = myTeam(c), opp = W.teamOf(c.world, fx.a === mine.id ? fx.b : fx.a);
+                const playing = c.profile.path === 'player' && mine.st.includes(YOU);
+                return { mine, opp, playing, blue: mine.st.filter((id) => id !== YOU), red: opp.st.slice() };
+            }
+            // Chemistry the match uses: the squad's own, nudged by how much the teammates trust you
+            function chemFor(c, team, ids) {
+                if (c.profile.path !== 'player' || !ids.length) return team.chem;
+                const trust = ids.reduce((s, id) => s + ((c.relations[id] && c.relations[id].trust) || 50), 0) / ids.length;
+                return +clamp(team.chem + (trust - 50) / 50 * 0.05, 0.92, 1.08).toFixed(3);
+            }
+            const nameOf = (c, id) => { const p = W.playerOf(c.world, id); return p ? p.n : (c.relations[id] ? c.relations[id].n : id); };
+
+            // What the last results changed that this fixture will feel: shown before it and in HQ
+            function briefingNotes(c, fx) {
+                const notes = [], last = c.lastResult;
+                const { mine, opp, playing, blue } = lineupFor(c, fx);
+                if (c.status === 'trial') notes.push(`Trial: ${c.trialLeft} audition match${c.trialLeft === 1 ? '' : 'es'} left.`);
+                if (c.profile.path === 'player') {
+                    if (!playing) notes.push('Coach: you start on the bench. Watch the match or simulate it.');
+                    if (last && last.relations) {
+                        for (const r of last.relations.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2)) {
+                            if (r.d && blue.includes(r.id)) notes.push(`${r.n} ${r.d > 0 ? '+' : ''}${r.d} trust (${r.why[0] || 'last match'})`);
+                        }
+                    }
+                    if (playing) notes.push(`Team chemistry ${chemFor(c, mine, blue).toFixed(3)}${last && last.chem ? ` (last match ${last.chem.toFixed(3)})` : ''}`);
+                }
+                const rv = c.rivals[opp.id];
+                if (rv && rv.met) {
+                    const top = Object.entries(rv.sites).sort((a, b) => b[1] - a[1])[0];
+                    notes.push(`${opp.tag} met ${rv.met}× (${rv.w}W ${rv.l}L)${top ? `; they have watched you plant at ${top[0]} ${top[1]}×` : ''}.`);
+                }
+                return notes.slice(0, 5);
+            }
+            function describe(c, fx) {
+                const { mine, opp, playing, blue, red } = lineupFor(c, fx);
+                const fmt = formatFor(c);
+                const names = (ids) => ids.map((id) => ({ id, name: nameOf(c, id) }));
+                return {
+                    id: fx.id, season: fx.s, week: fx.w, stage: fx.st, stageName: W.stageName(fx.st), region: fx.r, map: fx.map,
+                    format: fmt.id, formatLabel: fmt.label, winTarget: fmt.winTarget, home: fx.a === mine.id,
+                    myTeam: brief(mine), opponent: brief(opp), lineup: names(blue), opposition: names(red),
+                    playing, trial: c.status === 'trial', blocked: c.status === 'deciding' ? 'decide' : null,
+                    resume: resume && resume.fixtureId === fx.id ? { round: resume.round, us: resume.us, them: resume.them, decided: !!resume.decided } : null,
+                    notes: briefingNotes(c, fx)
+                };
+            }
+            cr.nextFixture = () => { if (!C) return null; const fx = pendingFixture(C); return fx ? describe(C, fx) : null; };
+            cr.liveFixture = () => {
+                if (!C) return null;
+                if (live && matchMode.active) return { fixtureId: live.fixtureId, inMatch: true, round: matchMode.round, us: matchMode.us, them: matchMode.them, resumedFrom: live.resumedFrom };
+                if (resume) return { fixtureId: resume.fixtureId, inMatch: false, resumable: true, round: resume.round, us: resume.us, them: resume.them, decided: !!resume.decided };
+                return null;
+            };
+            cr.lastResult = () => (C ? C.lastResult : null);
+
+            // ---- Rosters, offers, contracts ---------------------------------------------------------------------
+            const tally = () => ({ m: 0, w: 0, l: 0, k: 0, d: 0, a: 0, pl: 0, df: 0, calls: 0, rsum: 0, rm: 0, earned: 0 });
+            function milestone(c, kind, text) {
+                c.milestones.push({ s: c.world.season, w: c.world.week, k: kind, t: String(text).slice(0, 140) });
+                if (c.milestones.length > 200) c.milestones.shift();
+            }
+            const has = (c, kind) => c.milestones.some((m) => m.k === kind);
+            function relationsFor(c, fit) {
+                if (c.profile.path !== 'player') return;
+                const t = myTeam(c);
+                if (!t) return;
+                for (const id of t.st.concat(t.bn)) {
+                    if (id === YOU || c.relations[id]) continue;
+                    const p = W.playerOf(c.world, id);
+                    c.relations[id] = { n: p.n, trust: clamp(Math.round(50 + (p.pe[3] / 1000 - 0.5) * 16 + ((fit || 0.75) - 0.75) * 10), 30, 70), met: 0, hist: [] };
+                }
+                // Bounded: former teammates are forgotten oldest first
+                const now = new Set(t.st.concat(t.bn));
+                const keys = Object.keys(c.relations);
+                for (let i = 0; keys.length - i > 100 && i < keys.length; i++) if (!now.has(keys[i])) delete c.relations[keys[i]];
+            }
+            // Moves the player within their team: the displaced squad mate takes the other seat
+            function setRole(c, role) {
+                const t = myTeam(c), I = W.index(c.world);
+                if (!t) return;
+                const me = I.players.get(YOU);
+                const order = (ids) => ids.map((id) => I.players.get(id)).filter((p) => !p.human);
+                if (role === 'bench' && t.st.includes(YOU)) {
+                    const sub = order(t.bn).sort((a, b) => (b.role === me.role) - (a.role === me.role) || b.mmr - a.mmr)[0]
+                        || W.freeAgents(c.world).sort((a, b) => (b.role === me.role) - (a.role === me.role) || b.mmr - a.mmr)[0]
+                        || W.newTalent(c.world, 1, 'sub')[0];
+                    const at = t.st.indexOf(YOU), bi = t.bn.indexOf(sub.id);
+                    t.st[at] = sub.id; sub.tid = t.id;
+                    if (bi >= 0) t.bn[bi] = YOU; else t.bn.unshift(YOU);
+                } else if (role === 'starter' && t.bn.includes(YOU)) {
+                    const out = order(t.st).sort((a, b) => (b.role === me.role) - (a.role === me.role) || a.mmr - b.mmr)[0];
+                    t.st[t.st.indexOf(out.id)] = YOU;
+                    t.bn[t.bn.indexOf(YOU)] = out.id;
+                }
+                W.fillRosters(c.world);
+            }
+            function leaveTeam(c) {
+                W.removeFromTeams(c.world, YOU);
+                W.fillRosters(c.world);
+            }
+            function joinTeam(c, teamId, role) {
+                if (myTeamId(c) === teamId && W.teamOf(c.world, teamId).st.concat(W.teamOf(c.world, teamId).bn).includes(YOU)) { setRole(c, role); return; }
+                leaveTeam(c);
+                const t = W.teamOf(c.world, teamId), I = W.index(c.world), me = I.players.get(YOU);
+                if (role === 'bench') t.bn.push(YOU);
+                else {   // the weakest starter of your role makes way
+                    const out = t.st.map((id) => I.players.get(id)).sort((a, b) => (b.role === me.role) - (a.role === me.role) || a.mmr - b.mmr)[0];
+                    t.st[t.st.indexOf(out.id)] = YOU;
+                    if (t.bn.length < 3) t.bn.unshift(out.id); else out.tid = null;
+                }
+                me.tid = t.id;
+                W.fillRosters(c.world);
+            }
+
+            function strengthRank(c, team) {
+                const I = W.index(c.world);
+                const all = c.world.teams.map((t) => ({ id: t.id, s: W.teamStrength(c.world, t, I) })).sort((a, b) => a.s - b.s);
+                return all.findIndex((x) => x.id === team.id) / Math.max(1, all.length - 1);
+            }
+            function makeOffer(c, team, kind, role) {
+                const rank = strengthRank(c, team);
+                const same = team.st.filter((id) => id !== YOU && W.playerOf(c.world, id).role === c.profile.role).length;
+                const fit = same === 0 ? 1 : (same === 1 ? 0.75 : 0.45);
+                const rating = c.season.rm ? c.season.rsum / c.season.rm : 1;
+                const salary = round50((300 + 1500 * rank + 500 * clamp(rating - 1, 0, 1)) * (role === 'bench' ? 0.7 : 1));
+                const bonus = round50(salary * (0.3 + 0.4 * (1 - rank)));
+                const goal = rank > 0.66 ? 'title' : (rank > 0.33 ? 'playoffs' : 'development');
+                const seasons = rank > 0.6 ? 1 : 2;
+                const guarantee = role === 'starter' && rank <= 0.6 ? 6 : 0;
+                const pros = [], cons = [];
+                if (role === 'starter') pros.push(guarantee ? `Starting place guaranteed for ${guarantee} matches` : 'Starting role'); else cons.push('Bench role: you must earn your place');
+                if (rank > 0.66) { pros.push('A title contender'); cons.push('The coach expects a championship run'); }
+                else if (rank < 0.34) { pros.push('A young side: playing time and patience'); cons.push('Unlikely to win silverware soon'); }
+                if (fit >= 0.99) pros.push(`They have no ${c.profile.role.toLowerCase()}: the role is yours`);
+                else if (fit < 0.5) cons.push(`They already run two ${c.profile.role.toLowerCase()}s`);
+                if (salary >= 1400) pros.push('High salary'); else if (salary < 800) cons.push('Low salary');
+                return { id: `of_${c.world.season}_${c.world.week}_${team.id.slice(5)}_${kind}`, teamId: team.id, team: team.name, kind, role,
+                    salary, bonus, seasons, guarantee, goal, fit, pros, cons };
+            }
+            const rankedTeams = (c, region) => {
+                const I = W.index(c.world);
+                return c.world.teams.filter((t) => !region || t.region === region).sort((a, b) => W.teamStrength(c.world, b, I) - W.teamStrength(c.world, a, I));
+            };
+            function trialOffers(c) {
+                const r = rankedTeams(c, c.profile.region);
+                return [makeOffer(c, r[0], 'trial', 'bench'), makeOffer(c, r[2], 'trial', 'starter'), makeOffer(c, r[r.length - 1], 'trial', 'starter')];
+            }
+            function contractOffers(c, kind) {
+                const mine = myTeam(c), rating = c.season.rm ? c.season.rsum / c.season.rm : 1;
+                const out = [];
+                if (mine && c.coachTrust >= 28) out.push(makeOffer(c, mine, kind, c.coachTrust >= 45 ? (kind === 'trial-end' && c.contract.promise === 'bench' && c.coachTrust < 62 ? 'bench' : 'starter') : 'bench'));
+                const others = rankedTeams(c, c.profile.region).filter((t) => !mine || t.id !== mine.id);
+                // One side that fits how you have played, one that offers the other bargain
+                const up = others[rating >= 1.05 && c.coachTrust >= 55 ? 0 : Math.min(2, others.length - 1)];
+                const down = others[others.length - 1];
+                if (up) out.push(makeOffer(c, up, 'transfer', c.coachTrust >= 62 ? 'starter' : 'bench'));
+                if (down && down !== up) out.push(makeOffer(c, down, 'transfer', 'starter'));
+                return out;
+            }
+            cr.offers = () => (C ? C.offers.slice() : []);
+            cr.accept = (offerId) => {
+                if (live && matchMode.active) return { ok: false, reason: 'live' };
+                return cr.mutate((c) => {
+                    const o = c.offers.find((x) => x.id === offerId);
+                    if (!o || c.status === 'retired' || c.profile.path !== 'player') return refuse('no-offer');
+                    const team = W.teamOf(c.world, o.teamId);
+                    if (o.kind === 'trial') {
+                        joinTeam(c, o.teamId, 'starter');   // trialists play
+                        c.contract = { teamId: o.teamId, role: 'trial', salary: round50(o.salary * 0.4), bonus: 0, until: c.world.season, guarantee: 0, goal: o.goal, fit: o.fit, promise: o.role, played: 0 };
+                        c.status = 'trial';
+                        c.trialLeft = 2;
+                        c.coachTrust = clamp(Math.round(50 + (o.fit - 0.75) * 20), 20, 80);
+                        milestone(c, 'trial', `Accepted a trial with ${team.name}`);
+                    } else {
+                        const stay = myTeamId(c) === o.teamId;
+                        joinTeam(c, o.teamId, o.role);
+                        const from = c.status === 'offseason' ? c.world.season + 1 : c.world.season;
+                        c.contract = { teamId: o.teamId, role: o.role, salary: o.salary, bonus: o.bonus, until: from + o.seasons - 1, guarantee: o.guarantee, goal: o.goal, fit: o.fit, promise: o.role, played: stay && c.contract ? c.contract.played : 0 };
+                        if (c.status !== 'offseason') c.status = 'active';
+                        c.coachTrust = stay ? c.coachTrust : clamp(Math.round(48 + (o.fit - 0.75) * 24), 30, 70);
+                        milestone(c, 'contract', `Signed with ${team.name} as ${o.role === 'bench' ? 'a substitute' : 'a starter'} (${cr.money(o.salary)} a week)`);
+                    }
+                    c.offers = [];
+                    c.trialLeft = c.status === 'trial' ? c.trialLeft : 0;
+                    relationsFor(c, o.fit);
+                    W.news(c.world, 'signing', `${c.profile.name} ${o.kind === 'trial' ? 'joins' : 'signs for'} ${team.name}${o.kind === 'trial' ? ' on trial' : ''}.`, [team.id]);
+                }, 'accept');
+            };
+            cr.decline = (offerId) => cr.mutate((c) => {
+                const i = c.offers.findIndex((x) => x.id === offerId);
+                if (i < 0) return refuse('no-offer');
+                c.offers.splice(i, 1);
+                // Turning everything down with no contract to keep leaves you a free agent
+                if (!c.offers.length && (c.status === 'deciding' || (c.status === 'offseason' && c.contract && c.contract.until <= c.world.season))) {
+                    leaveTeam(c);
+                    c.contract = null;
+                    if (c.status === 'deciding') { c.status = 'unsigned'; c.offers = trialOffers(c); }
+                    milestone(c, 'free', 'Became a free agent');
+                }
+            }, 'decline');
+
+            // ---- Creating a career ------------------------------------------------------------------------------
+            const clean = (s, max, fallback) => (String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max) || fallback);
+            const colour = (s, fallback) => (/^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : fallback);
+            // opts: { slot, overwrite, name, role, agent, region, path: 'player'|'coach', difficulty, format, seed,
+            //         org: { name, tag, color, accent, emblem } }
+            cr.create = (opts) => {
+                const o = opts || {};
+                if (live && matchMode.active) return { ok: false, reason: 'live' };
+                const n = o.slot | 0;
+                if (n < 1 || n > st.SLOTS) return { ok: false, reason: 'bad-slot' };
+                const held = st.list()[n - 1];
+                if (!held.empty && !o.overwrite) return { ok: false, reason: 'occupied' };
+                const agentDef = AGENT_DEFS[o.agent] ? o.agent : null;
+                const role = W.ROLES.includes(o.role) ? o.role : ((agentDef && AGENT_DEFS[agentDef].role) || 'DUELIST');
+                const agent = agentDef || AGENT_ORDER.find((a) => AGENT_DEFS[a].role === role) || 'jett';
+                const region = W.REGIONS.some((r) => r.id === o.region) ? o.region : W.REGIONS[0].id;
+                const path = o.path === 'coach' || o.path === 'manager' ? 'coach' : 'player';
+                const difficulty = W.DIFFICULTY[o.difficulty] ? o.difficulty : 'rookie';
+                const seed = (o.seed >>> 0) || (V30.hash('seed:' + Date.now()) || 1);
+                const name = clean(o.name, 24, 'ROOKIE');
+                const org = o.org || {};
+                const world = W.create({
+                    seed, difficulty,
+                    org: path === 'coach' ? { region, name: clean(org.name, 32, `${name} ESPORTS`.toUpperCase()), tag: clean(org.tag, 4, name.slice(0, 3)).toUpperCase(),
+                        color: colour(org.color, '#38f6ff'), accent: colour(org.accent, '#0369a1'),
+                        emblem: W.EMBLEMS.some((e) => e.id === org.emblem) ? org.emblem : W.EMBLEMS[0].id } : null
+                });
+                if (path === 'player') {
+                    const base = W.DIFFICULTY[difficulty];
+                    const mine = [agent].concat(AGENT_ORDER.filter((a) => a !== agent && AGENT_DEFS[a].role === role).slice(0, 2));
+                    world.players.push({
+                        id: YOU, human: true, n: name, ic: '★', role, ag: mine, ag2: [], fm: 'ascent',
+                        sk: W.SKILLS.map(() => Math.round(clamp((base - 400) / 2250, 0.1, 0.9) * 1000)), pe: W.PERSONALITY.map(() => 500),
+                        mmr: base - 120, rd: 150, fo: 1000, age: 18, pot: 850, tid: null, s: [0, 0, 0, 0, 0, 0, 0, 0], c: [0, 0, 0, 0, 0, 0, 0, 0], ti: 0, it: 0, born: 1
+                    });
+                }
+                const c = {
+                    v: SCHEMA, id: 'car_' + V30.hash(`${seed}:${Date.now()}:${name}`).toString(36), created: Date.now(), updated: Date.now(),
+                    profile: { name, role, agent, region, path, difficulty, format: o.format === 'competitive' ? 'competitive' : 'short' },
+                    status: path === 'coach' ? 'active' : 'unsigned', world,
+                    contract: path === 'coach' ? { teamId: ORG, role: 'manager', salary: 0, bonus: 0, until: 9999, guarantee: 0, goal: 'playoffs', fit: 1, played: 0 } : null,
+                    money: path === 'coach' ? 60000 : 0, offers: [], coachTrust: 50, trialLeft: 0, transferWish: false, trainedWeek: '',
+                    relations: {}, rivals: {}, history: [], seasons: [], season: tally(), totals: tally(), milestones: [], trophies: [],
+                    applied: [], scouting: {}, lastResult: null, ext: {}
+                };
+                if (path === 'player') c.offers = trialOffers(c);
+                milestone(c, 'start', path === 'coach' ? `Founded ${W.teamOf(world, ORG).name}` : `Began a career as an unsigned ${role.toLowerCase()} prospect`);
+                ensureData(c);
+                const errors = validate(c);
+                if (errors.length) return { ok: false, reason: 'invalid', errors };
+                C = c; slot = n; seq = 0; live = null; resume = null;
+                st.clearLive(n);
+                const r = st.save(n, C);   // the slot's previous copy, if any, is kept as the last-known-good one
+                if (r.ok) { seq = r.seq; st.setActive(n); }
+                V30.emit('career.loaded', { career: C, slot: n, recovered: null, quarantined: false });
+                return { ok: true, career: C, saved: r.ok, reason: r.ok ? null : r.reason };
+            };
+
+            // ---- Consequences -----------------------------------------------------------------------------------
+            function ratingOf(line, facts, rounds, won) {
+                const R = Math.max(1, rounds);
+                let near = 0;
+                for (const id in facts.mates) near += facts.mates[id].kn || 0;
+                const parts = {
+                    combat: (line.kills - 0.9 * line.deaths) / R,
+                    support: (line.assists * 0.6 + (line.trades || 0) * 0.8 + near * 0.15) / R,
+                    objective: (line.plants + 1.3 * line.defuses + (line.clutchWins || 0)) / R,
+                    leadership: (Math.min(facts.calls, R) * 0.25 + facts.callWins * 0.5) / R
+                };
+                const rating = clamp(0.9 + parts.combat * 0.55 + parts.support * 0.6 + parts.objective * 0.7 + parts.leadership * 0.35 + (won ? 0.07 : -0.05), 0.1, 2.5);
+                for (const k in parts) parts[k] = +parts[k].toFixed(3);
+                return { rating: +rating.toFixed(2), parts };
+            }
+            // Each teammate's view of the match, from facts only: what you did with them, and what they value
+            function relationDelta(p, f, o, line, won, rating) {
+                const to = p.pe[3] / 1000, com = p.pe[6] / 1000, agg = p.pe[0] / 1000, patience = p.pe[1] / 1000;
+                let d = won ? 2 : -1;
+                const why = [[Math.abs(d), won ? 'shared a win' : 'lost together']];
+                const add = (v, text) => { d += v; why.push([Math.abs(v), text]); };
+                if (o.abandoned) add(-5, 'you left the match');
+                else if (o.surrendered) add(-3, 'you surrendered');
+                if (f.tr) add(Math.min(6, 2 * f.tr * (0.6 + to)), `you traded them ${f.tr}×`);
+                if (f.trY) add(Math.min(2, f.trY * 0.7), 'they had your back');
+                if (f.kn) add(Math.min(3, f.kn * 0.4), 'you fought beside them');
+                const obj = line.plants + 1.5 * line.defuses;
+                if (obj) add(Math.min(4, obj * 0.6 * (0.5 + to)), 'you played the objective');
+                if (line.assists) add(Math.min(2, line.assists * 0.25 * to), 'you set them up');
+                if (o.facts.calls) {
+                    if (o.facts.callWins) add(Math.min(4, (0.5 + o.facts.callWins) * (0.5 + com)), 'your calls landed');
+                    else if (o.facts.calls > 2) add(-1.5 * (1 - patience), 'your calls did not come off');
+                    else add(com * 1.5, 'they liked the comms');
+                } else if (com > 0.6) add(-1, 'wanted more comms from you');
+                if (rating < 0.7) add(-(2 * agg + 0.5), 'thought you were off the pace');
+                else if (rating > 1.25) add(1.5, 'impressed by your game');
+                d = Math.round(clamp(d, -8, 10)) || (won ? 1 : -1);
+                why.sort((a, b) => b[0] - a[0]);
+                return { d, why: why.filter((w) => w[1] !== (won ? 'shared a win' : 'lost together')).concat(why.filter((w) => w[1] === (won ? 'shared a win' : 'lost together'))).slice(0, 3).map((w) => w[1]) };
+            }
+            function rivalRecord(c, opp, fx, us, them, observed) {
+                const r = c.rivals[opp.id] || (c.rivals[opp.id] = { name: opp.name, tag: opp.tag, met: 0, w: 0, l: 0, rw: 0, rl: 0, sites: {}, seen: {}, fast: 0, slow: 0, heat: 0, last: null });
+                r.name = opp.name; r.tag = opp.tag;
+                r.met++; if (us > them) r.w++; else r.l++;
+                r.rw += us; r.rl += them;
+                r.heat = Math.min(99, r.heat + 1 + (Math.abs(us - them) <= 1 ? 1 : 0) + (fx.st !== 'league' ? 2 : 0));
+                // Only what their side saw: your plants and pace (public), and the sites their defenders reported
+                if (observed) {
+                    for (const [from, into] of [[observed.sites, r.sites], [observed.seen, r.seen]]) {
+                        for (const site in from) if (/^[ABC]$/.test(site)) into[site] = Math.min(999, (into[site] || 0) + from[site]);
+                    }
+                    r.fast = Math.min(999, r.fast + (observed.fast || 0));
+                    r.slow = Math.min(999, r.slow + (observed.slow || 0));
+                }
+                r.last = { s: fx.s, w: fx.w, us, them, stage: fx.st };
+                const ids = Object.keys(c.rivals);
+                if (ids.length > 30) delete c.rivals[ids.sort((a, b) => c.rivals[a].heat - c.rivals[b].heat)[0]];
+            }
+
+            // Simulates the user's fixture on the statistical simulator and returns the outcome like a played one
+            function simulatedOutcome(c, fx) {
+                const tid = myTeamId(c), home = fx.a === tid, before = new Map();
+                for (const id of W.teamOf(c.world, fx.a).st.concat(W.teamOf(c.world, fx.b).st)) before.set(id, W.playerOf(c.world, id).c.slice());
+                W.simFixture(c.world, fx, { winTarget: winTargetFor(c) });
+                const lines = [];
+                for (const [id, was] of before) {
+                    const p = W.playerOf(c.world, id), now = p.c, s = W.STATS;
+                    lines.push({ id, team: p.tid === tid ? 'blue' : 'red', kills: now[s.K] - was[s.K], deaths: now[s.D] - was[s.D], assists: now[s.A] - was[s.A], plants: now[s.PL] - was[s.PL], defuses: now[s.DF] - was[s.DF] });
+                }
+                return { fixtureId: fx.id, teamId: tid, us: home ? fx.sa : fx.sb, them: home ? fx.sb : fx.sa, rounds: fx.sa + fx.sb, playing: false, simulated: true, lines, mvp: fx.mvp || null, facts: { mates: {}, calls: 0, callWins: 0 }, observed: null };
+            }
+
+            // The one place a career fixture's consequences happen. Returns refuse() when it already applied.
+            function applyResult(c, o) {
+                const fx = c.world.fixtures.find((f) => f.id === o.fixtureId);
+                const tid = myTeamId(c);
+                if (!fx || c.applied.includes(fx.id) || (fx.done && !o.simulated)) return refuse('already-applied');
+                if (fx.a !== tid && fx.b !== tid) return refuse('not-your-fixture');
+                const trialMatch = c.status === 'trial';
+                const home = fx.a === tid;
+                const mine = W.teamOf(c.world, tid), opp = W.teamOf(c.world, home ? fx.b : fx.a);
+                const rounds = Math.max(1, o.rounds | 0);
+                const forfeit = !!(o.abandoned || o.surrendered);
+                let us = clamp(o.us | 0, 0, 99), them = clamp(o.them | 0, 0, 99);
+                if (forfeit) them = Math.min(99, Math.max(them, us + 1, o.winTarget || 0));
+                if (us === them) { if (home) us++; else them++; }
+                const won = us > them;
+                const playing = !!o.playing && c.profile.path === 'player';
+                const chem = chemFor(c, mine, mine.st.filter((id) => id !== YOU));
+
+                if (!o.simulated) {   // played or watched: the participants' stats and ratings from the match itself
+                    const I = W.index(c.world), RE = V26.competitive.RatingEngine;
+                    const avg = (side) => { const l = o.lines.filter((x) => x.team === side && I.players.has(x.id)); return l.reduce((s, x) => s + I.players.get(x.id).mmr, 0) / Math.max(1, l.length); };
+                    const avgs = { blue: avg('blue'), red: avg('red') };
+                    let best = null, bestAcs = -1;
+                    for (const line of o.lines) {
+                        const p = I.players.get(line.id);
+                        if (!p) continue;
+                        const sideWon = line.team === 'blue' ? won : !won;
+                        W.addStats(p, Object.assign({ win: sideWon }, line));
+                        const m = W.toMatchPlayer(p);
+                        RE.updateAiPlayerRating(m, sideWon, false, avgs[line.team], avgs[line.team === 'blue' ? 'red' : 'blue'], Math.abs(us - them), RE.perfScore(line, rounds), true);
+                        W.fromMatchPlayer(p, m);
+                        if ((line.acs || 0) > bestAcs) { bestAcs = line.acs || 0; best = line.id; }
+                    }
+                    W.recordFixture(c.world, fx, home ? us : them, home ? them : us, best);
+                }
+
+                const yours = o.lines.find((x) => x.id === YOU) || null;
+                const perf = playing && yours ? ratingOf(yours, o.facts, rounds, won) : null;
+                const res = {
+                    fixtureId: fx.id, season: fx.s, week: fx.w, stage: fx.st, stageName: W.stageName(fx.st), map: fx.map,
+                    opponent: brief(opp), us, them, won, playing, simulated: !!o.simulated, forfeit, rounds,
+                    line: yours, rating: perf && perf.rating, parts: perf && perf.parts, calls: o.facts.calls, callWins: o.facts.callWins,
+                    mvp: fx.mvp ? { id: fx.mvp, name: nameOf(c, fx.mvp) } : null, relations: [], chem, chemAfter: chem,
+                    coach: null, money: { bonus: 0, salary: 0 }, standing: null, trial: null
+                };
+
+                // Relationships: every AI teammate who shared the match
+                if (c.profile.path === 'player') {
+                    const shared = (playing ? o.lines.filter((x) => x.team === 'blue' && x.id !== YOU).map((x) => x.id) : mine.st.filter((id) => id !== YOU)).filter((id) => W.playerOf(c.world, id));
+                    relationsFor(c, c.contract && c.contract.fit);
+                    for (const id of shared) {
+                        const p = W.playerOf(c.world, id);
+                        const r = c.relations[id] || (c.relations[id] = { n: p.n, trust: 50, met: 0, hist: [] });
+                        const change = playing ? relationDelta(p, o.facts.mates[id] || {}, o, yours || { plants: 0, defuses: 0, assists: 0 }, won, perf ? perf.rating : 1)
+                            : { d: won ? 1 : -1, why: [won ? 'the team won' : 'the team lost'] };
+                        const before = r.trust;
+                        r.trust = clamp(r.trust + change.d, 0, 100);
+                        if (playing) r.met++;
+                        r.hist.unshift({ fx: fx.id, d: r.trust - before, why: change.why[0] });
+                        if (r.hist.length > 6) r.hist.length = 6;
+                        res.relations.push({ id, n: p.n, d: r.trust - before, trust: r.trust, why: change.why });
+                    }
+                    res.chemAfter = chemFor(c, mine, mine.st.filter((id) => id !== YOU));
+                    const big = res.relations.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
+                    if (big && Math.abs(big.d) >= 5) W.news(c.world, 'locker', big.d > 0 ? `${big.n} speaks up for ${c.profile.name}.` : `Friction between ${big.n} and ${c.profile.name}.`, [mine.id]);
+                }
+                rivalRecord(c, opp, fx, us, them, o.observed);
+
+                // Records: season and career tallies, compact history, milestones
+                const line = yours || { kills: 0, deaths: 0, assists: 0, plants: 0, defuses: 0 };
+                for (const t of [c.season, c.totals]) {
+                    t.m++; if (won) t.w++; else t.l++;
+                    if (playing) {
+                        t.k += line.kills; t.d += line.deaths; t.a += line.assists; t.pl += line.plants; t.df += line.defuses; t.calls += o.facts.calls;
+                        if (perf) { t.rsum = +(t.rsum + perf.rating).toFixed(2); t.rm++; }
+                    }
+                }
+                c.history.unshift({ id: fx.id, s: fx.s, w: fx.w, st: fx.st, opp: opp.tag, oppId: opp.id, us, them, r: perf ? perf.rating : null, k: line.kills, d: line.deaths, a: line.assists, sim: !!o.simulated, ff: forfeit });
+                if (c.history.length > 80) c.history.length = 80;
+                c.applied.unshift(fx.id);
+                if (c.applied.length > 60) c.applied.length = 60;
+                if (!has(c, 'first-match')) milestone(c, 'first-match', `First career match: ${us}-${them} against ${opp.name}`);
+                if (won && !has(c, 'first-win')) milestone(c, 'first-win', `First career win, against ${opp.name}`);
+                for (const k of [100, 500, 1000, 2500]) if (c.totals.k >= k && !has(c, 'kills' + k)) milestone(c, 'kills' + k, `${k} career kills`);
+                if (c.totals.m === 50) milestone(c, 'm50', '50 career matches');
+                W.news(c.world, 'result', `${mine.name} ${won ? 'beat' : 'lose to'} ${opp.name} ${us}-${them} (${res.stageName.toLowerCase()}).`, [mine.id, opp.id]);
+
+                // The coach: trust from your performance, then the lineup
+                if (c.profile.path === 'player' && c.contract) {
+                    const k = c.contract;
+                    k.played++;
+                    if (won && playing && k.bonus) { c.money += k.bonus; c.season.earned += k.bonus; c.totals.earned += k.bonus; res.money.bonus = k.bonus; }
+                    const before = c.coachTrust;
+                    let d = playing && perf ? (perf.rating - 1) * 18 + (won ? 3 : -3) + Math.min(3, line.plants + line.defuses) : (won ? -0.5 : 3);
+                    if (o.abandoned) d -= 10;
+                    c.coachTrust = clamp(c.coachTrust + Math.round(clamp(d, -14, 10)), 0, 100);
+                    res.coach = { trust: c.coachTrust, d: c.coachTrust - before, change: null };
+                    if (playing && k.guarantee > 0) k.guarantee--;
+                    if (trialMatch) {
+                        if (playing) c.trialLeft = Math.max(0, c.trialLeft - 1);
+                        res.trial = { left: c.trialLeft };
+                        if (!c.trialLeft) {
+                            c.status = 'deciding';
+                            c.offers = contractOffers(c, 'trial-end');
+                            res.coach.change = 'trial-over';
+                            milestone(c, 'trial-over', `Trial with ${mine.name} completed`);
+                        }
+                    } else if (c.status === 'active') {
+                        if (playing && k.role === 'starter' && !k.guarantee && c.coachTrust < 32 && k.played >= 2) {
+                            setRole(c, 'bench'); k.role = 'bench'; res.coach.change = 'benched';
+                            milestone(c, 'bench', `Dropped to the bench by ${mine.name}`);
+                            W.news(c.world, 'bench', `${mine.name} bench ${c.profile.name}.`, [mine.id]);
+                        } else if (!playing && k.role === 'bench' && c.coachTrust >= 48) {
+                            setRole(c, 'starter'); k.role = 'starter'; res.coach.change = 'recalled';
+                            W.news(c.world, 'recall', `${c.profile.name} returns to the ${mine.name} starting five.`, [mine.id]);
+                        }
+                    }
+                } else if (c.profile.path === 'coach') {
+                    if (won) { c.money += 1500; c.season.earned += 1500; c.totals.earned += 1500; res.money.bonus = 1500; }
+                }
+
+                c.lastResult = res;
+                closeWeek(c, res);
+            }
+
+            function standingOf(c, tid) {
+                const t = W.teamOf(c.world, tid);
+                if (!t) return null;
+                const rows = W.standings(c.world, t.region);
+                const i = rows.findIndex((r) => r.tid === tid);
+                return i < 0 ? null : { pos: i + 1, w: rows[i].w, l: rows[i].l, rd: rows[i].rw - rows[i].rl, region: t.region };
+            }
+            const wages = (c) => { const t = myTeam(c); return t ? t.st.concat(t.bn).reduce((s, id) => s + W.wage(W.playerOf(c.world, id)), 0) : 0; };
+            // The rest of the week is played, salaries are paid and the calendar moves on: once per week
+            function closeWeek(c, res) {
+                const tid = myTeamId(c);
+                W.playWeek(c.world, { winTarget: winTargetFor(c) });
+                if (c.profile.path === 'player' && c.contract) {
+                    c.money += c.contract.salary; c.season.earned += c.contract.salary; c.totals.earned += c.contract.salary;
+                    if (res) res.money.salary = c.contract.salary;
+                    if (c.contract.role === 'bench') c.coachTrust = clamp(c.coachTrust + 2, 0, 100);
+                } else if (c.profile.path === 'coach') {
+                    const net = Math.round(3000 + 4000 * strengthRank(c, myTeam(c))) - wages(c);
+                    c.money = clamp(c.money + net, -1e8, 1e8);
+                    if (res) res.money.salary = net;
+                }
+                if (res) res.standing = tid ? standingOf(c, tid) : null;
+                if (c.transferWish && c.status === 'active') { c.offers = contractOffers(c, 'midseason'); c.transferWish = false; }
+                W.endWeek(c.world);
+                if (c.world.phase === 'offseason') seasonEnd(c);
+            }
+            // The season's own consequences for the user, before the world's offseason runs
+            function seasonEnd(c) {
+                if (c.status === 'offseason' || c.status === 'retired') return;
+                const t = myTeam(c);
+                const cup = c.world.fixtures.find((f) => f.st === 'if');
+                const rf = t && c.world.fixtures.find((f) => f.st === 'final' && f.r === t.region);
+                const champion = !!(t && rf && W.winner(rf) === t.id), intl = !!(t && cup && W.winner(cup) === t.id);
+                const table = t ? standingOf(c, t.id) : null;
+                const s = c.season;
+                c.seasons.push({ s: c.world.season, teamId: t ? t.id : null, team: t ? t.name : null, pos: table ? table.pos : null, w: s.w, l: s.l, m: s.m,
+                    champion, intl, rating: s.rm ? +(s.rsum / s.rm).toFixed(2) : null, k: s.k, d: s.d, a: s.a, earned: s.earned });
+                if (c.seasons.length > 40) c.seasons.shift();
+                const prize = (amount) => { c.money += amount; c.totals.earned += amount; };
+                if (champion) { c.trophies.push({ s: c.world.season, kind: 'region', team: t.name }); prize(c.profile.path === 'coach' ? 10000 : 2000); milestone(c, 'title', `${regionName(t.region)} champion with ${t.name}`); }
+                if (intl) { c.trophies.push({ s: c.world.season, kind: 'intl', team: t.name }); prize(c.profile.path === 'coach' ? 25000 : 5000); milestone(c, 'cup', `Ascension Cup winner with ${t.name}`); }
+                while (c.trophies.length > 100) c.trophies.shift();
+                const k = c.contract;
+                if (k && c.profile.path === 'player') {
+                    const met = k.goal === 'title' ? champion : (k.goal === 'playoffs' ? !!(table && table.pos <= 4) : s.rm > 0 && s.rsum / s.rm >= 1);
+                    c.coachTrust = clamp(c.coachTrust + (met ? 8 : -6), 0, 100);
+                    if (met) prize(k.salary * 4);
+                    milestone(c, 'goal', `${met ? 'Met' : 'Missed'} the season goal (${k.goal})`);
+                }
+                c.status = 'offseason';
+                if (c.profile.path === 'player') {
+                    const expiring = !k || k.until <= c.world.season;
+                    c.offers = expiring ? contractOffers(c, 'renewal') : contractOffers(c, 'offseason').filter((o) => !k || o.teamId !== k.teamId).slice(0, 1);
+                }
+                c.season = tally();
+            }
+            function newSeason(c) {
+                W.offseason(c.world);
+                c.offers = [];
+                if (c.profile.path === 'player' && !c.contract) { c.status = 'unsigned'; c.offers = trialOffers(c); }
+                else c.status = 'active';
+                relationsFor(c, c.contract && c.contract.fit);
+                milestone(c, 'season', `Season ${c.world.season} begins`);
+            }
+
+            // Moves time on when there is no match of yours to play: playoffs you missed, the offseason, free agency
+            cr.advance = () => {
+                if (live && matchMode.active) return { ok: false, reason: 'live' };
+                if (C && pendingFixture(C)) return { ok: false, reason: C.status === 'deciding' ? 'decide' : 'fixture-due' };
+                return cr.mutate((c) => {
+                    if (c.status === 'retired') return refuse('retired');
+                    if (c.status === 'deciding') return refuse('decide');
+                    if (c.status === 'offseason') {
+                        if (c.profile.path === 'player' && c.offers.length && (!c.contract || c.contract.until <= c.world.season)) return refuse('decide');
+                        if (c.contract && c.profile.path === 'player' && c.contract.until <= c.world.season) { leaveTeam(c); c.contract = null; }
+                        newSeason(c);
+                        return { season: c.world.season };
+                    }
+                    if (c.status === 'unsigned') {   // a week passes on the circuit and new trials come up
+                        W.playWeek(c.world, { winTarget: winTargetFor(c) });
+                        W.endWeek(c.world);
+                        if (c.world.phase === 'offseason') W.offseason(c.world);
+                        c.offers = trialOffers(c);
+                        return { week: c.world.week };
+                    }
+                    let weeks = 0;
+                    for (let guard = 0; guard < 20; guard++) {
+                        closeWeek(c, null);
+                        weeks++;
+                        if (c.status === 'offseason' || pendingFixture(c)) break;
+                    }
+                    return { weeks };
+                }, 'advance');
+            };
+            cr.simulateFixture = () => {
+                if (!C) return { ok: false, reason: 'no-career' };
+                if (live && matchMode.active) return { ok: false, reason: 'live' };
+                const fx = pendingFixture(C);
+                if (!fx) return { ok: false, reason: 'no-fixture' };
+                if (C.status === 'deciding') return { ok: false, reason: 'decide' };
+                if (lineupFor(C, fx).playing) return { ok: false, reason: 'you-are-playing' };
+                if (resume && resume.fixtureId === fx.id) { resume = null; st.clearLive(slot); }
+                return finalize(fx.id, (c) => { const f = c.world.fixtures.find((x) => x.id === fx.id); return f && !f.done ? applyResult(c, simulatedOutcome(c, f)) : refuse('already-applied'); });
+            };
+
+            // Applies a result, saves, and only then drops the checkpoint (a failed save keeps the outcome to retry)
+            function finalize(fixtureId, change, outcome) {
+                const r = cr.mutate(change, 'result');
+                if (!r.ok) return r;
+                resume = null;
+                if (r.saved || r.saveReason === 'storage-off') st.clearLive(slot);
+                else if (outcome) st.saveLive(slot, { careerId: C.id, fixtureId, round: outcome.rounds + 1, us: outcome.us, them: outcome.them, decided: true, outcome });
+                V30.emit('career.result', { career: C, fixtureId, result: C.lastResult });
+                return { ok: true, saved: r.saved, saveReason: r.saveReason, result: C.lastResult };
+            }
+
+            // ---- Other actions ----------------------------------------------------------------------------------
+            cr.requestTransfer = () => cr.mutate((c) => {
+                if (c.status !== 'active' || c.profile.path !== 'player' || c.transferWish) return refuse('not-now');
+                c.transferWish = true;
+                c.coachTrust = clamp(c.coachTrust - 6, 0, 100);
+                milestone(c, 'request', 'Asked for a transfer');
+            }, 'transfer');
+            cr.retire = () => {
+                if (live && matchMode.active) return { ok: false, reason: 'live' };
+                return cr.mutate((c) => {
+                    if (c.status === 'retired') return refuse('retired');
+                    const t = myTeam(c);
+                    if (c.profile.path === 'player') {
+                        const me = W.playerOf(c.world, YOU);
+                        W.hallEntry(c.world, me, t && t.name);
+                        const h = c.world.hof[0];
+                        Object.assign(h, { m: c.totals.m, w: c.totals.w, k: c.totals.k, ti: c.trophies.filter((x) => x.kind === 'region').length, it: c.trophies.filter((x) => x.kind === 'intl').length });
+                        leaveTeam(c);
+                        c.contract = null;
+                    }
+                    c.status = 'retired';
+                    c.offers = [];
+                    milestone(c, 'retired', `Retired after ${c.totals.m} matches`);
+                    W.news(c.world, 'hof', `${c.profile.name} retires from the circuit.`, []);
+                }, 'retire');
+            };
+            cr.setAgent = (agentId) => cr.mutate((c) => { if (!AGENT_DEFS[agentId]) return refuse('unknown-agent'); c.profile.agent = agentId; }, 'agent');
+            cr.setFormat = (f) => cr.mutate((c) => { if (f !== 'short' && f !== 'competitive') return refuse('unknown-format'); c.profile.format = f; }, 'format');
+            // Money buys practice time: one session a week, a small lasting gain in one simulated skill
+            cr.TRAIN_COST = 1500;
+            cr.train = (skill) => cr.mutate((c) => {
+                const i = W.SKILLS.indexOf(skill), week = `${c.world.season}:${c.world.week}`;
+                if (c.profile.path !== 'player' || i < 0) return refuse('unknown-skill');
+                if (c.trainedWeek === week) return refuse('once-a-week');
+                if (c.money < cr.TRAIN_COST) return refuse('money');
+                const me = W.playerOf(c.world, YOU);
+                me.sk[i] = Math.min(980, me.sk[i] + 15);
+                c.money -= cr.TRAIN_COST;
+                c.trainedWeek = week;
+            }, 'train');
+
+            // ---- Manager path: lineup, signings, releases, scouting ----------------------------------------------
+            const managing = (c) => c.profile.path === 'coach' && c.status !== 'retired';
+            cr.SCOUT_COST = 400;
+            cr.signingFee = (p) => W.wage(p) * 4;
+            cr.setLineup = (ids) => cr.mutate((c) => {
+                if (!managing(c)) return refuse('not-a-manager');
+                const t = myTeam(c), all = t.st.concat(t.bn);
+                if (!Array.isArray(ids) || ids.length !== 5 || new Set(ids).size !== 5 || !ids.every((id) => all.includes(id))) return refuse('need-five-of-your-players');
+                t.st = ids.slice();
+                t.bn = all.filter((id) => !ids.includes(id));
+                if (t.bn.length > 3) return refuse('bench-full');
+            }, 'lineup');
+            cr.sign = (playerId) => cr.mutate((c) => {
+                if (!managing(c)) return refuse('not-a-manager');
+                const t = myTeam(c), p = W.playerOf(c.world, playerId);
+                if (!p || p.tid || p.human) return refuse('not-a-free-agent');
+                if (t.bn.length >= 3) return refuse('roster-full');
+                if (c.money < cr.signingFee(p)) return refuse('money');
+                c.money -= cr.signingFee(p);
+                p.tid = t.id; t.bn.push(p.id);
+                milestone(c, 'sign', `Signed ${p.n}`);
+                W.news(c.world, 'signing', `${t.name} sign ${p.n}.`, [t.id]);
+            }, 'sign');
+            cr.release = (playerId) => cr.mutate((c) => {
+                if (!managing(c)) return refuse('not-a-manager');
+                const t = myTeam(c), all = t.st.concat(t.bn);
+                if (!all.includes(playerId)) return refuse('not-your-player');
+                if (all.length <= 5) return refuse('need-five-players');
+                const p = W.playerOf(c.world, playerId);
+                W.removeFromTeams(c.world, playerId);
+                W.fillRosters(c.world);
+                W.news(c.world, 'release', `${t.name} release ${p.n}.`, [t.id]);
+            }, 'release');
+            cr.scout = (playerId) => cr.mutate((c) => {
+                if (!managing(c)) return refuse('not-a-manager');
+                const p = W.playerOf(c.world, playerId), level = c.scouting[playerId] || 0;
+                if (!p || p.human || level >= 3) return refuse('nothing-to-learn');
+                if (c.money < cr.SCOUT_COST) return refuse('money');
+                c.money -= cr.SCOUT_COST;
+                c.scouting[playerId] = level + 1;
+                const ids = Object.keys(c.scouting);
+                if (ids.length > 300) delete c.scouting[ids[0]];
+            }, 'scout');
+            // What the scouts report: the estimate is off by less the more they have watched
+            cr.scoutReport = (playerId) => {
+                if (!C) return null;
+                const p = W.playerOf(C.world, playerId);
+                if (!p) return null;
+                const level = C.scouting[playerId] || 0, err = [260, 160, 80, 0][level];
+                const rng = W.rngFor(C.world.seed, 'scout', playerId);
+                const off = (rng.next() * 2 - 1) * err;
+                const stars = (v) => clamp(Math.round((v - 600) / 320 * 2) / 2, 0.5, 5);
+                return { id: p.id, name: p.n, role: p.role, age: p.age, level, rating: stars(p.mmr + off), potential: level >= 2 ? stars(400 + p.pot / 1000 * 2250) : null,
+                    fee: cr.signingFee(p), wage: W.wage(p), teamId: p.tid };
+            };
+            cr.freeAgents = () => (C ? W.freeAgents(C.world).map((p) => cr.scoutReport(p.id)).sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1)) : []);
+
+            // ---- Read models for the screens ---------------------------------------------------------------------
+            cr.team = (teamId) => {
+                if (!C) return null;
+                const t = teamId ? W.teamOf(C.world, teamId) : myTeam(C);
+                return t ? Object.assign(brief(t), { chemistry: t.chem, titles: t.titles, cups: t.intl, mine: t.id === myTeamId(C), standing: standingOf(C, t.id) }) : null;
+            };
+            cr.rosterFor = (teamId) => {
+                if (!C) return [];
+                const t = teamId ? W.teamOf(C.world, teamId) : myTeam(C);
+                if (!t) return [];
+                const s = W.STATS;
+                return t.st.concat(t.bn).map((id) => {
+                    const p = W.playerOf(C.world, id), rel = C.relations[id];
+                    return { id, name: p.n, role: p.role, agent: p.ag[0], age: p.age, mmr: p.mmr, starter: t.st.includes(id), isHuman: !!p.human,
+                        trust: rel ? rel.trust : null, wage: p.human ? (C.contract ? C.contract.salary : 0) : W.wage(p),
+                        season: { matches: p.s[s.M], wins: p.s[s.WIN], kills: p.s[s.K], deaths: p.s[s.D], assists: p.s[s.A] },
+                        career: { matches: p.c[s.M], wins: p.c[s.WIN], kills: p.c[s.K], deaths: p.c[s.D], assists: p.c[s.A], mvps: p.c[s.MVP] } };
+                });
+            };
+            cr.standings = (region) => {
+                if (!C) return [];
+                const mine = myTeam(C), id = region || (mine && mine.region) || C.profile.region;
+                return W.standings(C.world, id).map((r, i) => Object.assign({ pos: i + 1, mine: r.tid === myTeamId(C) }, r, brief(W.teamOf(C.world, r.tid))));
+            };
+            cr.fixtures = (filter) => {
+                if (!C) return [];
+                const f = filter || {};
+                return C.world.fixtures.filter((x) => (!f.week || x.w === f.week) && (!f.team || x.a === f.team || x.b === f.team) && (!f.region || x.r === f.region))
+                    .map((x) => ({ id: x.id, week: x.w, stage: x.st, stageName: W.stageName(x.st), region: x.r, map: x.map, done: x.done,
+                        a: brief(W.teamOf(C.world, x.a)), b: brief(W.teamOf(C.world, x.b)), sa: x.done ? x.sa : null, sb: x.done ? x.sb : null,
+                        mvp: x.mvp ? nameOf(C, x.mvp) : null }));
+            };
+            cr.news = (n) => (C ? C.world.news.slice(0, n || 20) : []);
+            cr.rivals = () => (C ? Object.entries(C.rivals).map(([id, r]) => Object.assign({ id, rival: r.met >= 2 && (r.l >= r.w || r.heat >= 6) }, clone(r))).sort((a, b) => b.heat - a.heat) : []);
+            cr.rivalMemory = (teamId) => (C && C.rivals[teamId] ? clone(C.rivals[teamId]) : null);
+            cr.relations = () => {
+                if (!C) return [];
+                const t = myTeam(C), now = new Set(t ? t.st.concat(t.bn) : []);
+                return Object.entries(C.relations).map(([id, r]) => ({ id, name: r.n, trust: r.trust, matches: r.met, teammate: now.has(id), history: r.hist.slice() }))
+                    .sort((a, b) => (b.teammate - a.teammate) || (b.trust - a.trust));
+            };
+            cr.history = () => (C ? C.history.slice() : []);
+            cr.seasons = () => (C ? C.seasons.slice() : []);
+            cr.milestones = () => (C ? C.milestones.slice() : []);
+            cr.trophies = () => (C ? C.trophies.slice() : []);
+            cr.hallOfFame = () => (C ? C.world.hof.slice() : []);
+            cr.summary = () => {
+                if (!C) return null;
+                const t = myTeam(C), p = C.profile;
+                return { slot, name: p.name, role: p.role, agent: p.agent, region: p.region, regionName: regionName(p.region), path: p.path, difficulty: p.difficulty, format: p.format,
+                    status: C.status, season: C.world.season, week: C.world.week, phase: C.world.phase, team: brief(t), starter: isStarter(C),
+                    contract: C.contract ? Object.assign({}, C.contract) : null, money: C.money, coachTrust: C.coachTrust, trialLeft: C.trialLeft,
+                    wages: p.path === 'coach' ? wages(C) : null, tally: clone(C.season), totals: clone(C.totals) };
+            };
+
+            // ---- The briefing card over the fixture (fades by itself) ---------------------------------------------
+            let briefTimer = 0;
+            function hideBrief() {
+                if (briefTimer) { clearTimeout(briefTimer); briefTimer = 0; }
+                const el = document.getElementById('v30-cr-brief');
+                if (el) el.remove();
+            }
+            function showBrief(info) {
+                hideBrief();
+                const el = document.createElement('div');
+                el.id = 'v30-cr-brief';
+                el.className = 'v30-cr-brief';
+                el.innerHTML = `<b>${V30.esc(info.title)}</b><i>${V30.esc(info.sub)}</i>${info.notes.map((n) => `<span>${V30.esc(n)}</span>`).join('')}`;
+                document.getElementById('ui-root').appendChild(el);
+                briefTimer = setTimeout(hideBrief, 9000);
+            }
+
+            // ---- Playing a fixture --------------------------------------------------------------------------------
+            const newFacts = () => ({ mates: {}, calls: 0, callWins: 0 });
+            const isLiveMatch = () => {
+                if (!live || !matchMode.active) return false;
+                const cm = V26.competitive.state().currentMatch;
+                return !!(cm && cm.careerFixtureId === live.fixtureId);
+            };
+            // Career fixtures are 5v5 squad matches; the user's Squad AI setting comes back afterwards
+            function forceSquad(spectate) {
+                const want = spectate ? 'spectate' : 'on';
+                if (game.userSettings.aiSquad === want) return;
+                live.squadWas = game.userSettings.aiSquad; live.squadForced = want;
+                game.userSettings.aiSquad = want;
+            }
+            function restoreSquad() {
+                if (!live || !live.squadForced) return;
+                if (game.userSettings.aiSquad === live.squadForced) { game.userSettings.aiSquad = live.squadWas; settingsManager.saveToStorage(); }
+                live.squadForced = null;
+            }
+            const outcomeFromCheckpoint = (cp) => cp.outcome || ({
+                fixtureId: cp.fixtureId, teamId: cp.teamId, us: cp.us, them: cp.them, rounds: cp.us + cp.them, winTarget: cp.winTarget, playing: cp.playing,
+                lines: linesFrom(cp.ai.actors, cp.stats), facts: cp.facts, observed: cp.observed
+            });
+            function linesFrom(actors, you) {
+                return Object.entries(actors).map(([key, a]) => {
+                    const mine = key === 'you';
+                    const src = mine && you ? { kills: you.kills, deaths: you.deaths, plants: you.plants, defuses: you.defuses, dmg: you.damage } : a;
+                    return { id: mine ? YOU : key, team: a.team, kills: src.kills | 0, deaths: src.deaths | 0, assists: a.assists | 0, plants: src.plants | 0, defuses: src.defuses | 0,
+                        trades: a.trades | 0, clutchWins: a.clutchWins | 0, dmg: Math.round(src.dmg || 0),
+                        acs: Math.round(((src.dmg || 0) + (src.kills | 0) * 150 + (a.assists | 0) * 50) / Math.max(1, a.rounds || 1)) };
+                });
+            }
+
+            cr.playFixture = () => {
+                if (!C) return { ok: false, reason: 'no-career' };
+                if (live && matchMode.active) return { ok: false, reason: 'live' };
+                if (!V26.competitive.state().booted) return { ok: false, reason: 'loading' };
+                if (benching()) return { ok: false, reason: 'benchmark' };
+                sync();
+                const fx = pendingFixture(C);
+                if (!fx) return { ok: false, reason: 'no-fixture' };
+                if (C.status === 'deciding') return { ok: false, reason: 'decide' };
+                const cp = resume && resume.fixtureId === fx.id ? resume : null;
+                if (cp && cp.decided) {   // the match ended before the page closed: apply what it decided
+                    const o = outcomeFromCheckpoint(cp);
+                    const r = finalize(fx.id, (c) => applyResult(c, o), o);
+                    return Object.assign({ applied: true, fixtureId: fx.id }, r);
+                }
+                const L = lineupFor(C, fx);
+                const ids = L.blue.concat(L.red);
+                if (new Set(ids).size !== ids.length || ids.includes(YOU) || L.red.length !== 5 || L.blue.length !== (L.playing ? 4 : 5)) return { ok: false, reason: 'lineup' };
+
+                // Whatever is running ends first, against its own current match (a ranked one is abandoned there)
+                if (matchMode.active || dmMode.active) tacticalDirector.setGameMode('wave');
+                V26.competitive.state().currentMatch = null;   // nothing inherits a stale roster
+                if (game.agentPickerOpen) tacticalDirector.toggleAgentPicker(false);
+                if (game.settingsOpen) settingsManager.toggleSettings(false);
+                if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
+                if (game.mapPreset !== fx.map) tacticalDirector.cycleMapPreset(fx.map);
+                if (L.playing && game.activeAgent !== C.profile.agent) agentSystem.selectAgent(C.profile.agent);
+
+                const fmt = Object.assign({}, formatFor(C));
+                const byId = {};
+                for (const id of ids) {
+                    const p = W.playerOf(C.world, id), m = W.toMatchPlayer(p), rel = C.relations[id];
+                    // A teammate who trusts you plays a little sharper, one who does not a little flatter
+                    if (rel && L.blue.includes(id)) m.form = clamp(m.form + (rel.trust >= 62 ? 0.02 : (rel.trust <= 38 ? -0.02 : 0)), 0.88, 1.12);
+                    if (rel) Object.assign(m.vsHuman, { together: rel.met });
+                    if (L.red.includes(id) && C.rivals[L.opp.id]) Object.assign(m.vsHuman, { against: C.rivals[L.opp.id].met, humanWins: C.rivals[L.opp.id].w, aiWins: C.rivals[L.opp.id].l });
+                    byId[id] = m;
+                }
+                const orgOf = (t, roster, chem) => ({ id: t.id, name: t.name, tag: t.tag, color: t.color, rosterIds: roster, chemistry: chem });
+                const me = W.playerOf(C.world, YOU);
+                const mm = V26.competitive.buildOrgMatch(orgOf(L.mine, L.blue, chemFor(C, L.mine, L.blue)), orgOf(L.opp, L.red, L.opp.chem),
+                    { includeHuman: L.playing, humanAgent: C.profile.agent, byId, humanMmr: me ? me.mmr : 1200, seed: V30.hash(`${C.world.seed}|${fx.id}`) || 1 });
+
+                const desc = describe(C, fx);
+                live = {
+                    careerId: C.id, fixtureId: fx.id, teamId: L.mine.id, playing: L.playing, winTarget: fmt.winTarget, resume: cp, resumedFrom: cp ? cp.round : 0,
+                    facts: cp ? clone(cp.facts) : newFacts(), observed: cp ? clone(cp.observed) : { sites: {}, seen: {}, fast: 0, slow: 0 },
+                    seenBase: cp ? clone(cp.observed.seen) : {}, deaths: [], roundCalls: 0, lastCall: -1e9, started: false, applied: false
+                };
+                forceSquad(!L.playing);
+                V26.competitive.prepareMatch({ careerFixtureId: fx.id, ranked: false, spectator: !L.playing, map: fx.map, format: fmt, matchmaking: mm });
+                if (mainMenu.open) { mainMenu.selecting = false; mainMenu.started = true; mainMenu.hide(); }
+                mainMenu.started = true;
+                mainMenu.mode = 'match';
+                tacticalDirector.setGameMode('match');
+                if (!isLiveMatch()) { restoreSquad(); live = null; return { ok: false, reason: 'launch' }; }
+                showBrief({
+                    title: `${desc.stageName} • WEEK ${desc.week} • ${desc.opponent.name}`,
+                    sub: cp ? `Resumed from the start of round ${cp.round} (${cp.us}-${cp.them})` : `${desc.formatLabel} • ${L.playing ? `with ${desc.lineup.map((x) => x.name).join(', ')}` : 'you are watching'}`,
+                    notes: desc.notes
+                });
+                if (cp) addCustomKillFeedMessage(`<span style="color:#ffd166;font-weight:900;">[CAREER]</span> Resumed from the start of round ${cp.round} • ${cp.us} : ${cp.them}`);
+                if (!deviceInfo.touchEnabled && !document.pointerLockElement) { try { const pl = document.body.requestPointerLock(); if (pl && pl.catch) pl.catch(() => {}); } catch (e) {} }
+                return { ok: true, fixtureId: fx.id, spectator: !L.playing, resumedFrom: cp ? cp.round : 0 };
+            };
+
+            // ---- Match events --------------------------------------------------------------------------------------
+            const ACTOR_FIELDS = ['kills', 'deaths', 'assists', 'dmg', 'headshots', 'plants', 'defuses', 'firstBloods', 'trades', 'utilHits', 'clutchAttempts', 'clutchWins', 'ultPoints', 'credits', 'keptPrimary', 'keptSidearm', 'keptArmor'];
+            // What the next round starts from
+            function checkpoint(mode, round, decided) {
+                const S = V25.ai.v30.state();
+                const actors = {};
+                for (const a of S.actors) {
+                    const rec = { team: a.team, rounds: round - 1 };
+                    for (const k of ACTOR_FIELDS) if (a[k] !== undefined) rec[k] = a[k];
+                    actors[a.kind === 'player' ? 'you' : a.playerId] = rec;
+                }
+                st.saveLive(slot, {
+                    careerId: live.careerId, fixtureId: live.fixtureId, teamId: live.teamId, playing: live.playing, winTarget: live.winTarget,
+                    round, us: mode.us, them: mode.them, lossStreak: mode.lossStreak, creds: game.creds, stats: Object.assign({}, mode.stats),
+                    roundLog: (mode.roundLog || []).slice(-60), ai: { lossStreak: Object.assign({}, S.lossStreak), actors },
+                    facts: live.facts, observed: live.observed, squadWas: live.squadWas || null, squadForced: live.squadForced || null, decided: !!decided, t: Date.now()
+                });
+            }
+            // Resuming: the squads first (their money, guns and stats), then the scoreboard, before the first round starts
+            V30.on('v25.matchStart', ({ S }) => {
+                if (!live || !live.resume || live.started) return;
+                const cm = V26.competitive.state().currentMatch;
+                if (!cm || cm.careerFixtureId !== live.fixtureId) return;
+                const cp = live.resume;
+                S.lossStreak = Object.assign({ blue: 0, red: 0 }, cp.ai.lossStreak);
+                for (const a of S.actors) {
+                    const rec = cp.ai.actors[a.kind === 'player' ? 'you' : a.playerId];
+                    if (rec) for (const k of ACTOR_FIELDS) if (rec[k] !== undefined) a[k] = rec[k];
+                }
+                // What the opposition had already worked out in this match stays with them
+                for (const site in cp.observed.seen) S.adapt.observedBy.red[site] = (S.adapt.observedBy.red[site] || 0) + cp.observed.seen[site];
+            });
+            V30.on('matchStart', ({ mode }) => {
+                if (!live || live.started) return;
+                const cm = V26.competitive.state().currentMatch;
+                if (!cm || cm.careerFixtureId !== live.fixtureId) return;
+                live.started = true;
+                const cp = live.resume;
+                if (!cp) return;
+                mode.round = cp.round - 1;
+                mode.us = cp.us;
+                mode.them = cp.them;
+                mode.lossStreak = cp.lossStreak;
+                for (const k in cp.stats) if (k !== 'startedAt') mode.stats[k] = cp.stats[k];
+                mode.roundLog = (cp.roundLog || []).slice();
+                game.creds = cp.creds;
+            });
+            V30.on('roundStart', ({ mode }) => {
+                if (!isLiveMatch()) return;
+                live.roundCalls = 0;
+                live.deaths = [];
+                // What was already known about you before this session's first round (seeded memory is not new)
+                const S = V25.ai.v30.state();
+                if (!live.seenStart) live.seenStart = Object.assign({}, S.active && S.adapt && S.adapt.observedBy.red);
+                if (live.resume && mode.round === live.resume.round) showNotification(`RESUMED FROM ROUND ${mode.round} START — ${mode.us} : ${mode.them}`, 3500);
+                else if (mode.round === 1) checkpoint(mode, 1, false);
+            });
+            V30.on('roundEnd', ({ mode, won }) => {
+                if (!isLiveMatch()) return;
+                if (live.roundCalls > 0 && won) live.facts.callWins++;
+                const S = V25.ai.v30.state(), o = live.observed;
+                if (S.active) {
+                    if (S.spike && S.spike.plantedBy === 'blue' && S.spike.plantedSite) {
+                        o.sites[S.spike.plantedSite] = (o.sites[S.spike.plantedSite] || 0) + 1;
+                        if (S.liveAt && S.spike.plantedAt - S.liveAt < 35000) o.fast++; else o.slow++;
+                    }
+                    const seen = (S.adapt && S.adapt.observedBy && S.adapt.observedBy.red) || {};
+                    for (const site in seen) {
+                        const gained = seen[site] - ((live.seenStart && live.seenStart[site]) || 0);
+                        if (gained > 0) o.seen[site] = (live.seenBase[site] || 0) + gained;
+                    }
+                }
+                checkpoint(mode, mode.round + 1, mode.isMatchDecided());
+            });
+            // Who you fought beside, traded and were traded by: the facts relationships are made of
+            V30.on('kill', ({ victim, killer, now }) => {
+                if (!isLiveMatch() || !live.playing || !victim) return;
+                const api = V25.ai.v30, S = api.state();
+                if (!S.active) return;
+                const you = characterController.position;
+                const near = (a) => { const p = api.posOf(a); return !!p && Math.hypot(p.x - you.x, p.z - you.z) <= 15; };
+                const mate = (id) => live.facts.mates[id] || (live.facts.mates[id] = { kn: 0, tk: 0, tr: 0, trY: 0 });
+                const recent = (test) => live.deaths.find((d) => d.killer === victim && now - d.t < 4000 && test(d));
+                const byYou = !!killer && killer.kind === 'player', byMate = !!killer && killer.kind === 'ally' && !!killer.playerId;
+                if (victim.kind === 'enemy' && byYou) {
+                    for (const a of S.blue) if (a.kind === 'ally' && a.playerId && api.isAlive(a) && near(a)) mate(a.playerId).kn++;
+                    const d = recent((x) => x.who !== YOU);
+                    if (d) { mate(d.who).tr++; live.deaths.splice(live.deaths.indexOf(d), 1); }
+                } else if (victim.kind === 'enemy' && byMate) {
+                    if (!matchMode.playerDead && near(killer)) mate(killer.playerId).tk++;
+                    const d = recent((x) => x.who === YOU);
+                    if (d) { mate(killer.playerId).trY++; live.deaths.splice(live.deaths.indexOf(d), 1); }
+                } else if (victim.kind === 'ally' && victim.playerId) live.deaths.push({ who: victim.playerId, killer, t: now });
+                else if (victim.kind === 'player') live.deaths.push({ who: YOU, killer, t: now });
+                if (live.deaths.length > 20) live.deaths.shift();
+            });
+            // The menu pauses the match: the trade window pauses with it
+            V30.on('shiftTimes', (ms) => { if (live) for (const d of live.deaths) d.t += ms; });
+            // A squad order or a playbook call: leadership (two events of one order count once)
+            const onCall = () => {
+                if (!isLiveMatch() || !live.playing || matchMode.phase === 'over') return;
+                const now = performance.now();
+                if (now - live.lastCall < 700) return;
+                live.lastCall = now;
+                live.facts.calls++;
+                live.roundCalls++;
+            };
+            V30.on('v25.command', onCall);
+            V30.on('playbook.call', onCall);
+
+            function outcomeFrom(info, v25Sum, stats) {
+                const actors = {};
+                const rounds = Math.max(1, info.rounds | 0);
+                for (const rec of ((v25Sum && v25Sum.blue) || []).concat((v25Sum && v25Sum.red) || [])) {
+                    const key = rec.kind === 'player' ? 'you' : rec.playerId;
+                    if (key) actors[key] = Object.assign({ team: rec.team, rounds }, rec);
+                }
+                const lines = linesFrom(actors, null);
+                if (live.playing && !lines.some((l) => l.id === YOU) && stats) lines.push({ id: YOU, team: 'blue', kills: stats.kills, deaths: stats.deaths, assists: stats.assists, plants: stats.plants, defuses: stats.defuses, trades: stats.trades, clutchWins: stats.clutchWins, dmg: stats.dmg, acs: 0 });
+                return {
+                    fixtureId: live.fixtureId, teamId: live.teamId, us: info.us, them: info.them, rounds, winTarget: live.winTarget, playing: live.playing,
+                    surrendered: !!info.surrendered, abandoned: !!info.abandoned, lines, facts: clone(live.facts), observed: clone(live.observed)
+                };
+            }
+            // V26 records each match once; the career applies its fixture once, keyed by the fixture id
+            V30.on('matchResult', ({ cm, info, stats, v25Sum, out }) => {
+                if (!cm || !cm.careerFixtureId || !C || !live || live.fixtureId !== cm.careerFixtureId || live.careerId !== C.id) return;
+                const o = outcomeFrom(info, v25Sum, stats);
+                const r = finalize(o.fixtureId, (c) => applyResult(c, o), o);
+                live.applied = true;
+                if (out) out.career = r;
+            });
+            V30.on('matchFinish', ({ overlay, cm }) => {
+                hideBrief();
+                if (!cm || !cm.careerFixtureId || !live || live.fixtureId !== cm.careerFixtureId) return;
+                restoreSquad();
+                live = null;
+                const res = C && C.lastResult && C.lastResult.fixtureId === cm.careerFixtureId ? C.lastResult : null;
+                const actions = overlay && overlay.querySelector('.match-result-actions');
+                if (!actions) return;
+                // PLAY AGAIN would start an ordinary match; a fixture is played once
+                const again = overlay.querySelector('#match-again-btn');
+                if (again) again.remove();
+                if (res) {
+                    const sec = document.createElement('div');
+                    sec.className = 'v30-cr-result';
+                    const rows = res.relations.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).map((r) =>
+                        `<li><b>${V30.esc(r.n)}</b> <i class="${r.d < 0 ? 'down' : 'up'}">${r.d > 0 ? '+' : ''}${r.d}</i> (${r.trust}) ${V30.esc(r.why[0] || '')}</li>`).join('');
+                    const bits = [];
+                    if (res.standing) bits.push(`${regionName(res.standing.region)} table: #${res.standing.pos} (${res.standing.w}W ${res.standing.l}L)`);
+                    if (res.rating != null) bits.push(`Your rating ${res.rating.toFixed(2)}`);
+                    if (res.coach) bits.push(`Coach trust ${res.coach.trust} (${res.coach.d >= 0 ? '+' : ''}${res.coach.d})`);
+                    if (res.money.bonus || res.money.salary) bits.push(`Paid ${cr.money(res.money.bonus + res.money.salary)}`);
+                    if (res.coach && res.coach.change) bits.push({ benched: 'You are benched', recalled: 'You are back in the five', 'trial-over': 'Trial over: contract offers are waiting' }[res.coach.change]);
+                    sec.innerHTML = `<h4>CAREER • ${V30.esc(res.stageName)} vs ${V30.esc(res.opponent.name)}</h4><p>${bits.map(V30.esc).join(' • ')}</p>${rows ? `<ul>${rows}</ul>` : ''}`;
+                    actions.parentNode.insertBefore(sec, actions);
+                }
+                const go = document.createElement('button');
+                go.id = 'v30-career-continue';
+                go.textContent = 'CONTINUE CAREER';
+                go.addEventListener('click', () => {
+                    tacticalDirector.setGameMode('wave');
+                    mainMenu.show('pause');
+                    V30.openView('hq');   // the HQ screens, when present
+                });
+                actions.insertBefore(go, actions.firstChild);
+            });
+            // Leaving a fixture: after a round it counts as a forfeit, before one it is as if it never started
+            V30.on('matchStop', ({ mode }) => {
+                hideBrief();
+                if (!live) return;
+                restoreSquad();
+                const l = live;
+                if (!l.applied && mode.phase !== 'over' && !benching() && C && C.id === l.careerId) {
+                    if (mode.round > 1 || mode.us + mode.them > 0) {
+                        const sum = V25.ai.getMatchSummary ? V25.ai.getMatchSummary() : null;
+                        const o = outcomeFrom({ us: mode.us, them: mode.them, rounds: Math.max(1, mode.us + mode.them), abandoned: true }, sum, null);
+                        finalize(o.fixtureId, (c) => applyResult(c, o), o);
+                    } else { st.clearLive(slot); resume = null; }
+                }
+                const state = V26.competitive.state();
+                if (state.currentMatch && state.currentMatch.careerFixtureId === l.fixtureId) state.currentMatch = null;
+                live = null;
+            });
+        })();
         // ===== END V3.0 BLOCK CAREER =====
 
 
