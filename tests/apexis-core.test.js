@@ -22,6 +22,31 @@ async function court() {
     return { scene, world, nav, createSim, config: DRILL_CONFIG };
 }
 
+test('handles never alias a destroyed entity, and scopes release in reverse order', async () => {
+    const { EntityRegistry, NULL_HANDLE } = await load('apexis/src/core/entities.js');
+    const { Scope } = await load('apexis/src/core/ownership.js');
+    const registry = new EntityRegistry();
+    const a = registry.create(), b = registry.create();
+    assert.ok(a !== b && a !== NULL_HANDLE);
+    assert.equal(registry.destroy(a), true);
+    assert.equal(registry.destroy(a), false);
+    const reused = registry.create();
+    assert.ok(reused !== a && registry.isAlive(reused) && !registry.isAlive(a), 'the slot is reused under a new handle');
+    assert.equal(registry.count, 2);
+    assert.equal(registry.isAlive(NULL_HANDLE), false);
+
+    const released = [];
+    const scope = new Scope('test');
+    scope.own(() => released.push('first'));
+    scope.own({ destroy: () => released.push('second') });
+    scope.own(() => { throw new Error('broken disposer'); });
+    assert.throws(() => scope.dispose(), /1 disposal error/);
+    assert.deepEqual(released, ['second', 'first'], 'one failure does not stop the rest');
+    assert.equal(scope.size, 0);
+    scope.dispose(); // a second dispose does nothing
+    assert.throws(() => scope.own(() => {}), /already disposed/);
+});
+
 test('math: rotations, angles and matrices round-trip', async () => {
     const m = await load('apexis/src/core/math.js');
     for (const [yaw, pitch] of [[0, 0], [1.2, 0.4], [-2.8, -1.1], [3.1, 1.5]]) {
