@@ -49,3 +49,48 @@ test('an equipped level-reward weapon skin is still equipped after a reload', as
     assert.deepEqual(await evaluate(() => [game.userSettings.weaponSkin, JSON.parse(localStorage.getItem('valorant_v16_user_settings')).weaponSkin]), ['ember', 'ember']);
     assert.deepEqual(errors, []);
 });
+
+// A scripted stand-in for navigator.getGamepads(): standard mapping, 18 buttons (as in controller.test.js)
+function fakePad() {
+    const pad = { id: 'Xbox Wireless Controller', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })), vibrationActuator: { playEffect: () => Promise.resolve('complete') } };
+    window.__press = (i, on) => { pad.buttons[i].pressed = on; pad.buttons[i].value = on ? 1 : 0; };
+    navigator.getGamepads = () => [pad, null, null, null];
+}
+
+test('a button that closed a menu does nothing more in play when it is released', async () => {
+    const { page, errors, frames, evaluate } = await boot({ file: FILE, initScript: fakePad });
+    await evaluate(() => {
+        window.updateEnemies = () => {};
+        // A tap is down for exactly one poll: on a slow renderer anything longer is a hold (450 ms)
+        const poll = gamepadController.poll;
+        gamepadController.poll = function (delta, now) {
+            poll.call(this, delta, now);
+            if (window.__tapping !== undefined && this.prev[window.__tapping]) { __press(window.__tapping, false); window.__tapping = undefined; }
+        };
+    });
+    const tap = async (i) => {
+        await evaluate((i) => { window.__tapping = i; __press(i, true); }, i);
+        await page.waitForFunction(() => window.__tapping === undefined);
+        await frames(3);
+    };
+    await frames(5);
+
+    // View opens the scoreboard in play; pressing it again closes it, and the release must not open it again
+    await tap(8);
+    assert.equal(await evaluate(() => tacticalEnhancements.careerModalOpen), true);
+    await tap(8);
+    assert.equal(await evaluate(() => tacticalEnhancements.careerModalOpen), false, 'View closed the scoreboard and it stayed closed');
+
+    // Y locks in an agent in the picker; the release must not change weapon in play
+    await evaluate(() => { switchWeapon('rifle'); tacticalDirector.toggleAgentPicker(true); });
+    await frames(3);
+    await tap(3);
+    const r = await evaluate(() => ({ picker: game.agentPickerOpen, buy: game.buyMenuOpen, weapon: game.activeWeapon }));
+    assert.deepEqual(r, { picker: false, buy: false, weapon: 'rifle' });
+
+    // A fresh Y tap in play still changes weapon
+    await tap(3);
+    assert.notEqual(await evaluate(() => game.activeWeapon), 'rifle');
+    assert.deepEqual(errors, []);
+});

@@ -22191,7 +22191,11 @@
                     this._wasMenu = true;
                     this.navigate(pad, cur, pressed, left, now, right);   // V2.3: H12.1 the right stick too (the showroom turns with it)
                 } else {
-                    if (this._wasMenu) { this._wasMenu = false; this.clearNavFocus(); }
+                    if (this._wasMenu) {
+                        this._wasMenu = false; this.clearNavFocus();
+                        // A button the menu used and still held is spent: its release or hold does nothing in play
+                        for (let i = 0; i < 18; i++) if (this.prev[i]) this.holdFired[i] = true;
+                    }
                     this.gameplay(cur, pressed, released, heldFor, left, right, delta, now);
                 }
                 for (let i = 0; i < 18; i++) this.prev[i] = cur[i];
