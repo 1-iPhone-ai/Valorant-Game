@@ -1,11 +1,23 @@
 # Engine branch: roadmap
 
-No engine development has started. Start only when the owner asks for it.
+Version numbers are proposed milestones. `engine-v1.0.0` is the recorded baseline version; no engine tag is on GitHub yet. No tag is created until a milestone is merged into `engine` and released.
 
-First decisions, before code:
+| Milestone | Scope | State |
+|---|---|---|
+| 1.1 | Baseline record, module boundaries, repeatable build, first reference trace | done; the reference trace is the audit and smoke results, not a recorded input trace of the old game |
+| 1.2 | Math, fixed clock, handles, events, resource ownership; edge cases, pause and disposal tests | done; handles are not used by the drill yet |
+| 1.3 | Original arena on WebGL 2: depth, camera, draw counts, context restoration | done |
+| 1.4 | Offline drill and acceptance test | done with simulated input; physical DualSense and real GPU checks are open |
+| 1.5 | WebGPU backend with WGSL behind the same interface; adapter failure, device loss, selection, WebGL 2 recovery | not started |
+| 1.6 | More physics, animation, IK, navigation, perception, behaviour, particles, decals, audio; second scene | not started |
+| 1.7 | Profiling, worker jobs, hardware calibration with measured trade-offs | not started |
+| 1.8 | Asset pipeline and first Studio workflow with standalone export | not started |
+| 1.9 | Migrate eligible reference systems one at a time ([compatibility](COMPATIBILITY.md)) | not started |
+| 2.0 | Fully independent runtime for the shipped game | not started; the shipped game is still on Three.js |
+| 2.5–4.0 | Advanced rendering, Studio completion, second game, multiplayer and AI assistance | not started |
 
-1. What the engine must reproduce, measured from the reference build (features, visuals, frame times on real hardware).
-2. How it lives beside the single-file requirement: source layout, and how it is assembled into one HTML file.
-3. Migration order, so the game stays playable while Three.js is replaced piece by piece.
+## Next
 
-Areas in scope: custom renderer; engine architecture; WebGPU and WebGL backends; physics and collision; animation; memory and resource management; assets; hardware abstraction; multithreading; profiling.
+1. Play the drill on real hardware with a DualSense and record what feels wrong, plus frame times ([benchmarks](BENCHMARKS.md)).
+2. Record mouse and pad input traces on the reference game, to compare cadence, recoil and camera motion before any migration.
+3. Start 1.5: WebGPU behind `render/device.js`, chosen explicitly first, with automatic fallback to WebGL 2.

@@ -1,0 +1,65 @@
+# APEXIS architecture
+
+APEXIS is the engine being built on this branch. Source is in `apexis/`, plain ES modules with no dependencies. A small Node script assembles it into one HTML file.
+
+```
+apexis/src/core        math, fixed clock, seeded streams, input pipeline, replay, handles, ownership
+apexis/src/physics     shapes, grid collision world, character controller
+apexis/src/ai          navigation grid and A*
+apexis/src/anim        two-bone inverse kinematics
+apexis/src/framework   scene format, weapon, humanoid and hit zones, settings, aim assist
+apexis/src/render      device interface, WebGL 2 backend, renderer, procedural meshes and textures, effects
+apexis/src/platform    keyboard and mouse, gamepad, audio, storage, page lifecycle
+apexis/src/ui          menus and the failure screen
+apexis/games/drill     Cover Fire: arena, tuning, opponent, rules, presentation, screens
+apexis/build.js        the bundler
+```
+
+Studio and Intelligence layers do not exist yet.
+
+**Dependency rule.** `core`, `physics`, `ai`, `anim`, `framework` and the drill's `sim`, `opponent`, `config` and `arena` never import `render`, `platform` or `ui`, and never touch browser objects, `Math.random` or the wall clock. A test enforces this. Game rules and tuning live in `games/drill`, not in `src`.
+
+## Conventions
+
+- Metres; simulation time in seconds; input timestamps in milliseconds.
+- Right-handed, +Y up. Yaw 0 looks down −Z, positive yaw turns left, positive pitch looks up.
+- Matrices are column-major `Float32Array(16)`. Projections take `zeroToOne` (false for WebGL).
+- Material tints are written in sRGB and lit in linear space. The shaders apply fog, then an ACES-like curve, then gamma 2.2.
+- Scenes are JSON-like data, format `apexis.scene` version 1 (`framework/scene.js`). Invalid scenes are rejected with every problem listed.
+- Settings and best score are stored under versioned records; bad data is reported, copied aside and replaced by defaults.
+
+## Frame and tick order
+
+Per rendered frame (`games/drill/app.js`):
+
+1. Poll gamepads. Resize if needed.
+2. `FixedClock.advance` returns the ticks that are due: 60 Hz, at most 4 per frame, older time dropped and counted.
+3. Per tick: aim assist, `InputPipeline.command`, `DrillSim.step`, record for replay, presentation events.
+4. Draw with positions interpolated between the last two ticks. View angles include input not yet simulated (`peekView`), so looking is not delayed by the tick.
+
+Per tick (`games/drill/sim.js`): player movement, weapon and shot, opponent, respawn, then timer and win or loss.
+
+## Input time
+
+- Keyboard and mouse events keep their own timestamps and belong to the tick that covers them, so a given event trace produces the same ticks at 30, 60, 144 or 240 frames per second.
+- A gamepad is polled, not evented. Its changes are stamped at the start of the time about to be simulated, so the frame that reads a press also simulates it.
+- A fire press records the aim at that moment, not the aim at the end of the tick.
+- Presses older than 200 ms are dropped. Pause, a hidden tab, lost focus, lost pointer lock, a lost controller and a lost graphics context all release held input and stop the clock. Resuming starts from "now": no backlog is simulated.
+
+## Determinism and replay
+
+Gameplay randomness uses four seeded streams (spread, recoil, AI, spawn). Effects use their own stream, so turning them off changes nothing. A replay is the seed, tuning version, scene, build hash and one command per tick, with a state vector quantized to 1/10,000 per tick. Verification reports the first differing tick and fields. It is promised only for the same build and JavaScript engine.
+
+## Renderer
+
+`render/device.js` defines a small WebGPU-shaped interface: buffers, textures, shadow map, pipelines, bind groups, passes and diagnostics. Only the WebGL 2 backend exists. Every GPU object is created from a description kept on the CPU and rebuilt after a lost context.
+
+Passes: sun shadow map → scene (instanced static and actor boxes, sky, sprites) → first-person weapon (depth cleared, 50° vertical FOV) → debug lines. The arena is a handful of instanced draws.
+
+## Physics and hit tests
+
+Colliders are yawed boxes and ramps in a uniform grid; stairs expand to boxes. The character controller sweeps in substeps, slides, steps up, follows ramps and recovers from being inside geometry or out of the world. Shots, sight and aim assist query the same colliders; drawn-only `decor` never blocks. Hit zones are the capsules and boxes of the animated humanoid, the same ones that are drawn.
+
+## Build
+
+`node apexis/build.js` writes `tests/out/apexis/arena.html` (ignored by Git). The bundler accepts only relative, named imports and exports, rejects cycles, and fails on `THREE.`, Three.js file names, `http(s)` or `ws` URLs, `eval` and `new Function`. The output is deterministic, carries a source hash and has a Content-Security-Policy that blocks network connections and `eval`.

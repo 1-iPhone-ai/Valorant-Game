@@ -1,0 +1,20 @@
+# Feature compatibility: reference game and APEXIS
+
+Nothing has been migrated yet. The reference game still runs entirely on Three.js, and the APEXIS drill is a separate, original game. This table is the starting point for milestone 1.9. "Own version" means APEXIS has the capability but it does not reproduce the reference's behaviour or numbers.
+
+| Feature | Reference (V2.8.1) | APEXIS today | Migration status |
+|---|---|---|---|
+| Offline from one file | needs Three.js from a CDN | yes | — |
+| Simulation | 60 Hz movement; shots, reloads and some timers outside the tick | 60 Hz; everything in the tick | own version |
+| Movement | hand-written, units about 10× human scale, mantle, slide, abilities | walk, run, crouch, jump, stairs, ramps | own version; no mantle, slide or abilities |
+| Weapons | 18 guns, knife, ultimates, wall penetration | one rifle, no penetration | not migrated |
+| Hit zones | head, torso, legs boxes | head, chest, hips, limbs that follow the animation | own version |
+| Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour | not migrated |
+| Maps | several | one training court | not migrated |
+| Rendering | Three.js r128, several pipelines and tiers | raw WebGL 2: one pipeline, shadows on or off, resolution scale | own version |
+| Audio | synthesized, HRTF, reverb | synthesized, HRTF, occlusion, no reverb | own version |
+| Controller | pad, rebinding, aim assist | pad, rebinding, aim assist, stale-input guards | own version |
+| Settings and saves | many keys, IndexedDB career | two versioned records | not migrated; keys do not collide |
+| Replay and shot inspector | none | yes | new |
+| Touch controls | yes | no | not migrated |
+| HUD, menus, career, shop, photo mode, benchmark | yes | drill HUD and menus only | not migrated |
