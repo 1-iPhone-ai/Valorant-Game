@@ -216,6 +216,63 @@ test('input traces give the same shots and state at 30, 60, 144 and 240 frames p
     }
 });
 
+test('a controller trace gives the same shots at 60, 144 and 240 frames per second, within a poll of them otherwise', async () => {
+    const { InputPipeline } = await load('apexis/src/core/input.js');
+    const { FixedClock } = await load('apexis/src/core/clock.js');
+    const { createSim } = await court();
+
+    // buttons held [index, from, to] and the right stick [from, to, x, y], in ms: a tap, sustained fire,
+    // bursts, rapid aiming down sights, a reload interrupted by the trigger, and aiming moves
+    const holds = [[7, 1500, 1530], [7, 2000, 3200], [7, 3500, 3720], [7, 3800, 4020], [7, 4100, 4320],
+        ...Array.from({ length: 6 }, (_, i) => [6, 4500 + i * 120, 4560 + i * 120]), [2, 5200, 5250], [7, 5600, 5660]];
+    const turns = [[1100, 1400, 0.9, 0], [2100, 2900, 0, 0.5], [3300, 3450, -0.7, 0], [4700, 5100, 0.5, -0.4]];
+    const run = async (frameTimes) => {
+        const sim = createSim(3), input = new InputPipeline(), clock = new FixedClock();
+        input.setView(sim.spawnYaw, 0);
+        const pad = fakePad();
+        let now = frameTimes[0];
+        const { pads } = await gamepads([pad], { emit: (e) => input.push(e) }, () => now);
+        for (now of frameTimes) {
+            pad.buttons = pad.buttons.map((_, i) => {
+                const down = holds.some(([button, from, to]) => button === i && now >= from && now < to);
+                return { pressed: down, value: down ? 1 : 0 };
+            });
+            const turn = turns.find(([from, to]) => now >= from && now < to);
+            pad.axes = [0, 0, turn ? turn[2] : 0, turn ? turn[3] : 0];
+            pads.poll(now, clock.inputStamp(now));
+            for (const tick of clock.advance(now)) sim.step(input.command(tick.tick, tick.endMs));
+        }
+        return { shots: sim.shotLog.filter((s) => s.result !== 'refused').map((s) => s.tick), yaw: input.yaw, pitch: input.pitch };
+    };
+    const at = (hz) => Array.from({ length: Math.ceil(5.4 * hz) + 1 }, (_, i) => 1000 + i * (1000 / hz));
+    const irregular = [1000]; // frames from 4 to 40 ms
+    for (let x = 12345; irregular[irregular.length - 1] < 6400;) {
+        x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+        irregular.push(irregular[irregular.length - 1] + 4 + (x % 36));
+    }
+
+    const reference = await run(at(60));
+    assert.ok(reference.shots.length >= 20, `the trace should fire (got ${reference.shots.length})`);
+    const cadence = Math.min(...reference.shots.slice(1).map((t, i) => t - reference.shots[i]));
+    for (const hz of [144, 240]) {
+        const other = await run(at(hz));
+        assert.deepEqual(other.shots, reference.shots, `${hz} Hz: the same ticks`);
+        near(other.yaw, reference.yaw, 1e-9, `${hz} Hz yaw`);
+        near(other.pitch, reference.pitch, 1e-9, `${hz} Hz pitch`);
+    }
+    // a pad is only read once a frame, so slower or uneven frames move each press and release a little
+    const slow = await run(at(30));
+    assert.equal(slow.shots.length, reference.shots.length, '30 Hz: the same number of shots');
+    slow.shots.forEach((tick, i) => assert.ok(Math.abs(tick - reference.shots[i]) <= 2, `30 Hz shot ${i}: tick ${tick}, at 60 Hz ${reference.shots[i]}`));
+    near(slow.yaw, reference.yaw, 0.05, '30 Hz yaw');
+    near(slow.pitch, reference.pitch, 0.05, '30 Hz pitch');
+    const uneven = await run(irregular);
+    assert.ok(Math.abs(uneven.shots.length - reference.shots.length) <= 2, `irregular: ${uneven.shots.length} shots against ${reference.shots.length}`);
+    assert.ok(uneven.shots.slice(1).every((t, i) => t - uneven.shots[i] >= cadence), 'irregular: never faster than the weapon');
+    near(uneven.yaw, reference.yaw, 0.1, 'irregular yaw');
+    near(uneven.pitch, reference.pitch, 0.1, 'irregular pitch');
+});
+
 test('a release or a tap during a frame stall fires nothing afterwards', async () => {
     const { InputPipeline } = await load('apexis/src/core/input.js');
     const { FixedClock } = await load('apexis/src/core/clock.js');

@@ -19,6 +19,8 @@ WebGPU backend (milestone 1.5):
 - Fixed a fog edge in the GLSL effect shader that relied on undefined behaviour (`smoothstep` with reversed edges).
 - Tests: `tests/apexis-webgpu.test.js`, comparing both backends' pictures, fallback, device loss and switching.
 
+A test compares a recorded controller trace (tap, sustained fire, bursts, rapid aiming, interrupted reload, stick aiming) across 30, 60, 144, 240 and irregular frame rates.
+
 Fixed after a review of the drill, before release:
 
 - Controller shots leave where the view on screen pointed, also while the right stick is turning or the aim button changes.
