@@ -14,6 +14,8 @@
 - Back buttons work only where the browser exposes them as buttons, or where the device maps them to standard buttons.
 - Browsers give `file://` pages limited storage. Where it is blocked, settings and best score last only until the page is closed. Headless Chromium loses `file://` storage on reload unless it has an on-disk profile.
 - The drill is one weapon, one court and one opponent.
+- A press older than 200 ms when it is simulated is dropped, so below about 5 frames per second some presses are lost.
+- The opponent cannot see a few places from which its head can be shot: about 2% of them from the decks and 6% behind the north barrier.
 
 ## Reference game
 
