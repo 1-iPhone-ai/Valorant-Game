@@ -2,6 +2,8 @@
 
 State before the reorganization, at `6fd1cd719412747579cce7ef0be693715498aab4`.
 
+**Update, 2026-12-23:** V2.9.3 has since been supplied and added to `graphics` ([details](2026-12-21-verification.md#v293-added-2026-12-23)).
+
 ## Summary
 
 - GitHub stopped at V2.8.1. **Eight builds existed only outside the repository**, including V2.9, V2.9.1 and V2.9.2.
