@@ -8,6 +8,8 @@ import { mat4, mat4Compose, mat4Multiply, mat4Ortho, mat4LookAt, mat4TransformPo
 import { footprintBounds } from '../physics/shapes.js';
 import { boxMesh, wedgeMesh, sphereMesh, cylinderMesh } from './mesh.js';
 import { LIT, DEPTH, SKY, FX, LINES, FRAME_FLOATS } from './shaders-glsl.js';
+import * as WGSL from './shaders-wgsl.js';
+import { createDevice } from './device.js';
 import { MATERIALS, linearColor } from './materials.js';
 import { buildTextureLayers } from './textures.js';
 import { createCameraMatrices, updateCamera } from './camera.js';
@@ -42,6 +44,29 @@ const LINE_LAYOUT = {
         { shaderLocation: 1, format: 'float32x3', offset: 12 },
     ],
 };
+
+/**
+ * A device and a renderer on it. When WebGPU cannot start, or rejects the renderer, WebGL 2 takes
+ * its place on a new canvas. Returns {device, renderer, canvas, attempts}; `attempts` lists what
+ * failed on the way.
+ */
+export async function createRenderer(canvas, { backend = 'auto', freshCanvas, scene, shadows = true } = {}) {
+    let created = await createDevice(canvas, { backend, freshCanvas });
+    const attempts = [...created.attempts];
+    const build = (device) => () => new Renderer(device, { scene, shadows });
+    try {
+        const renderer = await created.device.check(build(created.device));
+        return { device: created.device, renderer, canvas: created.canvas, attempts };
+    } catch (error) {
+        const failed = created.device;
+        failed.destroy();
+        if (failed.kind === 'webgl2') throw error;
+        attempts.push({ backend: failed.kind, error: error.message });
+    }
+    created = await createDevice(freshCanvas(), { backend: 'webgl2', freshCanvas });
+    const renderer = build(created.device)();
+    return { device: created.device, renderer, canvas: created.canvas, attempts };
+}
 
 export class Renderer {
     /** `scene` is loaded scene data (framework/scene.js). */
@@ -97,28 +122,28 @@ export class Renderer {
         const device = this.device;
         this.pipelines = {
             lit: device.createPipeline({
-                label: 'lit', glsl: LIT, vertexBuffers: [MESH_LAYOUT, INSTANCE_LAYOUT], uniforms: ['Frame'],
+                label: 'lit', glsl: LIT, wgsl: WGSL.LIT, vertexBuffers: [MESH_LAYOUT, INSTANCE_LAYOUT], uniforms: ['Frame'],
                 textures: [{ name: 'uAlbedo', type: 'array' }, { name: 'uShadow', type: 'depth' }],
                 depth: { write: true, compare: 'less' }, blend: null, cull: 'back', topology: 'triangle-list',
             }),
             depth: device.createPipeline({
-                label: 'shadow', glsl: DEPTH, vertexBuffers: [SHADOW_MESH_LAYOUT, SHADOW_INSTANCE_LAYOUT], uniforms: ['Shadow'],
+                label: 'shadow', glsl: DEPTH, wgsl: WGSL.DEPTH, target: 'shadow', vertexBuffers: [SHADOW_MESH_LAYOUT, SHADOW_INSTANCE_LAYOUT], uniforms: ['Shadow'],
                 textures: [], depth: { write: true, compare: 'less' }, blend: null, cull: 'back', topology: 'triangle-list',
             }),
             sky: device.createPipeline({
-                label: 'sky', glsl: SKY, vertexBuffers: [], uniforms: ['Frame'], textures: [],
+                label: 'sky', glsl: SKY, wgsl: WGSL.SKY, vertexBuffers: [], uniforms: ['Frame'], textures: [],
                 depth: { write: false, compare: 'less-equal' }, blend: null, cull: 'none', topology: 'triangle-list',
             }),
             spritesAlpha: device.createPipeline({
-                label: 'sprites-alpha', glsl: FX, vertexBuffers: [SPRITE_LAYOUT], uniforms: ['Frame'], textures: [],
+                label: 'sprites-alpha', glsl: FX, wgsl: WGSL.FX, vertexBuffers: [SPRITE_LAYOUT], uniforms: ['Frame'], textures: [],
                 depth: { write: false, compare: 'less-equal' }, blend: 'alpha', cull: 'none', topology: 'triangle-list',
             }),
             spritesAdditive: device.createPipeline({
-                label: 'sprites-additive', glsl: FX, vertexBuffers: [SPRITE_LAYOUT], uniforms: ['Frame'], textures: [],
+                label: 'sprites-additive', glsl: FX, wgsl: WGSL.FX, vertexBuffers: [SPRITE_LAYOUT], uniforms: ['Frame'], textures: [],
                 depth: { write: false, compare: 'less-equal' }, blend: 'additive', cull: 'none', topology: 'triangle-list',
             }),
             lines: device.createPipeline({
-                label: 'lines', glsl: LINES, vertexBuffers: [LINE_LAYOUT], uniforms: ['Frame'], textures: [],
+                label: 'lines', glsl: LINES, wgsl: WGSL.LINES, vertexBuffers: [LINE_LAYOUT], uniforms: ['Frame'], textures: [],
                 depth: null, blend: null, cull: 'none', topology: 'line-list',
             }),
         };

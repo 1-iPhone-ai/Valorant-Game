@@ -46,11 +46,18 @@ export class KeyboardMouse {
             });
         }
         scope.listen(doc, 'pointerlockchange', () => {
-            this.locked = doc.pointerLockElement === canvas;
+            this.locked = doc.pointerLockElement === this.canvas;
             if (this.locked) this.failures = 0;
             this.h.onLockChange(this.locked);
         });
         scope.listen(doc, 'pointerlockerror', () => { if (!this.requesting) this.refused(); });
+    }
+
+    /** The view was replaced (a new renderer needs a new canvas). */
+    setCanvas(canvas) {
+        this.exitLock();
+        this.canvas = canvas;
+        this.locked = false;
     }
 
     /** True when the mouse cannot be captured, so the view follows the cursor instead. */

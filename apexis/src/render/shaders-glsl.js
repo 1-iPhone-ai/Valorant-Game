@@ -249,7 +249,7 @@ void main() {
         float spikes = pow(max(0.0, 1.0 - abs(vUv.x * vUv.y) * 14.0), 4.0) * max(0.0, 1.0 - d);
         a = clamp(core + spikes, 0.0, 1.0);
     } else if (vKind == 3) {
-        a = smoothstep(1.0, 0.45, d);
+        a = 1.0 - smoothstep(0.45, 1.0, d);
     } else {
         a = pow(max(0.0, 1.0 - d), 1.5);
     }

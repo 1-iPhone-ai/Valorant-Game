@@ -148,6 +148,10 @@ export function settingsScreen(app, returnTo) {
             range('Field of view', 'video', 'fov', 70, 120, 1, (v) => `${v.toFixed(0)}° wide`),
             range('Resolution scale', 'video', 'renderScale', 0.5, 2, 0.1, percent),
             toggle('Shadows', 'video', 'shadows'),
+            {
+                kind: 'choice', label: 'Renderer', get: () => s.video.backend, set: (v) => app.changeSetting('video', 'backend', v),
+                options: [['auto', 'Automatic (WebGL 2)'], ['webgl2', 'WebGL 2'], ['webgpu', 'WebGPU (new)']],
+            },
             { kind: 'heading', text: 'Keyboard and mouse bindings' },
             ...bindings('keys'),
             { kind: 'heading', text: 'Controller bindings (back buttons work when the system maps them)' },

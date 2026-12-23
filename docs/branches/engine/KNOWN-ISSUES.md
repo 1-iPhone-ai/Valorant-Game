@@ -9,7 +9,9 @@
 
 ## APEXIS: limitations
 
-- WebGL 2 is the only renderer. Without it the page shows a diagnostic and stops.
+- WebGL 2 is needed: it is the default and the fallback. Without it the page shows a diagnostic and stops, unless WebGPU was asked for and works.
+- WebGPU has only run on a software adapter (SwiftShader) in headless Chromium, where it is many times slower than WebGL 2 on the same machine. That says nothing about real GPUs; nobody has run it on one.
+- The WebGPU backend reports no GPU pass times.
 - Replays are promised only for the same build and JavaScript engine.
 - Back buttons work only where the browser exposes them as buttons, or where the device maps them to standard buttons.
 - Browsers give `file://` pages limited storage. Where it is blocked, settings and best score last only until the page is closed. Headless Chromium loses `file://` storage on reload unless it has an on-disk profile.

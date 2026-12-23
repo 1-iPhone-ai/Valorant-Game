@@ -12,6 +12,8 @@ const { pathToFileURL } = require('node:url');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out', 'apexis', 'arena.html');
 const LAUNCH_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+// WebGPU on SwiftShader's Vulkan: a software adapter, so it exercises the code and not a GPU.
+const WEBGPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader'];
 // Some environments ship a Chromium that is not the one this Playwright version expects.
 const SYSTEM_CHROMIUM = '/opt/pw-browsers/chromium';
 
@@ -24,24 +26,22 @@ function build() {
     return built;
 }
 
-function launchOptions() {
+function launchOptions(webgpu = false) {
     const { chromium } = require('playwright');
     let executablePath = process.env.APEXIS_CHROMIUM || undefined;
     if (!executablePath && !fs.existsSync(chromium.executablePath()) && fs.existsSync(SYSTEM_CHROMIUM)) executablePath = SYSTEM_CHROMIUM;
-    return { args: LAUNCH_ARGS, executablePath };
+    return { args: webgpu ? [...LAUNCH_ARGS, ...WEBGPU_ARGS] : LAUNCH_ARGS, executablePath };
 }
 
-let browserPromise = null;
-function getBrowser() {
-    if (!browserPromise) browserPromise = require('playwright').chromium.launch(launchOptions());
-    return browserPromise;
+const browsers = new Map(); // one per set of launch flags
+function getBrowser(webgpu = false) {
+    if (!browsers.has(webgpu)) browsers.set(webgpu, require('playwright').chromium.launch(launchOptions(webgpu)));
+    return browsers.get(webgpu);
 }
 async function closeBrowser() {
-    if (browserPromise) {
-        const browser = await browserPromise;
-        browserPromise = null;
-        await browser.close();
-    }
+    const open = [...browsers.values()];
+    browsers.clear();
+    for (const promise of open) await (await promise).close();
 }
 
 /** A standard-mapping gamepad the test can drive. It stands in for hardware; it is not one. */
@@ -65,7 +65,7 @@ function fakeGamepad() {
 }
 
 /**
- * Opens the built drill. options: {viewport, hash (default '#test&seed=7'), initScript,
+ * Opens the built drill. options: {viewport, hash (default '#test&seed=7'), initScript (or a list),
  * gamepad: true, profile: dir}. Each call is a fresh browser context unless `profile` names a
  * directory, which keeps storage on disk across calls like a player's own browser.
  * Returns page helpers plus the recorded requests and errors.
@@ -74,8 +74,8 @@ async function boot(options = {}) {
     const artifact = await build();
     const viewport = options.viewport || { width: 480, height: 270 };
     const context = options.profile
-        ? await require('playwright').chromium.launchPersistentContext(options.profile, { ...launchOptions(), viewport })
-        : await (await getBrowser()).newContext({ viewport });
+        ? await require('playwright').chromium.launchPersistentContext(options.profile, { ...launchOptions(options.webgpu), viewport })
+        : await (await getBrowser(options.webgpu)).newContext({ viewport });
     const requests = [], errors = [];
     await context.route('**/*', (route) => {
         const url = route.request().url();
@@ -87,7 +87,7 @@ async function boot(options = {}) {
     page.on('request', (r) => requests.push(r.url()));
     page.on('pageerror', (e) => errors.push(e.stack || e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
-    if (options.initScript) await page.addInitScript(options.initScript);
+    for (const script of [].concat(options.initScript || [])) await page.addInitScript(script);
     if (options.gamepad) await page.addInitScript(fakeGamepad);
     const hash = options.hash === undefined ? '#test&seed=7' : options.hash;
     await page.goto(pathToFileURL(artifact.out).href + hash);

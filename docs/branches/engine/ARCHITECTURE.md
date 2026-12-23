@@ -8,7 +8,7 @@ apexis/src/physics     shapes, grid collision world, character controller
 apexis/src/ai          navigation grid and A*
 apexis/src/anim        two-bone inverse kinematics
 apexis/src/framework   scene format, weapon, humanoid and hit zones, settings, aim assist
-apexis/src/render      device interface, WebGL 2 backend, renderer, procedural meshes and textures, effects
+apexis/src/render      device interface, WebGL 2 and WebGPU backends, renderer, procedural meshes and textures, effects
 apexis/src/platform    keyboard and mouse, gamepad, audio, storage, page lifecycle
 apexis/src/ui          menus and the failure screen
 apexis/games/drill     Cover Fire: arena, tuning, opponent, rules, presentation, screens
@@ -52,7 +52,9 @@ Gameplay randomness uses four seeded streams (spread, recoil, AI, spawn). Effect
 
 ## Renderer
 
-`render/device.js` defines a small WebGPU-shaped interface: buffers, textures, shadow map, pipelines, bind groups, passes and diagnostics. Only the WebGL 2 backend exists. Every GPU object is created from a description kept on the CPU and rebuilt after a lost context.
+`render/device.js` defines a small WebGPU-shaped interface: buffers, textures, shadow map, pipelines, bind groups, passes and diagnostics. Two backends implement it, `webgl2.js` (GLSL in `shaders-glsl.js`) and `webgpu.js` (WGSL in `shaders-wgsl.js`), and the renderer above is the same for both. Every GPU object is created from a description kept on the CPU and rebuilt after a lost context or device.
+
+**Choosing.** The default, "Automatic", is WebGL 2 until measurements on real hardware justify another. WebGPU is chosen in Settings, or with `#backend=webgpu` at the end of the address. When it cannot be used (no `navigator.gpu`, no adapter, no device, or a shader or pipeline the GPU rejects), the drill runs on WebGL 2 and the title screen says why. A lost WebGPU device is rebuilt; if that fails, or it is lost more than three times within a minute, the drill carries on with WebGL 2 on a new canvas. Changing the setting pauses the drill and builds the renderer again on a new canvas. WebGPU draws with 4× MSAA.
 
 Passes: sun shadow map → scene (instanced static and actor boxes, sky, sprites) → first-person weapon (depth cleared, 50° vertical FOV) → debug lines. The arena is a handful of instanced draws.
 

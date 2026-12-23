@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     game: { toggleAds: false, toggleCrouch: false },
     aimAssist: { enabled: false, strength: 0.5 },
     audio: { volume: 0.7 },
-    video: { fov: 103, renderScale: 1, shadows: true },
+    video: { fov: 103, renderScale: 1, shadows: true, backend: 'auto' },
 });
 
 const RANGES = {
@@ -33,6 +33,8 @@ const RANGES = {
     'pad.moveDeadzone': [0, 0.5], 'pad.lookDeadzone': [0, 0.5], 'pad.outerDeadzone': [0, 0.3], 'pad.lookCurve': [1, 3],
     'aimAssist.strength': [0, 1], 'audio.volume': [0, 1], 'video.fov': [70, 120], 'video.renderScale': [0.5, 2],
 };
+
+const CHOICES = { 'video.backend': ['auto', 'webgl2', 'webgpu'] };
 
 export function defaultSettings() {
     return structuredClone(DEFAULT_SETTINGS);
@@ -69,7 +71,7 @@ export function sanitizeSettings(raw) {
                     defaults[key] = Math.min(hi, Math.max(lo, value));
                     continue;
                 }
-            } else ok = typeof value === typeof fallback;
+            } else ok = typeof value === typeof fallback && (!CHOICES[path] || CHOICES[path].includes(value));
             if (ok) defaults[key] = structuredClone(value);
             else problems.push(`"${path}" was not valid and was reset`);
         }

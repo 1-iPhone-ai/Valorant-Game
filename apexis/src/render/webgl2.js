@@ -232,8 +232,12 @@ export class WebGL2Device {
         return new Frame(this);
     }
 
+    /** WebGL reports errors as they happen, so building is the check. */
+    async check(build) { return build(); }
+
     onLost(f) { this.lostListeners.push(f); }
     onRestored(f) { this.restoredListeners.push(f); }
+    onFailed() {} // a WebGL context is restored by the browser or stays lost
     /** Test hooks: drop and restore the context. */
     loseContext() { if (this.loseExtension) this.loseExtension.loseContext(); }
     restoreContext() { if (this.loseExtension) this.loseExtension.restoreContext(); }

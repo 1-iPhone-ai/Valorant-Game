@@ -40,13 +40,15 @@ function importStatement(clause, id) {
     return `const { ${bindings.join(', ')} } = __require(${JSON.stringify(id)});`;
 }
 
-/** Turns one module into a factory body. Returns the code and the names it exports. */
+/** Turns one module into a factory body. Returns the code, what it imports and what it exports. */
 export function transformModule(source, file) {
-    const dependencies = [];
+    const dependencies = [], imports = [];
     let code = source.replace(IMPORT, (match, clause, quote, spec) => {
         if (!spec.startsWith('.')) throw new Error(`${moduleId(file)}: only relative imports are allowed, not "${spec}"`);
         const target = path.resolve(path.dirname(file), spec);
         dependencies.push(target);
+        const named = clause.trim().match(/^\{([\s\S]*)\}$/);
+        if (named) imports.push({ target, names: named[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean) });
         // keep the line count so stack traces still point at the right source line
         const newlines = match.split('\n').length - 1;
         return importStatement(clause.trim(), moduleId(target)) + '\n'.repeat(newlines);
@@ -68,7 +70,7 @@ export function transformModule(source, file) {
     const left = code.match(/^\s*(import|export)\b.*$/m);
     if (left) throw new Error(`${moduleId(file)}: unsupported module syntax: ${left[0].trim()}`);
     const tail = exported.map((e) => (typeof e === 'string' ? `__exports.${e} = ${e};` : `__exports.${e.as} = ${e.local};`));
-    return { code: `${code}\n${tail.join('\n')}`, dependencies, exports: exported.map((e) => (typeof e === 'string' ? e : e.as)) };
+    return { code: `${code}\n${tail.join('\n')}`, dependencies, imports, exports: exported.map((e) => (typeof e === 'string' ? e : e.as)) };
 }
 
 /** Resolves the module graph from `entry`, in dependency order. */
@@ -86,6 +88,14 @@ export function bundle(entry) {
         modules.push({ id: moduleId(file), file, source, ...module });
     };
     visit(path.resolve(entry), []);
+    // a misspelled import would otherwise build, and fail only when the line runs
+    const exportsOf = new Map(modules.map((m) => [m.file, new Set(m.exports)]));
+    for (const module of modules) {
+        for (const { target, names } of module.imports) {
+            const missing = names.filter((name) => !exportsOf.get(target).has(name));
+            if (missing.length) throw new Error(`${module.id} imports ${missing.join(', ')}, which ${moduleId(target)} does not export`);
+        }
+    }
     const factories = modules.map((m) => `__modules[${JSON.stringify(m.id)}] = function (__exports, __require) {\n${m.code}\n};`);
     const code = [
         "'use strict';",

@@ -1,6 +1,6 @@
 # Engine branch: changelog
 
-## Unreleased: APEXIS first playable drill (milestones 1.1–1.4)
+## Unreleased: APEXIS first playable drill and WebGPU backend (milestones 1.1–1.5)
 
 The reference game is unchanged.
 
@@ -10,6 +10,14 @@ The reference game is unchanged.
 - Settings for sensitivity per axis, deadzones, response curve, aiming multipliers, rebinding, optional aim assistance, field of view, resolution scale, shadows and volume.
 - Tests: `tests/apexis-build.test.js`, `apexis-core.test.js`, `apexis-drill.test.js`, `apexis-regressions.test.js`.
 - Documents: [architecture](ARCHITECTURE.md), [baseline audit](BASELINE-AUDIT.md), [compatibility](COMPATIBILITY.md), [progress](PROGRESS.md).
+
+WebGPU backend (milestone 1.5):
+
+- A WGSL renderer behind the same interface as WebGL 2, chosen in Settings or with `#backend=webgpu`; "Automatic" stays WebGL 2.
+- When WebGPU cannot start, is lost and cannot be restored, or rejects a shader, the drill runs on WebGL 2 and says why.
+- The bundler now fails when an import names something the module does not export.
+- Fixed a fog edge in the GLSL effect shader that relied on undefined behaviour (`smoothstep` with reversed edges).
+- Tests: `tests/apexis-webgpu.test.js`, comparing both backends' pictures, fallback, device loss and switching.
 
 Fixed after a review of the drill, before release:
 

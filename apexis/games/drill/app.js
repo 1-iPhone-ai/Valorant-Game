@@ -16,7 +16,8 @@ import { JsonStore, browserStorage } from '../../src/platform/storage.js';
 import { sanitizeSettings, defaultSettings, bindingMaps, rebind } from '../../src/framework/settings.js';
 import { AimAssist } from '../../src/framework/aim-assist.js';
 import { Menu } from '../../src/ui/menu.js';
-import { Renderer } from '../../src/render/renderer.js';
+import { createRenderer } from '../../src/render/renderer.js';
+import { preferred } from '../../src/render/device.js';
 import { Effects } from '../../src/render/effects.js';
 import { LineList } from '../../src/render/lines.js';
 import { DrillSim } from './sim.js';
@@ -28,25 +29,34 @@ import * as screens from './screens.js';
 const FINISH_DELAY = 1.8; // seconds of aftermath before the results
 const RESULTS_GUARD_MS = 800; // a jump or shot still being pressed as the drill ends does nothing
 const ZONE_COLORS = { head: [1, 0.85, 0.2], body: [0.3, 1, 0.55], limb: [0.3, 0.8, 1] };
+const RENDERER_NAMES = { webgl2: 'WebGL 2', webgpu: 'WebGPU' };
+
+/** The player's storage, settings and any problem found reading them. */
+export function loadSettings(win) {
+    const { storage, persistent } = browserStorage(win);
+    const store = new JsonStore('apexis.drill.settings', { storage, persistent });
+    const loaded = store.load();
+    const { settings, problems } = sanitizeSettings(loaded.value);
+    if (problems.length && loaded.raw) store.backup(loaded.raw);
+    return { storage, persistent, store, settings, problems: [loaded.problem, ...problems].filter(Boolean) };
+}
 
 export class App {
-    constructor({ win, doc, canvas, device, scene, config, options = {}, onFatal = () => {} }) {
-        Object.assign(this, { win, doc, canvas, device, scene, config, options, onFatal });
+    /** `renderer` draws on `canvas` through `device` (see createRenderer). */
+    constructor({ win, doc, canvas, device, renderer, scene, config, saved = loadSettings(win), attempts = [], options = {}, onFatal = () => {} }) {
+        Object.assign(this, { win, doc, canvas, device, renderer, scene, config, options, onFatal });
         this.scope = new Scope('drill');
         this.world = new CollisionWorld(scene.colliders);
         this.nav = new NavGrid(this.world);
 
-        const { storage, persistent } = browserStorage(win);
-        this.settingsStore = new JsonStore('apexis.drill.settings', { storage, persistent });
+        const { storage, persistent, store, settings, problems } = saved;
+        this.settingsStore = store;
         this.bestStore = new JsonStore('apexis.drill.best', { storage, persistent });
-        const loaded = this.settingsStore.load();
-        const { settings, problems } = sanitizeSettings(loaded.value);
-        if (problems.length && loaded.raw) this.settingsStore.backup(loaded.raw);
         this.settings = settings;
-        this.settingsProblems = [loaded.problem, ...problems].filter(Boolean);
+        this.settingsProblems = problems;
         this.maps = bindingMaps(settings);
-
-        this.renderer = new Renderer(device, { scene, shadows: settings.video.shadows });
+        this.rendererNote = '';
+        this.switching = false;
         this.effects = new Effects(7);
         this.audio = new AudioEngine(win, { volume: settings.audio.volume });
         this.hudRoot = doc.getElementById('hud');
@@ -122,8 +132,8 @@ export class App {
         });
 
         watchLifecycle({ doc, win, scope: this.scope, onInterrupt: (reason) => this.interrupt(reason), onReturn: () => {} });
-        device.onLost(() => { this.interrupt('the graphics device was lost'); this.menu.refresh(); });
-        device.onRestored(() => { this.hud.showToast('Graphics restored'); this.menu.refresh(); });
+        this.attachDevice(device);
+        this.announceRenderer('', attempts);
         this.scope.listen(win, 'keydown', (e) => this.debugKey(e));
         // closing or reloading mid-drill asks first: saved bindings may still make Ctrl+W easy to hit
         this.scope.listen(win, 'beforeunload', (e) => {
@@ -150,6 +160,68 @@ export class App {
             }
         };
         this.frameHandle = this.win.requestAnimationFrame(loop);
+    }
+
+    attachDevice(device) {
+        const current = (f) => (value) => { if (device === this.device) f(value); };
+        device.onLost(current(() => { this.interrupt('the graphics device was lost'); this.menu.refresh(); }));
+        device.onRestored(current(() => { this.hud.showToast('Graphics restored'); this.menu.refresh(); }));
+        device.onFailed(current((error) => this.recoverRenderer(error)));
+    }
+
+    /** A lost device that cannot be restored: carry on with WebGL 2. */
+    async recoverRenderer(error) {
+        if (this.switching) return;
+        this.switching = true;
+        try { await this.switchRenderer('webgl2', `WebGPU stopped working (${error.message})`); }
+        finally { this.switching = false; }
+    }
+
+    /** Moves to the backend chosen in the settings. The choice may change while a switch runs. */
+    async followBackendSetting() {
+        if (this.switching) return;
+        this.switching = true;
+        try {
+            let tried;
+            while (tried !== this.settings.video.backend) {
+                tried = this.settings.video.backend;
+                if (preferred(tried) !== this.device.kind) await this.switchRenderer(preferred(tried));
+            }
+        } finally { this.switching = false; }
+    }
+
+    /** Builds the renderer on `backend` with a new canvas, then swaps both in. */
+    async switchRenderer(backend, why = '') {
+        if (this.state === 'playing') this.pause(why || 'the renderer is changing');
+        this.menu.refresh();
+        try {
+            const next = await createRenderer(this.canvas.cloneNode(false), {
+                backend, freshCanvas: () => this.canvas.cloneNode(false), scene: this.scene, shadows: this.settings.video.shadows,
+            });
+            const old = this.device;
+            this.canvas.replaceWith(next.canvas);
+            this.canvas = next.canvas;
+            this.device = next.device;
+            this.renderer = next.renderer;
+            this.presentation.renderer = next.renderer;
+            this.keyboard.setCanvas(next.canvas);
+            this.attachDevice(next.device);
+            old.destroy();
+            this.resize();
+            this.announceRenderer(why, next.attempts);
+        } catch (error) {
+            this.rendererNote = `The renderer could not be changed (${error.message})`;
+            this.hud.showToast(this.rendererNote);
+        }
+        this.menu.refresh();
+    }
+
+    /** Says why, when the renderer is not the one asked for or changed by itself. */
+    announceRenderer(why, attempts) {
+        const failed = attempts.map((a) => `${RENDERER_NAMES[a.backend] || a.backend} is unavailable: ${a.error}`);
+        const notes = [why, ...failed].filter(Boolean);
+        this.rendererNote = notes.join(' · ');
+        if (notes.length) this.hud.showToast(`${this.rendererNote} · using ${RENDERER_NAMES[this.device.kind]}`);
     }
 
     destroy() {
@@ -223,7 +295,7 @@ export class App {
     }
 
     startDrill({ fromClick = false, seed } = {}) {
-        if (this.device.lost) return this.waitForDevice();
+        if (this.device.lost || this.switching) return this.waitForDevice();
         if (this.sim) this.restarts++;
         const drillSeed = seed ?? this.nextSeed();
         this.sim = this.createSim(drillSeed);
@@ -258,7 +330,7 @@ export class App {
 
     resume(fromClick) {
         if (this.state !== 'paused') return;
-        if (this.device.lost) return this.waitForDevice();
+        if (this.device.lost || this.switching) return this.waitForDevice();
         this.capturing = null;
         this.captureMessage = '';
         this.menu.close();
@@ -337,6 +409,7 @@ export class App {
         this.settings[group][key] = value;
         this.applySettings();
         this.settingsStore.save(this.settings);
+        if (group === 'video' && key === 'backend') this.followBackendSetting();
     }
 
     applySettings() {
@@ -355,6 +428,7 @@ export class App {
         }
         this.applySettings();
         this.settingsStore.save(this.settings);
+        this.followBackendSetting();
         this.capturing = null;
         this.captureMessage = 'Defaults restored.';
         this.menu.open(this.menu.screen);
@@ -463,7 +537,7 @@ export class App {
 
     startReplay() {
         if (!this.recorder || !this.recorder.length) return;
-        if (this.device.lost) return this.waitForDevice();
+        if (this.device.lost || this.switching) return this.waitForDevice();
         const clock = new FixedClock({ hz: this.config.hz });
         this.replay = { sim: this.createSim(this.recorder.header.seed), index: 0, clock, previous: null, done: 0 };
         this.presentation.reset(this.replay.sim);
@@ -651,7 +725,8 @@ export class App {
     statusText() {
         const pad = this.gamepads.active;
         const parts = [
-            `Renderer: WebGL 2`,
+            `Renderer: ${RENDERER_NAMES[this.device.kind]}`,
+            ...(this.rendererNote ? [this.rendererNote] : []),
             pad ? `Controller: ${pad.id.slice(0, 40)}${pad.mapping === 'standard' ? '' : ' (non-standard layout)'}` : 'Controller: press any button on it',
             this.audio.running ? 'Sound: on' : this.audio.available ? 'Sound: starts after a click or key press' : `Sound: unavailable (${this.audio.error})`,
         ];
@@ -694,7 +769,7 @@ export class App {
             `draws ${frame.drawCalls}  triangles ${Math.round(frame.triangles)}  upload ${(frame.uploadBytes / 1024).toFixed(1)} KiB`,
             `buffers ${this.device.stats.buffers}  textures ${this.device.stats.textures}  pipelines ${this.device.stats.pipelines}`,
             `dropped sim time ${this.clock.droppedMs.toFixed(0)} ms in ${this.clock.droppedFrames} frames`,
-            `${this.device.caps.adapter}`,
+            `${RENDERER_NAMES[this.device.kind]} · ${this.device.caps.adapter}`,
         ].join('\n'));
     }
 
@@ -712,7 +787,8 @@ export class App {
             pointerLocked: this.keyboard.locked,
             audio: { running: this.audio.running, played: this.audio.played, live: this.audio.live },
             clock: { droppedMs: this.clock.droppedMs, droppedFrames: this.clock.droppedFrames },
-            gpu: { ...this.device.stats, lost: this.device.lost, drawCalls: this.device.lastFrame.drawCalls, triangles: this.device.lastFrame.triangles },
+            renderer: this.device.kind,
+            gpu: { ...this.device.stats, errors: this.device.errors ? this.device.errors.length : 0, lost: this.device.lost, drawCalls: this.device.lastFrame.drawCalls, triangles: this.device.lastFrame.triangles },
             sim: sim && {
                 seed: sim.seed, tick: sim.tick, time: sim.time, phase: sim.phase, health: sim.health, score: sim.score, timeLeft: sim.timeLeft,
                 player: { x: sim.player.x, y: sim.player.y, z: sim.player.z, grounded: sim.player.grounded, crouch: sim.player.crouch },

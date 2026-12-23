@@ -6,11 +6,11 @@ Method: [benchmarking](../../development/benchmarking.md).
 
 ## Workload size (not speed)
 
-These counts do not depend on hardware. Drill, start of a round, 1280×720, shadows on:
+These counts do not depend on hardware. Drill, start of a round, 1280×720, shadows on; WebGL 2 and WebGPU report the same:
 
 | Draw calls | Triangles (all passes) | GPU buffers | Buffer memory | Texture memory | Build size |
 |---|---|---|---|---|---|
-| 14 | 18,777 | 23 | 0.48 MB | 19.9 MB (albedo array and 2048² shadow map, estimated) | 329 KiB |
+| 14 | 18,777 | 23 | 0.48 MB | 19.9 MB (albedo array and 2048² shadow map, estimated) | 387 KiB |
 
 ## To record on real hardware
 
