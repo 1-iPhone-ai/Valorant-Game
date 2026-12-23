@@ -1,5 +1,11 @@
 # Graphics branch: changelog
 
+## graphics-v1.0.1
+
+- Fixed a one-off hitch in Ultra Realism at the first visible effect, introduced in V2.9.3. Warm-up now draws the soft-particle pass even while it is empty, so its shaders are ready; `softSkip` still skips the empty pass during play.
+
+The game still shows "V2.9.3" on screen.
+
 ## graphics-v1.0.0: build V2.9.3
 
 Starting point: main V2.8.1 plus the four builds that existed only outside the repository, committed in order.

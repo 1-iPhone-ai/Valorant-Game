@@ -61273,7 +61273,7 @@
                     enemyFlashLights[i].object.position.copy(camera.position);
                 }
                 renderer.compile(scene, camera);
-                ultraPost.drawWorld();
+                ultraPost.drawWorld(true);   // the soft-particle pass too, even while empty: it has its own shader variants
                 for (let i = 0; i < enemyFlashLights.length; i++) enemyFlashLights[i].object.intensity = 0;
                 ultraPost.render(performance.now());
                 renderer.compile(viewmodelScene, viewmodelCamera);
@@ -61550,7 +61550,9 @@
 
             // The world (layer 0) into the multisampled target, then the soft
             // particles (layer 2) into the same samples
-            drawWorld: function () {
+            // warming: draw the soft-particle pass although nothing is in it. Only layer 2 is seen then (no lights), so its
+            // programs differ from the ones renderer.compile() builds, and softSkip would leave them to the first effect in play
+            drawWorld: function (warming) {
                 this.resize();
                 const R = this.rt;
                 renderer.setRenderTarget(R.world);
@@ -61558,7 +61560,7 @@
                 renderer.clear();
                 renderer.render(scene, camera);
                 // V2.9.3 (V293X softSkip, msaaResolve): only when something on layer 2 is drawable, and its resolve copies colour only
-                if (this.softParticles && V293X.softPassNeeded()) {
+                if (this.softParticles && (warming || V293X.softPassNeeded())) {
                     // (a colour background makes r128 clear on every render: none for this pass)
                     ultraFX.bindDepth(R.world.depthTexture, this.w, this.h);
                     const bg = scene.background;
