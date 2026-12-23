@@ -34,8 +34,12 @@ test('start screen: game paused under an orbiting camera; keyboard menus; agent 
     assert.notDeepEqual(paused.cam, start.cam, 'camera orbits the map');
     assert.ok(paused.showcase, 'agent preview shown');
 
-    // Keyboard: down to MODES, Enter, pick MATCH, Escape back
+    // Keyboard: down to MODES, Enter, pick MATCH, Escape back. V2.6 put COMPETITIVE HUB between PLAY and MODES, so the
+    // arrow is pressed until MODES has the focus
+    const focused = () => evaluate(() => document.activeElement && document.activeElement.dataset.act);
     await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 3 && await focused() !== 'modes'; i++) await page.keyboard.press('ArrowDown');
+    assert.equal(await focused(), 'modes', 'the arrow keys move the focus');
     await page.keyboard.press('Enter');
     assert.equal(await evaluate(() => mainMenu.view), 'modes');
     await page.click('[data-mode="match"]');

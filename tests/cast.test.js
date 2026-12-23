@@ -18,7 +18,11 @@ const STEP = `
         }
         return out;
     };
-    window.__pose = (m) => [m.position.x, m.position.y, m.position.z, m.rotation.x, m.rotation.y, m.rotation.z];
+    // The gun's pose without Enhanced Animations' idle breathing (on by default from V2.7), which never settles
+    window.__pose = (m) => {
+        const B = enhancedAnim.on ? eaFP.breath : { py: 0, rx: 0 };
+        return [m.position.x, m.position.y - B.py, m.position.z, m.rotation.x - B.rx, m.rotation.y, m.rotation.z];
+    };
     window.__dist = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
 `;
 
