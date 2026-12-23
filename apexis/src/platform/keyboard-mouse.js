@@ -6,7 +6,7 @@ const PREVENT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRig
 export class KeyboardMouse {
     /**
      * handlers: {emit(event), onPause(), onInspect(), isPlaying(), onActivity(kind),
-     * onLockChange(locked), onLockError(message), onCapture(code) -> bool}
+     * onLockChange(locked), onLockError(message), onCapture(code, event) -> bool}
      */
     constructor({ canvas, doc, win, scope, getKeys, handlers }) {
         this.canvas = canvas;
@@ -20,14 +20,31 @@ export class KeyboardMouse {
         this.requesting = false; // a promise-based request reports its own failure
         this.unsupported = !canvas.requestPointerLock;
         this.down = new Set();
+        this.swallowClick = false;
 
         scope.listen(win, 'keydown', (e) => this.key(e, true));
         scope.listen(win, 'keyup', (e) => this.key(e, false));
         // on the window, so a mouse button can also be captured while rebinding in a menu
         scope.listen(win, 'mousedown', (e) => this.button(e, true));
         scope.listen(win, 'mouseup', (e) => this.button(e, false));
+        // a press taken by rebinding must not also click whatever is under the pointer
+        scope.listen(win, 'mousedown', () => { this.swallowClick = false; }, { capture: true });
+        scope.listen(win, 'click', (e) => {
+            if (!this.swallowClick) return;
+            this.swallowClick = false;
+            e.stopPropagation();
+            e.preventDefault();
+        }, { capture: true });
         scope.listen(doc, 'mousemove', (e) => this.move(e));
-        scope.listen(canvas, 'contextmenu', (e) => e.preventDefault());
+        // over menus too, where the right button may be what is being bound
+        scope.listen(win, 'contextmenu', (e) => e.preventDefault());
+        // the side buttons are the browser's Back and Forward: not while playing, or once bound
+        for (const type of ['mousedown', 'pointerup', 'mouseup', 'auxclick']) {
+            scope.listen(win, type, (e) => {
+                if (e.button !== 3 && e.button !== 4) return;
+                if (this.h.isPlaying() || this.getKeys().has(`Mouse${e.button}`)) e.preventDefault();
+            });
+        }
         scope.listen(doc, 'pointerlockchange', () => {
             this.locked = doc.pointerLockElement === canvas;
             if (this.locked) this.failures = 0;
@@ -79,7 +96,8 @@ export class KeyboardMouse {
 
     key(e, isDown) {
         const code = e.code || e.key;
-        if (isDown && this.h.onCapture(code)) { e.preventDefault(); return; }
+        // auto-repeat of the key that started a rebinding must not become the binding
+        if (isDown && !e.repeat && this.h.onCapture(code, e)) { e.preventDefault(); return; }
         const action = this.getKeys().get(code);
         if (isDown) {
             if (e.repeat) { if (this.h.isPlaying() && PREVENT.has(code)) e.preventDefault(); return; }
@@ -92,8 +110,10 @@ export class KeyboardMouse {
                 if (this.h.isPlaying()) { e.preventDefault(); this.h.onInspect(); }
                 return;
             }
+            // keys the page must keep even when unbound: Tab would move focus out of the game
+            if (this.h.isPlaying() && PREVENT.has(code)) e.preventDefault();
             if (!this.h.isPlaying() || !action) return;
-            if (PREVENT.has(code) || e.ctrlKey) e.preventDefault();
+            if (e.ctrlKey) e.preventDefault();
             this.down.add(code);
             this.h.emit({ t: e.timeStamp, type: 'down', action, source: `key:${code}` });
         } else if (this.down.delete(code) && action) {
@@ -103,13 +123,15 @@ export class KeyboardMouse {
 
     button(e, isDown) {
         const code = `Mouse${e.button}`;
-        if (isDown && this.h.onCapture(code)) { e.preventDefault(); return; }
+        if (isDown && this.h.onCapture(code, e)) { e.preventDefault(); this.swallowClick = true; return; }
         const action = this.getKeys().get(code);
         if (isDown) {
             this.h.onActivity('keyboard');
             if (!this.h.isPlaying() || e.target !== this.canvas) return;
             e.preventDefault();
             this.canvas.focus({ preventScroll: true });
+            if (action === 'pause') { this.h.onPause(); return; }
+            if (action === 'inspect') { this.h.onInspect(); return; }
             // a click on an uncaptured view captures the mouse and does nothing else
             if (!this.locked) {
                 this.requestLock(true);

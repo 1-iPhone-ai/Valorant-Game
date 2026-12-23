@@ -1,7 +1,7 @@
 // The shot inspector: turns a shot-log record into a plain explanation, and draws its ray and
 // the hit boxes as they were at that moment.
 
-import { vec3, directionFromAngles, DEG } from '../../src/core/math.js';
+import { vec3, directionFromAngles, lerp, smoothstep, DEG } from '../../src/core/math.js';
 import { rayHumanoid, nearMiss } from '../../src/framework/humanoid.js';
 
 const deg = (radians) => `${(radians / DEG).toFixed(2)}°`;
@@ -13,23 +13,31 @@ function zoneAlong(record, world, range, yaw, pitch) {
     const dir = directionFromAngles(vec3(), yaw, pitch);
     const wall = world.raycast(record.origin, dir, range);
     const hit = rayHumanoid(record.parts, record.origin, dir, wall ? wall.t : range);
-    return { zone: hit ? hit.part.zone : null, dir };
+    return { zone: hit ? hit.part.zone : null, dir, wall };
 }
 
 /** Why a shot that did not hit, missed: aim, recoil or spread. */
 export function explainMiss(record, { world, range, cameraFraction }) {
     if (!record.parts || !record.parts.length) return 'The opponent was already down.';
+    // what was on screen: the camera shows part of the recoil, and down sights the dot shows the rest
+    const ads = record.readiness.ads;
+    const shown = lerp(cameraFraction, 1, smoothstep(0, 1, ads));
     const view = {
-        yaw: record.aim.yaw + record.recoil.yaw * cameraFraction,
-        pitch: record.aim.pitch + record.recoil.pitch * cameraFraction,
+        yaw: record.aim.yaw + record.recoil.yaw * shown,
+        pitch: record.aim.pitch + record.recoil.pitch * shown,
     };
     const crosshair = zoneAlong(record, world, range, view.yaw, view.pitch);
     const recoiled = zoneAlong(record, world, range, record.aim.yaw + record.recoil.yaw, record.aim.pitch + record.recoil.pitch);
     if (crosshair.zone && !recoiled.zone) {
-        return `The crosshair was on the ${crosshair.zone}, but recoil not shown on screen (${deg(Math.hypot(record.recoil.yaw, record.recoil.pitch) * (1 - cameraFraction))}) carried the bullet off it. Fire in shorter bursts or pull down.`;
+        return `The crosshair was on the ${crosshair.zone}, but recoil not shown on screen (${deg(Math.hypot(record.recoil.yaw, record.recoil.pitch) * (1 - shown))}) carried the bullet off it. Fire in shorter bursts or pull down.`;
     }
     if (recoiled.zone) {
-        return `The aim was on the ${recoiled.zone}, but spread (a cone of ±${record.spread.degrees.toFixed(2)}°) sent this bullet past it. Stand still, crouch or aim down sights to tighten it.`;
+        const advice = ads > 0.99 ? 'Stand still or crouch to tighten it.' : 'Stand still, crouch or aim down sights to tighten it.';
+        return `The aim was on the ${recoiled.zone}, but spread (a cone of ±${record.spread.degrees.toFixed(2)}°) sent this bullet past it. ${advice}`;
+    }
+    // cover, only if the crosshair would have been on the figure without the world in the way
+    if (crosshair.wall && rayHumanoid(record.parts, record.origin, crosshair.dir, range)) {
+        return `The crosshair was on ${crosshair.wall.collider.id}, in front of the opponent.`;
     }
     const near = nearMiss(record.parts, record.origin, crosshair.dir, range);
     if (near && near.gap < 3) return `The crosshair was ${Math.round(near.gap * 100)} cm from the ${near.zone === 'limb' ? 'limbs' : near.zone} when the shot left.`;
@@ -50,7 +58,7 @@ export function describeShot(record, { world, config }) {
     rows.push(['Simulated', `tick ${record.tick}, ${since(record.processedMs)}`]);
     rows.push(['Frame submitted', since(record.submitMs)]);
     rows.push(['Display latency', 'not measured: needs a camera or photodiode']);
-    rows.push(['Weapon', `${r.ammo}/${record.magazine} rounds · ${r.reloading ? 'reloading' : r.cooldownMs ? `cooling down ${r.cooldownMs} ms` : 'ready'} · ADS ${Math.round(r.ads * 100)}%`]);
+    rows.push(['Weapon', `${r.ammo}/${record.magazine} rounds · ${r.reloading ? 'reloading' : r.ammo === 0 ? 'empty' : r.cooldownMs ? `cooling down ${r.cooldownMs} ms` : 'ready'} · ADS ${Math.round(r.ads * 100)}%`]);
 
     let verdict;
     if (record.result === 'refused') {

@@ -1,5 +1,7 @@
 // Heads-up display (DOM). Writes to the page only when a value changes.
 
+import { wrapAngle } from '../../src/core/math.js';
+
 const clock = (seconds) => {
     const s = Math.max(0, Math.ceil(seconds));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -11,6 +13,7 @@ export class Hud {
         this.root = root;
         this.cache = new Map();
         this.timers = { hit: 0, banner: 0, toast: 0, damage: 0 };
+        this.damageYaw = 0; // world direction the last hit came from
         root.textContent = '';
         const make = (className, parent = root, tag = 'div') => {
             const el = doc.createElement(tag);
@@ -76,6 +79,11 @@ export class Hud {
         this.set('gap', Math.round(model.crosshairGap), (v) => this.crosshair.style.setProperty('--gap', `${v}px`));
         this.set('crosshair', Math.round((1 - model.ads) * 10) / 10, (v) => { this.crosshair.style.opacity = v; });
         this.text('prompt', this.prompt, model.prompt);
+        if (this.timers.damage > 0) {
+            // the arc keeps pointing at the shooter while the player turns (yaw grows to the left)
+            const turn = -wrapAngle(this.damageYaw - model.viewYaw) * 180 / Math.PI;
+            this.set('damageTurn', Math.round(turn), (v) => { this.damage.style.transform = `rotate(${v}deg)`; });
+        }
 
         for (const key of Object.keys(this.timers)) this.timers[key] = Math.max(0, this.timers[key] - dt);
         this.set('hitOn', this.timers.hit > 0, (v) => this.hitmarker.classList.toggle('on', v));
@@ -90,10 +98,11 @@ export class Hud {
         this.hitmarker.dataset.kind = kind;
     }
 
-    /** `angle` in radians, 0 ahead, positive to the left. */
-    damageFrom(angle) {
+    /** `yaw`: the world direction toward what hit the player. */
+    damageFrom(yaw) {
         this.timers.damage = 0.9;
-        this.damage.style.transform = `rotate(${(-angle * 180 / Math.PI).toFixed(1)}deg)`;
+        this.damageYaw = yaw;
+        this.cache.delete('damageTurn');
     }
 
     showBanner(text, seconds = 1.6) {

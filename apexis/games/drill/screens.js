@@ -17,6 +17,14 @@ export const keyName = (code) => CODE_NAMES[code] || code.replace(/^Key|^Digit/,
 export const keyList = (codes) => (codes.length ? codes.map(keyName).join(' / ') : 'Unbound');
 export const padList = (buttons, family) => (buttons.length ? buttons.map((b) => buttonName(b, family)).join(' / ') : 'Unbound');
 
+/** What a rebinding changed on other actions, as sentences. */
+export function movedBindings(device, before, after, action, family) {
+    const list = (inputs) => (device === 'keys' ? keyList(inputs) : padList(inputs, family));
+    return Object.keys(after)
+        .filter((other) => other !== action && String(after[other]) !== String(before[other]))
+        .map((other) => `${ACTION_LABELS[other] || other} is now ${after[other].length ? list(after[other]) : 'unbound'}.`);
+}
+
 const button = (label, run, extra = {}) => ({ kind: 'button', label, run, ...extra });
 const note = (text) => ({ kind: 'note', text });
 const percent = (v) => `${Math.round(v * 100)}%`;
@@ -43,6 +51,7 @@ export function pauseScreen(app, reason) {
         kicker: reason ? `Paused: ${reason}` : 'Paused',
         title: 'Cover Fire',
         items: [
+            note(() => (app.device.lost ? 'Waiting for the graphics device…' : '')),
             button('Resume', () => app.resume(true), { primary: true }),
             button('Restart drill', () => app.startDrill({ fromClick: true })),
             button('Shot inspector', () => app.showInspector('pause'), { disabled: !app.hasShots() }),
@@ -60,6 +69,7 @@ export function resultsScreen(app, sim, extra) {
     const title = sim.phase === 'won' ? 'Drill complete' : sim.health <= 0 ? 'You were taken down' : 'Time ran out';
     return {
         id: 'results',
+        guardMs: extra.guardMs,
         kicker: 'Results',
         title,
         items: [
@@ -69,6 +79,7 @@ export function resultsScreen(app, sim, extra) {
                 ['Headshots', s.headshots], ['Damage taken', s.damageTaken],
                 ['Time used', `${(app.config.rules.duration - sim.timeLeft).toFixed(1)} s`], ['Seed', sim.seed],
             ] },
+            note(() => (app.device.lost ? 'Waiting for the graphics device…' : '')),
             button('Restart', () => app.startDrill({ fromClick: true }), { primary: true }),
             button('Shot inspector', () => app.showInspector('results'), { disabled: !app.hasShots() }),
             button('Watch replay', () => app.startReplay()),
@@ -108,6 +119,7 @@ export function settingsScreen(app, returnTo) {
     }));
     return {
         id: 'settings',
+        className: 'settings',
         title: 'Settings',
         subtitle: 'Changes apply at once and are saved in this browser.',
         items: [
@@ -140,7 +152,7 @@ export function settingsScreen(app, returnTo) {
             ...bindings('keys'),
             { kind: 'heading', text: 'Controller bindings (back buttons work when the system maps them)' },
             ...bindings('pad'),
-            note(() => app.captureMessage),
+            { kind: 'note', text: () => app.captureMessage, sticky: true },
             button('Restore defaults', () => app.resetSettings()),
             button('Back', () => app.returnFrom(returnTo), { primary: false }),
         ],
@@ -176,6 +188,7 @@ export function inspectorScreen(app, returnTo) {
     return {
         id: 'inspector',
         className: 'side',
+        startAtTop: true,
         title: 'Shot inspector',
         items: [
             note(() => description().title),

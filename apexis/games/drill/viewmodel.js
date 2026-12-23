@@ -91,8 +91,8 @@ export function viewmodelParts(state, { adsT, reload, aim, worldFovY, viewFovY }
         lerp(HIP.z, ADS_DEPTH, ads),
     );
 
-    // bob, sway and landing dip, much calmer while aiming
-    const calm = lerp(1, 0.12, ads);
+    // bob, sway and landing dip fade out while aiming: fully aimed, the dot must mark the shot
+    const calm = 1 - ads;
     position.x += (Math.sin(state.phase) * 0.0075 * state.bob + state.swayX) * calm;
     position.y += (-Math.abs(Math.cos(state.phase)) * 0.008 * state.bob + state.swayY - state.dip) * calm;
     position.y -= (1 - smoothstep(0, 1, state.raise)) * 0.22;
@@ -123,7 +123,7 @@ export function viewmodelParts(state, { adsT, reload, aim, worldFovY, viewFovY }
     // in ADS, shift the gun so the dot marks the next shot, in the view's own projection
     if (ads > 0 && aim) {
         const scale = Math.tan(viewFovY / 2) / Math.tan(worldFovY / 2);
-        const depth = -(ADS_DEPTH + SIGHT.z);
+        const depth = -(position.z + SIGHT.z); // the kick moves the dot closer
         position.x += -Math.tan(aim.yaw) * depth * scale * ads;
         position.y += Math.tan(aim.pitch) * depth * scale * ads;
     }

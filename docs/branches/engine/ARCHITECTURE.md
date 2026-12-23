@@ -43,7 +43,7 @@ Per tick (`games/drill/sim.js`): player movement, weapon and shot, opponent, res
 
 - Keyboard and mouse events keep their own timestamps and belong to the tick that covers them, so a given event trace produces the same ticks at 30, 60, 144 or 240 frames per second.
 - A gamepad is polled, not evented. Its changes are stamped at the start of the time about to be simulated, so the frame that reads a press also simulates it.
-- A fire press records the aim at that moment, not the aim at the end of the tick.
+- A fire press records the aim of the view on screen at that moment, not the aim at the end of the tick. A controller press is only seen at the next poll, so it also carries the previous poll's time, and the shot leaves where that frame's view pointed even while the stick is turning.
 - Presses older than 200 ms are dropped. Pause, a hidden tab, lost focus, lost pointer lock, a lost controller and a lost graphics context all release held input and stop the clock. Resuming starts from "now": no backlog is simulated.
 
 ## Determinism and replay

@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     padBindings: { fire: [7], ads: [6], jump: [0], crouch: [1], reload: [2], walk: [10], pause: [9], inspect: [8, 17] },
     keyBindings: {
         forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-        jump: ['Space'], crouch: ['KeyC', 'ControlLeft'], walk: ['ShiftLeft'], reload: ['KeyR'],
+        jump: ['Space'], crouch: ['KeyC'], walk: ['ShiftLeft'], reload: ['KeyR'], // no Ctrl: Ctrl+W closes the tab
         fire: ['Mouse0'], ads: ['Mouse2'], pause: ['KeyP', 'Escape'], inspect: ['KeyI'],
     },
     game: { toggleAds: false, toggleCrouch: false },
@@ -87,14 +87,23 @@ export function bindingMaps(settings) {
 
 /**
  * Rebinds `action` to one input (keeping its previous first binding as a second), removing the
- * input from any other action. Refuses (returns false) to take away the only way to pause.
+ * input from any other action. An action left with nothing takes over what this one gave up, so
+ * a rebinding never silently unbinds anything that can be kept. Refuses (returns false) to take
+ * away the only way to pause.
  */
 export function rebind(bindings, action, input) {
     if (action !== 'pause' && bindings.pause && bindings.pause.length === 1 && bindings.pause[0] === input) return false;
-    for (const list of Object.values(bindings)) {
+    const previous = bindings[action].filter((b) => b !== input);
+    for (const [other, list] of Object.entries(bindings)) {
         const i = list.indexOf(input);
-        if (i >= 0) list.splice(i, 1);
+        if (i < 0) continue;
+        list.splice(i, 1);
+        if (other !== action && !list.length) {
+            // Escape always opens the menu, so it cannot work for anything else
+            const spare = previous.findIndex((b) => b !== 'Escape');
+            if (spare >= 0) list.push(...previous.splice(spare, 1));
+        }
     }
-    bindings[action] = [input, ...bindings[action]].slice(0, 2);
+    bindings[action] = [input, ...previous].slice(0, 2);
     return true;
 }

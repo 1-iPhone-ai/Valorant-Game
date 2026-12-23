@@ -55,13 +55,15 @@ body:not(.menu-open) canvas#view { cursor: crosshair; }
 .top .timer { min-width: 92px; font-size: 22px; font-weight: 700; border-bottom-color: var(--teal); }
 .top .timer.low { color: var(--danger); border-bottom-color: var(--danger); }
 
-.health { position: absolute; left: 28px; bottom: 24px; display: grid; grid-template-columns: auto auto; grid-template-areas: "label label" "value bar"; column-gap: 12px; align-items: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+/* dark plates keep the labels readable over the light floor */
+.health, .ammo { padding: 8px 12px; background: rgba(10, 14, 20, 0.66); }
+.health { position: absolute; left: 16px; bottom: 16px; display: grid; grid-template-columns: auto auto; grid-template-areas: "label label" "value bar"; column-gap: 12px; align-items: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .health .label { grid-area: label; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
 .health .value { grid-area: value; font-size: 34px; min-width: 2.1em; }
 .health .bar { grid-area: bar; width: 220px; height: 8px; background: rgba(255, 255, 255, 0.18); }
 .health .bar i { display: block; width: 100%; height: 100%; background: var(--teal); transition: width 0.15s; }
 
-.ammo { position: absolute; right: 28px; bottom: 24px; min-width: 130px; text-align: right; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.ammo { position: absolute; right: 16px; bottom: 16px; min-width: 150px; text-align: right; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .ammo .value { font-size: 40px; }
 .ammo .value.low { color: var(--orange); }
 .ammo .max { margin-left: 6px; font-size: 18px; color: var(--muted); }
@@ -93,6 +95,9 @@ body:not(.menu-open) canvas#view { cursor: crosshair; }
 #menu .step { padding: 0 8px; color: var(--muted); }
 #menu .note { margin: 4px 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 #menu .note:empty { display: none; }
+/* the rebinding prompt and result stay in view, and a focused row stays above them */
+#menu .note.sticky { position: sticky; bottom: 0; z-index: 1; padding: 8px 10px; color: var(--text); background: rgb(16, 20, 27); border: 1px solid var(--line); }
+#menu.settings .panel button { scroll-margin-block: 0 84px; }
 #menu table { width: 100%; margin: 4px 0 8px; border-collapse: collapse; font-size: 13px; }
 #menu td { padding: 5px 8px; vertical-align: top; border-bottom: 1px solid var(--line); }
 #menu td:first-child { color: var(--muted); white-space: nowrap; }

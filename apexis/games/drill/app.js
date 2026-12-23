@@ -26,6 +26,7 @@ import { drawShot } from './inspector.js';
 import * as screens from './screens.js';
 
 const FINISH_DELAY = 1.8; // seconds of aftermath before the results
+const RESULTS_GUARD_MS = 800; // a jump or shot still being pressed as the drill ends does nothing
 const ZONE_COLORS = { head: [1, 0.85, 0.2], body: [0.3, 1, 0.55], limb: [0.3, 0.8, 1] };
 
 export class App {
@@ -86,7 +87,7 @@ export class App {
                 onActivity: () => this.setDeviceKind('keyboard'),
                 onLockChange: (locked) => { if (!locked && this.state === 'playing') this.pause('the mouse was released'); },
                 onLockError: () => { if (this.deviceKind === 'keyboard') this.hud.showToast('Click the view to capture the mouse'); },
-                onCapture: (code) => this.capture('keys', code),
+                onCapture: (code, event) => this.capture('keys', code, event),
             },
         });
         this.gamepads = new Gamepads({
@@ -99,6 +100,7 @@ export class App {
                     if (action === 'inspect') this.showInspector('pause');
                 },
                 onMenu: (nav) => this.menuNav(nav),
+                onScroll: (pixels) => this.menu.scroll(pixels),
                 onActivity: (kind, id) => {
                     if (kind === 'gamepad') this.setDeviceKind('gamepad');
                     else this.hud.showToast(`Controller connected: ${id.slice(0, 48)}`);
@@ -120,9 +122,15 @@ export class App {
         });
 
         watchLifecycle({ doc, win, scope: this.scope, onInterrupt: (reason) => this.interrupt(reason), onReturn: () => {} });
-        device.onLost(() => this.interrupt('the graphics device was lost'));
-        device.onRestored(() => this.hud.showToast('Graphics restored'));
+        device.onLost(() => { this.interrupt('the graphics device was lost'); this.menu.refresh(); });
+        device.onRestored(() => { this.hud.showToast('Graphics restored'); this.menu.refresh(); });
         this.scope.listen(win, 'keydown', (e) => this.debugKey(e));
+        // closing or reloading mid-drill asks first: saved bindings may still make Ctrl+W easy to hit
+        this.scope.listen(win, 'beforeunload', (e) => {
+            if (!this.sim || this.sim.phase !== 'playing') return;
+            e.preventDefault();
+            e.returnValue = '';
+        });
         // browsers start audio only from a user gesture
         for (const type of ['pointerdown', 'keydown']) this.scope.listen(win, type, () => this.audio.unlock(), { capture: true });
     }
@@ -188,6 +196,8 @@ export class App {
     }
 
     menuNav(nav) {
+        // moving through the menu while a binding waits (stick, or the other device) leaves it
+        this.cancelCapture();
         if (nav === 'activate') this.menu.activate();
         else if (nav === 'back') this.menu.back();
         else if (nav === 'resume') { if (this.state === 'paused') this.resume(false); }
@@ -213,6 +223,7 @@ export class App {
     }
 
     startDrill({ fromClick = false, seed } = {}) {
+        if (this.device.lost) return this.waitForDevice();
         if (this.sim) this.restarts++;
         const drillSeed = seed ?? this.nextSeed();
         this.sim = this.createSim(drillSeed);
@@ -247,12 +258,20 @@ export class App {
 
     resume(fromClick) {
         if (this.state !== 'paused') return;
+        if (this.device.lost) return this.waitForDevice();
+        this.capturing = null;
+        this.captureMessage = '';
         this.menu.close();
         this.releaseInput();
         this.setState('playing');
         this.clock.resume(this.now());
         this.audio.resume();
         this.captureMouse(fromClick);
+    }
+
+    waitForDevice() {
+        this.hud.showToast('Waiting for the graphics device');
+        this.menu.refresh();
     }
 
     captureMouse(fromClick) {
@@ -276,7 +295,7 @@ export class App {
         this.menu.open(screens.titleScreen(this));
     }
 
-    showResults() {
+    saveBest() {
         const sim = this.sim;
         const stored = this.bestStore.load().value;
         let best = stored && stored.version === 1 && Number.isFinite(stored.score) ? stored.score : null;
@@ -285,10 +304,13 @@ export class App {
             this.bestStore.save({ version: 1, score: best });
         }
         this.best = best;
+    }
+
+    showResults() {
         this.releaseInput();
         this.keyboard.exitLock();
         this.setState('results');
-        this.menu.open(screens.resultsScreen(this, sim, { best }));
+        this.menu.open(screens.resultsScreen(this, this.sim, { best: this.best, guardMs: RESULTS_GUARD_MS }));
     }
 
     returnFrom(target) {
@@ -333,31 +355,53 @@ export class App {
         }
         this.applySettings();
         this.settingsStore.save(this.settings);
+        this.capturing = null;
         this.captureMessage = 'Defaults restored.';
         this.menu.open(this.menu.screen);
     }
 
     startCapture(device, action) {
-        this.capturing = { device, action };
+        // the row being bound: a left click anywhere else leaves instead of binding
+        const row = this.menu.focusable[this.menu.index]?.button;
+        this.capturing = { device, action, row };
+        this.gamepads.nav.direction = null; // a held direction must not repeat and cancel this
         this.captureMessage = device === 'keys'
-            ? 'Press a key or mouse button (Esc cancels).'
+            ? 'Press a key or mouse button (click the row again for Left mouse). Esc cancels.'
             : 'Press a controller button (Options cancels, except when rebinding Pause).';
+        this.menu.refresh();
+        row?.scrollIntoView({ block: 'nearest' }); // the message must not cover it
+    }
+
+    cancelCapture() {
+        if (!this.capturing) return;
+        this.capturing = null;
+        this.captureMessage = 'Unchanged.';
         this.menu.refresh();
     }
 
     /** Returns true when the input was consumed by a pending rebinding. */
-    capture(device, input) {
+    capture(device, input, event) {
         const pending = this.capturing;
         if (!pending) return false;
-        const cancel = input === 'Escape' || (device === 'pad' && input === 9 && pending.action !== 'pause');
+        // the left button binds only on the row itself; anywhere else it is clicking away
+        const clickedAway = event && event.type === 'mousedown' && event.button === 0 && !pending.row?.contains(event.target);
+        // so is a key or click while a controller button is awaited
+        const otherDevice = pending.device === 'pad' && device === 'keys' && input !== 'Escape';
+        if (clickedAway || otherDevice) { this.cancelCapture(); return false; }
+        // Options cancels too, except while the Pause button is what is being bound
+        const cancel = input === 'Escape'
+            || (device === 'pad' && input === 9 && !(pending.device === 'pad' && pending.action === 'pause'));
         if (!cancel && pending.device !== device) return false;
         if (cancel) this.captureMessage = 'Unchanged.';
         else {
             const table = device === 'keys' ? this.settings.keyBindings : this.settings.padBindings;
-            const changed = rebind(table, pending.action, input);
-            this.captureMessage = changed ? 'Saved.' : 'That input opens the menu. Rebind Pause first.';
-            this.maps = bindingMaps(this.settings);
-            this.settingsStore.save(this.settings);
+            const before = structuredClone(table);
+            if (!rebind(table, pending.action, input)) this.captureMessage = 'That input opens the menu. Rebind Pause first.';
+            else {
+                this.captureMessage = ['Saved.', ...screens.movedBindings(device, before, table, pending.action, this.padFamily())].join(' ');
+                this.maps = bindingMaps(this.settings);
+                this.settingsStore.save(this.settings);
+            }
         }
         this.capturing = null;
         this.menu.refresh();
@@ -381,20 +425,45 @@ export class App {
         this.menu.refresh();
     }
 
-    /** A camera beside the shooter's eye, looking along the shot. */
+    /** A camera beside the shooter's eye, looking along the shot, kept in front of walls. */
     inspectorCamera(record) {
         if (!record || !record.origin) return null;
         const o = record.origin, d = record.dir;
-        const right = vec3(-d.z, 0, d.x);
-        const length = Math.hypot(right.x, right.z) || 1;
-        const position = vec3(o.x - d.x * 1.4 + (right.x / length) * 0.9, o.y - d.y * 1.4 + 0.45, o.z - d.z * 1.4 + (right.z / length) * 0.9);
+        const length = Math.hypot(d.x, d.z) || 1;
+        const rx = -d.z / length, rz = d.x / length;
+        const beside = (side) => vec3(o.x - d.x * 1.4 + rx * 0.9 * side, o.y - d.y * 1.4 + 0.45, o.z - d.z * 1.4 + rz * 0.9 * side);
+        /** The wall between the eye and a camera position (with some room to spare), or null. */
+        const blocked = (p) => {
+            const to = vec3(p.x - o.x, p.y - o.y, p.z - o.z);
+            const far = Math.hypot(to.x, to.y, to.z);
+            const hit = this.world.raycast(o, vec3(to.x / far, to.y / far, to.z / far), far + 0.2);
+            return hit && { t: hit.t, far, to };
+        };
+        let position = beside(1);
+        const right = blocked(position);
+        if (right) {
+            // the other side if it is open, else as far back as the wall allows
+            const left = beside(-1);
+            const k = Math.max(0, right.t - 0.2) / right.far;
+            position = blocked(left) ? vec3(o.x + right.to.x * k, o.y + right.to.y * k, o.z + right.to.z * k) : left;
+        }
         const reach = Math.min(12, Math.hypot(record.point.x - o.x, record.point.y - o.y, record.point.z - o.z));
         const look = anglesFromDirection(vec3(o.x + d.x * reach - position.x, o.y + d.y * reach - position.y, o.z + d.z * reach - position.z));
         return { ...position, yaw: look.yaw, pitch: look.pitch, fovY: verticalFov(75), near: 0.05, far: 200 };
     }
 
+    /** Turns the inspector view so the shot sits in the middle of the space beside the panel. */
+    panelOffset(fovY) {
+        const panel = this.menu.root.querySelector('.panel');
+        const width = this.win.innerWidth;
+        if (!panel || !width) return 0;
+        const centre = Math.min(0, panel.getBoundingClientRect().left / width - 1); // in clip space
+        return Math.atan(centre * Math.tan(fovY / 2) * (this.renderer.width / this.renderer.height));
+    }
+
     startReplay() {
         if (!this.recorder || !this.recorder.length) return;
+        if (this.device.lost) return this.waitForDevice();
         const clock = new FixedClock({ hz: this.config.hz });
         this.replay = { sim: this.createSim(this.recorder.header.seed), index: 0, clock, previous: null, done: 0 };
         this.presentation.reset(this.replay.sim);
@@ -410,6 +479,7 @@ export class App {
     stopReplay() {
         this.replay = null;
         this.presentation.reset(this.sim);
+        this.releaseInput(); // a stick still held must not run through the results
         this.returnFrom('results');
     }
 
@@ -479,6 +549,8 @@ export class App {
             this.presentation.afterTick(this.sim);
         }
         if (this.sim.phase !== 'playing') {
+            // saved on the finishing tick, so pausing and restarting during the aftermath keeps it
+            if (this.finishTimer === 0) this.saveBest();
             this.finishTimer += dt;
             if (this.finishTimer >= FINISH_DELAY) this.showResults();
         }
@@ -527,6 +599,7 @@ export class App {
             const record = this.inspected();
             drawShot(this.lines, record);
             if (this.inspectorView) camera = this.inspectorCamera(record);
+            if (camera) camera.yaw += this.panelOffset(camera.fovY);
             opponentParts = record.parts || null; // as it stood when the shot was fired
         } else if (this.showHitboxes) {
             for (const part of sim.opponent.parts) if (part.zone) this.lines.part(part, ZONE_COLORS[part.zone]);
@@ -566,11 +639,11 @@ export class App {
         if (this.state !== 'playing') return '';
         if (this.deviceKind === 'keyboard' && !this.keyboard.locked && !this.keyboard.fallback) return 'Click to capture the mouse';
         const w = this.sim.weapon;
-        const reload = this.deviceKind === 'gamepad'
-            ? buttonName(this.settings.padBindings.reload[0], this.padFamily())
-            : screens.keyName(this.settings.keyBindings.reload[0] || '');
-        if (!w.reload && w.ammo === 0) return `${reload} to reload`;
-        if (!w.reload && w.ammo <= 5) return `Low ammo · ${reload} to reload`;
+        const pad = this.deviceKind === 'gamepad';
+        const input = (pad ? this.settings.padBindings : this.settings.keyBindings).reload[0];
+        const reload = input === undefined ? '' : pad ? buttonName(input, this.padFamily()) : screens.keyName(input);
+        if (!w.reload && w.ammo === 0) return reload ? `${reload} to reload` : 'Out of ammo · Reload is unbound';
+        if (!w.reload && w.ammo <= 5) return reload ? `Low ammo · ${reload} to reload` : 'Low ammo';
         if (this.audio.available && !this.audio.running) return 'Click or press a key to turn sound on';
         return '';
     }
@@ -582,6 +655,7 @@ export class App {
             pad ? `Controller: ${pad.id.slice(0, 40)}${pad.mapping === 'standard' ? '' : ' (non-standard layout)'}` : 'Controller: press any button on it',
             this.audio.running ? 'Sound: on' : this.audio.available ? 'Sound: starts after a click or key press' : `Sound: unavailable (${this.audio.error})`,
         ];
+        if (this.device.lost) parts.push('Waiting for the graphics device');
         if (!this.settingsStore.persistent) parts.push('Settings cannot be saved in this browser');
         if (this.settingsProblems.length) parts.push(`Settings: ${this.settingsProblems.join('; ')}`);
         return parts.join(' · ');

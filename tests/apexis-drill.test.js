@@ -167,6 +167,18 @@ const takeAHit = (page) => page.evaluate(() => new Promise((resolve) => {
     wait();
 }));
 
+/**
+ * Presses while the results still ignore input, however slow the machine: the guard is held
+ * open for the press, then put back.
+ */
+async function whileGuarded(page, press) {
+    const guard = await page.evaluate(() => window.apexisTest.menu.screen.guardMs);
+    assert.ok(guard >= 500, `the results ignore presses for ${guard} ms`);
+    await page.evaluate(() => { window.apexisTest.menu.screen.guardMs = 1e9; });
+    await press();
+    await page.evaluate((ms) => { window.apexisTest.menu.screen.guardMs = ms; }, guard);
+}
+
 test('cold start from disk with the network blocked: one file, no requests, a 3D scene on WebGL 2', async () => {
     const game = await boot();
     try {
@@ -333,6 +345,10 @@ test('finish the drill, read the results, watch the replay and restart at once',
         await startWithKeyboard(game);
         await winDrill(page);
         await game.until(() => window.apexisTest.state === 'results');
+        // a jump still being pressed as the drill ends must not restart it and lose the results
+        await whileGuarded(page, () => page.keyboard.press('Space'));
+        assert.equal((await game.inspect()).state, 'results', 'an immediate press is ignored');
+        await page.waitForTimeout(900);
         let state = await game.inspect();
         assert.equal(state.sim.phase, 'won');
         assert.equal(state.sim.stats.kills, 5);
@@ -516,10 +532,12 @@ test('simulated gamepad: a blocked shot, damage both ways, the inspector, finish
 
         await winDrill(page, 'pad');
         await game.until(() => window.apexisTest.state === 'results');
+        await whileGuarded(page, () => tap(0)); // too soon: a jump still being pressed as the drill ends is ignored
         state = await game.inspect();
+        assert.equal(state.state, 'results');
         assert.equal(state.sim.phase, 'won');
         assert.match(await text(page, '#menu'), /Drill complete/);
-        await game.frames(3);
+        await page.waitForTimeout(900);
         await tap(0); // Restart has the focus
         await game.until(() => window.apexisTest.state === 'playing');
         state = await game.inspect();

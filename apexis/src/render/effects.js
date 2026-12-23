@@ -51,7 +51,8 @@ export class Effects {
         const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
         const length = Math.hypot(dx, dy, dz);
         if (length < 0.6) return;
-        this.tracers.push({ from: { ...from }, dir: { x: dx / length, y: dy / length, z: dz / length }, length, age: 0, color });
+        // a head start, so the streak has length in the frame it first appears
+        this.tracers.push({ from: { ...from }, dir: { x: dx / length, y: dy / length, z: dz / length }, length, age: 1 / 120, color });
         if (this.tracers.length > 32) this.tracers.shift();
     }
 

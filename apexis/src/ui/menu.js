@@ -1,20 +1,23 @@
 // Menus that work with mouse, keyboard and gamepad alike.
 //
-// A screen is {id, title, subtitle, className, hint, items, onBack}. Items:
+// A screen is {id, title, subtitle, className, hint, items, onBack, guardMs, startAtTop}: activation
+// is ignored for guardMs after opening, and startAtTop keeps a long panel at its top. Items:
 //   {kind: 'button', label, run, primary, disabled}
 //   {kind: 'toggle', label, get, set}
 //   {kind: 'range', label, get, set, min, max, step, format}
 //   {kind: 'choice', label, get, set, options: [[value, label]]}
 //   {kind: 'binding', label, get, capture}
-//   {kind: 'heading' | 'note', text}       (text may be a function)
+//   {kind: 'heading' | 'note', text}       (text may be a function; a sticky note stays in view)
 //   {kind: 'table', rows: [[cell, ...]]}   (rows may be a function)
 
 export class Menu {
     constructor({ doc, win, root, scope, sound }) {
         this.doc = doc;
+        this.win = win;
         this.root = root;
         this.sound = sound || (() => {});
         this.screen = null;
+        this.openedAt = 0;
         this.focusable = [];
         this.index = 0;
         scope.listen(win, 'keydown', (e) => this.key(e));
@@ -27,10 +30,18 @@ export class Menu {
     open(screen) {
         const keepIndex = this.screen && this.screen.id === screen.id ? this.index : null;
         this.screen = screen;
+        this.openedAt = this.win.performance.now();
         this.root.hidden = false;
         this.render();
         const preferred = this.focusable.findIndex((f) => f.item.primary);
         this.focus(keepIndex ?? Math.max(0, preferred));
+        if (screen.startAtTop && keepIndex === null) this.scroll(-Infinity);
+    }
+
+    /** Scrolls a panel too tall for the window. */
+    scroll(pixels) {
+        const panel = this.screen && this.root.querySelector('.panel');
+        if (panel) panel.scrollTop = Math.max(0, panel.scrollTop + pixels);
     }
 
     close() {
@@ -58,7 +69,13 @@ export class Menu {
         this.focusable = [];
         this.updaters = [];
         for (const item of screen.items) list.appendChild(this.renderItem(item));
-        if (screen.hint) panel.appendChild(this.element('p', 'hint', typeof screen.hint === 'function' ? screen.hint() : screen.hint));
+        if (screen.hint) {
+            const hint = panel.appendChild(this.element('p', 'hint'));
+            // prompts follow the device in use, which can change while the screen is open
+            const fill = () => { hint.textContent = typeof screen.hint === 'function' ? screen.hint() : screen.hint; };
+            fill();
+            this.updaters.push(fill);
+        }
         doc.body.classList.add('menu-open');
     }
 
@@ -73,7 +90,7 @@ export class Menu {
         const text = () => (typeof item.text === 'function' ? item.text() : item.text);
         if (item.kind === 'heading') return this.element('h2', '', text());
         if (item.kind === 'note') {
-            const note = this.element('p', 'note', text());
+            const note = this.element('p', item.sticky ? 'note sticky' : 'note', text());
             this.updaters.push(() => { note.textContent = text(); });
             return note;
         }
@@ -109,7 +126,7 @@ export class Menu {
         }
         const position = this.focusable.length;
         button.addEventListener('click', (e) => {
-            this.index = position;
+            this.focus(position); // Enter then acts on what is highlighted, even after an ignored click
             const step = e.target && e.target.dataset && e.target.dataset.step;
             if (step) this.adjust(item, Number(step));
             else this.activate();
@@ -179,6 +196,7 @@ export class Menu {
 
     activate() {
         if (!this.screen) return;
+        if (this.screen.guardMs && this.win.performance.now() - this.openedAt < this.screen.guardMs) return;
         const current = this.focusable[this.index];
         if (!current || current.button.disabled) return;
         const { item } = current;

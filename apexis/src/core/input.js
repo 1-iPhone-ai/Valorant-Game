@@ -9,8 +9,10 @@
 // was read, which is what a press reports as its input time.
 //
 // command(tick, endMs) consumes the events up to the tick's end, in timestamp order, so events
-// keep their order within a tick and a press records the aim it was made with. Presses older
-// than STALE_PRESS_MS are dropped: a stalled page never replays a backlog of shots.
+// keep their order within a tick and a press records the aim it was made with. A polled press
+// also carries `seen`, the time of the frame on screen when it was made: its aim is the view
+// drawn then, not where a turning stick has moved since. Presses older than STALE_PRESS_MS are
+// dropped: a stalled page never replays a backlog of shots.
 
 import { clamp } from './math.js';
 import { TICK_TOLERANCE_MS } from './clock.js';
@@ -63,6 +65,7 @@ export class InputPipeline {
     resetState() {
         this.held = new Map(); // action -> Set of sources holding it
         this.stick = { mx: 0, my: 0, lx: 0, ly: 0 };
+        this.deferred = 0; // presses waiting for the next tick
     }
 
     setView(yaw, pitch) {
@@ -113,12 +116,20 @@ export class InputPipeline {
     command(tick, endMs) {
         const limit = endMs - TICK_TOLERANCE_MS;
         const state = { yaw: this.yaw, pitch: this.pitch, lastStickMs: this.lastStickMs, stick: this.stick, ads: this.isHeld('ads') };
-        let pressed = 0;
+        let pressed = this.deferred;
+        this.deferred = 0;
         let fire = null;
+        let drawn = null, drawnAt; // the view on screen when one poll's controller events happened
         let used = 0;
         const q = this.queue;
         while (used < q.length && q[used].t <= limit) {
             const e = q[used++];
+            if (e.seen !== undefined && e.seen !== drawnAt) {
+                // taken before any of that poll's events: aiming down sights changes the turn rate
+                drawnAt = e.seen;
+                drawn = { ...state };
+                this.integrateStick(drawn, e.seen);
+            }
             this.integrateStick(state, e.t);
             if (e.type === 'look') {
                 this.applyMouse(state, e);
@@ -131,8 +142,14 @@ export class InputPipeline {
                 const wasHeld = sources.size > 0;
                 sources.add(e.source || 'default');
                 if (!wasHeld && endMs - e.t <= STALE_PRESS_MS) {
-                    pressed |= BIT[e.action];
-                    if (e.action === 'fire' && !fire) fire = { yaw: state.yaw, pitch: state.pitch, ms: e.ms ?? e.t };
+                    // within a tick the weapon reloads before it fires, so a reload asked for
+                    // after the shot waits a tick instead of meeting a full magazine
+                    if (e.action === 'reload' && (pressed & BIT.fire)) this.deferred |= BIT.reload;
+                    else pressed |= BIT[e.action];
+                    if (e.action === 'fire' && !fire) {
+                        const aim = e.seen !== undefined ? drawn : state;
+                        fire = { yaw: aim.yaw, pitch: aim.pitch, ms: e.ms ?? e.t };
+                    }
                 }
             } else if (e.type === 'up') {
                 const sources = this.held.get(e.action);

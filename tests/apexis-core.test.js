@@ -478,6 +478,159 @@ test('simulation modules never reach for the browser, the renderer or Three.js',
     for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /from\s+['"]three|THREE\./, relative(file));
 });
 
+/** A Gamepads instance over one or more plain pad objects, feeding `handlers`. */
+async function gamepads(pads, handlers = {}, now = () => 0) {
+    const { Gamepads } = await load('apexis/src/platform/gamepad.js');
+    const { defaultSettings, bindingMaps } = await load('apexis/src/framework/settings.js');
+    const settings = defaultSettings();
+    const calls = { menu: [], activity: 0 };
+    const instance = new Gamepads({
+        win: { navigator: { getGamepads: () => pads }, performance: { now } },
+        scope: { listen() {} },
+        getButtons: () => bindingMaps(settings).buttons, getPadSettings: () => settings.pad,
+        handlers: {
+            emit: () => {}, isPlaying: () => true, onCapture: () => false, onAction() {}, onDisconnect() {},
+            onMenu: (nav) => calls.menu.push(nav), onActivity: (kind) => { if (kind === 'gamepad') calls.activity++; },
+            ...handlers,
+        },
+    });
+    return { pads: instance, calls, settings };
+}
+const fakePad = (index = 0, id = 'Test pad (Vendor: 054c)') => ({
+    index, id, mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })),
+});
+
+test('a controller shot goes where the view on screen pointed, also while the stick is turning', async () => {
+    const { InputPipeline } = await load('apexis/src/core/input.js');
+    const { FixedClock } = await load('apexis/src/core/clock.js');
+    for (const hz of [59.94, 60, 90, 144, 240]) {
+        const pad = fakePad();
+        const input = new InputPipeline(), clock = new FixedClock();
+        let now = 1000;
+        const { pads } = await gamepads([pad], { emit: (e) => input.push(e) }, () => now);
+        pads.poll(now); // connected centred: a stick held on arrival would be ignored
+        pad.axes[2] = 1; // full right: the view turns about 1.4 degrees per frame at 144 Hz
+        clock.advance(now);
+        let drawn = input.peekView(now).yaw, expected = null, shots = 0, worst = 0;
+        for (let frame = 0; frame < 600; frame++) {
+            // frames arrive with some jitter, as they do in a browser
+            now += 1000 / hz + ((frame * 7) % 5 - 2) * 0.4;
+            const press = frame % 13 === 5;
+            pad.buttons[7] = { pressed: press, value: press ? 1 : 0 };
+            if (press) expected = drawn;
+            pads.poll(now, clock.inputStamp(now));
+            for (const tick of clock.advance(now)) {
+                const command = input.command(tick.tick, tick.endMs);
+                if (command.fire) { shots++; worst = Math.max(worst, Math.abs(command.fire.yaw - expected)); }
+            }
+            drawn = input.peekView(now).yaw; // what this frame puts on screen
+        }
+        assert.ok(shots > 40, `${hz} Hz: ${shots} shots`);
+        assert.ok(drawn < -5, `${hz} Hz: the view was turning (${drawn})`);
+        assert.ok(worst < 1e-9, `${hz} Hz: the shot left ${(worst * 180 / Math.PI).toFixed(2)} degrees from the crosshair`);
+    }
+});
+
+test('a stick still pushed when a menu opens does not move through it, and two pads do not repeat each other', async () => {
+    let playing = true;
+    const first = fakePad(0), second = fakePad(1);
+    const { pads, calls } = await gamepads([first, second], { isPlaying: () => playing });
+    pads.poll(0);
+    first.axes[1] = 1; // walking back when the menu opens
+    pads.poll(8);
+    playing = false;
+    pads.rearm();
+    for (let t = 16; t < 2000; t += 16) pads.poll(t);
+    assert.deepEqual(calls.menu, [], 'the held stick stays quiet');
+    first.axes[1] = 0;
+    pads.poll(2016);
+    first.axes[1] = 1;
+    for (let t = 2032; t <= 2300; t += 16) pads.poll(t);
+    assert.deepEqual(calls.menu, ['down'], 'one step per push until it repeats, with a second pad connected');
+});
+
+test('after a reconnect each stick waits for its own release, and drift is not taken for a hand', async () => {
+    let playing = true;
+    const pad = fakePad();
+    const sticks = [];
+    const list = [pad];
+    const { pads, calls } = await gamepads(list, { isPlaying: () => playing, emit: (e) => { if (e.type === 'stick') sticks.push(e); } });
+    pads.poll(0);
+    list.length = 0;
+    pads.poll(16);
+    pad.axes = [0, -1, 0.11, 0]; // left stick held, right stick drifting outside its deadzone
+    list.push(pad);
+    calls.activity = 0;
+    pads.poll(32);
+    pads.poll(48);
+    const last = () => sticks[sticks.length - 1];
+    assert.equal(last().my, 0, 'the held stick stays quiet');
+    assert.ok(last().lx > 0, 'the other stick works despite its drift');
+    assert.equal(calls.activity, 0, 'drift does not switch to controller prompts');
+    pad.axes = [0, 0, 0.11, 0];
+    pads.poll(64);
+    pad.axes = [0, -1, 0.9, 0];
+    pads.poll(80);
+    assert.ok(last().my < -0.9 && last().lx > 0.5, 'released once, it works again');
+    assert.ok(calls.activity > 0);
+});
+
+test('controller names: an Xbox Wireless Controller is not mistaken for a PlayStation pad', async () => {
+    const { padFamily } = await load('apexis/src/platform/gamepad.js');
+    assert.equal(padFamily('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'), 'xbox');
+    assert.equal(padFamily('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'), 'playstation');
+    assert.equal(padFamily('DualSense Wireless Controller'), 'playstation');
+    assert.equal(padFamily('8BitDo Ultimate'), 'generic');
+});
+
+test('rebinding swaps rather than silently unbinding, and no default crouch key can close the tab', async () => {
+    const { defaultSettings, rebind, KEY_ACTIONS, PAD_ACTIONS } = await load('apexis/src/framework/settings.js');
+    assert.deepEqual(defaultSettings().keyBindings.crouch, ['KeyC'], 'Ctrl plus W would close the tab');
+    for (const [group, actions] of [['keyBindings', KEY_ACTIONS], ['padBindings', PAD_ACTIONS]]) {
+        for (const action of actions) {
+            for (const other of actions) {
+                for (const input of defaultSettings()[group][other]) {
+                    const bindings = defaultSettings()[group];
+                    if (!rebind(bindings, action, input)) continue;
+                    assert.equal(bindings[action][0], input);
+                    const unbound = actions.filter((a) => !bindings[a].length);
+                    assert.deepEqual(unbound, [], `${group}: ${action} <- ${input} (was ${other})`);
+                    const all = actions.flatMap((a) => bindings[a]);
+                    assert.equal(new Set(all).size, all.length, 'no input does two things');
+                }
+            }
+        }
+    }
+    const pad = defaultSettings().padBindings;
+    rebind(pad, 'fire', 6);
+    assert.deepEqual([pad.fire, pad.ads], [[6], [7]], 'aim takes over the trigger it lost its own to');
+});
+
+test('a reload asked for just after the shot is not lost', async () => {
+    const { InputPipeline, BIT } = await load('apexis/src/core/input.js');
+    const input = new InputPipeline();
+    input.command(0, 0);
+    input.push({ t: 5, type: 'down', action: 'fire', source: 'mouse' });
+    input.push({ t: 9, type: 'down', action: 'reload', source: 'key' });
+    const first = input.command(1, 16.7);
+    assert.ok(first.pressed & BIT.fire);
+    assert.equal(first.pressed & BIT.reload, 0);
+    assert.ok(input.command(2, 33.4).pressed & BIT.reload, 'it arrives with the next tick');
+    assert.equal(input.command(3, 50).pressed & BIT.reload, 0, 'once');
+
+    const { createSim } = await court();
+    const sim = createSim(4);
+    const pipeline = new InputPipeline();
+    pipeline.setView(sim.spawnYaw, 0.3);
+    pipeline.command(0, 0);
+    pipeline.push({ t: 5, type: 'down', action: 'fire', source: 'mouse' });
+    pipeline.push({ t: 9, type: 'down', action: 'reload', source: 'key' });
+    for (let tick = 1; tick <= 3; tick++) sim.step(pipeline.command(tick, tick * 16.7));
+    assert.equal(sim.stats.shots, 1);
+    assert.ok(sim.weapon.reload, 'the magazine is being changed');
+});
+
 test('the shot log shows the weapon as it was when the trigger was pulled', async () => {
     const { createSim, config } = await court();
     const { BIT } = await load('apexis/src/core/input.js');
@@ -495,6 +648,41 @@ test('the shot log shows the weapon as it was when the trigger was pulled', asyn
     sim.step(command(3, BIT.fire));
     record = sim.shotLog[sim.shotLog.length - 1];
     assert.deepEqual([record.readiness.refused, record.readiness.reloading, record.readiness.ammo], ['empty', false, 0]);
+});
+
+test('a miss is explained by what was on screen: the dot down sights, and cover in front', async () => {
+    const { explainMiss } = await load('apexis/games/drill/inspector.js');
+    const { CollisionWorld } = await load('apexis/src/physics/world.js');
+    const world = new CollisionWorld([]);
+    const head = { name: 'head', zone: 'head', shape: 'sphere', c: { x: 0, y: 1.6, z: -8 }, r: 0.135 };
+    const range = 90, cameraFraction = 0.65;
+    const recoil = { yaw: 0, pitch: 0.06 };
+    const record = (ads, aimPitch) => ({
+        parts: [head], origin: { x: 0, y: 1.6, z: 0 }, aim: { yaw: 0, pitch: aimPitch }, recoil,
+        spread: { degrees: 0.6 }, readiness: { ads },
+    });
+    // fully aimed, the dot shows all of the recoil: a player with the dot on the head aimed low by the recoil
+    const spread = explainMiss(record(1, -0.06), { world, range, cameraFraction });
+    assert.match(spread, /aim was on the head, but spread/);
+    assert.doesNotMatch(spread, /aim down sights/, 'already aiming');
+    // from the hip the crosshair shows only part of it
+    assert.match(explainMiss(record(0, -0.06 * cameraFraction), { world, range, cameraFraction }), /recoil not shown/);
+
+    const { makeCollider } = await load('apexis/src/physics/shapes.js');
+    const wall = new CollisionWorld([makeCollider({ id: 'barrier-east', position: [0, 1.6, -4], size: [2, 0.6, 0.5], material: 'metal' })]);
+    const covered = explainMiss({ ...record(0, 0), recoil: { yaw: 0, pitch: 0 }, parts: [head] }, { world: wall, range, cameraFraction });
+    assert.match(covered, /on barrier-east, in front of the opponent/);
+    // a wall the crosshair rests on, when it would have passed the figure anyway, is not cover
+    const ledge = new CollisionWorld([makeCollider({ id: 'lane-wall', position: [0, 1.35, -4], size: [2, 0.3, 0.5], material: 'concrete' })]);
+    const low = explainMiss({ ...record(0, -0.0375), recoil: { yaw: 0, pitch: 0 }, parts: [head] }, { world: ledge, range, cameraFraction });
+    assert.match(low, /cm from the head/);
+    assert.doesNotMatch(low, /in front/);
+
+    const { describeShot } = await load('apexis/games/drill/inspector.js');
+    const { DRILL_CONFIG } = await load('apexis/games/drill/config.js');
+    const empty = describeShot({ serial: 1, tick: 1, time: 0, source: 'press', inputMs: 0, result: 'refused', magazine: 25,
+        readiness: { ammo: 0, reloading: false, cooldownMs: 0, ads: 0, refused: 'empty' } }, { world, config: DRILL_CONFIG });
+    assert.match(empty.rows.find(([label]) => label === 'Weapon')[1], /0\/25 rounds · empty/);
 });
 
 /** Surface points of every part a shot can hit (or only of `zone`), sampled densely. */
@@ -675,6 +863,140 @@ test('relocating units reach every other cover without wedging or giving up', as
     }
     assert.ok(routes > 80, `${routes} routes`);
     assert.deepEqual(failed, [], `${failed.length} of ${routes} routes`);
+});
+
+test('fire and reload pressed in the same controller poll both happen', async () => {
+    const { InputPipeline } = await load('apexis/src/core/input.js');
+    const { createSim } = await court();
+    const sim = createSim(4);
+    const input = new InputPipeline();
+    input.setView(sim.spawnYaw, 0.3);
+    let now = 0;
+    const pad = fakePad();
+    const { pads } = await gamepads([pad], { emit: (e) => input.push(e) }, () => now);
+    pads.poll(now);
+    input.command(0, 0);
+    now = 16;
+    pad.buttons[2] = { pressed: true, value: 1 }; // reload, which has the lower button number
+    pad.buttons[7] = { pressed: true, value: 1 }; // fire
+    pads.poll(now, now);
+    for (let tick = 1; tick <= 3; tick++) sim.step(input.command(tick, tick * 16.7));
+    assert.equal(sim.stats.shots, 1, 'the shot is taken');
+    assert.ok(sim.weapon.reload, 'and the magazine is changed after it');
+});
+
+test('pressing or releasing aim in the same controller poll as fire does not move the shot', async () => {
+    const { InputPipeline } = await load('apexis/src/core/input.js');
+    const { FixedClock } = await load('apexis/src/core/clock.js');
+    for (const hz of [60, 144]) {
+        const pad = fakePad();
+        const input = new InputPipeline(), clock = new FixedClock();
+        let now = 1000;
+        const { pads } = await gamepads([pad], { emit: (e) => input.push(e) }, () => now);
+        pads.poll(now);
+        pad.axes[2] = 1;
+        clock.advance(now);
+        let drawn = input.peekView(now).yaw, expected = null, aiming = false, shots = 0, worst = 0;
+        for (let frame = 0; frame < 400; frame++) {
+            now += 1000 / hz + ((frame * 7) % 5 - 2) * 0.4;
+            const press = frame % 13 === 5;
+            pad.buttons[7] = { pressed: press, value: press ? 1 : 0 };
+            if (press) {
+                expected = drawn;
+                aiming = !aiming; // the aim button, which changes the turn rate, moves in the same poll
+                pad.buttons[6] = { pressed: aiming, value: aiming ? 1 : 0 };
+            }
+            pads.poll(now, clock.inputStamp(now));
+            for (const tick of clock.advance(now)) {
+                const command = input.command(tick.tick, tick.endMs);
+                if (command.fire) { shots++; worst = Math.max(worst, Math.abs(command.fire.yaw - expected)); }
+            }
+            drawn = input.peekView(now).yaw;
+        }
+        assert.ok(shots > 25, `${hz} Hz: ${shots} shots`);
+        assert.ok(worst < 1e-9, `${hz} Hz: the shot left ${(worst * 180 / Math.PI).toFixed(2)} degrees from the crosshair`);
+    }
+});
+
+test('a second pad lying idle or drifting neither cancels nor steers the one in use', async () => {
+    const { InputPipeline } = await load('apexis/src/core/input.js');
+    for (const order of [[0, 1], [1, 0]]) {
+        const held = fakePad(order[0]), idlePad = fakePad(order[1]);
+        idlePad.axes = [0, 0, 0.2, 0]; // drifting, outside the deadzone
+        const list = [held, idlePad].sort((a, b) => a.index - b.index);
+        const input = new InputPipeline();
+        const { pads } = await gamepads(list, { emit: (e) => input.push(e) });
+        pads.poll(0);
+        input.command(0, 0);
+        held.axes = [0, -1, 0, 0];
+        pads.poll(10, 10);
+        input.command(1, 16.7);
+        const yaw = input.yaw;
+        for (let tick = 2; tick <= 20; tick++) {
+            pads.poll(tick * 16.7, tick * 16.7 - 1);
+            assert.ok(input.command(tick, tick * 16.7).moveY > 0.99, `pads ${order}: walking at tick ${tick}`);
+        }
+        assert.equal(input.yaw, yaw, 'the drift does not turn the view');
+        // pause and resume with the stick still held
+        pads.rearm();
+        input.clear();
+        pads.poll(400, 400);
+        assert.ok(input.command(30, 420).moveY > 0.99, `pads ${order}: walking after a resume`);
+    }
+});
+
+test('a worn stick covered by a raised deadzone works again after a reconnect', async () => {
+    const pad = fakePad(), list = [pad], sticks = [];
+    const { pads, settings } = await gamepads(list, { emit: (e) => { if (e.type === 'stick') sticks.push(e); } });
+    settings.pad.lookDeadzone = 0.35;
+    pad.axes = [0, 0, 0.3, 0]; // resting off centre, inside the deadzone
+    pads.poll(0);
+    pads.poll(16);
+    pad.axes = [0, 0, 1, 0];
+    pads.poll(32);
+    assert.ok(sticks.length && sticks[sticks.length - 1].lx > 0.9, JSON.stringify(sticks));
+});
+
+test('the right stick does not scroll a menu that opens while it is held', async () => {
+    let playing = true;
+    const pad = fakePad(), scrolled = [];
+    const { pads } = await gamepads([pad], { isPlaying: () => playing, onScroll: (px) => scrolled.push(px) });
+    pads.poll(0);
+    pad.axes[3] = 1;
+    pads.poll(16);
+    playing = false;
+    pads.rearm(); // the results open
+    pads.poll(32);
+    pads.poll(48);
+    assert.deepEqual(scrolled, []);
+    pad.axes[3] = 0;
+    pads.poll(64);
+    pad.axes[3] = 1;
+    pads.poll(80);
+    assert.ok(scrolled.length === 1 && scrolled[0] > 0, `${scrolled}`);
+});
+
+test('rebinding never hands Escape to another action', async () => {
+    const { defaultSettings, rebind, KEY_ACTIONS } = await load('apexis/src/framework/settings.js');
+    const keys = defaultSettings().keyBindings;
+    rebind(keys, 'jump', 'KeyP'); // pause keeps only Escape
+    rebind(keys, 'pause', 'KeyC'); // crouch's only key
+    assert.deepEqual(keys.pause, ['KeyC', 'Escape']);
+    assert.deepEqual(keys.crouch, [], 'unbound, and said so, rather than given a key that opens the menu');
+    const inputs = ['KeyG', ...Object.values(defaultSettings().keyBindings).flat().filter((b) => b !== 'Escape')];
+    for (const first of KEY_ACTIONS) {
+        for (const a of inputs) {
+            for (const second of KEY_ACTIONS) {
+                for (const b of inputs) {
+                    const bindings = defaultSettings().keyBindings;
+                    rebind(bindings, first, a);
+                    rebind(bindings, second, b);
+                    const escapes = KEY_ACTIONS.filter((action) => action !== 'pause' && bindings[action].includes('Escape'));
+                    assert.deepEqual(escapes, [], `${first} <- ${a}, then ${second} <- ${b}`);
+                }
+            }
+        }
+    }
 });
 
 test('a peeking unit can see nearly every spot that can see its head, the spawn point always', async () => {

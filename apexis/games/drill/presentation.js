@@ -104,7 +104,7 @@ export class Presentation {
                 audio.play('step', { position: event, occluded: occluded(vec3(event.x, event.y + 1, event.z)), surface: 'metal', gain: 1.4 });
                 break;
             case 'hurt':
-                hud.damageFrom(wrapAngle(event.fromYaw - this.lastView.yaw));
+                hud.damageFrom(event.fromYaw);
                 audio.play('hurt');
                 if (this.gamepads) this.gamepads.vibrate(0.8, 0.4, 180);
                 break;
@@ -167,6 +167,8 @@ export class Presentation {
         const forward = directionFromAngles(vec3(), camera.yaw, camera.pitch);
         const listener = vec3(camera.x, camera.y, camera.z);
         this.audio.setListener(listener, forward);
+        // age what is already there first, so this frame's flashes and tracers are drawn fresh
+        this.effects.update(dt);
         const events = this.pending.splice(0);
         for (const event of events) this.handle(event, sim, listener);
 
@@ -188,7 +190,6 @@ export class Presentation {
         }
         this.playerShot = null;
 
-        this.effects.update(dt);
         const flash = this.flash && this.flash.until > time ? this.flash : null;
         const parts = opponentParts
             || blendParts(Math.hypot(cur.oppX - prev.oppX, cur.oppZ - prev.oppZ) > TELEPORT ? null : prev.parts, cur.parts, alpha);
@@ -219,7 +220,7 @@ export class Presentation {
             reload: w.reload ? w.reload.elapsed / w.reload.duration : null,
             kills: sim.stats.kills, killsToWin: this.config.rules.killsToWin,
             timeLeft: sim.timeLeft, score: sim.score, ads: adsT,
-            crosshairGap: Math.max(3, gap + 3), prompt,
+            crosshairGap: Math.max(3, gap + 3), prompt, viewYaw: camera.yaw,
         }, dt);
     }
 }
