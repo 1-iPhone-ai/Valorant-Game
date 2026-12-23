@@ -3908,6 +3908,76 @@
         #agpe-lab-hud .settings-pill-opt { width: 100%; border-color: #ff4655; color: #ff8a95; }
         body.agpe-lab-running #ui-root, body.agpe-lab-running #agpe-overlay, body.agpe-lab-running #v27-profiler-hud { visibility: hidden !important; }
         /* ===== END V2.8 AGPE ===== */
+
+        /* ===== V3.0 CSS STORE ===== */
+        /* ===== END V3.0 CSS STORE ===== */
+
+
+
+        /* ===== V3.0 CSS WORLD ===== */
+        /* ===== END V3.0 CSS WORLD ===== */
+
+
+
+        /* ===== V3.0 CSS CAREER ===== */
+        /* ===== END V3.0 CSS CAREER ===== */
+
+
+
+        /* ===== V3.0 CSS HQ ===== */
+        /* ===== END V3.0 CSS HQ ===== */
+
+
+
+        /* ===== V3.0 CSS PLAYBOOK ===== */
+        /* ===== END V3.0 CSS PLAYBOOK ===== */
+
+
+
+        /* ===== V3.0 CSS COMMS ===== */
+        /* ===== END V3.0 CSS COMMS ===== */
+
+
+
+        /* ===== V3.0 CSS DEBRIEF ===== */
+        /* ===== END V3.0 CSS DEBRIEF ===== */
+
+
+
+        /* ===== V3.0 CSS AIMIND ===== */
+        /* ===== END V3.0 CSS AIMIND ===== */
+
+
+
+        /* ===== V3.0 CSS CONTROLLER ===== */
+        /* ===== END V3.0 CSS CONTROLLER ===== */
+
+
+
+        /* ===== V3.0 CSS TRAINING ===== */
+        /* ===== END V3.0 CSS TRAINING ===== */
+
+
+
+        /* ===== V3.0 CSS MODES ===== */
+        /* ===== END V3.0 CSS MODES ===== */
+
+
+
+        /* ===== V3.0 CSS BROADCAST ===== */
+        /* ===== END V3.0 CSS BROADCAST ===== */
+
+
+
+        /* ===== V3.0 CSS ACCESS ===== */
+        /* ===== END V3.0 CSS ACCESS ===== */
+
+
+
+        /* ===== V3.0 CSS COSMETICS ===== */
+        /* ===== END V3.0 CSS COSMETICS ===== */
+
+
     </style>
 </head>
 <body>
@@ -5975,6 +6045,7 @@
         var V26 = {};   // V2.6.1: competitive ecosystem block (V26.competitive, V26.ui)
         var V27 = {};   // V2.7: unified animation, performance, audio & polish block
         var V24 = {};   // V2.4: the World & Environment block (V24.world); every hook outside it reads `V24.world && ...`   // V2.3: H1
+        var V30 = {};   // V3.0 Ascension (CORE block near the end); hooks outside it read `V30.emit && ...`
         // V1.7 colour pipeline: the renderer outputs sRGB with ACES tone mapping,
         // so colours authored as sRGB hex are converted to linear exactly once, when
         // a material is created. Runtime colour writes append .convertSRGBToLinear().
@@ -21395,6 +21466,7 @@
                 return;
             }
             if (event.code === 'F11' && !event.repeat && typeof V27 !== 'undefined' && V27.animation) { event.preventDefault(); if (event.shiftKey && V27.lab) V27.lab.toggle(); else if (game.gameMode === 'range' || V27.animation.cfg.animDiag || (V27.lab && V27.lab.active)) { V27.animation.dev.setDiag(!V27.animation.cfg.animDiag); if (V27.ui) V27.ui.syncSettingsUI(); } return; }
+            if (V30.claim && V30.claim('key', event)) { event.preventDefault(); return; }
             if (V26.ui && V26.ui.onKey(event)) { event.preventDefault(); return; }   // V2.6: Hub [O], Scoreboard [M], Broadcast [H], Surrender [F10]
             // V1.7: the main menu takes the keyboard while it is the top layer
             if (mainMenu.open && !game.settingsOpen && !game.agentPickerOpen) {
@@ -22035,7 +22107,7 @@
             
             menuOpen: function() {
                 return game.settingsOpen || game.buyMenuOpen || game.agentPickerOpen || (typeof mainMenu !== 'undefined' && mainMenu.open) ||
-                    (typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.careerModalOpen);
+                    (typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.careerModalOpen) || !!(V30.overlayRoot && V30.overlayRoot());
             },
             
             // Release everything the controller is holding (menus, disconnect)
@@ -22127,6 +22199,7 @@
             
             gameplay: function(cur, pressed, released, heldFor, left, right, delta, now) {
                 const cfg = this.cfg();
+                if (V30.has && V30.has('pad.gameplay') && V30.claim('pad.gameplay', { pad: this, cur, pressed, released, heldFor, left, right, delta, now })) return;
                 // --- Movement (analog) + key flags for code that reads WASD state
                 this.moveActive = !!left;
                 this.moveX = left ? left.x : 0;
@@ -22262,6 +22335,7 @@
                 if (game.agentPickerOpen) return document.getElementById('agent-picker-overlay');
                 if (game.buyMenuOpen) return document.getElementById('buy-menu-overlay');
                 if (typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.careerModalOpen) return document.getElementById('career-modal-overlay');
+                { const r = V30.overlayRoot && V30.overlayRoot(); if (r) return r; }
                 if (mainMenu.open) return mainMenu.el;
                 return null;
             },
@@ -22320,6 +22394,7 @@
             },
             
             closeMenus: function() {
+                if (!game.settingsOpen && V30.claim && V30.claim('overlay.close')) return;
                 if (game.settingsOpen && typeof settingsManager !== 'undefined') { settingsManager.toggleSettings(false); return; }
                 if (game.agentPickerOpen && tacticalDirector.toggleAgentPicker) { tacticalDirector.toggleAgentPicker(false); return; }
                 if (game.buyMenuOpen) { tacticalDirector.toggleBuyMenu(false); return; }
@@ -22329,6 +22404,7 @@
             
             navigate: function(pad, cur, pressed, left, now, right) {
                 if (V23.stage && V23.stage.onPad(pad, pressed, left, right, now)) return;   // V2.3: H12.2 the picker's pad controls first (stub: false)
+                if (V30.claim && V30.claim('pad.navigate', { pad: this, gp: pad, cur, pressed, left, right, now })) return;
                 const root = this.menuRoot();
                 if (!root) return;
                 let dx = 0, dy = 0;
@@ -29965,6 +30041,7 @@
                 const archBadge = `<span style="color:${arch.badgeColor};font-weight:800;">[${arch.label}]</span> `;
                 addCustomKillFeedMessage(`${wbBadge}${prefixBadge}${archBadge}Eliminated ${arch.shortName} with ${sourceLabel}`);
                 replayRec.onKill(enemy, isHeadshot, sourceLabel);
+                V30.emit && V30.emit('kill', { victim: enemy.v25 || null, enemy, killer: { kind: 'player' }, head: !!isHeadshot, weapon: sourceLabel, now: performance.now() });
                 progression.onKill(isHeadshot, sourceLabel);
                 soundFX.kill(isHeadshot);
                 showHitMarker('kill');                       // V1.7: red kill marker
@@ -59055,6 +59132,7 @@
             if (game.health <= 0) {
                 game.playerDeaths = (game.playerDeaths || 0) + 1;
                 deathRecap.show();
+                V30.emit && V30.emit('kill', { victim: { kind: 'player' }, killer: (source && source.enemy && source.enemy.v25) || null, head: false, weapon: null, now });
                 // V1.7: kill cam from the killer's side (Settings > Kill Cam)
                 replayDirector.onPlayerDeath(source && source.enemy, now);
                 // Deathmatch: quick respawn at a random spot (after the kill cam)
@@ -59574,6 +59652,7 @@
             } else {
                 V25.ai && V25.ai.step(dt, timeMs);   // V2.5: both squads think, move and fight on the 60 Hz step
             }
+            if (V30.has && V30.has('simStep')) V30.emit('simStep', { dt, timeMs });
             stepActorAnimations();
             updateEnemyAnimation(dt);
             const hitEffects = objectPools.hitEffects;
@@ -70452,6 +70531,7 @@
                 this.hideOverlay();
                 addCustomKillFeedMessage(`<span style="color:#ffd166;font-weight:900;">[${this.variant === 'spikerush' ? 'SPIKE RUSH' : this.ranked ? 'RANKED' : 'MATCH'}]</span>${this.ranked ? ` ${rankedLadder.label()} •` : ''} First to ${this.cfg.winTarget} rounds. You attack first; sides swap after round ${this.cfg.halfRounds}.`);
                 V25.ai && V25.ai.onMatchStart(this.variant, this.ranked);   // V2.5: the squads (Squad AI on: 5v5)
+                V30.emit && V30.emit('matchStart', { mode: this });
                 this.startRound(now);
             },
 
@@ -70473,6 +70553,7 @@
             },
 
             stop: function () {
+                V30.emit && V30.emit('matchStop', { mode: this });
                 V25.ai && V25.ai.onMatchStop();   // V2.5
                 if (this.active && this.ranked && this.phase !== 'over') this.abandonRanked();
                 this.ranked = false;
@@ -70608,6 +70689,7 @@
                 if (this.variant === 'spikerush') spikeRush.onRoundStart(now);
                 else showNotification(`ROUND ${this.round} • ${what} • BUY PHASE [B]`, 3500);
                 V25.ai && V25.ai.onRoundStart(now);   // V2.5: teammates to the spawn, both squads buy and plan
+                V30.emit && V30.emit('roundStart', { mode: this, now });
                 this.updateHUD(now);
             },
 
@@ -70667,6 +70749,7 @@
                     if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
                     soundFX.abilityCast();
                     showNotification(`ROUND ${this.round} — GO!`, 1500);
+                    V30.emit && V30.emit('roundLive', { mode: this, now });
                 } else if (this.phase === 'live') {
                     const td = tacticalDirector;
                     if (td.spikeState !== 'planted' && now >= this.phaseEndsAt) {
@@ -70773,6 +70856,7 @@
                 showNotification(`${won ? 'ROUND WON' : 'ROUND LOST'} — ${reason} (${this.us} : ${this.them})`, 3500);
                 V26.competitive && V26.competitive.onLiveRoundEnd(won, reason, this.round, this.us, this.them, this.rs);
                 this.roundEndExtras(won, reason);
+                V30.emit && V30.emit('roundEnd', { mode: this, won, reason, now });
                 this.updateHUD(now);
             },
 
@@ -70866,9 +70950,11 @@
                 V23.replay && V23.replay.matchFinish(this, won);   // V2.3: H30.23 the match MVP pose beside the result (stub: nothing)
                 if (rankChange) animateRankedBar();
                 const again = { variant: this.variant, ranked: this.ranked };
+                const v30Cm = V26.competitive ? V26.competitive.state().currentMatch : null;
                 if (V26.competitive && V26.competitive.state().currentMatch) V26.competitive.state().currentMatch = null;
                 document.getElementById('match-again-btn').addEventListener('click', () => this.start(again.variant, again.ranked));
                 document.getElementById('match-exit-btn').addEventListener('click', () => tacticalDirector.setGameMode('wave'));
+                V30.emit && V30.emit('matchFinish', { mode: this, won, draw, surrendered, overlay: this.overlay, cm: v30Cm, v26Post });
                 if (document.pointerLockElement) document.exitPointerLock();
                 soundFX.ult();
             },
@@ -74357,6 +74443,7 @@
                 if (tacticalDirector.spikeState === 'planted' && tacticalDirector.spikeDetonateAt) tacticalDirector.spikeDetonateAt += realMs;
                 if (dmMode.active && !dmMode.over) dmMode.endsAt += realMs;
                 if (typeof V25 !== 'undefined' && V25.ai) V25.ai.shiftTimes(realMs);   // V2.5
+                V30.emit && V30.emit('shiftTimes', realMs);
             },
 
             init: function () {
@@ -74415,6 +74502,7 @@
                 // V2.3: #mm-stage above is the menu showcase's stage cell (WP3; display:none until the SHOWROOM block shows it)
                 document.getElementById('ui-root').appendChild(el);
                 this.el = el;
+                V30.emit && V30.emit('menu.init', { menu: this });
                 el.addEventListener('mousedown', (e) => e.stopPropagation());
                 el.addEventListener('input', (e) => { if (e.target.closest('#mm-workshop')) skinWorkshop.onInput(e.target); });
                 el.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
@@ -74422,6 +74510,7 @@
                     e.stopPropagation();
                     const b = e.target.closest('button');
                     if (!b) return;
+                    if (V30.claim && V30.claim('menu.click', b)) return;
                     if (b.dataset.mode) { this.mode = b.dataset.mode; this.setView('main'); return; }
                     if (b.dataset.ws) { skinWorkshop.onClick(b); return; }
                     if (b.dataset.equip) {
@@ -74518,12 +74607,12 @@
                 this.el.classList.toggle('visible', this.open);
                 this.el.classList.toggle('pause', this.kind === 'pause');
                 this.el.querySelectorAll('.mm-view').forEach((v) => v.classList.toggle('active', v.dataset.view === this.view));
-                this.el.querySelector('[data-act="play"]').textContent = this.kind === 'pause' ? 'RESUME' : 'PLAY';
+                this.el.querySelector('[data-act="play"]').textContent = this.kind === 'pause' ? 'RESUME' : 'QUICK PLAY';
                 const m = MENU_MODES.find((x) => x[0] === this.mode) || MENU_MODES[0];
                 document.getElementById('mm-mode-val').textContent = m[1];
                 const mp = (typeof MAP_PRESETS !== 'undefined' && MAP_PRESETS[game.mapPreset]) || null;
                 document.getElementById('mm-map-val').textContent = mp ? mp.name : 'ASCENT';
-                this.el.classList.toggle('career', this.view === 'career' || this.view === 'workshop' || this.view === 'ranked');
+                this.el.classList.toggle('career', this.view === 'career' || this.view === 'workshop' || this.view === 'ranked' || !!(V30.isWideView && V30.isWideView(this.view)));
                 const RL = rankedLadder;
                 document.getElementById('mm-rank-val').textContent = RL.placed ? `${RL.nameOf(RL.step)} • ${RL.rr} RR` : `UNRANKED • ${RL.placements.length}/${RANKED_PLACEMENTS} PLACEMENTS`;
                 const skinTheme = WEAPON_SKIN_THEMES[game.userSettings.weaponSkin] || WEAPON_SKIN_THEMES.standard;
@@ -74532,9 +74621,11 @@
                 document.getElementById('mm-card').innerHTML = progression.cardHtml(progression.card, true) + `<small>LEVEL ${progression.level}</small>` +
                     `<small class="mm-card-rank" style="color:${RL.placed ? RL.colorOf(RL.step) : '#94a3b8'}">${RL.placed ? `${RL.iconOf(RL.step)} ${RL.nameOf(RL.step)}` : 'UNRANKED'}</small>`;
                 this.el.querySelectorAll('.mm-mode').forEach((b) => b.classList.toggle('selected', b.dataset.mode === this.mode));
+                V30.emit && V30.emit('menu.render', { menu: this });
             },
 
             act: function (a) {
+                if (V30.claim && V30.claim('menu.act', a)) return;
                 if (a === 'play') {
                     if (this.kind === 'start') this.openAgentSelect();
                     else this.resume();
@@ -74552,6 +74643,7 @@
             },
 
             back: function () {
+                if (V30.claim && V30.claim('menu.back', this.view)) return;
                 if (this.view === 'workshop') skinWorkshop.close();
                 if (this.view !== 'main') { this.setView('main'); return; }
                 if (this.kind === 'pause') this.resume();
@@ -74593,6 +74685,7 @@
 
             // Keyboard while the menu is the top layer
             onKey: function (e) {
+                if (V30.claim && V30.claim('menu.key', e)) return;
                 const keys = ['Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'Space'];
                 if (keys.indexOf(e.code) === -1) return;
                 e.preventDefault();
@@ -74727,6 +74820,7 @@
                     }
                 }
 
+                V30.emit && V30.emit('settingsLoaded');
                 this.bindEvents();
                 this.applyAllSettings(false);
                 this.syncAllUI();
@@ -74751,6 +74845,7 @@
                     localStorage.removeItem('valorant_v17_progression');
                     // Remember the opt-out itself, so saving stays off on the next visit
                     localStorage.setItem(this.LS_CONSENT_KEY, 'false');
+                    V30.emit && V30.emit('wipeStorage');
                 } catch (err) {}
             },
 
@@ -75679,6 +75774,7 @@
                             keybinds: freshBinds,
                             localStorageEnabled: keepLs
                         });
+                        V30.emit && V30.emit('settingsLoaded');
                         this.applyAllSettings(true);
                         this.syncAllUI();
                         this.drawCrosshairPreview();
@@ -83552,6 +83648,7 @@
             function callout(a, kind, text, foeId, x, z, err, obsClass, now) {
                 const sk = actorSkill(a);
                 const delay = sk.comm * (0.72 + rnd() * 0.56);
+                if (V30.has && V30.has('v25.callout')) { text = V30.filter('v25.callout', text, { a, kind }); if (text === null) return; }   // V3.0 (after rnd: same random stream)
                 S.events.push({
                     at: now + delay, sentAt: now, team: a.team, kind,
                     foeId: foeId || 0, x, z, err: (err || 1.5) + delay * 0.0022,
@@ -83828,6 +83925,7 @@
                 for (const k of keys) { tot += obs[k] || 0; if ((obs[k] || 0) > favN) { favN = obs[k]; fav = k; } }
                 if (side === 'defend' && tot >= 3 && favN / tot >= 0.48) w.stack += 0.85;
 
+                if (V30.has && V30.has('v25.planWeights')) V30.filter('v25.planWeights', w, { team, side, sw, keys });   // V3.0 (mutates w / sw)
                 const strat = wpick(w), site = wpick(sw);
                 const otherK = keys.filter((k) => k !== site);
                 const roundMs = matchMode.cfg.roundMs || 100000;
@@ -83837,9 +83935,11 @@
                     commitAt: strat === 'rush' ? 0 : (strat === 'default' ? roundMs * 0.33 : roundMs * 0.17),
                     deadline: roundMs * 0.54
                 };
-                B.plan = p; B.phase = side === 'attack' ? 'setup' : 'hold'; B.phaseAt = now; B.staged.clear();
-                assign(list, side, p);
-                return p;
+                const p2 = V30.has && V30.has('v25.plan') ? V30.filter('v25.plan', p, { team, side, now, keys }) : p;   // V3.0: playbook calls
+                B.plan = p2; B.phase = side === 'attack' ? 'setup' : 'hold'; B.phaseAt = now; B.staged.clear();
+                assign(list, side, p2);
+                V30.emit && V30.emit('v25.assigned', { list, side, p: p2, team });
+                return p2;
             }
             function wpick(w) {
                 let t = 0; for (const k in w) t += Math.max(0, w[k]);
@@ -83960,6 +84060,7 @@
                 S.teamChem = (ext && ext.teamChem) ? { blue: clamp(ext.teamChem.blue || 1, 0.92, 1.08), red: clamp(ext.teamChem.red || 1, 0.92, 1.08) } : { blue: 1.0, red: 1.0 };
                 ensureHud();
                 S.hud.root.classList.add('on');
+                V30.emit && V30.emit('v25.matchStart', { S });   // V3.0: rival memory seeds S.adapt
                 tel('match', { version: VERSION, variant, ranked: !!ranked, tier: S.devTiers ? S.devTiers.blue + '/' + S.devTiers.red : S.tier, seed: S.matchSeed, spectator: S.spectator });
             }
 
@@ -84108,6 +84209,7 @@
                 const carrier = attTeam.find((a) => a.carrier);
                 S.spike.carrier = carrier || null;
                 hudRound();
+                V30.emit && V30.emit('v25.roundStart', { S, side, now });
                 tel('round', { round: S.round, side, buy: { blue: S.team.blue.buy, red: S.team.red.buy }, plan: { blue: S.team.blue.plan.strat + ':' + S.team.blue.plan.site, red: S.team.red.plan.strat + ':' + S.team.red.plan.site } });
             }
 
@@ -84238,7 +84340,8 @@
                         }
                         const staged = bots.filter((a) => a.assign !== 'lurker' && a.goal && d2(posOf(a).x, posOf(a).z, a.goal.x, a.goal.z) < 4.0 && a.task === 'stage').length;
                         const need = Math.max(1, bots.filter((a) => a.assign !== 'lurker').length - 1);
-                        const go = P.strat === 'rush' || (lm >= P.commitAt && staged >= need) || lm >= P.deadline || (B.phase === 'fake' && lm >= P.commitAt + 6500);
+                        let go = P.strat === 'rush' || (lm >= P.commitAt && staged >= need) || lm >= P.deadline || (B.phase === 'fake' && lm >= P.commitAt + 6500);
+                        if (V30.has && V30.has('v25.go')) go = V30.filter('v25.go', go, { team, B, P, bots, lm, staged, need, now });   // V3.0
                         if (B.phase === 'setup' && P.strat === 'fake' && lm >= P.commitAt * 0.6 && !P.faked) { P.faked = true; B.phase = 'fake'; B.phaseAt = now; }
                         else if (go && (B.phase !== 'fake' || lm >= P.commitAt + 6500)) {
                             B.phase = 'execute'; B.phaseAt = now;
@@ -84603,6 +84706,7 @@
 
             function planGoal(a, now, side, B, P) {
                 if (!P) return;
+                if (V30.has && V30.has('v25.planGoal') && V30.claim('v25.planGoal', { a, now, side, B, P })) return;   // V3.0
                 const me = posOf(a), td = tacticalDirector, sp = spawnOf(a.team);
                 const idx = mates(a).indexOf(a);
                 if (side === 'attack') {
@@ -85248,6 +85352,7 @@
                 S.tel.kills[k ? k.team : 'none'] = (S.tel.kills[k ? k.team : 'none'] || 0) + 1;
                 feed(k, v, head, weaponName);
                 noteDeath(v, k, now);
+                if (v.kind !== 'player') V30.emit && V30.emit('kill', { victim: v, killer: k, head: !!head, weapon: weaponName || null, now });
                 dropWeaponOnDeath(v, now);
                 if (v === S.spike.carrier) dropSpike(v, now);
                 v.planting = false; v.defusing = false;
@@ -86608,6 +86713,7 @@
             }
             let cmdId = 0;
             function command(kind) {
+                V30.emit && V30.emit('v25.command', { kind });
                 const now = performance.now(), B = S.team.blue;
                 const allies = aliveOf(S.blue).filter((a) => a.kind === 'ally');
                 if (!allies.length) return;
@@ -86978,6 +87084,8 @@
                 mayPlant, isDefusing, radarShows, drawRadar, resultHtml, info,
                 setExternalRoster, getEconomySnapshot, getMatchSummary, requestPlayerDrop, buyForTeammate,
                 _actors: () => S.actors,
+                // V3.0: what the Ascension blocks use to steer the squads (the same navigation and board helpers)
+                v30: { setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys: () => siteKeys(), callout, agentProfile, actorSkill, liveMs, sideOf, command, state: () => S },
                 dev, test, TIERS, GUNS, AGENT_AI_PROFILES
             };
         })();
@@ -87695,7 +87803,8 @@
                         roles[hr] = 1;
                     }
                     const ids = includeHuman ? org.rosterIds.slice(0, 4) : org.rosterIds.slice(0, 5);
-                    const players = ids.map((id) => E.byId[id]).filter(Boolean);
+                    const byId = (opts && opts.byId) || E.byId;   // V3.0: career rosters live in the career save
+                    const players = ids.map((id) => byId[id]).filter(Boolean);
                     const slots = players.map((p) => toV25ActorMeta(p, pickAgentForAi(p, used, roles, rng)));
                     return { players, slots };
                 };
@@ -87703,7 +87812,7 @@
                 const humanAgent = (opts && opts.humanAgent) || (typeof game !== 'undefined' && game.activeAgent) || 'jett';
                 const sA = buildSide(orgA, includeHuman, humanAgent);
                 const sB = buildSide(orgB, false, null);
-                const avgA = Math.round((sA.players.reduce((s, p) => s + p.mmr, 0) + (includeHuman ? E.human.mmr : 0)) / 5);
+                const avgA = Math.round((sA.players.reduce((s, p) => s + p.mmr, 0) + (includeHuman ? ((opts && opts.humanMmr) || E.human.mmr) : 0)) / 5);
                 const avgB = Math.round(sB.players.reduce((s, p) => s + p.mmr, 0) / 5);
                 return {
                     blue: sA.slots, red: sB.slots, bluePlayers: sA.players, redPlayers: sB.players,
@@ -87820,7 +87929,7 @@
                 };
                 applySide(teamA, aWon, avgMmrB, avgMmrA, sA, rounds);
                 applySide(teamB, !aWon && !draw, avgMmrA, avgMmrB, sB, rounds);
-                E.season.worldMatches++;
+                if (!(opts && opts.external)) E.season.worldMatches++;   // V3.0: career fixtures are not V26 world matches
                 return { sA, sB, aWon, draw, rounds, map: mapId, simulated: true };
             }
 
@@ -88261,6 +88370,7 @@
                     mm,
                     tournamentMatchId: (opts && opts.tournamentMatchId) || null,
                     tournamentStage: (opts && opts.tournamentStage) || null,
+                    careerFixtureId: (opts && opts.careerFixtureId) || null,   // V3.0
                     startedAt: Date.now(),
                     highlights: [],
                     surrendered: false
@@ -88443,7 +88553,8 @@
                         agent: (typeof game !== 'undefined' && game.activeAgent) || 'jett',
                         stats: fullPlayerStats, acs: humanActorRec ? humanActorRec.acs : 0,
                         mvpName: mvp ? mvp.name : 'YOU', rankChange, highlights: cm.highlights.slice(0, 8),
-                        seasonId: E.season.id, surrendered: !!info.surrendered, abandoned: !!info.abandoned
+                        seasonId: E.season.id, surrendered: !!info.surrendered, abandoned: !!info.abandoned,
+                        careerFixtureId: cm.careerFixtureId || null
                     });
                     if (E.human.matchHistory.length > 40) E.human.matchHistory.length = 40;
                 }
@@ -88453,10 +88564,13 @@
                     resolveTournamentMapResult(cm.tournamentMatchId, !!info.won, info.us, info.them, mapId, false);
                 }
 
+                const v30Out = {};   // V3.0: the authoritative, deduplicated result (career consequences apply here)
+                if (typeof V30 !== 'undefined' && V30.emit) V30.emit('matchResult', { cm, info, stats: fullPlayerStats, v25Sum, mapId, mvp, out: v30Out });
+
                 // Evolve the wider simulated competitive world by a small bounded batch after each match!
                 const batchInfo = simulateWorldBatch(12);
                 scheduleIsolatedSave();
-                return { rankChange, mvp, rivalryUpdates, batchInfo, summary: v25Sum, highlights: cm.highlights };
+                return { rankChange, mvp, rivalryUpdates, batchInfo, summary: v25Sum, highlights: cm.highlights, v30: v30Out };
             }
 
             // Authoritative Ranked Abandon handler (prevents legacy rankedLadder vs V26.competitive desync, §7)
@@ -89187,6 +89301,7 @@
                 createLocalBackup, restoreLocalBackup, exportSaveJson, importSaveJson, validateSavePayload, computeDigest, computeFullDigest,
                 getActiveFormat, setMatchFormat,
                 findMatch, buildOrgMatch, prepareMatch,
+                makeRng, generatePopulation, toV25ActorMeta, pickAgentForAi, simulateSingleAbstractMatch, computeTeamChemistry, makeStatsBlock, ORG_TEMPLATES,   // V3.0
                 onLiveRoundEnd, onLiveMatchFinished, onRankedAbandon, evaluateSurrenderVote,
                 simulateWorldBatch, concludeSeason,
                 getLeaderboard, getRivalsList, rivalryBadge,
@@ -89344,7 +89459,8 @@
                     btn.style.borderColor = '#38f6ff';
                     btn.innerHTML = 'COMPETITIVE HUB <span class="mm-val" id="mm-v26-val">V2.7.3 [O]</span>';
                     btn.addEventListener('click', (ev) => { ev.stopPropagation(); openHub('overview'); });
-                    mmMain.insertBefore(btn, mmMain.children[1] || null);
+                    const v30Primary = Array.from(mmMain.querySelectorAll('[data-v30-primary]')).pop();   // V3.0: after Continue Career
+                    mmMain.insertBefore(btn, v30Primary ? v30Primary.nextSibling : (mmMain.children[1] || null));
                 }
                 // Team Economy & Buy Requests container inside [B] Buy Menu
                 const armoryGrid = document.getElementById('armory-grid');
@@ -97851,6 +97967,181 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         })();
         // ===== END V2.8 BLOCK AGPE (V2.8.1: + accuracy, Benchmark & Calibration Lab, Calibration Engine) =====
 
+        // ===== V3.0 BLOCK CORE =====
+        // V3.0 Ascension: the shared core. `var V30 = {}` is declared with the other namespaces at the top of the script.
+        // Code outside the V3.0 blocks reaches V3.0 only through the hooks, each guarded (`V30.emit && ...`):
+        //   V30.emit(name, payload)        tell every listener (a listener error is reported, never thrown)
+        //   V30.filter(name, value, ctx)   let listeners replace a value (returning undefined keeps it)
+        //   V30.claim(name, ctx)           true when a listener handled it (key, pad and menu input)
+        // V3.0 modules subscribe with V30.on(name, fn) and do not edit shared functions. The events, filters and claims
+        // are listed in docs/architecture/ascension.md.
+        (function () {
+            const listeners = Object.create(null);
+            const report = (name, e) => console.error('[V30] ' + name + ': ' + ((e && e.stack) || e));
+            V30.VERSION = '3.0.0-dev';
+            V30.on = (name, fn) => {
+                (listeners[name] || (listeners[name] = [])).push(fn);
+                return () => { const l = listeners[name], i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); };
+            };
+            V30.has = (name) => !!(listeners[name] && listeners[name].length);
+            V30.emit = (name, payload) => {
+                const l = listeners[name]; if (!l) return;
+                for (const fn of l.slice()) { try { fn(payload); } catch (e) { report(name, e); } }
+            };
+            V30.filter = (name, value, ctx) => {
+                const l = listeners[name]; if (!l) return value;
+                for (const fn of l.slice()) { try { const r = fn(value, ctx); if (r !== undefined) value = r; } catch (e) { report(name, e); } }
+                return value;
+            };
+            V30.claim = (name, ctx) => {
+                const l = listeners[name]; if (!l) return false;
+                for (const fn of l.slice()) { try { if (fn(ctx) === true) return true; } catch (e) { report(name, e); } }
+                return false;
+            };
+            V30.holdSim = () => V30.claim('holdSim');
+            // The top V3.0 overlay the controller should navigate, or null
+            V30.overlayRoot = () => V30.filter('overlayRoot', null);
+            V30.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+            V30.hash = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+            // Seeded streams come from V26 (mulberry32): V3.0 never draws Math.random for anything that must repeat
+            V30.rng = (seed) => V26.competitive.makeRng(seed);
+
+            // Settings added by V3.0: defaults join both settings objects, so save, load and reset cover them; a validator
+            // repairs values that came from storage (nested defaults are copied, never shared with DEFAULT_USER_SETTINGS)
+            const settingDefaults = {}, validators = [];
+            const copy = (v) => (v && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v;
+            V30.defineSettings = (defaults, validate) => {
+                for (const k in defaults) {
+                    settingDefaults[k] = copy(defaults[k]);
+                    DEFAULT_USER_SETTINGS[k] = copy(defaults[k]);
+                    if (!(k in game.userSettings)) game.userSettings[k] = copy(defaults[k]);
+                }
+                if (validate) validators.push(validate);
+            };
+            V30.on('settingsLoaded', () => {
+                for (const k in settingDefaults) {
+                    const v = game.userSettings[k];
+                    if (v === DEFAULT_USER_SETTINGS[k]) game.userSettings[k] = copy(v);
+                }
+                for (const fn of validators) { try { fn(game.userSettings); } catch (e) { report('settings', e); } }
+            });
+
+            // Menu views: a main-menu button plus a .mm-view inside the menu, so mouse, keyboard, controller, pause and
+            // pointer lock work as they do for every other view. def = { id, label, value(), primary, wide,
+            // render(container), back() -> true if it stayed inside, onClick(button) -> true if handled, onKey(e) }
+            const views = [];
+            V30.addView = (def) => views.push(def);
+            const viewOf = (id) => views.find((v) => v.id === id);
+            V30.viewContainer = (id) => document.getElementById('v30-view-' + id);
+            V30.isWideView = (id) => !!(viewOf(id) && viewOf(id).wide);
+            V30.on('menu.init', ({ menu }) => {
+                const main = menu.el.querySelector('.mm-view[data-view="main"]');
+                const side = menu.el.querySelector('.mm-side');
+                let anchor = main.querySelector('[data-act="play"]');
+                for (const v of views) {
+                    const btn = document.createElement('button');
+                    btn.className = 'mm-btn';
+                    btn.dataset.act = v.id;
+                    if (v.primary) btn.dataset.v30Primary = '1';
+                    btn.innerHTML = V30.esc(v.label) + (v.value ? ` <span class="mm-val" id="v30-val-${v.id}"></span>` : '');
+                    if (v.primary) { main.insertBefore(btn, anchor.nextSibling); anchor = btn; }
+                    else main.insertBefore(btn, main.querySelector('[data-act="settings"]'));
+                    const view = document.createElement('div');
+                    view.className = 'mm-view';
+                    view.dataset.view = v.id;
+                    view.innerHTML = `<div class="v30-view" id="v30-view-${v.id}"></div><button class="mm-btn mm-back" data-act="back">BACK</button>`;
+                    side.insertBefore(view, side.querySelector('.mm-foot'));
+                }
+            });
+            V30.openView = (id) => {
+                const v = viewOf(id); if (!v || !mainMenu.el) return false;
+                if (v.render) v.render(V30.viewContainer(id));
+                mainMenu.setView(id);
+                gamepadController.clearNavFocus();
+                return true;
+            };
+            V30.on('menu.render', () => {
+                for (const v of views) if (v.value) { const el = document.getElementById('v30-val-' + v.id); if (el) el.textContent = v.value(); }
+            });
+            V30.on('menu.act', (a) => !!viewOf(a) && V30.openView(a));
+            V30.on('menu.click', (b) => { const v = viewOf(mainMenu.view); return !!(v && v.onClick && b.closest('#v30-view-' + v.id) && v.onClick(b) !== false); });
+            V30.on('menu.back', (id) => { const v = viewOf(id); return !!(v && v.back && v.back() === true); });
+            V30.on('menu.key', (e) => { const v = viewOf(mainMenu.view); return !!(v && v.onKey && v.onKey(e) === true); });
+        })();
+        // ===== END V3.0 BLOCK CORE =====
+
+
+
+        // ===== V3.0 BLOCK STORE =====
+        // ===== END V3.0 BLOCK STORE =====
+
+
+
+        // ===== V3.0 BLOCK WORLD =====
+        // ===== END V3.0 BLOCK WORLD =====
+
+
+
+        // ===== V3.0 BLOCK CAREER =====
+        // ===== END V3.0 BLOCK CAREER =====
+
+
+
+        // ===== V3.0 BLOCK HQ =====
+        // ===== END V3.0 BLOCK HQ =====
+
+
+
+        // ===== V3.0 BLOCK PLAYBOOK =====
+        // ===== END V3.0 BLOCK PLAYBOOK =====
+
+
+
+        // ===== V3.0 BLOCK COMMS =====
+        // ===== END V3.0 BLOCK COMMS =====
+
+
+
+        // ===== V3.0 BLOCK DEBRIEF =====
+        // ===== END V3.0 BLOCK DEBRIEF =====
+
+
+
+        // ===== V3.0 BLOCK AIMIND =====
+        // ===== END V3.0 BLOCK AIMIND =====
+
+
+
+        // ===== V3.0 BLOCK CONTROLLER =====
+        // ===== END V3.0 BLOCK CONTROLLER =====
+
+
+
+        // ===== V3.0 BLOCK TRAINING =====
+        // ===== END V3.0 BLOCK TRAINING =====
+
+
+
+        // ===== V3.0 BLOCK MODES =====
+        // ===== END V3.0 BLOCK MODES =====
+
+
+
+        // ===== V3.0 BLOCK BROADCAST =====
+        // ===== END V3.0 BLOCK BROADCAST =====
+
+
+
+        // ===== V3.0 BLOCK ACCESS =====
+        // ===== END V3.0 BLOCK ACCESS =====
+
+
+
+        // ===== V3.0 BLOCK COSMETICS =====
+        // ===== END V3.0 BLOCK COSMETICS =====
+
+
+
         let _paceNextMs = 0, _paceLastCap = 0;
         function animate(time) {
             requestAnimationFrame(animate);
@@ -97941,7 +98232,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             spaceWasDown = !!game.keys.space;
             
             // V1.7: the main / pause menu pauses the simulation
-            simAccumulator += (mainMenu.paused() || photoMode.active || V28.lab.holdSim) ? 0 : delta;   // V2.8.1: synthetic benchmark tests hold the simulation
+            simAccumulator += (mainMenu.paused() || photoMode.active || V28.lab.holdSim || (V30.holdSim && V30.holdSim())) ? 0 : delta;   // V2.8.1: synthetic benchmark tests hold the simulation
             const simBudget = SIM_DT * SIM_MAX_STEPS;
             if (simAccumulator > simBudget) {
                 perfTelemetry.droppedSimMs += (simAccumulator - simBudget) * 1000;
@@ -98047,6 +98338,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             if (_profOn) V27.profiler.addPhase('renderPrep', performance.now() - _pt);
             if (_profOn) _pt = performance.now();
             V25.ai && V25.ai.frame(Math.min(0.05, delta), now);   // V2.5.1: dirty-checked teammates' name plates, spectating, squad HUD
+            if (V30.has && V30.has('frame')) V30.emit('frame', { now, delta });
             V26.ui && V26.ui.frame(now);                          // V2.6: broadcast HUD & live scoreboard
             if (_profOn) V27.profiler.addPhase('ui', performance.now() - _pt);
             if (_profOn) _pt = performance.now();
@@ -98071,6 +98363,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             slideCamera.update(Math.min(0.05, delta));
             // V1.7: kill cam / highlight replay poses the world for this frame only
             replayDirector.beginFrame(now);
+            if (V30.has && V30.has('preRender')) V30.emit('preRender', { now });
             skyDome.position.copy(camera.position);
             skyDome.updateMatrix();
             // V2.8.1: the GPU timer query brackets every GPU pass of the frame (V2.8 began after the reflection and
@@ -98122,6 +98415,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V23.stage && V23.stage.render(now);   // V2.3: H4 the showroom stage, the last canvas pass in every pipeline (stub: nothing)
             }
             V27.profiler.endGpuFrame();   // no-op unless a query was started above
+            if (V30.has && V30.has('postRender')) V30.emit('postRender', {});
             replayDirector.endFrame();
             photoMode.afterRender();
             const _v28r1 = performance.now();   // V2.8: render submission ends
@@ -98172,7 +98466,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             animate(performance.now());
             // V1.7: start screen (unless Settings > Skip Menu On Start)
             mainMenu.boot();
-        if (V26.competitive) V26.competitive.init().then(() => { if (V26.ui) V26.ui.ensureBuilt(); });
+            V30.emit && V30.emit('boot');
+        if (V26.competitive) V26.competitive.init().then(() => { if (V26.ui) V26.ui.ensureBuilt(); V30.emit && V30.emit('v26Ready'); });
         V28.init();   // V2.8: AGPE (detection, overlay, context-loss tracking)
         if (V27.animation) { V27.animation.hydrateFromUserSettings(); if (V27.perf) V27.perf.syncShadowBudget(); if (V27.ui) V27.ui.injectSettingsPanel(); if (typeof location !== 'undefined') {
                 if (/animlab/i.test(location.hash) && V27.lab) setTimeout(() => { V27.animation.dev.setDiag(true); V27.lab.open(); }, 650);

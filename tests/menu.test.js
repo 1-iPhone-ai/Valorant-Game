@@ -20,7 +20,7 @@ test('start screen: game paused under an orbiting camera; keyboard menus; agent 
         p: characterController.position.toArray(), cam: camera.position.toArray(),
         bots: enemyObjects.filter((e) => e.isActive).map((e) => e.mesh.position.x)
     }));
-    assert.deepEqual([start.open, start.kind, start.play, start.hud], [true, 'start', 'PLAY', 'hidden']);
+    assert.deepEqual([start.open, start.kind, start.play, start.hud], [true, 'start', 'QUICK PLAY', 'hidden']);
     // Paused: holding W does nothing and the bots stand still; the camera orbits
     await evaluate(() => { game.keys.w = true; });
     await frames(20);
