@@ -1,5 +1,6 @@
 // The sparring unit: hides behind cover, steps out, takes aim after a reaction delay, fires in
-// bursts, and moves between covers. All randomness comes from its own seeded stream.
+// bursts, and moves between covers. A player within a few metres is answered even from cover,
+// and a unit hit while hiding comes out. All randomness comes from its own seeded stream.
 // Browser-free; it moves with the same character controller as the player.
 
 import { vec3, clamp, approach, wrapAngle, DEG, anglesFromDirection, directionFromAngles } from '../../src/core/math.js';
@@ -8,6 +9,13 @@ import { rayCapsule } from '../../src/physics/shapes.js';
 import { humanoidParts, rayHumanoid } from '../../src/framework/humanoid.js';
 
 const PHASES = ['hide', 'peek', 'return', 'relocate', 'dead'];
+const CLOSE_RANGE = 5; // metres: this near, being in cover does not keep it from shooting
+
+/** How a unit waiting at `cover` is posed (see deploy), for checking what it would show. */
+export function hidingPose(cover) {
+    const [x, y, z] = cover.position;
+    return { x, y, z, yaw: Math.PI, crouch: cover.stance === 'crouch' ? 1 : 0 };
+}
 
 export class Opponent {
     constructor({ world, nav, covers, config, rng }) {
@@ -32,11 +40,12 @@ export class Opponent {
         this.health = this.config.health;
         this.phase = 'hide';
         this.timer = this.rng.range(...this.config.hideTime);
-        this.yaw = Math.PI; // face the player's end of the court
+        this.yaw = Math.PI; // face the player's end of the court (see hidingPose)
         this.aimPitch = 0;
         this.path = null;
         this.pathIndex = 0;
         this.seenFor = 0;
+        this.engagedFor = 0;
         this.lostFor = 0;
         this.lastSeen = null;
         this.burstLeft = 0;
@@ -122,7 +131,7 @@ export class Opponent {
             } else {
                 if (Math.hypot(target.x - this.body.x, target.z - this.body.z) < 0.3) this.pathIndex++;
                 else ({ wishX, wishZ } = this.wish([target.x, target.y, target.z]));
-                if (this.timer <= -6) this.enter('hide', 0.5); // stuck: give up
+                if (this.timer <= -this.giveUp) this.enter('hide', 0.5); // stuck: give up
             }
         }
 
@@ -184,6 +193,10 @@ export class Opponent {
         this.path = path.slice(1);
         this.path.push({ x: target[0], y: target[1], z: target[2] });
         this.pathIndex = 0;
+        // long routes are given time; a unit that is making no progress still stops trying
+        let length = 0, from = this.body;
+        for (const point of this.path) { length += Math.hypot(point.x - from.x, point.z - from.z); from = point; }
+        this.giveUp = length / this.config.speed * 1.25 + 1;
     }
 
     face(dt, moved, before) {
@@ -210,8 +223,13 @@ export class Opponent {
 
     updateShooting(dt, time, player, canFire, events) {
         const cfg = this.config;
-        const engaged = this.visible && (this.phase === 'peek' || this.phase === 'relocate');
-        if (!canFire || !engaged || this.seenFor < this.reaction || time < this.nextShot || this.flinch > 0.6) {
+        const exposed = this.phase === 'peek' || this.phase === 'relocate'
+            || Math.hypot(player.x - this.body.x, player.z - this.body.z) < CLOSE_RANGE;
+        // the reaction delay counts only time spent able to shoot back, not time spent hiding
+        if (exposed && this.visible) this.engagedFor += dt;
+        else if (!exposed || this.lostFor > 0.35) this.engagedFor = 0;
+        const engaged = exposed && this.visible;
+        if (!canFire || !engaged || this.engagedFor < this.reaction || time < this.nextShot || this.flinch > 0.6) {
             if (!engaged) { this.burstLeft = 0; this.reaction = this.rng.range(...cfg.reactionTime); }
             return;
         }
@@ -272,8 +290,9 @@ export class Opponent {
         this.health -= amount;
         this.flinch = 1;
         if (this.health > 0) {
-            // a hit unit often ducks back into cover
+            // a hit unit often ducks back into cover; one hit while hiding comes out to answer
             if (this.phase === 'peek' && this.rng.next() < 0.55) this.enter('return', 2);
+            else if (this.phase === 'hide') this.timer = Math.min(this.timer, this.rng.range(0.05, 0.2));
             return false;
         }
         this.health = 0;
@@ -289,11 +308,11 @@ export class Opponent {
         const b = this.body;
         return [
             PHASES.indexOf(this.phase), this.coverIndex, this.health, b.x, b.y, b.z, b.crouch,
-            this.yaw, this.timer, this.seenFor, this.nextShot, this.burstLeft,
+            this.yaw, this.timer, this.seenFor, this.engagedFor, this.nextShot, this.burstLeft,
         ];
     }
     static stateNames() {
         return ['opp.phase', 'opp.cover', 'opp.health', 'opp.x', 'opp.y', 'opp.z', 'opp.crouch',
-            'opp.yaw', 'opp.timer', 'opp.seenFor', 'opp.nextShot', 'opp.burstLeft'];
+            'opp.yaw', 'opp.timer', 'opp.seenFor', 'opp.engagedFor', 'opp.nextShot', 'opp.burstLeft'];
     }
 }

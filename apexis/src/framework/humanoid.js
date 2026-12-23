@@ -7,7 +7,7 @@
 //   shape 'box'     {c, half, q}
 // `zone` is 'head', 'body', 'limb', or null for parts a shot passes through (the weapon).
 
-import { quat, quatFromAxisAngle, quatMultiply, clamp, lerp, smoothstep } from '../core/math.js';
+import { quat, quatFromAxisAngle, quatMultiply, quatRotate, vec3, clamp, lerp, smoothstep } from '../core/math.js';
 import { solveTwoBone } from '../anim/ik.js';
 import { rayCapsule, raySphere, rayOrientedBox, closestRaySegment } from '../physics/shapes.js';
 
@@ -146,6 +146,42 @@ export function rayHumanoid(parts, o, d, maxT) {
         if (better) best = { t, part, nx: n ? n.nx : -d.x, ny: n ? n.ny : -d.y, nz: n ? n.nz : -d.z };
     }
     return best;
+}
+
+/**
+ * True if any part a shot can hit has an outline point in line of sight from `eye`: the ends
+ * and sides of rounded parts and the corners of boxes, not just their middles.
+ */
+export function anyPartVisible(world, eye, parts) {
+    for (const part of parts) {
+        if (!part.zone) continue;
+        for (const point of outline(part, eye)) if (world.lineOfSight(eye, point)) return true;
+    }
+    return false;
+}
+
+function outline(part, eye) {
+    if (part.shape === 'box') {
+        const points = [part.c];
+        for (let i = 0; i < 8; i++) {
+            const r = quatRotate(vec3(), part.q, vec3(
+                i & 1 ? part.half.x : -part.half.x, i & 2 ? part.half.y : -part.half.y, i & 4 ? part.half.z : -part.half.z));
+            points.push(vec3(part.c.x + r.x, part.c.y + r.y, part.c.z + r.z));
+        }
+        return points;
+    }
+    const centres = part.shape === 'capsule'
+        ? [part.a, part.b, vec3((part.a.x + part.b.x) / 2, (part.a.y + part.b.y) / 2, (part.a.z + part.b.z) / 2)]
+        : [part.c];
+    // sideways as seen from the eye
+    const dx = centres[0].x - eye.x, dz = centres[0].z - eye.z;
+    const length = Math.hypot(dx, dz) || 1;
+    const sx = -dz / length * part.r, sz = dx / length * part.r;
+    const points = [];
+    for (const c of centres) {
+        points.push(c, vec3(c.x + sx, c.y, c.z + sz), vec3(c.x - sx, c.y, c.z - sz), vec3(c.x, c.y + part.r, c.z));
+    }
+    return points;
 }
 
 /** How close a missed ray came to each zone, for the shot inspector. */

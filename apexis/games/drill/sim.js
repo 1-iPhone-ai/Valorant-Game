@@ -10,8 +10,8 @@ import { quantize } from '../../src/core/hash.js';
 import { BIT } from '../../src/core/input.js';
 import { CharacterController } from '../../src/physics/character.js';
 import { createWeaponState, stepWeapon } from '../../src/framework/weapon.js';
-import { nearMiss } from '../../src/framework/humanoid.js';
-import { Opponent } from './opponent.js';
+import { nearMiss, humanoidParts, anyPartVisible } from '../../src/framework/humanoid.js';
+import { Opponent, hidingPose } from './opponent.js';
 
 const PHASES = ['playing', 'won', 'lost'];
 const SHOT_LOG_LIMIT = 64;
@@ -65,16 +65,16 @@ export class DrillSim {
         return { yaw: this.weapon.recoilYaw * f, pitch: this.weapon.recoilPitch * f };
     }
 
+    /** A far cover where the unit appears fully out of sight, so it never pops into view. */
     pickSpawnCover() {
         const p = this.player;
-        const eye = vec3(p.x, p.y + 1.6, p.z);
+        const eye = this.eye();
         const hidden = [], far = [];
         this.scene.covers.forEach((c, i) => {
             const d = Math.hypot(c.position[0] - p.x, c.position[2] - p.z);
             if (d < 12) return;
             far.push(i);
-            const crouched = vec3(c.position[0], c.position[1] + 1.0, c.position[2]);
-            if (!this.world.lineOfSight(eye, crouched)) hidden.push(i);
+            if (!anyPartVisible(this.world, eye, humanoidParts(hidingPose(c)))) hidden.push(i);
         });
         const options = hidden.length ? hidden : far.length ? far : [0];
         return options[this.rng.spawn.int(options.length)];
@@ -100,6 +100,7 @@ export class DrillSim {
         this.stepGun(command, dt);
 
         const oppEvents = this.opponent.step(dt, this.time, this.playerVolume(), this.time > config.rules.graceTime);
+        this.separate(); // it may have walked into the player
         for (const e of oppEvents) {
             this.events.push(e);
             if (e.type === 'oppShot' && e.hit && this.alive) this.hurtPlayer(e);
@@ -135,6 +136,7 @@ export class DrillSim {
         const before = { x: this.player.x, z: this.player.z };
         const events = this.player.step({ wishX, wishZ, maxSpeed: speed, jump: (command.pressed & BIT.jump) !== 0, crouch: crouching }, dt);
         for (const e of events) this.events.push({ ...e, type: e.type === 'land' ? 'land' : e.type, player: true });
+        this.separate();
 
         if (this.player.grounded) {
             this.strideLeft -= Math.hypot(this.player.x - before.x, this.player.z - before.z);
@@ -144,6 +146,30 @@ export class DrillSim {
                 this.events.push({ type: 'step', surface: this.player.surface, quiet, player: true });
             }
         }
+    }
+
+    /** The two bodies never share space (a shot fired from inside a unit would hit its head). */
+    separate() {
+        const p = this.player, o = this.opponent.body;
+        if (!this.opponent.alive || p.y >= o.y + o.height || o.y >= p.y + p.height) return;
+        const reach = p.params.radius + o.params.radius;
+        let dx = p.x - o.x, dz = p.z - o.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance >= reach) return;
+        if (distance > 1e-6) { dx /= distance; dz /= distance; } else { dx = Math.sin(this.yaw); dz = Math.cos(this.yaw); }
+        p.x = o.x + dx * reach;
+        p.z = o.z + dz * reach;
+        const into = p.vx * dx + p.vz * dz;
+        if (into < 0) { p.vx -= dx * into; p.vz -= dz * into; }
+        p.depenetrate(); // the walls still hold
+        const gap = Math.hypot(p.x - o.x, p.z - o.z);
+        if (gap >= reach - 1e-3) return;
+        // pinned against one, the player cannot give way, so the unit does
+        const ux = gap > 1e-6 ? (o.x - p.x) / gap : -dx, uz = gap > 1e-6 ? (o.z - p.z) / gap : -dz;
+        o.x += ux * (reach - gap);
+        o.z += uz * (reach - gap);
+        o.depenetrate();
+        this.opponent.updateParts();
     }
 
     stepGun(command, dt) {
@@ -233,10 +259,11 @@ export class DrillSim {
             inputMs: command.fire ? command.fire.ms : command.endMs,
             tickEndMs: command.endMs,
             source: command.fire ? 'press' : 'held',
+            // as it was when the trigger was pulled: a shot's own round and cooldown not yet counted
             readiness: {
-                ammo: w.ammo,
-                cooldownMs: Math.max(0, Math.round((w.nextShotTime - this.time) * 1000)),
-                reloading: !!w.reload,
+                ammo: shot ? w.ammo + 1 : w.ammo,
+                cooldownMs: shot ? 0 : Math.max(0, Math.round((w.nextShotTime - this.time) * 1000)),
+                reloading: !shot && refused !== 'empty' && !!w.reload,
                 ads: Math.round(w.adsT * 100) / 100,
                 refused: refused || null,
             },

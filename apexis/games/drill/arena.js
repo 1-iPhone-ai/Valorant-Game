@@ -7,6 +7,7 @@
 const box = (id, position, size, material, extra = {}) => ({ id, type: 'box', position, size, material, ...extra });
 const decor = (id, position, size, material, extra = {}) => ({ id, type: 'decor', position, size, material, ...extra });
 const cover = (id, position, peek, stance = 'crouch') => ({ id, type: 'cover', position, peek, stance });
+// Cover the opponent crouches behind is taller than a crouched head (1.41 m above the feet).
 const light = (id, position, color, intensity, radius) => ({ id, type: 'light', position, color, intensity, radius });
 
 const entities = [
@@ -28,25 +29,25 @@ const entities = [
 
     // central cover
     box('crate-west', [-2.8, 0.6, 2.4], [1.2, 1.2, 1.2], 'crate'),
-    box('crate-west-top', [-2.8, 1.7, 2.4], [1, 1, 1], 'crate', { yaw: 0.35 }),
+    box('crate-west-top', [-2.8, 1.65, 2.4], [0.9, 0.9, 0.9], 'crate', { yaw: 0.35 }), // stays inside the crate below
     box('crate-east', [3.2, 0.6, 1], [1.2, 1.2, 1.2], 'crate', { yaw: -0.2 }),
     box('container-mid', [0, 1.25, -11], [5, 2.5, 2.2], 'container-orange'),
 
     // west route: barrier, pillar, ramp up to the raised deck
-    box('barrier-west', [-10, 0.65, 4], [3, 1.3, 0.5], 'metal'),
+    box('barrier-west', [-10, 0.725, 4], [3, 1.45, 0.5], 'metal'),
     box('pillar-west', [-12.8, 1.25, 10], [0.6, 2.5, 3], 'concrete'),
     { id: 'ramp-west', type: 'ramp', position: [-12.5, 0.75, -6], size: [3, 1.5, 6], yaw: Math.PI, material: 'grate' },
     box('deck-west', [-11, 0.75, -13], [10, 1.5, 8], 'metal'),
-    box('parapet-west', [-8.5, 2.1, -9.25], [4, 1.2, 0.5], 'concrete'),
+    box('parapet-west', [-8.5, 2.225, -9.25], [4, 1.45, 0.5], 'concrete'),
     box('deck-west-crate', [-9.5, 2.1, -15], [1.2, 1.2, 1.2], 'crate', { yaw: 0.15 }),
 
     // east route: barrier, block, stairs up to the raised deck
-    box('barrier-east', [10, 0.65, 1], [3, 1.3, 0.5], 'metal'),
+    box('barrier-east', [10, 0.725, 1], [3, 1.45, 0.5], 'metal'),
     box('block-east', [9, 1.25, 10], [2.5, 2.5, 0.8], 'container-teal'),
     { id: 'stairs-east', type: 'stairs', position: [12.5, 0.75, -7.2], size: [3, 1.5, 3.6], yaw: Math.PI, steps: 6, material: 'concrete' },
     box('deck-east', [11, 0.75, -13], [10, 1.5, 8], 'metal'),
     box('parapet-east', [8.5, 2.1, -9.25], [4, 1.2, 0.5], 'concrete'),
-    box('deck-east-crate', [9, 2.1, -11], [1.6, 1.2, 1], 'crate'),
+    box('deck-east-crate', [9, 2.225, -11], [1.6, 1.45, 1], 'crate'),
 
     // back corridor
     box('barrier-north', [0, 0.9, -17], [3, 1.8, 0.6], 'container-teal'),
@@ -91,8 +92,10 @@ const entities = [
     cover('cover-container-east', [0.8, 0, -13.2], [3.4, 0, -12.6], 'crouch'),
     cover('cover-container-west', [-0.8, 0, -13.2], [-3.4, 0, -12.6], 'crouch'),
     cover('cover-pylon', [0, 0.3, -4.6], [1.6, 0.3, -4.4], 'crouch'),
-    cover('cover-deck-west', [-8.5, 1.5, -10.1], [-8.5, 1.5, -10.1], 'crouch'),
-    cover('cover-deck-east', [9, 1.5, -12.3], [9, 1.5, -12.3], 'crouch'),
+    // on the decks the unit steps out past the raised cover: standing up behind it shows its
+    // head to places its own eyes cannot see
+    cover('cover-deck-west', [-8.5, 1.5, -10.1], [-6.4, 1.5, -9.8], 'crouch'),
+    cover('cover-deck-east', [9, 1.5, -12.3], [12.2, 1.5, -10.6], 'crouch'),
     cover('cover-barrier-west', [-10, 0, 3.25], [-10, 0, 3.25], 'crouch'),
     cover('cover-barrier-east', [10, 0, 0.25], [10, 0, 0.25], 'crouch'),
     cover('cover-lane-west', [-7, 0, 5], [-6.7, 0, 10], 'stand'),

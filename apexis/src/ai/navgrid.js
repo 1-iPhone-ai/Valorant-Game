@@ -97,7 +97,10 @@ export class NavGrid {
         return -1;
     }
 
-    /** True if the straight segment stays on walkable, step-connected cells. */
+    /**
+     * True if the straight segment stays on walkable cells of one height. Used to drop waypoints:
+     * across steps and ramps the grid's own route is kept, since a shortcut can clip a riser.
+     */
     walkLine(a, b) {
         const dx = b.x - a.x, dz = b.z - a.z;
         const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (this.cell * 0.25)));
@@ -105,7 +108,7 @@ export class NavGrid {
         for (let s = 1; s <= n; s++) {
             const i = this.index(a.x + dx * s / n, a.z + dz * s / n);
             if (i < 0 || !this.walkable[i]) return false;
-            if (i !== prev && prev >= 0 && !this.connected(prev, i)) return false;
+            if (i !== prev && prev >= 0 && (!this.connected(prev, i) || Math.abs(this.heights[i] - this.heights[prev]) > 1e-6)) return false;
             prev = i;
         }
         return true;

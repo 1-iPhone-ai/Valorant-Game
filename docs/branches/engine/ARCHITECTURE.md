@@ -58,7 +58,9 @@ Passes: sun shadow map → scene (instanced static and actor boxes, sky, sprites
 
 ## Physics and hit tests
 
-Colliders are yawed boxes and ramps in a uniform grid; stairs expand to boxes. The character controller sweeps in substeps, slides, steps up, follows ramps and recovers from being inside geometry or out of the world. Shots, sight and aim assist query the same colliders; drawn-only `decor` never blocks. Hit zones are the capsules and boxes of the animated humanoid, the same ones that are drawn.
+Colliders are yawed boxes and ramps in a uniform grid; stairs expand to boxes. The character controller sweeps in substeps, slides, steps up, follows ramps and recovers from being inside geometry or out of the world. Shots, sight and aim assist query the same colliders; drawn-only `decor` never blocks. Hit zones are the capsules and boxes of the animated humanoid, the same ones that are drawn. The player and the opponent are pushed apart, so neither can stand inside the other.
+
+**Drill rules that depend on geometry.** Cover the opponent hides behind is 1.45 m tall, above the 1.41 m top of its crouched head. It only appears at a cover point whose whole hiding pose is out of the player's sight. On the decks it steps out past the raised cover, so it can see the places that can see it. All three are tested against the arena data.
 
 ## Build
 

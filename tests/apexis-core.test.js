@@ -477,3 +477,258 @@ test('simulation modules never reach for the browser, the renderer or Three.js',
     }
     for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /from\s+['"]three|THREE\./, relative(file));
 });
+
+test('the shot log shows the weapon as it was when the trigger was pulled', async () => {
+    const { createSim, config } = await court();
+    const { BIT } = await load('apexis/src/core/input.js');
+    const sim = createSim(4);
+    const command = (tick, pressed) => ({ tick, endMs: tick * 16.7, yaw: sim.spawnYaw, pitch: 0.4, moveX: 0, moveY: 0, held: pressed, pressed, fire: null });
+    sim.step(command(1, BIT.fire));
+    let record = sim.shotLog[sim.shotLog.length - 1];
+    assert.deepEqual([record.readiness.ammo, record.readiness.cooldownMs, record.readiness.reloading], [config.weapon.magazine, 0, false]);
+    sim.step(command(2, BIT.fire));
+    record = sim.shotLog[sim.shotLog.length - 1];
+    assert.equal(record.result, 'refused');
+    assert.ok(record.readiness.cooldownMs > 50, `refused during the cooldown: ${record.readiness.cooldownMs} ms`);
+    sim.weapon.ammo = 0;
+    sim.weapon.nextShotTime = 0;
+    sim.step(command(3, BIT.fire));
+    record = sim.shotLog[sim.shotLog.length - 1];
+    assert.deepEqual([record.readiness.refused, record.readiness.reloading, record.readiness.ammo], ['empty', false, 0]);
+});
+
+/** Surface points of every part a shot can hit (or only of `zone`), sampled densely. */
+async function surface(parts, zone) {
+    const { quatRotate, vec3 } = await load('apexis/src/core/math.js');
+    const directions = Array.from({ length: 48 }, (_, i) => {
+        const y = 1 - (i + 0.5) / 24, r = Math.sqrt(1 - y * y), a = i * 2.399963;
+        return { x: Math.cos(a) * r, y, z: Math.sin(a) * r };
+    });
+    const points = [];
+    for (const part of parts) {
+        if (!part.zone || (zone && part.zone !== zone)) continue;
+        if (part.shape === 'box') {
+            for (let i = 0; i < 27; i++) {
+                const r = quatRotate(vec3(), part.q, vec3((i % 3 - 1) * part.half.x, ((i / 3 | 0) % 3 - 1) * part.half.y, ((i / 9 | 0) - 1) * part.half.z));
+                points.push({ x: part.c.x + r.x, y: part.c.y + r.y, z: part.c.z + r.z });
+            }
+            continue;
+        }
+        const ends = part.shape === 'capsule' ? [0, 0.25, 0.5, 0.75, 1].map((t) => ({
+            x: part.a.x + (part.b.x - part.a.x) * t, y: part.a.y + (part.b.y - part.a.y) * t, z: part.a.z + (part.b.z - part.a.z) * t,
+        })) : [part.c];
+        for (const c of ends) for (const d of directions) points.push({ x: c.x + d.x * part.r, y: c.y + d.y * part.r, z: c.z + d.z * part.r });
+    }
+    return points;
+}
+
+test('a crouched unit shows no head to the spawn point from any cover', async () => {
+    const { scene, world, createSim } = await court();
+    const sim = createSim(1);
+    const eye = sim.eye();
+    for (let i = 0; i < scene.covers.length; i++) {
+        sim.opponent.deploy(i, 0);
+        const seen = (await surface(sim.opponent.parts, 'head')).filter((p) => world.lineOfSight(eye, p));
+        assert.equal(seen.length, 0, `${scene.covers[i].id}: ${seen.length} points of the head are in sight of the spawn`);
+    }
+});
+
+test('a unit is only ever deployed fully out of the player\'s sight', async () => {
+    const { world, createSim } = await court();
+    const sim = createSim(1);
+    let spots = 0;
+    const shown = [];
+    for (let x = -14; x <= 14; x += 3.5) {
+        for (let z = -16; z <= 18; z += 3.4) {
+            const ground = world.groundAt(x, z, 0.3, 2);
+            if (!ground || !sim.player.fits(x, ground.y, z)) continue;
+            sim.player.reset({ x, y: ground.y, z });
+            sim.opponent.deploy(sim.pickSpawnCover(), 0);
+            spots++;
+            const visible = (await surface(sim.opponent.parts)).filter((p) => world.lineOfSight(sim.eye(), p)).length;
+            if (visible) shown.push(`(${x}, ${z}) ${sim.scene.covers[sim.opponent.coverIndex].id}: ${visible}`);
+        }
+    }
+    assert.ok(spots > 40, `${spots} spots`);
+    assert.deepEqual(shown, [], `${shown.length} of ${spots} deployments were in view`);
+});
+
+const idle = (sim, tick, extra = {}) => ({ tick, endMs: tick * 16.7, yaw: sim.yaw, pitch: sim.pitch, moveX: 0, moveY: 0, held: 0, pressed: 0, fire: null, ...extra });
+/** Keeps the unit behind its cover (it may still shoot, turn and be hit). */
+const holdAt = (sim, coverId) => {
+    const index = sim.scene.covers.findIndex((c) => c.id === coverId);
+    sim.opponent.relocate = () => {};
+    sim.opponent.deploy(index, sim.time);
+    sim.opponent.timer = 1e9;
+    return sim.opponent;
+};
+
+test('player and unit cannot share space, so no shot can start inside its head', async () => {
+    const { createSim } = await court();
+    const { BIT } = await load('apexis/src/core/input.js');
+    const sim = createSim(2);
+    const unit = holdAt(sim, 'cover-lane-west');
+    sim.player.reset({ x: unit.body.x - 1.5, y: 0, z: unit.body.z });
+    const east = -Math.PI / 2;
+    let closest = Infinity;
+    for (let tick = 1; tick <= 90; tick++) {
+        sim.health = 100;
+        sim.step(idle(sim, tick, { yaw: east, pitch: 0, moveY: 1 }));
+        closest = Math.min(closest, Math.hypot(sim.player.x - unit.body.x, sim.player.z - unit.body.z));
+    }
+    assert.ok(closest >= 0.639, `walked to ${closest.toFixed(3)} m from the unit's centre`);
+    sim.step(idle(sim, 91, { yaw: east, pitch: 1.5, held: BIT.fire, pressed: BIT.fire }));
+    assert.equal(sim.shotLog[sim.shotLog.length - 1].result, 'miss', 'a shot at the sky misses');
+});
+
+test('a unit walking into a player pinned against a wall gives way', async () => {
+    const { createSim } = await court();
+    const sim = createSim(3);
+    const unit = sim.opponent;
+    unit.relocate = () => {};
+    unit.sees = () => false;
+    unit.deploy(sim.scene.covers.findIndex((c) => c.stance === 'stand'), 0);
+    unit.body.reset({ x: -13.5, y: 0, z: 0 });
+    unit.phase = 'relocate';
+    unit.timer = 0;
+    unit.giveUp = 3;
+    unit.path = [{ x: -15.66, y: 0, z: 0 }]; // straight at the player, who stands flat against the wall
+    unit.pathIndex = 0;
+    sim.player.reset({ x: -15.68, y: 0, z: 0 });
+    let closest = Infinity;
+    for (let tick = 1; tick <= 240; tick++) {
+        sim.health = 100;
+        sim.step(idle(sim, tick, { yaw: 0, pitch: 0 }));
+        closest = Math.min(closest, Math.hypot(sim.player.x - unit.body.x, sim.player.z - unit.body.z));
+    }
+    assert.ok(closest >= 0.639, `the unit came to ${closest.toFixed(3)} m from the player's centre`);
+    assert.ok(sim.player.x >= -15.69, `the wall still holds the player: x ${sim.player.x}`);
+});
+
+test('the unit waits out its reaction time, answers a player close by, and comes out when hit', async () => {
+    const { createSim, config, world } = await court();
+    const dt = 1 / config.hz;
+    const firstShot = (sim, from, seconds = 3) => {
+        for (let tick = from; tick < from + seconds / dt; tick++) {
+            sim.health = 100;
+            if (sim.step(idle(sim, tick)).some((e) => e.type === 'oppShot')) return (tick - from + 1) * dt;
+        }
+        return null;
+    };
+
+    // close by, in cover: it shoots, but only after a reaction time
+    let sim = createSim(5);
+    sim.time = 10;
+    let unit = holdAt(sim, 'cover-lane-west');
+    sim.player.reset({ x: unit.body.x - 3, y: 0, z: unit.body.z });
+    let after = firstShot(sim, 1);
+    assert.ok(after !== null && after >= config.opponent.reactionTime[0] - dt, `first shot at close range after ${after}`);
+
+    // farther off and seen while hiding: stepping out starts the reaction, it does not skip it
+    sim = createSim(5);
+    sim.time = 10;
+    unit = holdAt(sim, 'cover-lane-west');
+    let spot = null;
+    for (let r = 7; r <= 14 && !spot; r++) {
+        for (let i = 0; i < 32 && !spot; i++) {
+            const x = unit.body.x + Math.cos(i / 32 * Math.PI * 2) * r, z = unit.body.z + Math.sin(i / 32 * Math.PI * 2) * r;
+            const ground = world.groundAt(x, z, 0.3, 0.2);
+            if (!ground || !sim.player.fits(x, ground.y, z)) continue;
+            if (unit.sees({ x, y: ground.y, z, height: 1.76 })) spot = { x, y: ground.y, z };
+        }
+    }
+    assert.ok(spot, 'a spot the hiding unit can see from afar');
+    sim.player.reset(spot);
+    assert.equal(firstShot(sim, 1, 1.5), null, 'it holds its fire in cover at this range');
+    unit.timer = 0; // step out
+    after = firstShot(sim, 200);
+    assert.ok(after !== null && after >= config.opponent.reactionTime[0] - dt, `first shot after stepping out: ${after}`);
+
+    // hit while hiding: it comes out to answer
+    sim = createSim(5);
+    unit = holdAt(sim, 'cover-lane-west');
+    sim.player.reset(spot);
+    sim.step(idle(sim, 1));
+    unit.takeDamage(10, config.rules.respawnDelay);
+    for (let tick = 2; tick <= 20 && unit.phase === 'hide'; tick++) sim.step(idle(sim, tick));
+    assert.equal(unit.phase, 'peek');
+});
+
+test('relocating units reach every other cover without wedging or giving up', async () => {
+    const { scene, world, nav, config } = await court();
+    const { Opponent } = await load('apexis/games/drill/opponent.js');
+    const { Rng } = await load('apexis/src/core/rng.js');
+    const away = { x: 0, y: 0, z: 19.5, height: 1.76, alive: false };
+    const failed = [];
+    let routes = 0;
+    for (const from of scene.covers) {
+        for (const to of scene.covers) {
+            if (from === to || Math.hypot(to.position[0] - from.position[0], to.position[2] - from.position[2]) > 24) continue;
+            const unit = new Opponent({ world, nav, covers: [from, to], config: config.opponent, rng: new Rng(9, 'routes') });
+            unit.relocate(away);
+            if (unit.phase !== 'relocate') continue;
+            routes++;
+            for (let tick = 0; tick < 1800 && unit.phase === 'relocate'; tick++) unit.step(1 / config.hz, 0, away, false);
+            const left = Math.hypot(unit.body.x - to.position[0], unit.body.z - to.position[2]);
+            if (left > 0.6 || Math.abs(unit.body.y - to.position[1]) > 0.1) failed.push(`${from.id} -> ${to.id}: stopped ${left.toFixed(1)} m short`);
+        }
+    }
+    assert.ok(routes > 80, `${routes} routes`);
+    assert.deepEqual(failed, [], `${failed.length} of ${routes} routes`);
+});
+
+test('a peeking unit can see nearly every spot that can see its head, the spawn point always', async () => {
+    const { scene, world, createSim } = await court();
+    const { rayHumanoid } = await load('apexis/src/framework/humanoid.js');
+    const sim = createSim(1), unit = sim.opponent;
+    const spawn = [sim.player.x, sim.player.y, sim.player.z];
+    const spots = [];
+    for (let x = -15.6; x <= 15.6; x += 1.2) {
+        for (let z = -19.6; z <= 19.6; z += 1.2) {
+            const g = world.groundAt(x, z, 0.3, 4);
+            if (g && g.y < 2 && world.lineOfSight({ x, y: g.y + 0.5, z }, { x, y: g.y + 1.6, z })) spots.push([x, g.y, z]);
+        }
+    }
+    assert.ok(spots.length > 600, `${spots.length} spots`);
+    for (const cover of scene.covers) {
+        const [px, py, pz] = cover.peek;
+        unit.body.reset({ x: px, y: py, z: pz });
+        unit.body.crouch = 0;
+        unit.yaw = Math.PI;
+        unit.updateParts();
+        const head = unit.parts.find((p) => p.name === 'head').c;
+        let shootable = 0, blind = 0;
+        for (const [x, y, z] of [spawn, ...spots]) {
+            if (Math.hypot(x - px, z - pz) < 5) continue;
+            const eye = { x, y: y + 1.6, z };
+            const d = { x: head.x - eye.x, y: head.y - eye.y, z: head.z - eye.z };
+            const length = Math.hypot(d.x, d.y, d.z);
+            d.x /= length; d.y /= length; d.z /= length;
+            const wall = world.raycast(eye, d, 90);
+            if (!rayHumanoid(unit.parts, eye, d, wall ? wall.t : 90)) continue;
+            shootable++;
+            if (unit.sees({ x, y, z, height: 1.76 })) continue;
+            assert.ok(x !== spawn[0] || z !== spawn[2], `${cover.id}: shootable from the spawn point, which it cannot see`);
+            blind++;
+        }
+        assert.ok(blind <= shootable * 0.08, `${cover.id}: blind at ${blind} of ${shootable} spots that can shoot its head`);
+    }
+});
+
+test('from the decks the unit steps out to its peek point and gets back into cover', async () => {
+    const { scene, createSim } = await court();
+    for (const id of ['cover-deck-east', 'cover-deck-west']) {
+        const sim = createSim(3);
+        const unit = holdAt(sim, id);
+        unit.timer = 1;
+        const cover = scene.covers[unit.coverIndex];
+        let out = 0, back = 0;
+        for (let tick = 1; tick <= 1800; tick++) {
+            sim.health = 100;
+            sim.step(idle(sim, tick));
+            if (unit.phase === 'peek' && unit.at(cover.peek, 0.12)) out++;
+            if (unit.phase === 'hide' && unit.at(cover.position, 0.12)) back++;
+        }
+        assert.ok(out > 60 && back > 60, `${id}: at the peek point ${out} ticks, back in cover ${back}`);
+    }
+});
