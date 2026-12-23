@@ -1,0 +1,6 @@
+{
+  "name": "apexis",
+  "private": true,
+  "type": "module",
+  "description": "APEXIS: browser-native 3D engine for competitive first-person games. No runtime or build dependencies."
+}
