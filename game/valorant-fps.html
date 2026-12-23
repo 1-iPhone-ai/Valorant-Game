@@ -70251,6 +70251,7 @@
             mapDetail: 'off',
             charDetail: 'off',
             animDetail: 'off',        // V2.2: Enhanced Animations (older saves get it off from here)
+            animDetailChosen: false,  // the pill was clicked: that choice beats the V2.7 quality tier's default
             agentIdentity: 'on',      // V2.3: H33.2a older saves get the defaults from here
             weaponAnims: 'v23',       // V2.3: H33.2b
             // V2.4: World & Environment (older saves get these from here)
@@ -75149,6 +75150,7 @@
                 // V2.2: Enhanced Animations, applied at once (nothing compiles)
                 this.bindPillGroup('setting-anim-detail-pills', 'data-animdetail', (val) => {
                     game.userSettings.animDetail = val === 'on' ? 'on' : 'off';
+                    game.userSettings.animDetailChosen = true;
                     enhancedAnim.set(game.userSettings.animDetail === 'on');
                     this.saveToStorage();
                 });
@@ -92351,7 +92353,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 cfg.footIK = t.footIK;
                 cfg.handIK = t.handIK;
                 cfg.secondaryMotion = t.secondary;
-                if (typeof enhancedAnim !== 'undefined' && enhancedAnim.set) enhancedAnim.set(t.eaOn);
+                setEnhanced(t);
                 syncToUserSettings();
                 if (!silent && typeof showNotification === 'function') showNotification(`Animation Quality: ${t.label}`, 1600);
                 saveSettingsToUser();
@@ -92399,8 +92401,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (typeof u.cameraMotion === 'number') cfg.cameraMotion = clamp(u.cameraMotion, 0, 150);
                 if (typeof u.reducedMotion === 'boolean') cfg.reducedMotion = u.reducedMotion;
                 if (typeof u.animLod === 'boolean') cfg.animLod = u.animLod;
-                const t = QUALITY_TIERS[cfg.animQuality] || QUALITY_TIERS.high;
-                if (typeof enhancedAnim !== 'undefined' && enhancedAnim.set) enhancedAnim.set(t.eaOn);
+                setEnhanced(QUALITY_TIERS[cfg.animQuality] || QUALITY_TIERS.high);
+            }
+            // Your saved Enhanced Animations choice beats the tier's default, and the setting and its pill say what is on
+            function setEnhanced(t) {
+                if (typeof enhancedAnim === 'undefined' || !enhancedAnim.set || typeof game === 'undefined' || !game.userSettings) return;
+                const u = game.userSettings;
+                if (!u.animDetailChosen) u.animDetail = t.eaOn ? 'on' : 'off';
+                enhancedAnim.set(u.animDetail === 'on');
+                document.querySelectorAll('#setting-anim-detail-pills .settings-pill-opt').forEach((b) => b.classList.toggle('active', b.getAttribute('data-animdetail') === u.animDetail));
             }
             function saveSettingsToUser() {
                 syncToUserSettings();

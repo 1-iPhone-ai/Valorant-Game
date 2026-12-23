@@ -94,3 +94,17 @@ test('a button that closed a menu does nothing more in play when it is released'
     assert.notEqual(await evaluate(() => game.activeWeapon), 'rifle');
     assert.deepEqual(errors, []);
 });
+
+test('Enhanced Animations: the setting says what is on, and choosing Off survives a reload', async () => {
+    const { page, errors, evaluate } = await boot({ file: FILE });
+    const read = () => evaluate(() => [enhancedAnim.on, game.userSettings.animDetail, document.querySelector('#setting-anim-detail-pills .active').dataset.animdetail]);
+    assert.deepEqual(await read(), [true, 'on', 'on'], 'on by default since V2.7, and shown so');
+    await evaluate(() => document.querySelector('#setting-anim-detail-pills [data-animdetail="off"]').click());
+    assert.deepEqual(await read(), [false, 'off', 'off']);
+    await reboot(page);
+    assert.deepEqual(await read(), [false, 'off', 'off'], 'still off after a reload');
+    // Picking an animation quality keeps your choice
+    await evaluate(() => V27.animation.applyAnimQuality('ultra', true));
+    assert.deepEqual(await read(), [false, 'off', 'off']);
+    assert.deepEqual(errors, []);
+});
