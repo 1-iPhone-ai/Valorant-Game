@@ -56,3 +56,28 @@ test('Radiant rating above 99 is saved, loads again and stays readable by builds
     assert.deepEqual(after, { rr, step: 24, extra: false, ladder: rr });
     assert.deepEqual(errors, []);
 });
+
+test('an import that cannot be stored puts the player record and season back exactly', async () => {
+    const { errors, evaluate } = await game();
+    const r = await evaluate(async () => {
+        const c = V26.competitive, E = c.state();
+        Object.assign(E.human, { placed: true, step: 9, rr: 40 });
+        const before = JSON.parse(JSON.stringify({ human: E.human, season: E.season }));
+        const d = JSON.parse(c.exportSaveJson());
+        d.human.step = 15; d.human.rr = 70; d.human.extraImported = true;
+        d.season.name = 'IMPORTED SEASON'; d.season.extraImported = true;
+        delete d.checksum; delete d.checksumV2;
+        d.checksum = c.computeDigest(d); d.checksumV2 = c.computeFullDigest(d);
+        // Storage that refuses every write: the import is read, applied, fails to persist and has to roll back
+        const open = indexedDB.open, set = Storage.prototype.setItem;
+        indexedDB.open = () => { throw new Error('no storage'); };
+        Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+        let res;
+        try { res = await c.importSaveJson(JSON.stringify(d)); } finally { indexedDB.open = open; Storage.prototype.setItem = set; }
+        return { res, before, after: JSON.parse(JSON.stringify({ human: E.human, season: E.season })) };
+    });
+    assert.equal(r.res.ok, false);
+    assert.match(r.res.reason, /rolled back/);
+    assert.deepEqual(r.after, r.before);
+    assert.deepEqual(errors, []);
+});

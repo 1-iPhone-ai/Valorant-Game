@@ -88898,6 +88898,14 @@
                 syncLegacyRankedLadder(null, 0, null);
             }
 
+            // A rollback must put back exactly what was there: serializeState() hands out the live human and season objects
+            // and hydrateState() writes into them, so the snapshot is a copy, and both are emptied before it goes back
+            function snapshotState() { return JSON.parse(JSON.stringify(serializeState())); }
+            function rollbackState(snap) {
+                for (const o of [E.human, E.season]) for (const k of Object.keys(o)) delete o[k];
+                hydrateState(snap);
+            }
+
             function openIdb() {
                 return new Promise((resolve, reject) => {
                     if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB unavailable')); return; }
@@ -89032,7 +89040,7 @@
                 }
             }
             async function restoreLocalBackup() {
-                const prevSnapshot = serializeState();
+                const prevSnapshot = snapshotState();
                 try {
                     let data = null;
                     try { data = await idbGet('backup'); } catch (e) {}
@@ -89042,12 +89050,12 @@
                     hydrateState(data);
                     const sr = await saveEcosystem();
                     if (!sr.ok && sr.reason !== 'Local storage disabled') {
-                        hydrateState(prevSnapshot);
+                        rollbackState(prevSnapshot);
                         return { ok: false, reason: 'Restore aborted (rolled back): ' + sr.reason };
                     }
                     return { ok: true, restoredAt: data.savedAt, players: E.players.length };
                 } catch (e) {
-                    hydrateState(prevSnapshot);
+                    rollbackState(prevSnapshot);
                     return { ok: false, reason: e.message };
                 }
             }
@@ -89055,7 +89063,7 @@
                 return JSON.stringify(serializeState());
             }
             async function importSaveJson(jsonStr) {
-                const prevSnapshot = serializeState();
+                const prevSnapshot = snapshotState();
                 try {
                     const parsed = JSON.parse(jsonStr);
                     const v = validateSavePayload(parsed);
@@ -89064,12 +89072,12 @@
                     hydrateState(parsed);
                     const sr = await saveEcosystem();
                     if (!sr.ok && sr.reason !== 'Local storage disabled') {
-                        hydrateState(prevSnapshot);
+                        rollbackState(prevSnapshot);
                         return { ok: false, reason: 'Import persistence failed (rolled back): ' + sr.reason };
                     }
                     return { ok: true, players: E.players.length, season: E.season.name, migratedFrom: v.migratedFrom };
                 } catch (e) {
-                    hydrateState(prevSnapshot);
+                    rollbackState(prevSnapshot);
                     return { ok: false, reason: 'Malformed JSON: ' + e.message };
                 }
             }
@@ -89158,7 +89166,7 @@
                     return { ok: exactMatch && ids.size === n && names.size === n && radiantCount >= 4 && immCount >= 10, size: n, uniqueIds: ids.size, uniqueNames: names.size, radiantCount, immCount, exactMatch, genMsA: a.genMs, genMsB: b.genMs };
                 },
                 benchmarkPopulationScaling() {
-                    const saved = serializeState();
+                    const saved = snapshotState();
                     const results = [];
                     for (const sz of [100, 500, 1000, 2500, 5000]) {
                         const g = generatePopulation(sz, 2026);
@@ -89174,12 +89182,12 @@
                         const serMs = +(performance.now() - tSer).toFixed(2);
                         results.push({ size: sz, genMs: g.genMs, matchmakeMs: mm.searchMs, mmrDelta: mm.mmrDelta, radiantLobbyAvg: mmRad.lobbyAvgMmr, radiantDelta: mmRad.mmrDelta, sim25Ms: sim.ms, lbMs, lbCount: lb.length, saveKB: Math.round(jsonBytes / 1024), serMs });
                     }
-                    hydrateState(saved);
+                    rollbackState(saved);
                     return results;
                 },
                 // Extended long-term stability: 2,000 simulated matches across 3 full season transitions (§9)
                 verifyLongTermStability() {
-                    const saved = serializeState();
+                    const saved = snapshotState();
                     const g = generatePopulation(1000, 9999);
                     E.players = g.players; E.byId = g.byId; E.teams = g.teams; E.teamsById = g.teamsById; E.populationSize = 1000;
                     const meanBefore = Math.round(E.players.reduce((s, p) => s + p.mmr, 0) / E.players.length);
@@ -89194,7 +89202,7 @@
                     const radiantAfterSeasons = +(E.players.filter((p) => p.step === 24).length / E.players.length * 100).toFixed(2);
                     const dupBadges = new Set(E.human.seasonBadges.map((b) => b.seasonId)).size !== E.human.seasonBadges.length;
                     const meanDrift = Math.abs(meanAfter - meanBefore);
-                    hydrateState(saved);
+                    rollbackState(saved);
                     return {
                         ok: !negMatches && !invalidMmr && !dupBadges && meanDrift < 60 && radiantBeforeSeasons >= 0.5 && radiantBeforeSeasons <= 6.5 && radiantAfterSeasons >= 0.5 && radiantAfterSeasons <= 6.5,
                         meanBefore, meanAfter, meanDrift, radiantBeforeSeasons, radiantAfterSeasons,
@@ -89214,7 +89222,7 @@
                     return { ok: rows.every((r) => r.noDupes) && maxDelta <= 45 && radRow.offset <= 120, maxDelta, radiantOffset: radRow.offset, rows };
                 },
                 verifyTournamentLifecycle() {
-                    const saved = serializeState();
+                    const saved = snapshotState();
                     const T = createTournament({ size: 8, bestOf: 3, spectateOnly: true, seed: 8888, name: 'V2.6.1 TEST CUP' });
                     let played = 0;
                     for (let guard = 0; guard < 10 && T.status !== 'completed'; guard++) {
@@ -89222,7 +89230,7 @@
                     }
                     const ok = T.status === 'completed' && !!T.championId && played === 7 && validateSavePayload(serializeState()).ok;
                     const champ = T.championId && T.entrantsById[T.championId] ? T.entrantsById[T.championId].name : null;
-                    hydrateState(saved);
+                    rollbackState(saved);
                     return { ok, matchesPlayed: played, status: T.status, champion: champ };
                 },
                 // Strict Save Validation & Integrity Tests (V2.6.1 §5-§6)
@@ -89270,7 +89278,7 @@
                 },
                 // Authoritative Ranked 2.0 Consistency Test (abandon, surrender in OT, dedup guard, rankedLadder sync, §7)
                 verifyRankedAuthority() {
-                    const saved = serializeState();
+                    const saved = snapshotState();
                     E.human.placed = true; E.human.step = 9; E.human.rr = 50; E.human.mmr = 1200; E.human.rd = 80; E.human.shield = false;
                     // 1. Live match finish + duplicate submission guard
                     prepareMatch({ ranked: true, spectator: false });
@@ -89287,7 +89295,7 @@
                     prepareMatch({ ranked: true, spectator: false });
                     const surr = onLiveMatchFinished({ won: false, draw: true, us: 13, them: 13, rounds: 26, ranked: true, surrendered: true, abandoned: false, stats: { kills: 15, deaths: 18, headshots: 3, damage: 2100, plants: 0, defuses: 0 } });
                     const surrIsLoss = !!surr && surr.rankChange && surr.rankChange.delta < 0;
-                    hydrateState(saved);
+                    rollbackState(saved);
                     return { ok: dedupWorked && abandonSynced && surrIsLoss, dedupWorked, abandonSynced, surrIsLoss, rrAfterWin, abandonDelta: ab && ab.rankChange ? ab.rankChange.delta : null, surrDelta: surr && surr.rankChange ? surr.rankChange.delta : null };
                 },
                 async verifySaveRoundtrip() {
