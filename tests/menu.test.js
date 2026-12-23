@@ -36,11 +36,16 @@ test('start screen: game paused under an orbiting camera; keyboard menus; agent 
     assert.notDeepEqual(paused.cam, start.cam, 'camera orbits the map');
     assert.ok(paused.showcase, 'agent preview shown');
 
-    // Keyboard: down to MODES, Enter, pick MATCH, Escape back. V2.6 put COMPETITIVE HUB between PLAY and MODES, so the
-    // arrow is pressed until MODES has the focus
+    // Keyboard: down to MODES, Enter, pick MATCH, Escape back. V2.6 put COMPETITIVE HUB between PLAY and MODES and V3.0
+    // put CAREER MODE directly under QUICK PLAY, so the arrow is pressed until MODES has the focus
     const focused = () => evaluate(() => document.activeElement && document.activeElement.dataset.act);
+    if (await evaluate(() => typeof V30 !== 'undefined')) {
+        await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+        assert.deepEqual(await evaluate(() => Array.from(document.querySelectorAll('.mm-view[data-view="main"] .mm-btn')).filter((b) => b.offsetParent).slice(0, 4).map((b) => b.dataset.act || b.id)),
+            ['play', 'hq', 'mm-v26-hub-btn', 'modes']);
+    }
     await page.keyboard.press('ArrowDown');
-    for (let i = 0; i < 3 && await focused() !== 'modes'; i++) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 4 && await focused() !== 'modes'; i++) await page.keyboard.press('ArrowDown');
     assert.equal(await focused(), 'modes', 'the arrow keys move the focus');
     await page.keyboard.press('Enter');
     assert.equal(await evaluate(() => mainMenu.view), 'modes');

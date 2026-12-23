@@ -3940,6 +3940,167 @@
 
 
         /* ===== V3.0 CSS HQ ===== */
+        /* The career screens take the whole window; gold marks the one next step, cyan the focus, red and green results */
+        .main-menu.hq { cursor: default; background: radial-gradient(1100px 520px at 8% -8%, rgba(245, 185, 66, 0.13), transparent 62%), linear-gradient(180deg, rgba(6, 9, 17, 0.97), rgba(9, 13, 24, 0.95)); }
+        .main-menu.hq .mm-side { left: 0; top: 0; transform: none; width: 100%; height: 100%; max-height: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+        .main-menu.hq .mm-logo, .main-menu.hq .mm-sub, .main-menu.hq .mm-foot, .main-menu.hq .mm-agent-tag, .main-menu.hq #mm-stage, .main-menu.hq .mm-view[data-view="hq"] > .mm-back { display: none; }
+        .main-menu .mm-btn[data-v30-primary] { border-color: rgba(245, 185, 66, 0.55); border-left-color: #f5b942; background: rgba(70, 48, 8, 0.45); }
+        .main-menu .mm-btn[data-v30-primary]:hover, .main-menu .mm-btn[data-v30-primary]:focus, .main-menu .mm-btn[data-v30-primary].gp-focus { background: rgba(120, 82, 14, 0.62); border-left-color: #ffd166; }
+        .v30-live-note { margin: 0; padding: 6px 10px; font-size: 11px; line-height: 1.4; color: #ffd9a0; border-left: 3px solid #f5b942; background: rgba(70, 48, 8, 0.4); }
+        .v30-hq { box-sizing: border-box; max-width: 1540px; margin: 0 auto; padding: 16px clamp(14px, 2.6vw, 36px) 20px; color: #e8edf6; font: 500 13.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left; }
+        .v30-hq h1, .v30-hq h3, .v30-hq h4, .v30-hq p, .v30-hq ul, .v30-hq dl, .v30-hq dd { margin: 0; padding: 0; }
+        .v30-hq ul { list-style: none; }
+        .v30-hq i { font-style: normal; }
+        .hq-head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(245, 185, 66, 0.35); }
+        .hq-title { flex: 1; min-width: 0; }
+        .hq-eyebrow { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.34em; color: #f5b942; }
+        .hq-eyebrow i { color: #ff4655; }
+        .hq-title h1 { font-size: clamp(22px, 2.4vw, 32px); font-weight: 900; letter-spacing: 0.08em; line-height: 1.15; text-transform: uppercase; overflow-wrap: anywhere; }
+        .hq-who { font-size: 12.5px; color: #aab6cb; letter-spacing: 0.04em; }
+        .hq-who b { color: #fff; }
+        .hq-meta { display: flex; gap: 22px; text-align: right; }
+        .hq-meta dt { font-size: 10.5px; letter-spacing: 0.2em; color: #8b99b2; }
+        .hq-meta dd { font-size: 16px; font-weight: 800; white-space: nowrap; }
+        .hq-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 22px; font-size: 11px; color: #fff; vertical-align: middle; background: linear-gradient(150deg, var(--c), var(--a)); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+        .hq-badge.big { width: 46px; height: 52px; font-size: 24px; }
+        .hq-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 12px; }
+        .hq-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 6px 13px; font: 800 11.5px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0.1em; color: #e8edf6; background: rgba(30, 41, 62, 0.82); border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 4px; cursor: pointer; }
+        .hq-btn:hover { background: rgba(48, 63, 92, 0.95); }
+        .hq-btn:focus, .hq-btn.gp-focus { outline: 2px solid #38f6ff !important; outline-offset: 2px; background: rgba(36, 62, 90, 0.98); }
+        .hq-btn:disabled { opacity: 0.38; cursor: default; }
+        .hq-btn.back { align-self: flex-start; flex: none; color: #aab6cb; }
+        .hq-btn.tab { background: transparent; border-color: transparent; border-bottom: 2px solid rgba(148, 163, 184, 0.22); border-radius: 4px 4px 0 0; color: #aab6cb; }
+        .hq-btn.tab[aria-pressed="true"] { color: #fff; border-bottom-color: #f5b942; background: rgba(245, 185, 66, 0.12); }
+        .hq-count { min-width: 16px; padding: 0 4px; border-radius: 9px; background: #ff4655; color: #fff; font-size: 10.5px; text-align: center; }
+        .hq-btn.chip[aria-pressed="true"] { border-color: #f5b942; background: rgba(245, 185, 66, 0.2); color: #ffe4ae; }
+        .hq-btn.chip[aria-pressed="true"]:not(.sw)::before { content: "✓"; }
+        .hq-btn.quiet { background: transparent; color: #aab6cb; }
+        .hq-btn.danger { border-color: rgba(255, 107, 120, 0.5); color: #ffc2c7; }
+        .hq-btn.go { min-height: 44px; padding: 10px 26px; font-size: 14px; background: linear-gradient(95deg, #f5b942, #ffd57a); border-color: #ffd57a; color: #17120a; }
+        .hq-btn.go:hover { background: linear-gradient(95deg, #ffc85c, #ffe3a3); }
+        .hq-btn.go:focus, .hq-btn.go.gp-focus { background: linear-gradient(95deg, #ffc85c, #ffe3a3); }
+        .hq-btn.go.small { min-height: 36px; padding: 7px 16px; font-size: 12px; }
+        .hq-btn.wide { width: 100%; }
+        .hq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .hq-chips + .hq-table { margin-top: 8px; }
+        .hq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+        .hq-card { margin-bottom: 12px; padding: 13px 16px 14px; background: rgba(14, 21, 36, 0.9); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 6px; min-width: 0; }
+        .hq-card h3 { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 9px; font-size: 12px; font-weight: 900; letter-spacing: 0.22em; color: #f5b942; }
+        .hq-card h3 span, .hq-card h3 em { font-weight: 700; font-style: normal; letter-spacing: 0.1em; color: #8b99b2; font-size: 11px; }
+        .hq-card h3 em { color: #2bf0a5; }
+        .v30-hq h4 { margin: 0 0 6px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.22em; color: #8b99b2; }
+        .hq-home { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+        .hq-next { border-top: 3px solid #f5b942; }
+        .hq-versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; margin-bottom: 9px; }
+        .hq-side { display: flex; align-items: center; gap: 11px; min-width: 0; }
+        .hq-side.them { flex-direction: row-reverse; text-align: right; }
+        .hq-side b { display: block; font-size: clamp(15px, 1.5vw, 20px); font-weight: 900; letter-spacing: 0.05em; line-height: 1.2; }
+        .hq-side small, .hq-table small, .hq-offer small { display: block; font-size: 11px; color: #8b99b2; letter-spacing: 0.04em; }
+        .hq-vs { font-size: 13px; font-weight: 900; letter-spacing: 0.2em; color: #ff4655; }
+        .hq-stakes { font-size: 14px; color: #dbe3f1; }
+        .hq-stakes em { font-style: normal; color: #f5d08a; }
+        .hq-since { margin-top: 12px; padding: 8px 12px; border-left: 3px solid #38f6ff; background: rgba(56, 246, 255, 0.06); }
+        .hq-since li { font-size: 12.5px; color: #c9d4e6; }
+        .hq-agents { margin-top: 12px; }
+        .hq-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        .hq-table th { padding: 3px 8px 5px 0; text-align: left; font-size: 10.5px; letter-spacing: 0.16em; color: #8b99b2; border-bottom: 1px solid rgba(148, 163, 184, 0.25); }
+        .hq-table td { padding: 5px 8px 5px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); vertical-align: middle; }
+        .hq-table tr.you td { background: rgba(245, 185, 66, 0.1); }
+        .hq-table tr.you td:first-child { box-shadow: inset 3px 0 0 #f5b942; padding-left: 8px; }
+        .hq-table td:first-child, .hq-table th:first-child { padding-left: 8px; }
+        .hq-standings tr.cut td { border-bottom: 2px dashed rgba(245, 185, 66, 0.55); }
+        .hq-squad .hq-btn, .hq-market .hq-btn { min-height: 28px; padding: 4px 9px; font-size: 10.5px; }
+        .hq-rowacts { white-space: nowrap; text-align: right; }
+        .hq-rowacts .hq-btn { margin-left: 6px; }
+        .hq-trust { white-space: nowrap; font-size: 11.5px; color: #aab6cb; }
+        .hq-trust b { margin: 0 5px 0 7px; color: #fff; }
+        .hq-trust i { margin-left: 6px; font-weight: 800; }
+        .hq-bar { display: inline-block; width: 54px; height: 6px; border-radius: 3px; background: rgba(148, 163, 184, 0.22); overflow: hidden; vertical-align: middle; }
+        .hq-bar i { display: block; height: 100%; background: #2bf0a5; }
+        .hq-bar.low i { background: #ff6b78; }
+        .v30-hq .up, .v30-cr-result.hq-report .up { color: #2bf0a5; }
+        .v30-hq .down, .v30-cr-result.hq-report .down { color: #ff6b78; }
+        .hq-opp { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 9px !important; font-size: 12.5px; }
+        .hq-opp b { font-size: 10.5px; letter-spacing: 0.2em; color: #8b99b2; align-self: center; }
+        .hq-opp small { color: #8b99b2; font-size: 10.5px; }
+        .hq-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+        .hq-tiles.wide { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 0; }
+        .hq-tiles div { padding: 6px 9px; border-radius: 4px; background: rgba(148, 163, 184, 0.08); }
+        .hq-tiles span { display: block; font-size: 10px; letter-spacing: 0.18em; color: #8b99b2; }
+        .hq-tiles b { font-size: 15px; white-space: nowrap; }
+        .hq-news li { padding: 4px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); font-size: 12.5px; }
+        .hq-news small { display: inline-block; min-width: 52px; margin-right: 6px; color: #8b99b2; font-weight: 800; }
+        .hq-rtitle { font-size: 13.5px; margin-bottom: 6px !important; }
+        .hq-rbits { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12.5px; color: #c9d4e6; }
+        .hq-rrel { list-style: none; margin: 8px 0 0; padding: 0; }
+        .hq-rrel li { font-size: 12.5px; color: #c9d4e6; padding: 1px 0; }
+        .hq-rrel small { display: inline; color: #8b99b2; margin-right: 4px; }
+        .hq-rnotes { margin-top: 6px !important; font-size: 12px; color: #f5d08a; }
+        .hq-rnext { margin: 6px 0 0; font-size: 12px; color: #aab6cb; }
+        .hq-offers, .hq-slots, .hq-rels { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+        .hq-offers { margin-top: 10px; }
+        .hq-offer { display: flex; flex-direction: column; gap: 7px; padding: 12px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 6px; background: rgba(148, 163, 184, 0.06); }
+        .hq-offer-head b { display: block; font-size: 16px; font-weight: 900; letter-spacing: 0.06em; }
+        .hq-offer-head em { font-style: normal; font-weight: 800; color: #2bf0a5; }
+        .hq-offer-terms { font-size: 12.5px; color: #c9d4e6; }
+        .hq-offer li { font-size: 12.5px; }
+        .hq-offer li.pro::before { content: "+ "; color: #2bf0a5; font-weight: 900; }
+        .hq-offer li.con::before { content: "– "; color: #ff6b78; font-weight: 900; }
+        .hq-offer .hq-actions { margin-top: auto; padding-top: 4px; }
+        .hq-slot.on { border-color: rgba(245, 185, 66, 0.7); }
+        .hq-slot { display: flex; flex-direction: column; margin-bottom: 0; }
+        .hq-slot-body { flex: 1; min-height: 104px; }
+        .hq-slot-name { font-size: 19px; font-weight: 900; letter-spacing: 0.06em; }
+        .hq-confirm { max-width: 560px; margin: 40px auto; border-color: rgba(255, 107, 120, 0.55); }
+        .hq-new { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 26px; margin-top: 12px; align-items: start; }
+        .hq-field { margin-bottom: 11px; }
+        .hq-field h4 span { letter-spacing: 0.04em; font-weight: 600; text-transform: none; }
+        .hq-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .hq-btn.path { display: block; text-align: left; padding: 9px 12px; }
+        .hq-btn.path b { font-size: 14px; letter-spacing: 0.16em; }
+        .hq-btn.path small { display: block; margin-top: 3px; font-weight: 500; letter-spacing: 0.02em; color: #aab6cb; }
+        .hq-btn.path[aria-pressed="true"] { border-color: #f5b942; box-shadow: inset 0 3px 0 #f5b942; background: rgba(245, 185, 66, 0.2); }
+        .hq-btn.path[aria-pressed="true"] b { color: #ffe4ae; }
+        .hq-btn.path[aria-pressed="true"] b::before { content: "✓ "; }
+        .hq-inline { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
+        .hq-input, .hq-code { box-sizing: border-box; padding: 7px 10px; font: 600 13px/1.4 system-ui, sans-serif; color: #fff; background: rgba(4, 8, 16, 0.85); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 4px; }
+        .hq-input { flex: 1; min-width: 160px; max-width: 280px; }
+        .hq-code { width: 100%; margin-top: 8px; font: 500 11px/1.35 ui-monospace, Consolas, monospace; resize: vertical; word-break: break-all; }
+        .hq-input:focus, .hq-code:focus { outline: 2px solid #38f6ff; outline-offset: 2px; }
+        .hq-btn.sw { width: 34px; height: 32px; padding: 0; font-size: 15px; }
+        .hq-btn.sw[aria-pressed="true"] { border: 2px solid #ffd166; box-shadow: 0 0 0 1px #ffd166; }
+        .hq-sw { display: block; width: 22px; height: 20px; border-radius: 3px; }
+        .hq-preview { display: flex; align-items: center; gap: 12px; }
+        .hq-preview b { display: block; font-size: 17px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; }
+        .hq-preview small { color: #8b99b2; }
+        .hq-rel { padding: 9px 11px; border-radius: 5px; background: rgba(148, 163, 184, 0.07); }
+        .hq-rel.former { opacity: 0.72; }
+        .hq-rel p span { float: right; font-weight: 900; }
+        .hq-rel .hq-bar { width: 100%; }
+        .hq-rel small { display: block; color: #8b99b2; }
+        .hq-rel li { font-size: 12px; color: #c9d4e6; }
+        .hq-stars { color: #f5b942; white-space: nowrap; }
+        .hq-stars i { color: rgba(148, 163, 184, 0.35); }
+        .hq-dim { color: #8b99b2; }
+        .hq-warn { color: #ffd9a0; }
+        .hq-msg { margin: 0 0 10px; padding: 7px 12px; border-radius: 4px; font-weight: 700; border-left: 3px solid #38f6ff; background: rgba(56, 246, 255, 0.09); }
+        .hq-msg.ok { border-color: #2bf0a5; background: rgba(43, 240, 165, 0.09); }
+        .hq-msg.warn { border-color: #f5b942; background: rgba(245, 185, 66, 0.12); }
+        .hq-msg.bad { border-color: #ff6b78; background: rgba(255, 107, 120, 0.12); }
+        .hq-foot { margin-top: 6px; font-size: 11px; letter-spacing: 0.08em; color: #6f7d97; }
+        .v30-hq:not(.still) .hq-page.enter { animation: hqIn 0.18s ease-out; }
+        @keyframes hqIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .v30-hq .hq-page.enter { animation: none !important; } }
+        @media (max-width: 980px) {
+            .hq-home, .hq-new { grid-template-columns: minmax(0, 1fr); }
+            .hq-meta { display: none; }
+        }
+        /* The career report on the result screen: what changed comes under the score, the way back stays in reach */
+        .match-result-card:has(.v30-cr-result.hq-report) { box-sizing: border-box; }
+        /* The report takes the card's width and never widens it: the rest of the result screen keeps its layout */
+        .match-result-card .v30-cr-result.hq-report { box-sizing: border-box; width: 0; min-width: 100%; max-height: none; overflow: visible; margin: 0 0 12px; font-size: 12.5px; line-height: 1.45; }
+        .match-result-card:has(.v30-cr-result.hq-report) .match-result-actions { position: sticky; bottom: -24px; margin: 0 -30px -24px; padding: 10px 0 14px; background: rgba(15, 23, 42, 0.98); border-top: 1px solid rgba(148, 163, 184, 0.2); }
+        .match-result-actions #v30-career-continue:focus, .match-result-actions #v30-career-continue.gp-focus { outline: 2px solid #38f6ff; outline-offset: 3px; }
         /* ===== END V3.0 CSS HQ ===== */
 
 
@@ -100158,6 +100319,831 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK HQ =====
+        // V3.0 Ascension: the career screens. One wide main-menu view ('hq'), so mouse, keyboard, controller, pause and
+        // pointer lock behave as in every other view. Each draw reads V30.career's read models afresh and the screens
+        // change a career only through its actions. Every control is a button with a data-k key (the two text fields have
+        // button equivalents), so keyboard and controller focus survive a redraw. A career match also gets its report
+        // and a way back here on the result screen. Nothing here draws while a match is being played.
+        (function () {
+            const cr = V30.career, st = V30.store, W = V30.world, esc = V30.esc;
+            const HQ = V30.hq = {};
+            const ui = { page: 'home', msg: null, confirm: null, form: null, io: null, region: null, role: '', offset: 0, order: null, swap: null, agentPick: false, names: 0, saveWarn: null, notice: null };
+
+            // ---- Words ------------------------------------------------------------------------------------------------
+            const WHY = {
+                live: 'Finish or leave the career match first.', loading: 'The league is still loading. Try again in a moment.', benchmark: 'Not while a benchmark is running.',
+                'no-fixture': 'There is no match to play right now.', decide: 'Decide your contract first.', lineup: 'The lineup is not complete.', launch: 'The match could not start.',
+                money: 'Not enough money.', 'once-a-week': 'One training session a week.', 'roster-full': 'Your bench is full (3). Release someone first.',
+                'not-a-free-agent': 'That player is no longer a free agent.', 'need-five-players': 'A squad needs at least five players.', 'nothing-to-learn': 'Your scouts know all there is.',
+                'not-now': 'Not possible right now.', 'no-offer': 'That offer is gone.', occupied: 'That slot is already in use.', empty: 'That slot is empty.',
+                corrupt: 'That save is damaged and no good copy exists. Nothing was deleted.', newer: 'That save was written by a newer version of the game.',
+                'you-are-playing': 'You are in the five: play it.', 'storage-off': 'Saving is switched off (Settings, Storage).', quota: 'Browser storage is full.',
+                conflict: 'A newer copy was saved in another tab and has been loaded.', 'not-a-code': 'That is not a career code (they start with ASC1.).',
+                'too-large': 'That code is too large.', damaged: 'That code is damaged.', checksum: 'That code is damaged (its checksum does not match).',
+                invalid: 'The save did not pass the integrity check. Nothing changed.', error: 'Something went wrong. Nothing changed.', retired: 'This career has ended.',
+                'fixture-due': 'There is a match to play first.'
+            };
+            const why = (r) => WHY[r] || `Not possible (${r}).`;
+            const GOAL = { title: 'win the regional title', playoffs: 'finish in the top four', development: 'average a 1.00 rating' };
+            const KIND = { trial: 'TRIAL', 'trial-end': 'CONTRACT', renewal: 'RENEWAL', transfer: 'TRANSFER', midseason: 'TRANSFER', offseason: 'TRANSFER' };
+            const PATHS = { player: 'PLAYER', coach: 'MANAGER' };
+            const LEVELS = { rookie: 'Rookie circuit', pro: 'Pro circuit', elite: 'Elite circuit' };
+            const ordinal = (n) => n + (['TH', 'ST', 'ND', 'RD'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
+            const trustWord = (t) => t >= 70 ? 'CLOSE' : (t >= 58 ? 'TRUSTS YOU' : (t >= 43 ? 'NEUTRAL' : (t >= 30 ? 'WARY' : 'HOSTILE')));
+            const signed = (n) => (n > 0 ? '+' : '') + n;
+            const money = (n) => esc(cr.money(n));
+            const agentName = (id) => (AGENT_DEFS[id] ? AGENT_DEFS[id].name : String(id).toUpperCase());
+            const regionName = (id) => { const r = W.REGIONS.find((x) => x.id === id); return r ? r.name : String(id); };
+            const glyph = (id) => { const e = W.EMBLEMS.find((x) => x.id === id); return e ? e.glyph : '◆'; };
+            const badge = (t, big) => t ? `<span class="hq-badge${big ? ' big' : ''}" style="--c:${esc(t.color)};--a:${esc(t.accent)}" aria-hidden="true">${glyph(t.emblem)}</span>` : '';
+            const bar = (v, cls) => `<span class="hq-bar${cls ? ' ' + cls : ''}"><i style="width:${Math.max(0, Math.min(100, v | 0))}%"></i></span>`;
+            const stars = (v) => v == null ? '<span class="hq-dim">?</span>' : `<span class="hq-stars" title="${v} of 5">${'★'.repeat(Math.floor(v))}${v % 1 ? '½' : ''}<i>${'★'.repeat(5 - Math.ceil(v))}</i></span>`;
+
+            // ---- Controls -----------------------------------------------------------------------------------------------
+            function btn(a, v, label, o) {
+                const x = o || {};
+                return `<button type="button" class="hq-btn${x.cls ? ' ' + x.cls : ''}" data-a="${a}" data-v="${esc(v)}" data-k="${a}:${esc(v)}"`
+                    + `${x.primary ? ' data-primary="1"' : ''}${x.on === undefined ? '' : ` aria-pressed="${x.on}"`}${x.off ? ' disabled' : ''}${x.title ? ` title="${esc(x.title)}"` : ''}>${label}</button>`;
+            }
+            const chips = (a, list, on, o) => `<div class="hq-chips">${list.map(([v, label, extra]) => btn(a, v, label, Object.assign({ on: v === on, cls: 'chip' }, o, extra))).join('')}</div>`;
+            const card = (title, body, cls) => `<section class="hq-card${cls ? ' ' + cls : ''}">${title ? `<h3>${title}</h3>` : ''}${body}</section>`;
+            const table = (head, rows, cls) => `<table class="hq-table${cls ? ' ' + cls : ''}"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+
+            // ---- Drawing and focus --------------------------------------------------------------------------------------
+            const container = () => V30.viewContainer('hq');
+            const scroller = () => mainMenu.el.querySelector('.mm-side');
+            const visible = () => !!(mainMenu.el && mainMenu.open && mainMenu.view === 'hq');
+            const inHq = (el) => !!(el && container() && container().contains(el));
+            function focusedKey() {
+                const pad = gamepadController.active && gamepadController.navFocus;
+                const f = inHq(pad) ? pad : document.activeElement;
+                return inHq(f) && f.dataset ? f.dataset.k || null : null;
+            }
+            function focusOn(el) {
+                if (!el) return;
+                el.focus({ preventScroll: true });
+                el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                gamepadController.clearNavFocus();
+                if (gamepadController.active) gamepadController.setNavFocus(el);
+            }
+            const primaryOf = () => container().querySelector('[data-primary]:not([disabled])') || container().querySelector('.hq-btn.tab[aria-pressed="true"]')
+                || container().querySelector('.hq-page button:not([disabled])') || container().querySelector('button:not([disabled])');
+            // After the current task: the menu's own focusing (setView, a closing pad press) has happened by then. An action
+            // can draw twice in one task (its message, then career.changed): the focus it is heading for is kept in between
+            let wanted;
+            function restoreFocus(key) {
+                wanted = key;
+                queueMicrotask(() => {
+                    if (wanted === undefined) return;
+                    const to = wanted;
+                    wanted = undefined;
+                    if (!visible()) return;
+                    const held = to && container().querySelector(`[data-k="${CSS.escape(to)}"]:not([disabled])`);
+                    focusOn(held || primaryOf());
+                });
+            }
+            function draw(o) {
+                const root = container(); if (!root) return;
+                const x = o || {};
+                const key = 'focus' in x ? x.focus : (wanted !== undefined ? wanted : focusedKey());
+                const top = scroller().scrollTop;
+                if (ui.page !== 'slots' && ui.page !== 'new' && ui.page !== 'export' && ui.page !== 'import' && !cr.active()) ui.page = 'slots';
+                if (ui.page === 'market' && (!cr.active() || cr.summary().path !== 'coach')) ui.page = 'home';
+                const body = ui.confirm ? confirmPage() : (PAGES[ui.page] || PAGES.home)();
+                root.innerHTML = `<div class="v30-hq${game.userSettings.reducedMotion ? ' still' : ''}">${header()}${tabs()}${banners()}<div class="hq-page${x.enter ? ' enter' : ''}">${body}</div>${footer()}</div>`;
+                wire(root);
+                scroller().scrollTop = x.enter ? 0 : top;
+                restoreFocus(key);
+            }
+            let pending = false;
+            function redraw() {
+                if (pending) return;
+                pending = true;
+                queueMicrotask(() => { pending = false; if (visible()) draw(); });
+            }
+            function go(page, o) {
+                ui.page = page; ui.confirm = null; ui.swap = null; ui.agentPick = false; ui.offset = 0; ui.order = null;
+                ui.msg = (o && o.msg) || null;
+                draw({ focus: (o && o.focus) || null, enter: true });
+            }
+            function say(kind, text) { ui.msg = { kind, text }; draw(); }
+            // An action's answer: the refusal, a failed save, or what happened
+            function answer(r, okText) {
+                if (!r.ok) say('bad', why(r.reason));
+                else if (r.saved === false) say('warn', `${okText || 'Done'} NOT SAVED: ${why(r.saveReason)}`);
+                else if (okText) say('ok', okText);
+                else draw();
+                return r.ok;
+            }
+            function ask(q) {
+                q.from = focusedKey();
+                ui.confirm = q;
+                draw({ focus: 'no:', enter: true });
+            }
+            const confirmPage = () => card(esc(ui.confirm.title), `<p>${esc(ui.confirm.body)}</p><div class="hq-actions">${btn('no', '', 'CANCEL', { primary: true })}${btn('yes', '', esc(ui.confirm.yes), { cls: 'danger' })}</div>`, 'hq-confirm');
+
+            // ---- The frame: who and when, the tabs, messages -------------------------------------------------------------
+            const TABS = (s) => {
+                const offers = cr.offers().length;
+                return [['home', 'HEADQUARTERS'], ['squad', 'SQUAD'], ['season', 'SEASON'],
+                    ['contract', `${s.path === 'coach' ? 'ORGANISATION' : (s.status === 'unsigned' ? 'TRIAL OFFERS' : 'CONTRACT')}${offers ? ` <b class="hq-count">${offers}</b>` : ''}`]]
+                    .concat(s.path === 'coach' ? [['market', 'SCOUTING']] : [], [['news', 'NEWS'], ['record', 'RECORD'], ['slots', 'SAVES']]);
+            };
+            function header() {
+                const s = cr.summary();
+                const back = `<button type="button" class="hq-btn back" data-act="back" data-k="back:">‹ BACK</button>`;
+                if (!s || ['new', 'export', 'import'].includes(ui.page)) {
+                    return `<header class="hq-head">${back}<div class="hq-title"><span class="hq-eyebrow">ASCENSION <i>//</i> CAREER</span><h1>${ui.page === 'new' ? 'NEW CAREER' : (ui.page === 'export' ? 'EXPORT A SAVE' : (ui.page === 'import' ? 'IMPORT A SAVE' : 'SAVE SLOTS'))}</h1></div></header>`;
+                }
+                const t = cr.team(), rec = recordOf(s);
+                const when = s.status === 'retired' ? 'RETIRED' : (s.status === 'offseason' ? 'OFFSEASON' : (s.phase === 'league' ? `WEEK ${s.week} OF ${W.LEAGUE_WEEKS}` : (s.phase === 'playoffs' ? 'PLAYOFFS' : 'ASCENSION CUP')));
+                return `<header class="hq-head">${back}${badge(t, true)}<div class="hq-title"><span class="hq-eyebrow">ASCENSION <i>//</i> CAREER HQ</span><h1>${esc(t ? t.name : (s.status === 'retired' ? 'RETIRED' : 'FREE AGENT'))}</h1>`
+                    + `<span class="hq-who"><b>${esc(s.name)}</b> ${s.path === 'coach' ? 'Manager' : `${esc(s.role)} · ${s.status === 'retired' ? 'retired' : (s.status === 'trial' ? 'on trial' : (t ? (s.starter ? 'starter' : 'substitute') : 'unsigned'))}`} · ${esc(regionName(s.region))}</span></div>`
+                    + `<dl class="hq-meta"><div><dt>SEASON ${s.season}</dt><dd>${when}</dd></div><div><dt>${s.path === 'coach' ? 'FUNDS' : 'BANK'}</dt><dd>${money(s.money)}</dd></div>`
+                    + `<div><dt>RECORD</dt><dd>${rec.w}W ${rec.l}L</dd></div></dl></header>`;
+            }
+            // The record on show: this season's, the one just finished, or the whole career once retired
+            function recordOf(s) {
+                if (s.status === 'retired') return s.totals;
+                if (s.status === 'offseason') { const list = cr.seasons(); if (list.length) return list[list.length - 1]; }
+                return s.tally;
+            }
+            const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
+            function tabs() {
+                const s = cr.summary();
+                if (!s || ui.confirm || ['new', 'export', 'import'].includes(ui.page)) return '';
+                return `<nav class="hq-tabs">${TABS(s).map(([id, label]) => btn('tab', id, label, { cls: 'tab', on: ui.page === id })).join('')}</nav>`;
+            }
+            function banners() {
+                const out = [];
+                if (ui.saveWarn && cr.active()) out.push(['warn', `NOT SAVED: ${why(ui.saveWarn)} This career is only in memory until a save succeeds.`]);
+                if (ui.notice) out.push(['warn', ui.notice]);
+                if (ui.msg) out.push([ui.msg.kind, ui.msg.text]);
+                return out.map(([k, t]) => `<div class="hq-msg ${k}" role="status">${esc(t)}</div>`).join('');
+            }
+            const footer = () => {
+                const pad = gamepadController.active;
+                const g = (n) => esc(gamepadController.glyph(n));
+                return `<footer class="hq-foot">${pad ? `${g('A')} select · ${g('B')} back · ${g('LB')}/${g('RB')} tabs · right stick scrolls` : 'Arrows move · Enter select · Esc back · Q / E tabs'}</footer>`;
+            };
+
+            // ---- Save slots ---------------------------------------------------------------------------------------------
+            const liveSlot = () => { const l = cr.liveFixture(); return l && l.inMatch ? cr.slot() : 0; };
+            function slotsPage() {
+                const list = st.list(), active = cr.active() ? cr.slot() : 0, busy = liveSlot();
+                const first = list.find((x) => x.empty);
+                return `<div class="hq-slots">${list.map((x) => {
+                    const n = x.slot, m = x.summary;
+                    let body;
+                    if (x.empty) body = `<p class="hq-dim">Empty slot.</p>${x.quarantined ? '<p class="hq-warn">A damaged copy is still set aside here.</p>' : ''}`;
+                    else if (m) body = `<p class="hq-slot-name">${esc(m.name)}</p><p>${PATHS[m.path] || ''}${m.path === 'player' ? ` · ${esc(m.role)}` : ''}</p><p>${esc(m.team || (m.status === 'retired' ? 'Retired' : 'Unsigned'))}</p>`
+                        + `<p class="hq-dim">Season ${m.season | 0}, week ${m.week | 0}${x.savedAt ? ` · saved ${esc(new Date(x.savedAt).toLocaleDateString())}` : ''}</p>${x.ok ? '' : '<p class="hq-warn">The latest copy is damaged. LOAD restores the previous good copy.</p>'}`;
+                    else body = `<p class="hq-warn">${esc(why(x.reason))}</p>`;
+                    const can = !x.empty && (x.ok || x.recoverable);
+                    const acts = [];
+                    if (n === active) acts.push(btn('resume', n, 'CONTINUE', { primary: true, cls: 'wide' }));
+                    else if (can) acts.push(btn('load', n, 'LOAD', { primary: !active, cls: 'wide', off: !!busy }));
+                    acts.push(btn('new', n, x.empty ? 'NEW CAREER' : 'REPLACE…', { primary: !active && x.empty && first && first.slot === n && !list.some((y) => !y.empty && (y.ok || y.recoverable)), off: !!busy, cls: x.empty ? 'wide' : '' }));
+                    acts.push(btn('import', n, 'IMPORT', { off: !!busy }));
+                    if (can) acts.push(btn('export', n, 'EXPORT'));
+                    if (!x.empty || x.quarantined) acts.push(btn('delete', n, 'DELETE…', { cls: 'danger', off: busy === n }));
+                    return card(`SLOT ${n}${n === active ? ' <em>ACTIVE</em>' : ''}`, `<div class="hq-slot-body">${body}</div><div class="hq-actions">${acts.join('')}</div>`, 'hq-slot' + (n === active ? ' on' : ''));
+                }).join('')}</div>${busy ? '<p class="hq-dim">A career match is in progress: loading and replacing wait until it ends.</p>' : ''}`;
+            }
+
+            // ---- New career ---------------------------------------------------------------------------------------------
+            // Original handles and organisation names; the text fields are optional, so a controller never needs to type
+            const HANDLES = ['Ashfall', 'Brisk', 'Cinder', 'Drift', 'Ember', 'Flint', 'Gale', 'Hollow', 'Ivory', 'Juniper', 'Kestrel', 'Lumen', 'Marlow', 'Nettle', 'Onyx', 'Pike', 'Quill', 'Rook', 'Sorrel', 'Tarn',
+                'Umbra', 'Vale', 'Wicker', 'Yarrow', 'Zephyr', 'Bramble', 'Cobalt', 'Dune', 'Fennel', 'Garnet', 'Harrier', 'Indigo', 'Larkin', 'Mistral', 'Nimbus', 'Orrery', 'Rivet', 'Sable', 'Talon', 'Wren'];
+            const ORG_FIRST = ['PALE', 'NORTH', 'IRON', 'QUIET', 'RED', 'DEEP', 'HIGH', 'COPPER', 'SALT', 'STONE', 'NIGHT', 'SILVER', 'OPEN', 'LAST', 'AMBER'];
+            const ORG_SECOND = ['LANTERN', 'TIDE', 'ORBIT', 'KITE', 'ANCHOR', 'SPIRE', 'CANOPY', 'FORGE', 'COMPASS', 'SUMMIT', 'CURRENT', 'BEACON', 'ARCHIVE', 'BASTION', 'RAVEN'];
+            const ACCENTS = ['#0369a1', '#b91c1c', '#4d7c0f', '#0e7490', '#c2410c', '#4338ca', '#a21caf', '#404040', '#14532d', '#78350f'];
+            function suggestions() {
+                const rng = V30.rng(V30.hash(`hq-names|${Date.now()}|${ui.names++}`) || 1);
+                const pick = (list, n) => { const l = list.slice(), out = []; while (out.length < n && l.length) out.push(l.splice(Math.floor(rng.next() * l.length), 1)[0]); return out; };
+                const a = pick(ORG_FIRST, 4), b = pick(ORG_SECOND, 4);
+                return { handles: pick(HANDLES, 6), orgs: a.map((x, i) => `${x} ${b[i]}`) };
+            }
+            const tagOf = (name) => { const w = String(name).toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(' ').filter(Boolean); return (w.length > 1 ? w[0][0] + w[1].slice(0, 2) : (w[0] || 'ORG').slice(0, 3)); };
+            function newForm(slot) {
+                const s = suggestions();
+                return { slot, path: 'player', list: s, name: s.handles[0], custom: '', region: 'north', role: 'DUELIST', agent: 'jett', difficulty: 'rookie', format: 'short',
+                    org: { name: s.orgs[0], custom: '', color: W.COLORS[0], accent: ACCENTS[0], emblem: W.EMBLEMS[0].id } };
+            }
+            function newPage() {
+                const f = ui.form || (ui.form = newForm(1));
+                const group = (title, body) => `<div class="hq-field"><h4>${title}</h4>${body}</div>`;
+                const left = group('PATH', `<div class="hq-paths">`
+                        + btn('path', 'player', '<b>PLAYER</b><small>Play every match and earn your place.</small>', { on: f.path === 'player', cls: 'path' })
+                        + btn('path', 'coach', '<b>MANAGER</b><small>Found an organisation and run its roster.</small>', { on: f.path === 'coach', cls: 'path' }) + '</div>')
+                    + group(f.path === 'player' ? 'YOUR CALLSIGN' : 'YOUR NAME', chips('name', f.list.handles.map((n) => [n, esc(n)]), f.custom ? '' : f.name)
+                        + `<div class="hq-inline">${btn('more', '', 'MORE NAMES', { cls: 'chip quiet' })}<input class="hq-input" id="v30-hq-name" maxlength="24" placeholder="or type your own" value="${esc(f.custom)}" aria-label="Type a name"></div>`)
+                    + group('REGION', chips('region', W.REGIONS.map((r) => [r.id, r.name]), f.region))
+                    + group('CIRCUIT STRENGTH', chips('diff', Object.keys(W.DIFFICULTY).map((d) => [d, LEVELS[d].toUpperCase()]), f.difficulty))
+                    + group('MATCH LENGTH', chips('fmt', [['short', 'SHORT (FIRST TO 7)'], ['competitive', 'FULL (FIRST TO 13)']], f.format));
+                const right = f.path === 'player'
+                    ? group('ROLE', chips('role', W.ROLES.map((r) => [r, r]), f.role))
+                        + group('AGENT', chips('agent', AGENT_ORDER.filter((a) => AGENT_DEFS[a].role === f.role).map((a) => [a, esc(agentName(a))]), f.agent))
+                        + '<p class="hq-dim">You start unsigned. Three teams of your region offer a two-match trial; your play in it decides the contracts that follow.</p>'
+                    : group('ORGANISATION', chips('org', f.list.orgs.map((n) => [n, esc(n)]), f.org.custom ? '' : f.org.name)
+                            + `<div class="hq-inline"><input class="hq-input" id="v30-hq-org" maxlength="32" placeholder="or type a name" value="${esc(f.org.custom)}" aria-label="Type an organisation name"></div>`)
+                        + group('COLOUR', chips('color', W.COLORS.map((c) => [c, `<i class="hq-sw" style="background:${c}"></i>`, { title: c }]), f.org.color, { cls: 'sw' }))
+                        + group('TRIM', chips('accent', ACCENTS.map((c) => [c, `<i class="hq-sw" style="background:${c}"></i>`, { title: c }]), f.org.accent, { cls: 'sw' }))
+                        + group('EMBLEM', chips('emblem', W.EMBLEMS.map((e) => [e.id, e.glyph, { title: e.name }]), f.org.emblem, { cls: 'sw emblem' }))
+                        + `<div class="hq-preview">${badge({ color: f.org.color, accent: f.org.accent, emblem: f.org.emblem }, true)}<div><b id="v30-hq-orgname">${esc(f.org.custom || f.org.name)}</b><small>Takes the place and squad of the weakest team in ${esc(regionName(f.region))}.</small></div></div>`;
+                const ready = V26.competitive && V26.competitive.state().booted;
+                return `<div class="hq-new"><div>${left}</div><div>${right}<div class="hq-actions">${btn('start', '', ready ? `START IN SLOT ${f.slot} ▸` : 'LOADING THE LEAGUE…', { primary: true, cls: 'go', off: !ready })}${btn('cancel', '', 'CANCEL')}</div></div></div>`;
+            }
+            function startCareer(confirmed) {
+                const f = ui.form, held = st.list()[f.slot - 1];
+                if (!held.empty && !confirmed) { ask({ title: `REPLACE SLOT ${f.slot}?`, body: 'The career saved in this slot is replaced. Its last copy is kept only until the new career is saved again.', yes: 'REPLACE', run: () => startCareer(true) }); return; }
+                const name = f.custom.trim() || f.name;
+                const org = f.org.custom.trim() || f.org.name;
+                const r = cr.create({ slot: f.slot, overwrite: true, name, path: f.path, role: f.role, agent: f.agent, region: f.region, difficulty: f.difficulty, format: f.format,
+                    org: f.path === 'coach' ? { name: org.toUpperCase(), tag: tagOf(org), color: f.org.color, accent: f.org.accent, emblem: f.org.emblem } : undefined });
+                if (!r.ok) { say('bad', why(r.reason)); return; }
+                ui.form = null;
+                ui.saveWarn = r.saved ? null : r.reason;
+                go(f.path === 'coach' ? 'home' : 'contract', { msg: { kind: 'ok', text: f.path === 'coach' ? 'Your organisation is on the circuit.' : 'Three trial offers are in. Pick the team you audition for.' } });
+            }
+
+            // ---- Headquarters -------------------------------------------------------------------------------------------
+            const standingLine = (team) => { const x = team && team.standing; return x && (x.w + x.l) ? `${ordinal(x.pos)} · ${x.w}W ${x.l}L` : 'No league matches yet'; };
+            function stakes(fx, s) {
+                if (fx.trial) return `Audition ${Math.max(1, 3 - s.trialLeft)} of 2 (first to ${fx.winTarget}). The coach decides your contract after the second.`;
+                if (fx.stage === 'semi') return 'Regional semi-final: win and you play the final, lose and your season ends.';
+                if (fx.stage === 'final') return 'Regional final: the winner is champion. Both sides qualify for the Ascension Cup.';
+                if (fx.stage === 'iq') return 'Cup quarter-final: single elimination.';
+                if (fx.stage === 'is') return 'Cup semi-final: one win from the final.';
+                if (fx.stage === 'if') return 'The Ascension Cup final.';
+                const rows = cr.standings(fx.region), mine = rows.find((r) => r.tid === fx.myTeam.id), opp = rows.find((r) => r.tid === fx.opponent.id);
+                const left = W.LEAGUE_WEEKS - fx.week;
+                const tail = left > 0 ? `${left} league match${left === 1 ? '' : 'es'} after this one.` : 'This is the last league match.';
+                if (!mine || !opp || !(mine.w + mine.l)) return `Opening week. The top four of six reach the regional semi-finals. ${tail}`;
+                return `You are ${ordinal(mine.pos).toLowerCase()}, ${fx.opponent.tag} are ${ordinal(opp.pos).toLowerCase()}. The top four reach the semi-finals. ${tail}`;
+            }
+            // What happened last, from the saved result, history and rival record
+            function sinceLast(fx) {
+                const last = cr.lastResult(), lines = [];
+                if (last) lines.push(`Week ${last.week}: ${last.won ? 'beat' : 'lost to'} ${last.opponent.name} ${last.us}-${last.them}${last.forfeit ? ' (forfeit)' : (last.simulated ? ' (simulated)' : '')}${last.rating != null ? `, your rating ${last.rating.toFixed(2)}` : ''}.`);
+                const met = fx && cr.history().find((h) => h.oppId === fx.opponent.id);
+                if (met && (!last || met.id !== last.fixtureId)) lines.push(`Last time against ${met.opp}: ${met.us > met.them ? 'won' : 'lost'} ${met.us}-${met.them} (season ${met.s}, week ${met.w}).`);
+                if (last && last.coach && last.coach.d) lines.push(`Coach trust ${last.coach.d > 0 ? 'rose' : 'fell'} by ${Math.abs(last.coach.d)}, to ${last.coach.trust}.`);
+                return lines.concat((fx ? fx.notes : []).filter((n) => !/^Trial:/.test(n)));
+            }
+            const sinceBlock = (lines) => lines.length ? `<div class="hq-since"><h4>${cr.lastResult() ? 'SINCE LAST MATCH' : 'BEFORE THE MATCH'}</h4><ul>${lines.slice(0, 6).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
+            function versus(fx) {
+                const mine = cr.team(fx.myTeam.id), opp = cr.team(fx.opponent.id);
+                const side = (t, cls, tag) => `<div class="hq-side ${cls}">${badge(t, true)}<div><b>${esc(t.name)}</b><small>${tag} · ${standingLine(t)}</small></div></div>`;
+                return `<div class="hq-versus">${side(mine, 'us', 'YOU')}<span class="hq-vs">VS</span>${side(opp, 'them', 'OPPONENT')}</div>`;
+            }
+            function nextCard(s) {
+                const live = cr.liveFixture(), fx = cr.nextFixture();
+                if (live && live.inMatch) {
+                    return card('MATCH IN PROGRESS', `${fx ? versus(fx) : ''}<p class="hq-stakes">Round ${live.round}, ${live.us} : ${live.them}. Leaving the match now (another mode, another load) counts as a forfeit.</p>`
+                        + `<div class="hq-actions">${btn('return', '', 'RETURN TO THE MATCH ▸', { primary: true, cls: 'go' })}</div>`, 'hq-next');
+                }
+                if (s.status === 'retired') {
+                    return card('CAREER COMPLETE', `<p class="hq-stakes">${plural(s.totals.m, 'match', 'matches')}, ${s.totals.w} won. ${plural(cr.trophies().length, 'trophy', 'trophies')}. Your record stays in this slot and in the Hall of Fame.</p>`
+                        + `<div class="hq-actions">${btn('open', 'record', 'SEE THE RECORD', { primary: true, cls: 'go' })}${btn('open', 'slots', 'SAVE SLOTS')}</div>`, 'hq-next');
+                }
+                if (s.status === 'unsigned') {
+                    return card('NO TEAM YET', `<p class="hq-stakes">${cr.offers().length ? `${cr.offers().length} teams want to see you play.` : 'No offers this week.'}</p>${sinceBlock(sinceLast(null))}`
+                        + `<div class="hq-actions">${btn('open', 'contract', 'CHOOSE A TRIAL ▸', { primary: true, cls: 'go' })}${btn('advance', '', 'WAIT A WEEK')}</div>`, 'hq-next');
+                }
+                if (s.status === 'deciding') {
+                    return card('TRIAL COMPLETE', `<p class="hq-stakes">The coach has seen enough (trust ${s.coachTrust}). Choose where you play: nothing more is scheduled for you until you sign.</p>${sinceBlock(sinceLast(null))}`
+                        + `<div class="hq-actions">${btn('open', 'contract', 'REVIEW CONTRACT OFFERS ▸', { primary: true, cls: 'go' })}</div>`, 'hq-next');
+                }
+                if (s.status === 'offseason') {
+                    const must = s.path === 'player' && cr.offers().length && (!s.contract || s.contract.until <= s.season);
+                    const last = cr.seasons().slice(-1)[0];
+                    return card(`SEASON ${s.season} COMPLETE`, `${last ? `<p class="hq-stakes">${esc(last.team || 'No team')}: ${last.w}W ${last.l}L${last.pos ? `, ${ordinal(last.pos).toLowerCase()} in the league` : ''}.${last.champion ? ' Regional champions.' : ''}${last.intl ? ' Ascension Cup winners.' : ''}</p>` : ''}${sinceBlock(sinceLast(null))}`
+                        + `<div class="hq-actions">${must ? btn('open', 'contract', 'DECIDE YOUR CONTRACT ▸', { primary: true, cls: 'go' }) : btn('advance', '', `BEGIN SEASON ${s.season + 1} ▸`, { primary: true, cls: 'go' })}`
+                        + `${!must && cr.offers().length ? btn('open', 'contract', 'SEE OFFERS') : ''}</div>`, 'hq-next');
+                }
+                if (!fx) {
+                    return card('NO MATCH FOR YOU THIS WEEK', `<p class="hq-stakes">${s.phase === 'league' ? 'Your team is not scheduled.' : 'Your team is out of this stage.'} Time moves on to your next match or the end of the season.</p>${sinceBlock(sinceLast(null))}`
+                        + `<div class="hq-actions">${btn('advance', '', 'CONTINUE THE SEASON ▸', { primary: true, cls: 'go' })}</div>`, 'hq-next');
+                }
+                const res = fx.resume;
+                const label = res ? (res.decided ? 'RECORD THE FINAL RESULT ▸' : `RESUME · ROUND ${res.round} (${res.us} : ${res.them}) ▸`) : (fx.playing ? 'PLAY MATCH ▸' : 'WATCH MATCH ▸');
+                const map = (MAP_PRESETS[fx.map] && MAP_PRESETS[fx.map].name) || fx.map;
+                const eyebrow = [fx.stageName, fx.stage === 'league' ? `WEEK ${fx.week} OF ${W.LEAGUE_WEEKS}` : `WEEK ${fx.week}`, map, fx.trial ? `FIRST TO ${fx.winTarget}` : fx.formatLabel, fx.home ? 'HOME' : 'AWAY'].join(' · ');
+                const agents = s.path === 'player' && fx.playing
+                    ? (ui.agentPick ? `<div class="hq-agents"><h4>CHOOSE YOUR AGENT</h4>${chips('setagent', AGENT_ORDER.map((a) => [a, esc(agentName(a))]), s.agent)}</div>` : '') : '';
+                return card(`NEXT MATCH <span>${esc(eyebrow)}</span>`, `${versus(fx)}<p class="hq-stakes">${esc(stakes(fx, s))}${s.contract && s.contract.role !== 'trial' && s.path === 'player' ? ` <em>Season goal: ${GOAL[s.contract.goal] || s.contract.goal}.</em>` : ''}</p>`
+                    + `<div class="hq-actions">${btn('play', '', label, { primary: true, cls: 'go' })}${fx.playing ? '' : btn('simulate', '', 'SIMULATE RESULT')}`
+                    + `${s.path === 'player' && fx.playing ? btn('agentpick', '', `AGENT: ${esc(agentName(s.agent))} ▾`, { on: ui.agentPick }) : ''}</div>${agents}${sinceBlock(sinceLast(fx))}`, 'hq-next');
+            }
+            const relDelta = (id) => { const last = cr.lastResult(); const r = last && last.relations.find((x) => x.id === id); return r && r.d ? `<i class="${r.d < 0 ? 'down' : 'up'}">${signed(r.d)}</i>` : ''; };
+            const trustCell = (p) => p.isHuman ? '<span class="hq-dim">you</span>' : (p.trust == null ? '<span class="hq-dim">not met</span>' : `${bar(p.trust, p.trust < 43 ? 'low' : '')}<b>${p.trust}</b> ${trustWord(p.trust)} ${relDelta(p.id)}`);
+            function lineupCard(s) {
+                const fx = cr.nextFixture();
+                const mine = cr.rosterFor();
+                if (!mine.length) return '';
+                const five = mine.filter((p) => p.starter);
+                const bench = mine.filter((p) => !p.starter);
+                const player = s.path === 'player';
+                const rows = five.concat(bench.filter((p) => p.isHuman)).map((p) => `<tr class="${p.isHuman ? 'you' : ''}"><td><b>${esc(p.name)}</b>${p.starter ? '' : ' <small>BENCH</small>'}</td><td>${esc(p.role)}</td><td>${esc(agentName(p.isHuman ? s.agent : p.agent))}</td>`
+                    + `<td class="hq-trust">${player ? trustCell(p) : `${p.season.kills}/${p.season.deaths}`}</td></tr>`);
+                const opp = fx ? cr.rosterFor(fx.opponent.id).filter((p) => p.starter) : [];
+                return card(fx && !fx.playing && player ? 'THE STARTING FIVE (YOU ARE ON THE BENCH)' : 'YOUR LINEUP',
+                    table(['PLAYER', 'ROLE', 'AGENT', player ? 'TRUST IN YOU' : 'SEASON K/D'], rows)
+                    + (opp.length ? `<p class="hq-opp"><b>THEY FIELD</b> ${opp.map((p) => `<span>${esc(p.name)} <small>${esc(p.role)}</small></span>`).join('')}</p>` : ''));
+            }
+            function statusCard(s) {
+                if (s.status === 'retired' || s.status === 'unsigned') return '';
+                const t = cr.team(), rec = recordOf(s), over = s.status === 'offseason';
+                const rating = rec.rating != null ? rec.rating : (rec.rm ? rec.rsum / rec.rm : null);
+                const tile = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
+                const tiles = [tile('LEAGUE', t ? standingLine(t) : '—'), tile(over ? 'LAST SEASON' : 'THIS SEASON', `${rec.w}W ${rec.l}L`)];
+                if (s.path === 'player') {
+                    tiles.push(tile('COACH TRUST', s.contract ? `${s.coachTrust} ${bar(s.coachTrust, s.coachTrust < 32 ? 'low' : '')}` : '—'),
+                        tile('RATING', rating != null ? rating.toFixed(2) : '—'));
+                } else tiles.push(tile('CHEMISTRY', t ? t.chemistry.toFixed(3) : '—'), tile('WAGES A WEEK', money(s.wages)));
+                const k = s.contract;
+                const line = s.path === 'player' && k ? `<p class="hq-dim">${k.role === 'trial' ? 'Trial' : (k.role === 'bench' ? 'Substitute' : 'Starter')} contract · ${money(k.salary)} a week${k.role === 'trial' ? '' : ` · to season ${k.until}`}</p>` : '';
+                return card('YOUR SEASON', `<div class="hq-tiles">${tiles.join('')}</div>${line}`);
+            }
+            const newsList = (n) => { const list = cr.news(n); return list.length ? `<ul class="hq-news">${list.map((x) => `<li><small>S${x.s} W${x.w}</small> ${esc(x.t)}</li>`).join('')}</ul>` : '<p class="hq-dim">Nothing yet.</p>'; };
+            // The report of one career result: the headquarters card and the result screen use the same one
+            function report(res) {
+                const bits = [];
+                if (res.rating != null) bits.push(`Your rating <b>${res.rating.toFixed(2)}</b>`);
+                if (res.line) bits.push(`<b>${res.line.kills | 0} / ${res.line.deaths | 0} / ${res.line.assists | 0}</b> K/D/A`);
+                if (res.mvp) bits.push(`MVP ${esc(res.mvp.name)}`);
+                if (res.coach) bits.push(`Coach trust <b>${res.coach.trust}</b> <i class="${res.coach.d < 0 ? 'down' : 'up'}">${signed(res.coach.d)}</i>`);
+                if (res.money.bonus || res.money.salary) bits.push(`Paid <b>${money(res.money.bonus + res.money.salary)}</b>`);
+                if (res.standing) bits.push(`${esc(regionName(res.standing.region))} <b>${ordinal(res.standing.pos)}</b> (${res.standing.w}W ${res.standing.l}L)`);
+                if (res.calls) bits.push(`${res.calls} call${res.calls === 1 ? '' : 's'}, ${res.callWins} landed`);
+                const rows = res.relations.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).map((r) =>
+                    `<li><b>${esc(r.n)}</b> <i class="${r.d < 0 ? 'down' : 'up'}">${signed(r.d)}</i> <small>${r.trust}</small> ${esc(r.why[0] || '')}</li>`).join('');
+                const notes = [];
+                if (res.relations.length && res.chemAfter !== res.chem) notes.push(`Team chemistry ${res.chem.toFixed(3)} → ${res.chemAfter.toFixed(3)}.`);
+                if (res.trial) notes.push(res.trial.left ? `Trial: ${res.trial.left} audition match${res.trial.left === 1 ? '' : 'es'} left.` : 'The trial is over: contract offers are waiting.');
+                if (res.coach && res.coach.change === 'benched') notes.push('The coach has dropped you to the bench.');
+                if (res.coach && res.coach.change === 'recalled') notes.push('You are back in the starting five.');
+                return `<p class="hq-rbits">${bits.map((b) => `<span>${b}</span>`).join('')}</p>${rows ? `<ul class="hq-rrel">${rows}</ul>` : ''}${notes.length ? `<p class="hq-rnotes">${esc(notes.join(' '))}</p>` : ''}`;
+            }
+            const resultTitle = (res) => `<b class="${res.won ? 'up' : 'down'}">${res.won ? 'WIN' : 'LOSS'} ${res.us} : ${res.them}</b> vs ${esc(res.opponent.name)} · ${esc(res.stageName)}${res.forfeit ? ' · FORFEIT' : (res.simulated ? ' · SIMULATED' : '')}`;
+            function homePage() {
+                const s = cr.summary();
+                const last = cr.lastResult();
+                return `<div class="hq-home"><div class="hq-col">${nextCard(s)}${lineupCard(s)}</div><div class="hq-col">`
+                    + `${last ? card('LAST RESULT', `<p class="hq-rtitle">${resultTitle(last)}</p>${report(last)}`, 'hq-last') : ''}${statusCard(s)}`
+                    + `${card('NEWS', newsList(4) + `<div class="hq-actions">${btn('open', 'news', 'ALL NEWS', { cls: 'quiet' })}</div>`)}</div></div>`;
+            }
+
+            // ---- Squad and relationships ---------------------------------------------------------------------------------
+            function squadPage() {
+                const s = cr.summary(), roster = cr.rosterFor(), coach = s.path === 'coach' && s.status !== 'retired';
+                if (!roster.length) return card('SQUAD', `<p class="hq-dim">${s.status === 'retired' ? 'Your playing days are over.' : 'You have no team yet.'}</p><div class="hq-actions">${btn('open', 'contract', 'SEE OFFERS', { primary: true })}</div>`);
+                const swap = ui.swap && roster.find((p) => p.id === ui.swap);
+                const kd = (x) => `${x.kills}/${x.deaths}/${x.assists}`;
+                const rows = roster.map((p) => {
+                    const acts = !coach ? '' : `<td class="hq-rowacts">${swap && swap.id !== p.id && swap.starter !== p.starter ? btn('swapwith', p.id, `SWAP IN ${swap.starter ? '' : 'FOR THEM'}`.trim(), { primary: true })
+                        : btn('swap', p.id, ui.swap === p.id ? 'CANCEL' : (p.starter ? 'BENCH…' : 'START…'), { on: ui.swap === p.id })}${btn('release', p.id, 'RELEASE…', { cls: 'danger', off: roster.length <= 5 })}</td>`;
+                    return `<tr class="${p.isHuman ? 'you' : ''}"><td><b>${esc(p.name)}</b><small>${p.starter ? 'STARTER' : 'BENCH'} · age ${p.age}</small></td><td>${esc(p.role)}<small>${esc(agentName(p.isHuman ? s.agent : p.agent))}</small></td>`
+                        + `<td>${p.season.matches}<small>${p.season.wins} won</small></td><td>${kd(p.season)}<small>career ${kd(p.career)}</small></td>`
+                        + (coach ? `<td>${money(p.wage)}</td>${acts}` : `<td class="hq-trust">${trustCell(p)}</td>`) + '</tr>';
+                });
+                const hint = coach ? `<p class="hq-dim">${swap ? `Choose who ${swap.starter ? 'comes in for' : 'makes way for'} ${esc(swap.name)}.` : `Bench a starter or start a substitute by choosing both. ${roster.length <= 5 ? 'Sign a player in SCOUTING before releasing anyone.' : ''}`}</p>` : '';
+                const head = ['PLAYER', 'ROLE', 'MATCHES', 'K / D / A'].concat(coach ? ['WAGE', ''] : ['TRUST IN YOU']);
+                let rel = '';
+                if (s.path === 'player') {
+                    const list = cr.relations();
+                    rel = card('RELATIONSHIPS', list.length ? `<div class="hq-rels">${list.slice(0, 24).map((r) => `<div class="hq-rel${r.teammate ? '' : ' former'}"><p><b>${esc(r.name)}</b> ${r.teammate ? trustWord(r.trust) : 'FORMER TEAMMATE'} <span>${r.trust}</span></p>${bar(r.trust, r.trust < 43 ? 'low' : '')}`
+                        + `<small>${r.matches} match${r.matches === 1 ? '' : 'es'} together</small><ul>${r.history.slice(0, 3).map((h) => `<li><i class="${h.d < 0 ? 'down' : 'up'}">${signed(h.d)}</i> ${esc(h.why || '')}</li>`).join('')}</ul></div>`).join('')}</div>`
+                        : '<p class="hq-dim">Relationships start with your first team.</p>');
+                }
+                const titles = cr.team();
+                return card(`${esc(titles.name)} <span>chemistry ${titles.chemistry.toFixed(3)} · ${titles.titles} regional titles · ${titles.cups} cups</span>`, hint + table(head, rows, 'hq-squad')) + rel;
+            }
+
+            // ---- Season: table, your fixtures, the brackets ----------------------------------------------------------------
+            const fixtureLine = (f, mineId) => {
+                const you = f.a.id === mineId || f.b.id === mineId, home = f.a.id === mineId, opp = home ? f.b : f.a;
+                const won = f.done && (home ? f.sa > f.sb : f.sb > f.sa);
+                return mineId && you
+                    ? `<tr><td>W${f.week}</td><td>${esc(f.stageName)}</td><td>${badge(opp)} ${esc(opp.name)}</td><td>${esc((MAP_PRESETS[f.map] && MAP_PRESETS[f.map].name) || f.map)}</td><td>${f.done ? `<i class="${won ? 'up' : 'down'}">${won ? 'W' : 'L'} ${home ? f.sa : f.sb}-${home ? f.sb : f.sa}</i>` : '<span class="hq-dim">to play</span>'}</td></tr>`
+                    : `<tr><td>W${f.week}</td><td>${esc(f.stageName)}</td><td>${badge(f.a)} ${esc(f.a.tag)} <span class="hq-dim">v</span> ${badge(f.b)} ${esc(f.b.tag)}</td><td>${f.done ? `${f.sa}-${f.sb}` : '<span class="hq-dim">to play</span>'}</td></tr>`;
+            };
+            function seasonPage() {
+                const s = cr.summary(), t = cr.team();
+                const region = ui.region || (t && t.region) || s.region;
+                const rows = cr.standings(region).map((r) => `<tr class="${r.mine ? 'you' : ''}${r.pos === 4 ? ' cut' : ''}"><td>${r.pos}</td><td>${badge(r)} ${esc(r.name)}</td><td>${r.w}</td><td>${r.l}</td><td>${signed(r.rw - r.rl)}</td><td>${r.pts}</td></tr>`);
+                const mine = t ? cr.fixtures({ team: t.id }) : [];
+                const knock = cr.fixtures().filter((f) => f.stage !== 'league').sort((a, b) => b.week - a.week);
+                return card('LEAGUE TABLE', chips('tableregion', W.REGIONS.map((r) => [r.id, r.name]), region) + table(['#', 'TEAM', 'W', 'L', 'ROUNDS', 'PTS'], rows, 'hq-standings') + '<p class="hq-dim">The top four play the regional semi-finals.</p>')
+                    + card('YOUR FIXTURES', mine.length ? table(['WEEK', 'STAGE', 'OPPONENT', 'MAP', 'RESULT'], mine.map((f) => fixtureLine(f, t.id))) : '<p class="hq-dim">No team, no fixtures.</p>')
+                    + (knock.length ? card('PLAYOFFS AND ASCENSION CUP', table(['WEEK', 'STAGE', 'MATCH', 'RESULT'], knock.map((f) => fixtureLine(f)))) : '');
+            }
+
+            // ---- Offers, contract and career choices -------------------------------------------------------------------
+            function offerCards() {
+                const offers = cr.offers(), s = cr.summary();
+                if (!offers.length) return '';
+                const best = offers.slice().sort((a, b) => b.fit - a.fit || b.salary - a.salary)[0];
+                const trial = offers[0].kind === 'trial';
+                return card(trial ? 'TRIAL OFFERS' : 'CONTRACT OFFERS', `<p class="hq-dim">${trial ? 'A trial is two short matches. Your play in them decides what the club offers next.' : 'Signing one withdraws the rest.'}</p><div class="hq-offers">${offers.map((o) => {
+                    const t = cr.team(o.teamId);
+                    return `<div class="hq-offer">${badge(t, true)}<div class="hq-offer-head"><b>${esc(o.team)}</b><small>${KIND[o.kind] || 'OFFER'} · ${o.role === 'bench' ? 'SUBSTITUTE' : 'STARTER'}${s.team && s.team.id === o.teamId && !trial ? ' · YOUR CLUB' : ''}${o === best && offers.length > 1 ? ' · <em>BEST FIT</em>' : ''}</small></div>`
+                        + `<p class="hq-offer-terms">${trial ? 'Then: ' : ''}${money(o.salary)} a week · bonus ${money(o.bonus)} a win · ${o.seasons} season${o.seasons === 1 ? '' : 's'}<br>Goal: ${GOAL[o.goal] || o.goal}</p>`
+                        + `<ul>${o.pros.map((p) => `<li class="pro">${esc(p)}</li>`).join('')}${o.cons.map((p) => `<li class="con">${esc(p)}</li>`).join('')}</ul>`
+                        + `<div class="hq-actions">${btn('accept', o.id, trial ? 'ACCEPT TRIAL ▸' : 'SIGN ▸', { primary: o === best, cls: 'go small' })}${trial ? '' : btn('decline', o.id, 'DECLINE…')}</div></div>`;
+                }).join('')}</div>`);
+            }
+            const SKILL_NAMES = { aim: 'AIM', reaction: 'REACTION', tracking: 'TRACKING', recoil: 'RECOIL', positioning: 'POSITIONING', tactical: 'TACTICS', utility: 'UTILITY', coordination: 'TEAMWORK', communication: 'COMMS', economy: 'ECONOMY', adaptation: 'ADAPTING', consistency: 'CONSISTENCY', objective: 'OBJECTIVE', clutch: 'CLUTCH' };
+            function contractPage() {
+                const s = cr.summary(), k = s.contract, over = s.status === 'retired';
+                let out = offerCards();
+                if (s.path === 'player' && k && s.status !== 'unsigned') {
+                    out += card('CURRENT CONTRACT', `<p><b>${esc(s.team.name)}</b> · ${k.role === 'trial' ? 'trial' : (k.role === 'bench' ? 'substitute' : 'starter')} · ${money(k.salary)} a week${k.role === 'trial' ? '' : ` · win bonus ${money(k.bonus)} · until the end of season ${k.until}`}</p>`
+                        + `<p class="hq-dim">Season goal: ${GOAL[k.goal] || k.goal}.${k.guarantee ? ` Starting place guaranteed for ${k.guarantee} more match${k.guarantee === 1 ? '' : 'es'}.` : ''}</p>`);
+                }
+                if (s.path === 'coach') out += card('YOUR ORGANISATION', `<p><b>${esc(s.team ? s.team.name : '')}</b> · funds ${money(s.money)} · wages ${money(s.wages)} a week</p><p class="hq-dim">Weekly income grows with the squad's strength. Winning pays a bonus; titles pay prize money.</p>`);
+                if (over) return out || card('RETIRED', '<p class="hq-dim">This career has ended.</p>');
+                let opts = `<div class="hq-field"><h4>MATCH LENGTH</h4>${chips('setformat', [['short', 'SHORT (FIRST TO 7)'], ['competitive', 'FULL (FIRST TO 13)']], s.format)}</div>`;
+                if (s.path === 'player') {
+                    opts += `<div class="hq-field"><h4>YOUR AGENT</h4>${chips('setagent', AGENT_ORDER.map((a) => [a, esc(agentName(a))]), s.agent)}</div>`
+                        + `<div class="hq-field"><h4>EXTRA TRAINING <span>${money(cr.TRAIN_COST)}, once a week, a small lasting gain when your matches are simulated</span></h4><div class="hq-chips">${W.SKILLS.map((k2) => btn('train', k2, SKILL_NAMES[k2] || k2, { cls: 'chip', off: s.money < cr.TRAIN_COST })).join('')}</div></div>`;
+                }
+                opts += `<div class="hq-actions">${s.path === 'player' && s.status === 'active' ? btn('transfer', '', 'ASK FOR A TRANSFER…') : ''}${btn('retire', '', 'RETIRE…', { cls: 'danger' })}</div>`;
+                return out + card('CAREER CHOICES', opts);
+            }
+
+            // ---- Manager: free agents, scouting, signing ----------------------------------------------------------------
+            const PAGE = 8;
+            function marketPage() {
+                const s = cr.summary(), roster = cr.rosterFor();
+                // The order holds while the page is open: a new report changes the estimate, and must not move the player
+                // out from under the focus
+                const found = new Map(cr.freeAgents().map((p) => [p.id, p]));
+                if (!ui.order) ui.order = Array.from(found.keys());
+                const all = ui.order.map((id) => found.get(id)).filter((p) => p && (!ui.role || p.role === ui.role));
+                const start = Math.max(0, Math.min(ui.offset, Math.floor(Math.max(0, all.length - 1) / PAGE) * PAGE));
+                ui.offset = start;
+                const full = roster.length >= 8, over = s.status === 'retired';
+                const rows = all.slice(start, start + PAGE).map((p) => `<tr><td><b>${esc(p.name)}</b><small>age ${p.age}</small></td><td>${esc(p.role)}</td><td>${stars(p.rating)}<small>${['unscouted', 'seen once', 'well scouted', 'fully known'][p.level]}</small></td>`
+                    + `<td>${stars(p.potential)}</td><td>${money(p.fee)}<small>${money(p.wage)} a week</small></td><td class="hq-rowacts">${btn('scout', p.id, `SCOUT (${esc(cr.money(cr.SCOUT_COST))})`, { off: over || p.level >= 3 || s.money < cr.SCOUT_COST })}${btn('sign', p.id, 'SIGN…', { off: over || full || s.money < p.fee })}</td></tr>`);
+                return card(`FREE AGENTS <span>funds ${money(s.money)} · squad ${roster.length} of 8</span>`,
+                    chips('role', [['', 'ALL ROLES']].concat(W.ROLES.map((r) => [r, r])), ui.role)
+                    + table(['PLAYER', 'ROLE', 'RATING', 'POTENTIAL', 'SIGNING', ''], rows, 'hq-market')
+                    + `<div class="hq-actions">${btn('prev', '', '‹ PREVIOUS', { off: start === 0 })}<span class="hq-dim">${all.length ? `${start + 1}–${Math.min(all.length, start + PAGE)} of ${all.length}` : 'none'}</span>${btn('next', '', 'NEXT ›', { off: start + PAGE >= all.length })}</div>`
+                    + `<p class="hq-dim">Stars are your scouts' estimate. Each report narrows it; the second shows potential.${full ? ' Your squad is full: release a player first.' : ''}</p>`);
+            }
+
+            // ---- News, record, Hall of Fame -----------------------------------------------------------------------------
+            const newsPage = () => card('CIRCUIT NEWS', newsList(40));
+            function recordPage() {
+                const s = cr.summary(), t = s.totals;
+                const tile = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
+                const tiles = [tile('MATCHES', t.m), tile('WON', t.w), tile('LOST', t.l), tile('K / D / A', `${t.k} / ${t.d} / ${t.a}`), tile('AVERAGE RATING', t.rm ? (t.rsum / t.rm).toFixed(2) : '—'), tile('EARNED', money(t.earned))];
+                const trophies = cr.trophies(), seasons = cr.seasons().slice().reverse(), miles = cr.milestones().slice().reverse(), hist = cr.history(), rivals = cr.rivals().filter((r) => r.met >= 2), hof = cr.hallOfFame();
+                return card('CAREER TOTALS', `<div class="hq-tiles wide">${tiles.join('')}</div>`)
+                    + card('TROPHIES', trophies.length ? `<ul class="hq-news">${trophies.map((x) => `<li><small>SEASON ${x.s}</small> ${x.kind === 'intl' ? 'Ascension Cup' : 'Regional title'} with ${esc(x.team)}</li>`).join('')}</ul>` : '<p class="hq-dim">The cabinet is empty.</p>')
+                    + (seasons.length ? card('SEASONS', table(['SEASON', 'TEAM', 'FINISH', 'W / L', 'RATING'], seasons.map((x) => `<tr><td>${x.s}</td><td>${esc(x.team || '—')}</td><td>${x.pos ? ordinal(x.pos) : '—'}${x.champion ? ' · CHAMPION' : ''}${x.intl ? ' · CUP' : ''}</td><td>${x.w} / ${x.l}</td><td>${x.rating != null ? x.rating.toFixed(2) : '—'}</td></tr>`))) : '')
+                    + card('MATCH HISTORY', hist.length ? table(['SEASON', 'OPPONENT', 'RESULT', 'K / D / A', 'RATING'], hist.slice(0, 20).map((h) => `<tr><td>S${h.s} W${h.w}</td><td>${esc(h.opp)}${h.st === 'league' ? '' : ` <small>${esc(W.stageName(h.st))}</small>`}</td><td><i class="${h.us > h.them ? 'up' : 'down'}">${h.us > h.them ? 'W' : 'L'} ${h.us}-${h.them}</i>${h.ff ? ' <small>forfeit</small>' : (h.sim ? ' <small>sim</small>' : '')}</td><td>${h.k} / ${h.d} / ${h.a}</td><td>${h.r != null ? h.r.toFixed(2) : '—'}</td></tr>`)) : '<p class="hq-dim">No matches yet.</p>')
+                    + (rivals.length ? card('RIVALS', table(['TEAM', 'MET', 'W / L', 'ROUNDS'], rivals.slice(0, 8).map((r) => `<tr><td>${esc(r.name)}${r.rival ? ' <i class="down">RIVAL</i>' : ''}</td><td>${r.met}</td><td>${r.w} / ${r.l}</td><td>${r.rw}-${r.rl}</td></tr>`))) : '')
+                    + card('MILESTONES', `<ul class="hq-news">${miles.slice(0, 30).map((m) => `<li><small>S${m.s} W${m.w}</small> ${esc(m.t)}</li>`).join('')}</ul>`)
+                    + card('HALL OF FAME', hof.length ? table(['PLAYER', 'ROLE', 'MATCHES', 'WON', 'KILLS', 'MVPS', 'TITLES'], hof.slice(0, 25).map((h) => `<tr class="${h.human ? 'you' : ''}"><td><b>${esc(h.n)}</b><small>retired season ${h.s}${h.team ? `, ${esc(h.team)}` : ''}</small></td><td>${esc(h.role)}</td><td>${h.m}</td><td>${h.w}</td><td>${h.k}</td><td>${h.mvp | 0}</td><td>${(h.ti | 0) + (h.it | 0)}</td></tr>`)) : '<p class="hq-dim">Players who retire with a great career are remembered here.</p>');
+            }
+
+            // ---- Export and import ---------------------------------------------------------------------------------------
+            function exportPage() {
+                const io = ui.io, others = st.list().filter((x) => x.slot !== io.slot);
+                return card(`SLOT ${io.slot} AS A CODE`, `<p class="hq-dim">Keep this code somewhere safe. IMPORT turns it back into a career.${io.recovered ? ' The latest copy was damaged: this is the previous good one.' : ''}</p>`
+                    + `<textarea class="hq-code" id="v30-hq-code" readonly rows="6" aria-label="Career code">${esc(io.code)}</textarea>`
+                    + `<div class="hq-actions">${btn('copy', '', 'COPY CODE', { primary: true, cls: 'go' })}${btn('download', '', 'SAVE AS A FILE')}${others.map((x) => btn('dupe', x.slot, `COPY TO SLOT ${x.slot}${x.empty ? '' : '…'}`, { off: liveSlot() === x.slot })).join('')}${btn('done', '', 'DONE')}</div>`);
+            }
+            function importPage() {
+                const io = ui.io;
+                return card(`IMPORT INTO SLOT ${io.slot}`, `<p class="hq-dim">Paste a career code (it starts with ASC1.) or load the file you saved. It is checked in full before anything is written.</p>`
+                    + `<textarea class="hq-code" id="v30-hq-code" rows="6" aria-label="Career code" placeholder="ASC1.…">${esc(io.code || '')}</textarea><input type="file" id="v30-hq-file" accept=".txt,text/plain" hidden>`
+                    + `<div class="hq-actions">${btn('doimport', '', 'IMPORT ▸', { primary: true, cls: 'go' })}${btn('paste', '', 'PASTE FROM CLIPBOARD')}${btn('file', '', 'LOAD A FILE')}${btn('done', '', 'CANCEL')}</div>`);
+            }
+            function runImport(confirmed) {
+                const io = ui.io, held = st.list()[io.slot - 1];
+                if (!held.empty && !confirmed) { ask({ title: `REPLACE SLOT ${io.slot}?`, body: 'The career saved in this slot is replaced by the imported one.', yes: 'REPLACE', run: () => runImport(true) }); return; }
+                const r = st.importCode(io.slot, io.code || '');
+                if (!r.ok) { say('bad', why(r.reason)); return; }
+                const n = io.slot;
+                ui.io = null;
+                go('slots', { msg: { kind: 'ok', text: `Imported ${r.summary && r.summary.name ? r.summary.name : 'the career'} into slot ${n}.` }, focus: `load:${n}` });
+            }
+
+            const PAGES = { slots: slotsPage, new: newPage, home: homePage, squad: squadPage, season: seasonPage, contract: contractPage, market: marketPage, news: newsPage, record: recordPage, export: exportPage, import: importPage };
+
+            // Text fields keep their keys to themselves; Esc and Enter leave them
+            function wire(root) {
+                for (const el of root.querySelectorAll('.hq-input, .hq-code')) {
+                    el.addEventListener('keydown', (e) => {
+                        if (e.key === 'Tab') return;
+                        e.stopPropagation();
+                        if (e.key === 'Escape' || (e.key === 'Enter' && el.tagName === 'INPUT')) { e.preventDefault(); focusOn(primaryOf()); }
+                    });
+                }
+                const name = root.querySelector('#v30-hq-name'), org = root.querySelector('#v30-hq-org'), code = root.querySelector('#v30-hq-code'), file = root.querySelector('#v30-hq-file');
+                const release = (a) => { for (const b of root.querySelectorAll(`[data-a="${a}"]`)) b.setAttribute('aria-pressed', 'false'); };
+                if (name) name.addEventListener('input', () => { ui.form.custom = name.value; if (name.value) release('name'); });
+                if (org) org.addEventListener('input', () => { ui.form.org.custom = org.value; if (org.value) release('org'); root.querySelector('#v30-hq-orgname').textContent = org.value || ui.form.org.name; });
+                if (code && !code.readOnly) code.addEventListener('input', () => { ui.io.code = code.value; });
+                if (file) file.addEventListener('change', () => {
+                    const f = file.files && file.files[0];
+                    if (!f || f.size > 7e6) { say('bad', why('too-large')); return; }
+                    f.text().then((t) => { if (ui.page !== 'import') return; ui.io.code = t; say('ok', `Read ${f.name}. Press IMPORT.`); });
+                });
+            }
+
+            // ---- Actions ----------------------------------------------------------------------------------------------
+            function playNow(confirmed) {
+                const live = cr.liveFixture();
+                const busy = matchMode.active && !(live && live.inMatch) && (matchMode.ranked || matchMode.round > 1);
+                if (busy && !confirmed) {
+                    ask({ title: 'LEAVE THE MATCH IN PROGRESS?', body: matchMode.ranked ? 'Leaving a ranked match counts as abandoning it.' : 'The match you have paused ends now.', yes: 'LEAVE AND PLAY', run: () => playNow(true) });
+                    return;
+                }
+                const r = cr.playFixture();
+                if (!r.ok) say('bad', why(r.reason));
+                else if (r.applied) go('home', { msg: { kind: 'ok', text: 'The finished match is on the record.' } });
+            }
+            const ACT = {
+                // A tab keeps the focus on itself (headquarters: on the next step), so switching again is one press
+                tab: (v) => go(v, v === 'home' ? null : { focus: `tab:${v}` }),
+                open: (v) => go(v),
+                no: () => back(),
+                yes: () => { const q = ui.confirm; ui.confirm = null; if (q) q.run(); },
+                resume: () => go('home'),
+                load: (v) => { const r = cr.load(+v); if (!r.ok) { say('bad', why(r.reason)); return; } go('home', r.recovered ? { msg: { kind: 'warn', text: 'The latest copy was damaged. The last good copy was restored.' } } : null); },
+                new: (v) => { ui.form = newForm(+v); go('new'); },
+                cancel: () => go('slots'),
+                export: (v) => { const r = st.exportCode(+v); if (!r.ok) { say('bad', why(r.reason)); return; } ui.io = { slot: +v, code: r.code, recovered: r.recovered }; go('export'); },
+                import: (v) => { ui.io = { slot: +v, code: '' }; go('import'); },
+                done: () => { const n = ui.io && ui.io.slot; const page = ui.page; ui.io = null; go('slots', { focus: `${page}:${n}` }); },
+                delete: (v) => ask({ title: `DELETE SLOT ${v}?`, body: 'Every copy of this career is removed from this browser, including damaged ones set aside. This cannot be undone.', yes: 'DELETE', run: () => { const r = st.remove(+v); go('slots', { msg: r.ok ? { kind: 'ok', text: `Slot ${v} deleted.` } : { kind: 'bad', text: why(r.reason) } }); } }),
+                copy: () => {
+                    const code = ui.io.code, box = container().querySelector('#v30-hq-code');
+                    const manual = () => { box.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} say(ok ? 'ok' : 'warn', ok ? 'Code copied.' : 'The browser would not copy. Select the code and press Ctrl+C, or save it as a file.'); };
+                    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(() => say('ok', 'Code copied.'), manual); else manual();
+                },
+                download: () => {
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(new Blob([ui.io.code], { type: 'text/plain' }));
+                    a.download = `ascension-career-slot${ui.io.slot}.txt`;
+                    document.body.appendChild(a); a.click(); a.remove();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+                    say('ok', 'The file was handed to the browser to download.');
+                },
+                dupe: (v) => {
+                    const n = +v, run = () => { const r = st.importCode(n, ui.io.code); say(r.ok ? 'ok' : 'bad', r.ok ? `Copied into slot ${n}.` : why(r.reason)); };
+                    if (st.list()[n - 1].empty) run(); else ask({ title: `REPLACE SLOT ${n}?`, body: 'The career saved there is replaced by this copy.', yes: 'REPLACE', run });
+                },
+                paste: () => {
+                    const no = () => say('warn', 'The browser would not hand over the clipboard. Paste with Ctrl+V, or load a file.');
+                    if (!(navigator.clipboard && navigator.clipboard.readText)) { no(); return; }
+                    navigator.clipboard.readText().then((t) => { if (ui.page !== 'import') return; ui.io.code = String(t || ''); say(ui.io.code ? 'ok' : 'warn', ui.io.code ? 'Pasted. Press IMPORT.' : 'The clipboard is empty.'); }, no);
+                },
+                file: () => container().querySelector('#v30-hq-file').click(),
+                doimport: () => runImport(false),
+                path: (v) => { ui.form.path = v; draw(); },
+                name: (v) => { ui.form.name = v; ui.form.custom = ''; draw(); },
+                more: () => { const f = ui.form, s = suggestions(); f.list = s; f.name = s.handles[0]; f.custom = ''; f.org.name = s.orgs[0]; f.org.custom = ''; draw(); },
+                region: (v) => { ui.form.region = v; draw(); },
+                diff: (v) => { ui.form.difficulty = v; draw(); },
+                fmt: (v) => { ui.form.format = v; draw(); },
+                role: (v) => { if (ui.page === 'market') { ui.role = v; ui.offset = 0; ui.order = null; } else { ui.form.role = v; ui.form.agent = AGENT_ORDER.find((a) => AGENT_DEFS[a].role === v) || ui.form.agent; } draw(); },
+                agent: (v) => { ui.form.agent = v; draw(); },
+                org: (v) => { ui.form.org.name = v; ui.form.org.custom = ''; draw(); },
+                color: (v) => { ui.form.org.color = v; draw(); },
+                accent: (v) => { ui.form.org.accent = v; draw(); },
+                emblem: (v) => { ui.form.org.emblem = v; draw(); },
+                start: () => startCareer(false),
+                accept: (v) => {
+                    const o = cr.offers().find((x) => x.id === v);
+                    const r = cr.accept(v);
+                    if (!r.ok) { say('bad', why(r.reason)); return; }
+                    go('home', { msg: { kind: r.saved ? 'ok' : 'warn', text: (o && o.kind === 'trial' ? `You are on trial with ${o.team}: two audition matches.` : `Signed with ${o ? o.team : 'your new club'}.`) + (r.saved ? '' : ` NOT SAVED: ${why(r.saveReason)}`) } });
+                },
+                decline: (v) => {
+                    const o = cr.offers().find((x) => x.id === v);
+                    if (o) ask({ title: `DECLINE ${o.team}?`, body: cr.offers().length === 1 ? 'This is your last offer: turning it down makes you a free agent.' : 'This offer is withdrawn for good.', yes: 'DECLINE', run: () => { go('contract'); answer(cr.decline(v), 'Offer declined.'); } });
+                },
+                return: () => { mainMenu.mode = 'match'; mainMenu.resume(); },
+                play: () => playNow(false),
+                simulate: () => { const r = cr.simulateFixture(); if (!r.ok) say('bad', why(r.reason)); else go('home', { msg: { kind: r.saved ? 'ok' : 'warn', text: `Simulated: ${r.result.won ? 'won' : 'lost'} ${r.result.us}-${r.result.them}.${r.saved ? '' : ` NOT SAVED: ${why(r.saveReason)}`}` } }); },
+                advance: () => { const r = cr.advance(); if (!r.ok) say('bad', why(r.reason)); else go('home', r.saved === false ? { msg: { kind: 'warn', text: `NOT SAVED: ${why(r.saveReason)}` } } : null); },
+                agentpick: () => { ui.agentPick = !ui.agentPick; draw(); },
+                setagent: (v) => { ui.agentPick = false; if (answer(cr.setAgent(v), '')) restoreFocus(ui.page === 'home' ? 'agentpick:' : `setagent:${v}`); },
+                setformat: (v) => answer(cr.setFormat(v), 'Match length saved.'),
+                train: (v) => answer(cr.train(v), `Extra ${(SKILL_NAMES[v] || v).toLowerCase()} training done.`),
+                transfer: () => ask({ title: 'ASK FOR A TRANSFER?', body: 'The coach will trust you less. Offers from other clubs arrive after your next week.', yes: 'ASK', run: () => { go('contract'); answer(cr.requestTransfer(), 'Your request is in. Offers arrive after the next week.'); } }),
+                retire: () => ask({ title: 'RETIRE?', body: 'The career ends for good. Its record stays in this slot.', yes: 'RETIRE', run: () => { go('home'); answer(cr.retire(), 'You have retired.'); } }),
+                tableregion: (v) => { ui.region = v; draw(); },
+                swap: (v) => { ui.swap = ui.swap === v ? null : v; draw({ focus: ui.swap ? null : `swap:${v}` }); },
+                swapwith: (v) => {
+                    const roster = cr.rosterFor(), a = roster.find((p) => p.id === ui.swap), b = roster.find((p) => p.id === v);
+                    ui.swap = null;
+                    if (!a || !b || a.starter === b.starter) { draw(); return; }
+                    const out = a.starter ? a : b, into = a.starter ? b : a;
+                    answer(cr.setLineup(roster.filter((p) => p.starter).map((p) => (p.id === out.id ? into.id : p.id))), `${into.name} starts; ${out.name} sits.`);
+                },
+                release: (v) => { const p = cr.rosterFor().find((x) => x.id === v); if (p) ask({ title: `RELEASE ${p.name}?`, body: 'They become a free agent and another club may sign them.', yes: 'RELEASE', run: () => { go('squad'); answer(cr.release(v), `${p.name} released.`); } }); },
+                scout: (v) => {
+                    if (!answer(cr.scout(v), 'Scout report filed.')) return;
+                    const p = cr.scoutReport(v);
+                    if (p && (p.level >= 3 || cr.summary().money < cr.SCOUT_COST)) restoreFocus(`sign:${v}`);   // SCOUT is spent
+                },
+                sign: (v) => { const p = cr.scoutReport(v); if (p) ask({ title: `SIGN ${p.name}?`, body: `${cr.money(p.fee)} now and ${cr.money(p.wage)} a week. They join your bench.`, yes: 'SIGN', run: () => { answer(cr.sign(v), `${p.name} signed.`); restoreFocus(`role:${ui.role}`); } }); },
+                prev: () => { ui.offset -= PAGE; draw(); },
+                next: () => { ui.offset += PAGE; draw(); }
+            };
+
+            // ---- Navigation -------------------------------------------------------------------------------------------
+            // Back steps out one level; false leaves the headquarters
+            function back() {
+                if (ui.confirm) { const from = ui.confirm.from; ui.confirm = null; draw({ focus: from, enter: true }); return true; }
+                if (ui.agentPick) { ui.agentPick = false; draw({ focus: 'agentpick:' }); return true; }
+                if (ui.swap) { const id = ui.swap; ui.swap = null; draw({ focus: `swap:${id}` }); return true; }
+                if (ui.page === 'export' || ui.page === 'import') { ACT.done(); return true; }
+                if (ui.page === 'new') { go('slots', { focus: ui.form ? `new:${ui.form.slot}` : null }); return true; }
+                if (ui.page !== 'home' && cr.active()) { go('home'); return true; }
+                return false;
+            }
+            function cycleTab(d) {
+                const s = cr.summary();
+                if (!s || ui.confirm || ['new', 'export', 'import'].includes(ui.page)) return;
+                const ids = TABS(s).map((x) => x[0]), i = Math.max(0, ids.indexOf(ui.page));
+                const next = ids[(i + d + ids.length) % ids.length];
+                go(next, { focus: `tab:${next}` });
+            }
+            // The nearest control in a direction (the controller's own rule, so both move alike)
+            function neighbour(items, from, dx, dy) {
+                const a = from.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+                let best = null, score = Infinity;
+                for (const el of items) {
+                    if (el === from) continue;
+                    const b = el.getBoundingClientRect(), vx = b.left + b.width / 2 - ax, vy = b.top + b.height / 2 - ay;
+                    const along = vx * dx + vy * dy;
+                    if (along <= 4) continue;
+                    const s = along + Math.abs(vx * dy - vy * dx) * 2.5;
+                    if (s < score) { score = s; best = el; }
+                }
+                return best;
+            }
+            function onKey(e) {
+                const code = e.code, f = document.activeElement, dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[code];
+                if (dir) {
+                    e.preventDefault();
+                    const items = gamepadController.focusables(container());
+                    const to = items.includes(f) ? neighbour(items, f, dir[0], dir[1]) : primaryOf();
+                    if (to) { gamepadController.clearNavFocus(); to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+                    else scroller().scrollTop += dir[1] * 120;
+                    return true;
+                }
+                if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') {
+                    e.preventDefault();
+                    if (!e.repeat) { if (inHq(f) && f.tagName === 'BUTTON') f.click(); else restoreFocus(null); }
+                    return true;
+                }
+                if (code === 'Escape') { e.preventDefault(); if (!e.repeat) mainMenu.back(); return true; }
+                if (code === 'KeyQ' || code === 'BracketLeft' || code === 'KeyE' || code === 'BracketRight') {
+                    e.preventDefault();
+                    if (!e.repeat) cycleTab(code === 'KeyQ' || code === 'BracketLeft' ? -1 : 1);
+                    return true;
+                }
+                // Keys other screens listen for on the window do nothing behind the headquarters
+                if (code === 'KeyK' || code === 'KeyN' || code === 'KeyT' || code === 'F6') { e.stopPropagation(); return true; }
+                return false;
+            }
+
+            V30.addView({
+                id: 'hq', label: 'CAREER MODE', primary: true, wide: true,
+                value: () => { const s = cr.summary(); return s ? `${s.name} • SEASON ${s.season}, WEEK ${s.week}` : 'NEW CAREER OR LOAD A SAVE'; },
+                render: () => {
+                    ui.confirm = null; ui.swap = null; ui.msg = null; ui.agentPick = false;
+                    if (!cr.active()) ui.page = 'slots';
+                    else if (['slots', 'new', 'export', 'import'].includes(ui.page)) ui.page = 'home';
+                    draw({ focus: null, enter: true });
+                },
+                back,
+                onClick: (b) => { const a = b.dataset.a; if (!a || b.disabled) return false; if (ACT[a]) ACT[a](b.dataset.v); return true; },
+                onKey
+            });
+            HQ.open = (page) => { V30.openView('hq'); if (page) go(page); };
+            HQ.page = () => (ui.confirm ? 'confirm' : ui.page);
+
+            // ---- The main menu: the primary button, the lifetime profile's name, a note while a fixture is live -----------
+            V30.on('menu.init', ({ menu }) => {
+                // The lifetime level and cosmetics screen is not the career: its button says what it is
+                const old = menu.el.querySelector('.mm-view[data-view="main"] [data-act="career"]');
+                if (old && old.firstChild) old.firstChild.nodeValue = 'PROFILE ';
+                const note = document.createElement('p');
+                note.className = 'v30-live-note';
+                note.textContent = 'CAREER MATCH IN PROGRESS: switching mode or map, or loading another career, forfeits it.';
+                note.hidden = true;
+                menu.el.querySelector('.mm-view[data-view="main"]').appendChild(note);
+            });
+            V30.on('menu.render', ({ menu }) => {
+                menu.el.classList.toggle('hq', menu.view === 'hq');
+                const b = menu.el.querySelector('[data-act="hq"]');
+                if (b) b.firstChild.nodeValue = cr.active() ? 'CONTINUE CAREER ' : 'CAREER MODE ';
+                const live = cr.liveFixture(), note = menu.el.querySelector('.v30-live-note');
+                if (note) note.hidden = !(live && live.inMatch && (live.round > 1 || live.us + live.them > 0));
+            });
+
+            // ---- Keeping up with the career -------------------------------------------------------------------------------
+            const refresh = () => { if (mainMenu.el) mainMenu.render(); redraw(); };
+            V30.on('career.changed', (p) => { ui.saveWarn = p.career && !p.saved ? p.saveReason : null; refresh(); });
+            V30.on('career.loaded', (p) => {
+                ui.notice = p.recovered ? 'The latest save copy was damaged. The last good copy was restored.' : null;
+                ui.saveWarn = null; ui.region = null; ui.role = '';
+                refresh();
+            });
+            V30.on('career.result', refresh);
+            V30.on('store.changed', refresh);
+            V30.on('v26Ready', refresh);
+
+            // ---- The result screen of a career match ----------------------------------------------------------------------
+            let armTimer = 0, armed = false;
+            const resultScreen = () => {
+                const o = matchMode.overlay;
+                return o && o.classList.contains('visible') && o.querySelector('#v30-career-continue') ? o : null;
+            };
+            const inPlayLayer = () => !mainMenu.open && !game.settingsOpen && !game.agentPickerOpen && !game.buyMenuOpen;
+            const disarm = () => { if (armTimer) clearTimeout(armTimer); armTimer = 0; armed = false; };
+            // Focus arrives a moment late, so a jump or fire press still being made cannot skip the report
+            function arm() {
+                disarm();
+                armTimer = setTimeout(() => {
+                    armTimer = 0; armed = true;
+                    const o = resultScreen(), go2 = o && o.querySelector('#v30-career-continue');
+                    if (!go2 || !inPlayLayer()) return;
+                    go2.focus({ preventScroll: true });
+                    if (gamepadController.active) gamepadController.setNavFocus(go2);
+                }, 700);
+            }
+            V30.on('matchFinish', ({ overlay, cm }) => {
+                disarm();
+                if (!cm || !cm.careerFixtureId || !overlay) return;
+                const cont = overlay.querySelector('#v30-career-continue');
+                if (!cont) return;
+                cont.textContent = 'BACK TO HEADQUARTERS';
+                const res = cr.lastResult(), panel = overlay.querySelector('.v30-cr-result');
+                if (panel && res && res.fixtureId === cm.careerFixtureId) {
+                    const next = cr.nextFixture();
+                    panel.classList.add('hq-report');
+                    panel.innerHTML = `<h4>CAREER REPORT</h4><p class="hq-rtitle">${resultTitle(res)}</p>${report(res)}`
+                        + (next ? `<p class="hq-rnext">NEXT: week ${next.week} against ${esc(next.opponent.name)}</p>` : '');
+                    // What changed comes first, under the score
+                    const score = overlay.querySelector('.match-result-score');
+                    if (score) score.parentNode.insertBefore(panel, score.nextSibling);
+                }
+                arm();
+            });
+            V30.on('matchStart', disarm);
+            V30.on('matchStop', disarm);
+            V30.on('overlayRoot', (v) => (v || mainMenu.open ? undefined : resultScreen() || undefined));
+            V30.on('overlay.close', () => {
+                const o = inPlayLayer() && resultScreen();
+                if (!o) return false;
+                queueMicrotask(() => gamepadController.setNavFocus(o.querySelector('#v30-career-continue')));
+                return true;
+            });
+            V30.on('key', (e) => {
+                const o = inPlayLayer() && resultScreen();
+                if (!o || e.ctrlKey || e.altKey || e.metaKey) return false;
+                const buttons = Array.from(o.querySelectorAll('.match-result-actions button'));
+                const at = buttons.indexOf(document.activeElement);
+                if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+                    if (!e.repeat && armed) (at >= 0 ? buttons[at] : o.querySelector('#v30-career-continue')).click();
+                    return true;
+                }
+                if (e.code === 'Space') return true;   // a held jump key never presses a button
+                if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { const b = buttons[(Math.max(0, at) + (e.code === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length]; if (b) b.focus(); return true; }
+                if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { const c = o.querySelector('.match-result-card'); if (c) c.scrollTop += e.code === 'ArrowDown' ? 80 : -80; return true; }
+                return false;
+            });
+            V30.on('pad.navigate', ({ pressed, right }) => {
+                if (game.settingsOpen || game.agentPickerOpen || game.buyMenuOpen) return false;
+                if (!mainMenu.open) {
+                    const o = resultScreen();
+                    if (!o) return false;
+                    if (pressed(GP.MENU)) { mainMenu.show('pause'); return true; }
+                    const c = o.querySelector('.match-result-card');
+                    if (right && c) c.scrollTop += right.y * 24;
+                    return false;
+                }
+                if (mainMenu.view !== 'hq') return false;
+                if (pressed(GP.LB)) { cycleTab(-1); return true; }
+                if (pressed(GP.RB)) { cycleTab(1); return true; }
+                // One highlight: keyboard focus follows the controller's, and the right stick scrolls long pages
+                const nf = gamepadController.navFocus;
+                if (inHq(nf) && document.activeElement !== nf) nf.focus({ preventScroll: true });
+                if (right && Math.abs(right.y) > 0.2) scroller().scrollTop += right.y * 24;
+                return false;
+            });
+        })();
         // ===== END V3.0 BLOCK HQ =====
 
 

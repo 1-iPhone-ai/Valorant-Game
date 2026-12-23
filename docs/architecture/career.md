@@ -101,3 +101,17 @@ A season: ten league weeks (double round robin in each of four regions of six), 
 player `{ id, n, ic, role, ag, ag2, fm, sk[14], pe[11], mmr, rd, fo, age, pot, tid, s[8], c[8], ti, it, born, human? }`
 (`sk`, `pe`, `fo`, `pot` in thousandths; `s` and `c` are season and career stats in `V30.world.STATS` order), fixture
 `{ id, s, w, st, r, a, b, map, done, sa, sb, mvp }`.
+
+## Headquarters (block HQ)
+
+The career screens, registered with `V30.addView({ id: 'hq' })`: CAREER MODE (CONTINUE CAREER once a career is loaded)
+directly under QUICK PLAY. They only read and act through the services above.
+
+- `V30.hq.open(page)` opens the view; pages are `home`, `squad`, `season`, `contract`, `market` (manager), `news`,
+  `record`, `slots`, `new`, `export`, `import`. `V30.hq.page()` names the page shown (`confirm` while a question is up).
+- Keyboard: arrows move by the controller's own spatial rule, Enter/Space press, Escape steps back, Q/E change tabs.
+  Controller: D-pad/stick, A, B, LB/RB for tabs, right stick scrolls. No step needs typing: names are picked from
+  generated lists. Importing a code by controller alone needs the browser to hand over the clipboard.
+- On the result screen of a career fixture it adds the CAREER REPORT from `lastResult()` to the panel CAREER creates,
+  and makes BACK TO HEADQUARTERS reachable with Enter, A, or the mouse.
+- Every control has `data-a`/`data-v`/`data-k` (`action:value`), which tests use.
