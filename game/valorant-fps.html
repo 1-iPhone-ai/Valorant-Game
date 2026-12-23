@@ -101116,7 +101116,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const buttons = Array.from(o.querySelectorAll('.match-result-actions button'));
                 const at = buttons.indexOf(document.activeElement);
                 if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-                    if (!e.repeat && armed) (at >= 0 ? buttons[at] : o.querySelector('#v30-career-continue')).click();
+                    // Whatever button of the result screen holds the focus (another module's too), else the way back
+                    const f = document.activeElement;
+                    if (!e.repeat && armed) (f && f.tagName === 'BUTTON' && o.contains(f) ? f : o.querySelector('#v30-career-continue')).click();
                     return true;
                 }
                 if (e.code === 'Space') return true;   // a held jump key never presses a button

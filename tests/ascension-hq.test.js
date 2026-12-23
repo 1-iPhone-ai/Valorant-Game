@@ -474,7 +474,7 @@ test('Keyboard and mouse: menu, new career, pages, back steps and confirmations'
     assert.deepEqual(errors, []);
 });
 
-test('Mouse: the result screen leads back to headquarters; the season ends and a career retires into the record', { timeout: 900000 }, async () => {
+test('Keyboard and mouse on the result screen; the season ends and a career retires into the record', { timeout: 900000 }, async () => {
     const g = await open();
     const { evaluate, frames, errors, page } = g;
     await evaluate(() => {
@@ -488,7 +488,17 @@ test('Mouse: the result screen leads back to headquarters; the season ends and a
     await page.waitForFunction(() => matchMode.active && !mainMenu.open, null, { timeout: 120000 });
     await frames(3);
     await winMatch(g);
-    await page.click('#v30-career-continue', { timeout: 60000 });
+    // The way back takes the focus by itself; the arrows move between the two actions; a held jump key presses nothing
+    await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'v30-career-continue', null, { timeout: 60000 });
+    await page.click('#v30-career-continue', { trial: true });   // the mouse can reach it
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await keyFocus(g), 'match-exit-btn');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await keyFocus(g), 'v30-career-continue');
+    await page.keyboard.press('Space');
+    await frames(2);
+    assert.equal(await evaluate(() => mainMenu.open), false, 'Space does not leave the result');
+    await page.keyboard.press('Enter');
     await frames(3);
     let v = await view(g);
     assert.deepEqual([v.open, v.view, v.page], [true, 'hq', 'home']);
