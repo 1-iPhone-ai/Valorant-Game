@@ -152,6 +152,7 @@ export function settingsScreen(app, returnTo) {
                 kind: 'choice', label: 'Renderer', get: () => s.video.backend, set: (v) => app.changeSetting('video', 'backend', v),
                 options: [['auto', 'Automatic (WebGL 2)'], ['webgl2', 'WebGL 2'], ['webgpu', 'WebGPU (new)']],
             },
+            note(() => app.rendererLine()),
             { kind: 'heading', text: 'Keyboard and mouse bindings' },
             ...bindings('keys'),
             { kind: 'heading', text: 'Controller bindings (back buttons work when the system maps them)' },

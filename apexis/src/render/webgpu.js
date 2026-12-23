@@ -10,6 +10,9 @@ const SHADOW_FORMAT = 'depth32float';
 const SAMPLES = 4;
 const MAX_RECOVERIES = 3; // within RECOVERY_WINDOW_MS; more means the GPU keeps failing
 const RECOVERY_WINDOW_MS = 60000;
+const ERRORS_KEPT = 20;
+const ERROR_BURST = 20;       // this many errors within ERROR_BURST_FRAMES: the backend cannot draw here
+const ERROR_BURST_FRAMES = 120;
 
 /** Rejects if `promise` has not settled after `ms`, so a stuck driver cannot stall the boot. */
 function withTimeout(promise, ms, message) {
@@ -56,7 +59,11 @@ export class WebGPUDevice {
         this.lostListeners = [];
         this.restoredListeners = [];
         this.failedListeners = [];
-        this.errors = [];
+        this.errors = []; // the first few, for bug reports
+        this.failure = null; // why this device cannot carry on, once it cannot
+        this.frames = 0;
+        this.burst = 0;
+        this.burstStart = 0;
         this.stats = emptyStats();
         this.frameStats = emptyFrame();
         this.lastFrame = emptyFrame();
@@ -79,6 +86,8 @@ export class WebGPUDevice {
             maxTextureSize: gpu.limits.maxTextureDimension2D,
             gpuTimer: false,
             adapter: name || 'not exposed',
+            // the browser's stand-in when there is no usable GPU for WebGPU
+            software: !!(info.isFallbackAdapter ?? adapter.isFallbackAdapter),
         };
         this.context.configure({ device: gpu, format: this.format, alphaMode: 'opaque' });
         this.samplers = {
@@ -89,10 +98,25 @@ export class WebGPUDevice {
             compare: gpu.createSampler({ magFilter: 'linear', minFilter: 'linear', compare: 'less-equal' }),
         };
         gpu.addEventListener('uncapturederror', (event) => {
-            this.errors.push(event.error.message);
-            console.error(`WebGPU: ${event.error.message}`);
+            if (gpu === this.gpu && !this.destroyed) this.report(event.error.message);
         });
         gpu.lost.then((lost) => this.handleLoss(gpu, lost));
+    }
+
+    /** An error nothing was checking for. Many of them in a short time count as a failed backend. */
+    report(message) {
+        if (this.errors.length < ERRORS_KEPT) {
+            this.errors.push(message);
+            console.error(`WebGPU: ${message}`);
+        }
+        if (this.frames - this.burstStart > ERROR_BURST_FRAMES) { this.burstStart = this.frames; this.burst = 0; }
+        if (++this.burst === ERROR_BURST && !this.failure) this.fail(new Error(message.split('\n')[0]));
+    }
+
+    /** This device cannot carry on: whoever listens is told, now or when they start listening. */
+    fail(error) {
+        this.failure = error;
+        for (const f of this.failedListeners) f(error);
     }
 
     handleLoss(gpu, info) {
@@ -114,12 +138,16 @@ export class WebGPUDevice {
             const { adapter, gpu } = await requestGpu();
             if (this.destroyed) { gpu.destroy(); return; }
             this.setup(adapter, gpu);
-            for (const r of this.resources) r.create();
-            for (const g of this.bindGroups) g.create();
-            this.lost = false;
+            await this.check(() => {
+                for (const r of this.resources) r.create();
+                for (const g of this.bindGroups) g.create();
+                this.lost = false;
+            });
+            if (this.destroyed || gpu !== this.gpu || this.lost) return;
             for (const f of this.restoredListeners) f();
         } catch (error) {
-            if (!this.destroyed) for (const f of this.failedListeners) f(error);
+            this.lost = true;
+            if (!this.destroyed) this.fail(error);
         }
     }
 
@@ -321,24 +349,31 @@ export class WebGPUDevice {
     }
 
     beginFrame() {
+        this.frames++;
         this.frameStats = emptyFrame();
         return new Frame(this);
     }
 
-    /** Runs `build` and rejects if WebGPU reports that anything in it was invalid. */
+    /** Runs `build` and rejects if WebGPU reports any error from it (invalid, internal or memory). */
     async check(build) {
-        this.gpu.pushErrorScope('validation');
+        const gpu = this.gpu;
+        const scopes = ['out-of-memory', 'internal', 'validation'].filter((filter) => {
+            try { gpu.pushErrorScope(filter); return true; } catch { return false; } // an older browser
+        });
         let result, thrown;
         try { result = build(); } catch (error) { thrown = error; }
-        const invalid = await this.gpu.popErrorScope();
+        const failed = (await Promise.all(scopes.map(() => gpu.popErrorScope()))).find(Boolean);
         if (thrown) throw thrown;
-        if (invalid) throw new Error(`WebGPU rejected the renderer: ${invalid.message}`);
+        if (failed) throw new Error(`WebGPU rejected the renderer: ${failed.message}`);
         return result;
     }
 
     onLost(f) { this.lostListeners.push(f); }
     onRestored(f) { this.restoredListeners.push(f); }
-    onFailed(f) { this.failedListeners.push(f); }
+    onFailed(f) {
+        this.failedListeners.push(f);
+        if (this.failure) queueMicrotask(() => f(this.failure));
+    }
     /** Test hooks: lose the device, and bring a new one up (or fail to). */
     loseContext() {
         if (this.lost) return;

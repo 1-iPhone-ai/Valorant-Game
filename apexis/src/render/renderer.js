@@ -223,8 +223,9 @@ export class Renderer {
         this.shadowBias = 0.04 / (far - near); // 4 cm, in depth units
     }
 
-    /** CSS size of the canvas and the number of buffer pixels per CSS pixel. */
+    /** CSS size of the canvas and the buffer pixels per CSS pixel wanted (fewer if the GPU cannot). */
     resize(cssWidth, cssHeight, pixelRatio = 1) {
+        pixelRatio = Math.min(pixelRatio, this.device.caps.maxTextureSize / Math.max(1, cssWidth, cssHeight));
         this.pixelRatio = pixelRatio;
         this.width = Math.max(1, Math.round(cssWidth * pixelRatio));
         this.height = Math.max(1, Math.round(cssHeight * pixelRatio));
@@ -264,6 +265,7 @@ export class Renderer {
     render({ camera, time = 0, parts = [], viewParts = [], effects = null, lines = null, flash = null, viewFovY = this.viewFovY }) {
         const device = this.device;
         if (device.lost) return;
+        const frame = device.beginFrame(); // first, so that this frame's uploads are counted as its own
         const aspect = this.width / this.height;
         const zeroToOne = device.caps.zeroToOneDepth;
         updateCamera(this.camera, camera, aspect, zeroToOne);
@@ -281,7 +283,6 @@ export class Renderer {
         this.lineVertices = lines ? lines.vertices : 0;
         if (this.lineVertices) this.lineBuffer.write(lines.data.subarray(0, this.lineVertices * 6));
 
-        const frame = device.beginFrame();
         if (this.shadows) {
             const shadow = frame.beginPass({ target: this.shadowMap, clearDepth: 1 });
             shadow.setPipeline(this.pipelines.depth);

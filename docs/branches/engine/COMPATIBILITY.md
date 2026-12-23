@@ -11,7 +11,7 @@ Nothing has been migrated yet. The reference game still runs entirely on Three.j
 | Hit zones | head, torso, legs boxes | head, chest, hips, limbs that follow the animation | own version |
 | Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour | not migrated |
 | Maps | several | one training court | not migrated |
-| Rendering | Three.js r128, several pipelines and tiers | raw WebGL 2: one pipeline, shadows on or off, resolution scale | own version |
+| Rendering | Three.js r128, several pipelines and tiers | own renderer: WebGL 2 by default, WebGPU by choice; shadows on or off, resolution scale | own version |
 | Audio | synthesized, HRTF, reverb | synthesized, HRTF, occlusion, no reverb | own version |
 | Controller | pad, rebinding, aim assist | pad, rebinding, aim assist, stale-input guards | own version |
 | Settings and saves | many keys, IndexedDB career | two versioned records | not migrated; keys do not collide |

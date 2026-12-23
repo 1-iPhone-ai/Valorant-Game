@@ -764,3 +764,26 @@ test('the artifact used above is current', async () => {
     const { buildPage } = await import('../apexis/build.js');
     assert.equal(buildPage().sourceHash, (await build()).sourceHash);
 });
+
+test('a browser without gamepads or mouse capture is told so, and still plays', async () => {
+    const game = await boot({ initScript: () => {
+        Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, value: undefined });
+        Object.defineProperty(Element.prototype, 'requestPointerLock', { configurable: true, value: undefined });
+    } });
+    const { page } = game;
+    try {
+        const status = await page.evaluate(() => window.apexisTest.statusText());
+        assert.match(status, /no gamepad support/);
+        assert.match(status, /Mouse capture unavailable: the view follows the pointer/);
+        assert.doesNotMatch(status, /press any button/);
+        await startWithKeyboard(game);
+        const before = (await game.inspect()).sim.shotCount;
+        await page.mouse.down();
+        await game.ticks(2);
+        await page.mouse.up();
+        await game.until((n) => window.apexisTest.sim.shotSerial > n, before);
+        assert.deepEqual(game.errors, []);
+    } finally {
+        await game.close();
+    }
+});

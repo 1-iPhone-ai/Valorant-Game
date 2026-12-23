@@ -16,8 +16,17 @@ WebGPU backend (milestone 1.5):
 - A WGSL renderer behind the same interface as WebGL 2, chosen in Settings or with `#backend=webgpu`; "Automatic" stays WebGL 2.
 - When WebGPU cannot start, is lost and cannot be restored, or rejects a shader, the drill runs on WebGL 2 and says why.
 - The bundler now fails when an import names something the module does not export.
-- Fixed a fog edge in the GLSL effect shader that relied on undefined behaviour (`smoothstep` with reversed edges).
+- Fixed the soft edge of bullet marks in the GLSL effect shader, which relied on undefined behaviour (`smoothstep` with reversed edges).
 - Tests: `tests/apexis-webgpu.test.js`, comparing both backends' pictures, fallback, device loss and switching.
+
+Fixed after a review of the two backends:
+
+- A window or resolution scale too large for the GPU is drawn at a smaller scale. WebGPU went black past 8192 pixels, and WebGL 2 could draw cropped and off centre.
+- WebGPU errors that nothing was checking for, memory and internal ones included, move the drill to WebGL 2. A rebuild after a lost device is checked the same way. If WebGL 2 cannot start either, the page says to reload.
+- Renderer notices show over menus, the settings screen says what is drawing, and a shadow setting changed during a switch is kept.
+- Switching renderers gives the old WebGL context back. The F3 upload figure is no longer zero.
+- The title screen says when the browser has no gamepad support, cannot capture the mouse, or offers only software WebGPU.
+- Stronger tests: each drawn element is compared between the backends, the picture is compared after a rebuild, and real device loss and renderer selection are covered. Three deliberately broken builds now fail.
 
 A test compares a recorded controller trace (tap, sustained fire, bursts, rapid aiming, interrupted reload, stick aiming) across 30, 60, 144, 240 and irregular frame rates.
 

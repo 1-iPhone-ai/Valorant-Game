@@ -45,7 +45,7 @@ export class Hud {
         this.reload = reload;
         this.prompt = make('prompt');
         this.banner = make('banner');
-        this.toast = make('toast');
+        this.toast = make('toast', doc.body); // outside the HUD, so notices also show over menus
         this.perf = make('perf', root, 'pre');
         this.perf.hidden = true;
     }
@@ -85,11 +85,16 @@ export class Hud {
             this.set('damageTurn', Math.round(turn), (v) => { this.damage.style.transform = `rotate(${v}deg)`; });
         }
 
-        for (const key of Object.keys(this.timers)) this.timers[key] = Math.max(0, this.timers[key] - dt);
+        for (const key of ['hit', 'banner', 'damage']) this.timers[key] = Math.max(0, this.timers[key] - dt);
         this.set('hitOn', this.timers.hit > 0, (v) => this.hitmarker.classList.toggle('on', v));
         this.set('bannerOn', this.timers.banner > 0, (v) => this.banner.classList.toggle('on', v));
-        this.set('toastOn', this.timers.toast > 0, (v) => this.toast.classList.toggle('on', v));
         this.set('damageOn', this.timers.damage > 0, (v) => this.damage.classList.toggle('on', v));
+    }
+
+    /** Notices show on any screen, so they age every frame, drill or not. */
+    tick(dt) {
+        this.timers.toast = Math.max(0, this.timers.toast - dt);
+        this.set('toastOn', this.timers.toast > 0, (v) => this.toast.classList.toggle('on', v));
     }
 
     hit(kind) {
@@ -121,11 +126,10 @@ export class Hud {
     }
 
     reset() {
-        this.timers = { hit: 0, banner: 0, toast: 0, damage: 0 };
+        this.timers = { hit: 0, banner: 0, toast: this.timers.toast, damage: 0 };
         this.cache.clear();
         this.hitmarker.classList.remove('on');
         this.banner.classList.remove('on');
-        this.toast.classList.remove('on');
         this.damage.classList.remove('on');
     }
 }

@@ -247,6 +247,8 @@ export class WebGL2Device {
         this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
         for (const g of [...this.bindGroups]) g.destroy();
         for (const r of [...this.resources]) r.destroy();
+        // browsers allow only a few live contexts: give this one back now, not at garbage collection
+        if (!this.lost && this.loseExtension) this.loseExtension.loseContext();
     }
 
     /** Finished GPU timer results, oldest first; null while none is available. */
@@ -279,7 +281,8 @@ class Frame {
         if (!device.lost) {
             const toCanvas = target === 'canvas';
             gl.bindFramebuffer(gl.FRAMEBUFFER, toCanvas ? null : target.framebuffer);
-            gl.viewport(0, 0, toCanvas ? device.canvas.width : target.width, toCanvas ? device.canvas.height : target.height);
+            // a browser may give a smaller drawing buffer than the canvas asked for (very large windows)
+            gl.viewport(0, 0, toCanvas ? gl.drawingBufferWidth : target.width, toCanvas ? gl.drawingBufferHeight : target.height);
             let mask = 0;
             if (clearColor) { gl.clearColor(...clearColor); mask |= gl.COLOR_BUFFER_BIT; }
             if (clearDepth !== null) {

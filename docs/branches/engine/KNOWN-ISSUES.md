@@ -18,6 +18,7 @@
 - The drill is one weapon, one court and one opponent.
 - A press older than 200 ms when it is simulated is dropped, so below about 5 frames per second some presses are lost.
 - The opponent cannot see a few places from which its head can be shot: about 2% of them from the decks and 6% behind the north barrier.
+- The test that restarts the browser waits for Chromium to write storage to disk. On a loaded machine that can take over a minute and fail; it passes when run alone.
 
 ## Reference game
 

@@ -174,7 +174,7 @@ export class App {
         if (this.switching) return;
         this.switching = true;
         try { await this.switchRenderer('webgl2', `WebGPU stopped working (${error.message})`); }
-        finally { this.switching = false; }
+        finally { this.switching = false; this.menu.refresh(); }
     }
 
     /** Moves to the backend chosen in the settings. The choice may change while a switch runs. */
@@ -187,7 +187,7 @@ export class App {
                 tried = this.settings.video.backend;
                 if (preferred(tried) !== this.device.kind) await this.switchRenderer(preferred(tried));
             }
-        } finally { this.switching = false; }
+        } finally { this.switching = false; this.menu.refresh(); }
     }
 
     /** Builds the renderer on `backend` with a new canvas, then swaps both in. */
@@ -203,6 +203,7 @@ export class App {
             this.canvas = next.canvas;
             this.device = next.device;
             this.renderer = next.renderer;
+            this.renderer.shadows = this.settings.video.shadows; // it may have changed while this was built
             this.presentation.renderer = next.renderer;
             this.keyboard.setCanvas(next.canvas);
             this.attachDevice(next.device);
@@ -212,8 +213,16 @@ export class App {
         } catch (error) {
             this.rendererNote = `The renderer could not be changed (${error.message})`;
             this.hud.showToast(this.rendererNote);
+            // nothing is left that can draw: say so, rather than wait for ever
+            if (this.device.failure) this.onFatal(new Error(`The graphics stopped working and could not be restarted (${error.message}). Reload the page to carry on.`));
         }
         this.menu.refresh();
+    }
+
+    /** What is drawing now, and why when that is not what was asked for. */
+    rendererLine() {
+        if (this.switching) return 'Changing renderer…';
+        return [`Drawing with ${RENDERER_NAMES[this.device.kind]}`, this.rendererNote].filter(Boolean).join(' · ');
     }
 
     /** Says why, when the renderer is not the one asked for or changed by itself. */
@@ -582,6 +591,7 @@ export class App {
         this.frames++;
         this.gamepads.poll(now, this.clock.inputStamp(now));
         this.resize();
+        this.hud.tick(dt);
         if (this.state === 'playing') this.stepDrill(now, dt);
         else if (this.state === 'replay') this.stepReplay(now, dt);
         this.draw(now, dt);
@@ -727,9 +737,13 @@ export class App {
         const parts = [
             `Renderer: ${RENDERER_NAMES[this.device.kind]}`,
             ...(this.rendererNote ? [this.rendererNote] : []),
-            pad ? `Controller: ${pad.id.slice(0, 40)}${pad.mapping === 'standard' ? '' : ' (non-standard layout)'}` : 'Controller: press any button on it',
+            ...(this.device.caps.software ? ['This WebGPU is software: choose WebGL 2 in Settings if it is slow'] : []),
+            !this.win.navigator.getGamepads ? 'Controller: this browser has no gamepad support'
+                : pad ? `Controller: ${pad.id.slice(0, 40)}${pad.mapping === 'standard' ? '' : ' (non-standard layout)'}` : 'Controller: press any button on it',
+            ...(this.keyboard.fallback ? ['Mouse capture unavailable: the view follows the pointer'] : []),
             this.audio.running ? 'Sound: on' : this.audio.available ? 'Sound: starts after a click or key press' : `Sound: unavailable (${this.audio.error})`,
         ];
+        if (this.switching) parts.push('Changing renderer…');
         if (this.device.lost) parts.push('Waiting for the graphics device');
         if (!this.settingsStore.persistent) parts.push('Settings cannot be saved in this browser');
         if (this.settingsProblems.length) parts.push(`Settings: ${this.settingsProblems.join('; ')}`);
