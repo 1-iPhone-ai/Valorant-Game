@@ -99594,7 +99594,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (c.profile.path === 'player' && c.contract) {
                     c.money += c.contract.salary; c.season.earned += c.contract.salary; c.totals.earned += c.contract.salary;
                     if (res) res.money.salary = c.contract.salary;
-                    if (c.contract.role === 'bench') c.coachTrust = clamp(c.coachTrust + 2, 0, 100);
+                    if (c.contract.role === 'bench') {
+                        const before = c.coachTrust;
+                        c.coachTrust = clamp(c.coachTrust + 2, 0, 100);
+                        if (res && res.coach) { res.coach.d += c.coachTrust - before; res.coach.trust = c.coachTrust; }
+                    }
                 } else if (c.profile.path === 'coach') {
                     const net = Math.round(3000 + 4000 * strengthRank(c, myTeam(c))) - wages(c);
                     c.money = clamp(c.money + net, -1e8, 1e8);
@@ -99717,7 +99721,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                     c.status = 'retired';
                     c.offers = [];
-                    milestone(c, 'retired', `Retired after ${c.totals.m} matches`);
+                    milestone(c, 'retired', `Retired after ${c.totals.m} ${c.totals.m === 1 ? 'match' : 'matches'}`);
                     W.news(c.world, 'hof', `${c.profile.name} retires from the circuit.`, []);
                 }, 'retire');
             };
