@@ -648,3 +648,58 @@ test('Career: a player through seasons of offers, benching, transfers and retire
     assert.deepEqual(r.reload, [true, 'retired', true]);
     assert.deepEqual(g.errors, []);
 });
+
+test('Career: a title is awarded once with its prize, and a mid-season transfer moves the player', { timeout: 600000 }, async () => {
+    const g = await open();
+    const title = await g.evaluate(() => {
+        const cr = V30.career;
+        cr.create({ slot: 1, name: 'Ivo', path: 'coach', region: 'north', seed: 12, org: { name: 'IRON TIDE', tag: 'IRT', color: '#3b82f6', accent: '#1e3a8a', emblem: 'crown' } });
+        // A side far above the circuit, so the season ends with silverware
+        cr.mutate((c) => {
+            for (const id of c.world.teams.find((t) => t.id === 'az_t_org').st) {
+                const p = c.world.players.find((x) => x.id === id);
+                p.mmr = 2650; p.sk = p.sk.map(() => 960);
+            }
+        }, 'test');
+        for (let i = 0; i < 40 && cr.summary().status !== 'offseason'; i++) {
+            const res = cr.nextFixture() ? cr.simulateFixture() : cr.advance();
+            if (!res.ok) return { failed: res.reason };
+        }
+        const c = cr.active();
+        return { trophies: c.trophies.map((t) => t.kind), milestones: c.milestones.filter((m) => m.k === 'title' || m.k === 'cup').length,
+            money: c.money, season: cr.seasons()[0], titles: cr.team().titles };
+    });
+    assert.ok(!title.failed, title.failed);
+    assert.ok(title.trophies.includes('region'), 'regional title: ' + JSON.stringify(title));
+    assert.equal(title.milestones, title.trophies.length);
+    assert.equal(title.season.champion, true);
+    assert.equal(title.titles, 1);
+    await reload(g);
+    const after1 = await g.evaluate(() => ({ trophies: V30.career.trophies().map((t) => t.kind), money: V30.career.active().money, seasons: V30.career.seasons().length }));
+    assert.deepEqual(after1, { trophies: title.trophies, money: title.money, seasons: 1 }, 'loading again awards nothing');
+    const next = await g.evaluate(() => {
+        const ok = V30.career.advance().ok;
+        return { ok, trophies: V30.career.trophies().length, money: V30.career.active().money, season: V30.career.summary().season };
+    });
+    assert.deepEqual(next, { ok: true, trophies: title.trophies.length, money: title.money, season: 2 });
+
+    const move = await g.evaluate(() => {
+        const cr = V30.career;
+        cr.create({ slot: 2, name: 'Nix', path: 'player', role: 'DUELIST', region: 'coast', seed: 88 });
+        cr.accept(cr.offers()[1].id);
+        cr.mutate((c) => {
+            c.status = 'active'; c.trialLeft = 0; c.contract.role = 'bench'; c.coachTrust = 10;
+            const t = c.world.teams.find((x) => x.id === c.contract.teamId), sub = t.bn.find((id) => id !== 'az_you');
+            t.st[t.st.indexOf('az_you')] = sub; t.bn[t.bn.indexOf(sub)] = 'az_you';
+        }, 'test');
+        const from = cr.summary().team.id;
+        const asked = cr.requestTransfer().ok, sim = cr.simulateFixture().ok;
+        const offer = cr.offers().find((o) => o.teamId !== from && o.role === 'starter');
+        const ok = !!offer && cr.accept(offer.id).ok;
+        const t = cr.active().world.teams;
+        return { asked, sim, ok, moved: cr.summary().team.id !== from, starter: cr.summary().starter, status: cr.summary().status, offers: cr.offers().length,
+            seats: t.filter((x) => x.st.concat(x.bn).includes('az_you')).length, errors: cr.validate(cr.active()) };
+    });
+    assert.deepEqual(move, { asked: true, sim: true, ok: true, moved: true, starter: true, status: 'active', offers: 0, seats: 1, errors: [] });
+    assert.deepEqual(g.errors, []);
+});
