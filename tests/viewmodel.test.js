@@ -63,8 +63,14 @@ test('viewmodel: draw, recoil spring, reload choreography, inspect, shell casing
     });
 
     // Reload: the magazine drops out and comes back; ammo refills
-    await evaluate(() => { const w = game.weapons.rifle; w.ammo = 3; __vmRec.minY = Infinity; reload(); });
     const restY = await evaluate(() => game.weapons.rifle.magRestY !== undefined ? game.weapons.rifle.magRestY : game.weapons.rifle.magazine.position.y);
+    await evaluate(() => {
+        const w = game.weapons.rifle; w.ammo = 3; __vmRec.minY = Infinity; reload();
+        // The clip stepped through at fixed points as well: on a slow renderer a whole stage of the reload can fall
+        // between two frames (CI saw the drop only a quarter of the way down)
+        const m = w.model, c = vmAnim.clip;
+        for (let i = 1; i < 40; i++) { vmAnim.begin(m); vmAnim.end(m, c.start + c.dur * i / 40); }
+    });
     await page.waitForFunction(() => !game.reloading, null, { timeout: 15000, polling: 50 });
     const lowest = await evaluate(() => __vmRec.minY);
     assert.ok(lowest < restY - 0.2, `magazine drops out (lowest ${lowest.toFixed(2)})`);
