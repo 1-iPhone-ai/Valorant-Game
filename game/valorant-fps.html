@@ -6284,11 +6284,11 @@
         // V2.3: the Agent Identity namespace. Every V2.3 block attaches its module here (V23.core,
         // V23.parts, V23.stage, ...); hooks elsewhere call them as `V23.x && V23.x.fn(...)`. `var`, not
         // const, so a block can attach in any order (no TDZ). The contract is V23.CONTRACT (CORE block).
-        var V23 = {};
+        var V23 = {};   // V2.3: H1
         var V25 = {};   // V2.5.1: the tactical AI block (V25.ai); every hook outside it reads `V25.ai && ...`
         var V26 = {};   // V2.6.1: competitive ecosystem block (V26.competitive, V26.ui)
         var V27 = {};   // V2.7: unified animation, performance, audio & polish block
-        var V24 = {};   // V2.4: the World & Environment block (V24.world); every hook outside it reads `V24.world && ...`   // V2.3: H1
+        var V24 = {};   // V2.4: the World & Environment block (V24.world); every hook outside it reads `V24.world && ...`
         var V30 = {};   // V3.0 Ascension (CORE block near the end); hooks outside it read `V30.emit && ...`
         // V1.7 colour pipeline: the renderer outputs sRGB with ACES tone mapping,
         // so colours authored as sRGB hex are converted to linear exactly once, when
