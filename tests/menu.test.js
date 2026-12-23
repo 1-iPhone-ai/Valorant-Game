@@ -20,7 +20,9 @@ test('start screen: game paused under an orbiting camera; keyboard menus; agent 
         p: characterController.position.toArray(), cam: camera.position.toArray(),
         bots: enemyObjects.filter((e) => e.isActive).map((e) => e.mesh.position.x)
     }));
-    assert.deepEqual([start.open, start.kind, start.play, start.hud], [true, 'start', 'QUICK PLAY', 'hidden']);
+    // (V3.0 renamed PLAY to QUICK PLAY; the default build under test is older)
+    const label = await evaluate(() => typeof V30 !== 'undefined' ? 'QUICK PLAY' : 'PLAY');
+    assert.deepEqual([start.open, start.kind, start.play, start.hud], [true, 'start', label, 'hidden']);
     // Paused: holding W does nothing and the bots stand still; the camera orbits
     await evaluate(() => { game.keys.w = true; });
     await frames(20);
