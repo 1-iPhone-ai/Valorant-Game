@@ -19,6 +19,7 @@ tag checkpoint/graphics-v2.9.3       80c207c7de13e8e4abf99400ce5e08159d73844e "I
 tag checkpoint/pre-reorg-2026-12-21  6fd1cd719412747579cce7ef0be693715498aab4 Repository\ exactly\ as\ it\ was\ before\ the\ reorganization
 tag engine-v1.0.0                    c71bcab759cb676bee954f537c1ca15f85e37189 Engine\ baseline:\ V2.8.1\ game\,\ no\ custom\ engine\ code
 tag graphics-v1.0.0                  d3b96b63a01950c33a156a306e3a42f631fecf07 "Graphics baseline: build V2.9.3"
+tag graphics-v1.0.1                  f3960d9b71da2c17fc64f838587d8ba342b29eac "Graphics 1.0.1: V2.9.3 with the Ultra Realism first-effect hitch fixed"
 tag v1.5.0                           30416dfac46de9deb3c50771cd29a4d773d56c2d Valorant\ Game\ v1.5.0\ \(tag\ added\ 2026-12\ to\ an\ existing\ commit\)
 tag v1.7.0                           4e31a5d175049911e49e211a72588dbdfc1b5334 Valorant\ Game\ v1.7.0\ \(tag\ added\ 2026-12\ to\ an\ existing\ commit\)
 tag v1.8.1                           e4f62bec0b853d273c5a2b102d2c10aedbd2e4b8 Valorant\ Game\ v1.8.1\ \(tag\ added\ 2026-12\ to\ an\ existing\ commit\)
