@@ -81,3 +81,22 @@ test('an import that cannot be stored puts the player record and season back exa
     assert.deepEqual(r.after, r.before);
     assert.deepEqual(errors, []);
 });
+
+test('a save or backup taken while the game changes is written as it was when taken', async () => {
+    const { errors, evaluate } = await game();
+    for (const [fn, key] of [['saveEcosystem', 'main'], ['createLocalBackup', 'backup']]) {
+        const r = await evaluate(async ([fn, key]) => {
+            const c = V26.competitive, H = c.state().human;
+            Object.assign(H, { placed: true, step: 9, rr: 40 });
+            const writing = c[fn]();
+            H.rr = 55;   // the game moves on while IndexedDB is still opening
+            const res = await writing;
+            const rec = await __stored(key);
+            return { res, rr: rec.human.rr, check: c.validateSavePayload(rec) };
+        }, [fn, key]);
+        assert.ok(r.res.ok, `${fn}: ${r.res.reason}`);
+        assert.ok(r.check.ok, `${fn} wrote a record that fails its own checksum: ${r.check.reason}`);
+        assert.equal(r.rr, 40, `${fn} stores the state it checksummed`);
+    }
+    assert.deepEqual(errors, []);
+});

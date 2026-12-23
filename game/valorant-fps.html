@@ -88949,7 +88949,9 @@
                 const jsonStr = JSON.stringify(payload);
                 E.perf.lastSaveBytes = jsonStr.length;
                 try {
-                    await idbSet('main', payload);
+                    // A copy: the payload holds live objects and put() clones them only after IndexedDB has opened,
+                    // so a change in between would be stored under a checksum that no longer matches it
+                    await idbSet('main', JSON.parse(jsonStr));
                     E.storageBackend = 'indexeddb';
                     try {
                         localStorage.setItem(META_KEY, JSON.stringify({
@@ -89032,7 +89034,7 @@
                 const v = validateSavePayload(payload);
                 if (!v.ok) return { ok: false, reason: 'Cannot back up invalid state: ' + v.reason };
                 try {
-                    await idbSet('backup', payload);
+                    await idbSet('backup', JSON.parse(JSON.stringify(payload)));   // a copy, as in saveEcosystem
                     return { ok: true, backend: 'indexeddb', at: payload.savedAt, checksum: payload.checksum };
                 } catch (e) {
                     try { localStorage.setItem(BACKUP_KEY, JSON.stringify(payload)); return { ok: true, backend: 'localStorage', at: payload.savedAt, checksum: payload.checksum }; }
