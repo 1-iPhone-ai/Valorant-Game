@@ -62,9 +62,10 @@ export class Effects {
         this.flashes.push({ position: { ...position }, size: size * this.rng.range(0.85, 1.2), age: 0, life: 0.05, view });
     }
 
-    impact(point, normal, surface = 'concrete') {
+    /** `mark: false` leaves no bullet mark (on things that move). */
+    impact(point, normal, surface = 'concrete', { mark = true } = {}) {
         if (!this.enabled) return;
-        if (surface !== 'armor') {
+        if (mark && surface !== 'armor') {
             this.decals.push({ point: { ...point }, normal: { ...normal }, size: this.rng.range(0.035, 0.055), age: 0, life: 24 });
             if (this.decals.length > MAX_DECALS) this.decals.shift();
         }
@@ -88,6 +89,17 @@ export class Effects {
                 y: normal.y * this.rng.range(0.2, 0.7) + this.rng.range(0, 0.25),
                 z: normal.z * this.rng.range(0.2, 0.7) + this.rng.range(-0.15, 0.15),
             }, { life: this.rng.range(0.25, 0.55), size: 0.05, grow: 0.35, gravity: 0.2, additive: false, color: dust, alpha: 0.55 });
+        }
+    }
+
+    /** A puff of dust where something heavy lands or is knocked along. */
+    puff(point, surface = 'concrete', count = 8) {
+        if (!this.enabled) return;
+        const dust = SURFACE_DUST[surface] || SURFACE_DUST.concrete;
+        for (let i = 0; i < count; i++) {
+            const angle = this.rng.range(0, Math.PI * 2), speed = this.rng.range(0.4, 1.2);
+            this.particle(point, { x: Math.cos(angle) * speed, y: this.rng.range(0.1, 0.5), z: Math.sin(angle) * speed },
+                { life: this.rng.range(0.4, 0.8), size: 0.08, grow: 0.5, gravity: 0.3, additive: false, color: dust, alpha: 0.5 });
         }
     }
 

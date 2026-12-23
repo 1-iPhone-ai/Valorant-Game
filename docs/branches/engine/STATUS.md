@@ -5,7 +5,7 @@
 | Purpose | A custom rendering and game engine, long term replacing Three.js |
 | Current version | **engine-v1.0.0** baseline (tag not on GitHub). APEXIS work is unreleased |
 | Custom engine code | `apexis/`, on the work branch `work/engine/apexis`, **not yet merged into `engine`** |
-| What is playable | the Cover Fire drill, a separate offline HTML file ([how to build it](PROGRESS.md)); WebGL 2 by default, WebGPU by choice |
+| What is playable | Cover Fire and Night Yard, one separate offline HTML file ([how to build it](PROGRESS.md)); WebGL 2 by default, WebGPU by choice |
 | Game build | `game/valorant-fps.html`, V2.8.1, unchanged; still runs on Three.js r128 |
 | SHA-256 | `68f1383c0e22722279d4fb0e230ffbdfdd113810edd97290eea3b40227d5ef57` |
 | Baseline commit | `c71bcab759cb676bee954f537c1ca15f85e37189` (`engine-v1.0.0`) |

@@ -9,10 +9,10 @@ Nothing has been migrated yet. The reference game still runs entirely on Three.j
 | Movement | hand-written, units about 10× human scale, mantle, slide, abilities | walk, run, crouch, jump, stairs, ramps | own version; no mantle, slide or abilities |
 | Weapons | 18 guns, knife, ultimates, wall penetration | one rifle, no penetration | not migrated |
 | Hit zones | head, torso, legs boxes | head, chest, hips, limbs that follow the animation | own version |
-| Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour | not migrated |
-| Maps | several | one training court | not migrated |
+| Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour; patrolling sentries with sight and hearing | not migrated |
+| Maps | several | two original arenas | not migrated |
 | Rendering | Three.js r128, several pipelines and tiers | own renderer: WebGL 2 by default, WebGPU by choice; shadows on or off, resolution scale | own version |
-| Audio | synthesized, HRTF, reverb | synthesized, HRTF, occlusion, no reverb | own version |
+| Audio | synthesized, HRTF, reverb | synthesized, HRTF, occlusion, room echo | own version |
 | Controller | pad, rebinding, aim assist | pad, rebinding, aim assist, stale-input guards | own version |
 | Settings and saves | many keys, IndexedDB career | two versioned records | not migrated; keys do not collide |
 | Replay and shot inspector | none | yes | new |

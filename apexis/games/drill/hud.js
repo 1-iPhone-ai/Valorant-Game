@@ -43,6 +43,12 @@ export class Hud {
         const reload = make('reload', ammo);
         this.reloadBar = make('', reload, 'i');
         this.reload = reload;
+        const stealth = make('stealth');
+        this.stealthState = make('state', stealth, 'b');
+        const gem = make('light', stealth);
+        this.lightBar = make('', gem, 'i');
+        stealth.hidden = true;
+        this.stealth = stealth;
         this.prompt = make('prompt');
         this.banner = make('banner');
         this.toast = make('toast', doc.body); // outside the HUD, so notices also show over menus
@@ -72,7 +78,13 @@ export class Hud {
             this.reload.hidden = v < 0;
             this.reloadBar.style.width = `${Math.max(0, v)}%`;
         });
-        this.text('kills', this.kills, `Targets ${model.kills} / ${model.killsToWin}`);
+        this.text('kills', this.kills, `${model.targets || 'Targets'} ${model.kills} / ${model.killsToWin}`);
+        this.set('stealthOn', !!model.stealth, (v) => { this.stealth.hidden = !v; });
+        if (model.stealth) {
+            const words = { unseen: 'Unseen', noticed: 'Noticed', alert: 'Spotted' };
+            this.set('stealth', model.stealth.state, (v) => { this.stealth.dataset.state = v; this.stealthState.textContent = words[v]; });
+            this.set('light', Math.round(model.stealth.light * 20), (v) => { this.lightBar.style.width = `${v * 5}%`; });
+        }
         this.text('timer', this.timer, clock(model.timeLeft));
         this.set('urgent', model.timeLeft <= 15, (v) => this.timer.classList.toggle('low', v));
         this.text('score', this.score, `Score ${model.score}`);

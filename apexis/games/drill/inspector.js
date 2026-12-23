@@ -6,7 +6,7 @@ import { rayHumanoid, nearMiss } from '../../src/framework/humanoid.js';
 
 const deg = (radians) => `${(radians / DEG).toFixed(2)}°`;
 const metres = (m) => `${m.toFixed(1)} m`;
-const COLORS = { head: [1, 0.85, 0.2], body: [0.3, 1, 0.55], limb: [0.3, 0.8, 1], miss: [1, 0.35, 0.3], blocked: [1, 0.55, 0.15] };
+const COLORS = { head: [1, 0.85, 0.2], body: [0.3, 1, 0.55], limb: [0.3, 0.8, 1], miss: [1, 0.35, 0.3], blocked: [1, 0.55, 0.15], prop: [0.7, 0.7, 1] };
 
 /** Which zone, if any, a shot along (yaw, pitch) would have reached. */
 function zoneAlong(record, world, range, yaw, pitch) {
@@ -17,8 +17,8 @@ function zoneAlong(record, world, range, yaw, pitch) {
 }
 
 /** Why a shot that did not hit, missed: aim, recoil or spread. */
-export function explainMiss(record, { world, range, cameraFraction }) {
-    if (!record.parts || !record.parts.length) return 'The opponent was already down.';
+export function explainMiss(record, { world, range, cameraFraction, noun = 'opponent' }) {
+    if (!record.parts || !record.parts.length) return `The ${noun} was already down.`;
     // what was on screen: the camera shows part of the recoil, and down sights the dot shows the rest
     const ads = record.readiness.ads;
     const shown = lerp(cameraFraction, 1, smoothstep(0, 1, ads));
@@ -37,15 +37,15 @@ export function explainMiss(record, { world, range, cameraFraction }) {
     }
     // cover, only if the crosshair would have been on the figure without the world in the way
     if (crosshair.wall && rayHumanoid(record.parts, record.origin, crosshair.dir, range)) {
-        return `The crosshair was on ${crosshair.wall.collider.id}, in front of the opponent.`;
+        return `The crosshair was on ${crosshair.wall.collider.id}, in front of the ${noun}.`;
     }
     const near = nearMiss(record.parts, record.origin, crosshair.dir, range);
     if (near && near.gap < 3) return `The crosshair was ${Math.round(near.gap * 100)} cm from the ${near.zone === 'limb' ? 'limbs' : near.zone} when the shot left.`;
-    return 'The crosshair was not on the opponent.';
+    return `The crosshair was not on the ${noun}.`;
 }
 
 /** {title, verdict, rows: [[label, value]]} for one record. */
-export function describeShot(record, { world, config }) {
+export function describeShot(record, { world, config, noun = 'opponent' }) {
     const range = config.weapon.range;
     const cameraFraction = config.weapon.recoil.cameraFraction;
     const title = `Shot ${record.serial} · tick ${record.tick} · ${record.time.toFixed(2)} s`;
@@ -70,13 +70,16 @@ export function describeShot(record, { world, config }) {
     rows.push(['Recoil', `${deg(record.recoil.pitch)} up, ${deg(record.recoil.yaw)} left (spray ${record.spread.sprayIndex + 1})`]);
     rows.push(['Spread', `±${record.spread.degrees.toFixed(2)}° · sample u ${record.spread.u.toFixed(3)}, v ${record.spread.v.toFixed(3)}`]);
     const first = record.first;
-    rows.push(['First obstacle', first.kind === 'opponent' ? `opponent (${first.name}) at ${metres(first.distance)}`
-        : first.kind === 'world' ? `${first.name} (${first.material}) at ${metres(first.distance)}` : 'nothing within range']);
+    rows.push(['First obstacle', first.kind === 'opponent' ? `${noun} (${first.name}) at ${metres(first.distance)}`
+        : first.kind === 'world' ? `${first.name} (${first.material}) at ${metres(first.distance)}`
+            : first.kind === 'prop' ? `${first.name} (a drum) at ${metres(first.distance)}` : 'nothing within range']);
 
-    if (record.result === 'blocked') {
+    if (record.result === 'prop') {
+        verdict = `Hit ${record.first.name}, a loose drum, ${metres(record.first.distance)} out. It moved.`;
+    } else if (record.result === 'blocked') {
         verdict = `Blocked: ${record.blocked.by} stopped it ${metres(record.blocked.at)} out. Without that cover it would have hit the ${record.blocked.zone} at ${metres(record.blocked.targetAt)}.`;
     } else if (record.result === 'miss') {
-        verdict = `Miss. ${explainMiss(record, { world, range, cameraFraction })}`;
+        verdict = `Miss. ${explainMiss(record, { world, range, cameraFraction, noun })}`;
     } else {
         const zone = record.result === 'limb' ? 'limb' : record.result;
         verdict = `${record.result === 'head' ? 'Headshot' : 'Hit'}: ${zone}, ${record.damage} damage${record.killed ? ' — target down' : ''}.`;
@@ -90,6 +93,7 @@ export function drawShot(lines, record) {
     const color = COLORS[record.result] || COLORS.miss;
     lines.line(record.origin, record.point, color);
     lines.cross(record.point, 0.08, color);
+
     for (const part of record.parts || []) {
         if (!part.zone) continue;
         const hit = record.first.kind === 'opponent' && part.name === record.first.name;

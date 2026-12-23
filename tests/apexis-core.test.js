@@ -525,8 +525,8 @@ test('simulation modules never reach for the browser, the renderer or Three.js',
     walk(path.join(ROOT, 'apexis', 'src'));
     walk(path.join(ROOT, 'apexis', 'games'));
     const relative = (f) => path.relative(path.join(ROOT, 'apexis'), f).split(path.sep).join('/');
-    const simulation = files.filter((f) => /^(src\/(core|physics|ai|anim|framework)\/|games\/drill\/(sim|opponent|config|arena)\.js$)/.test(relative(f)));
-    assert.ok(simulation.length >= 18, `${simulation.length} simulation modules`);
+    const simulation = files.filter((f) => /^(src\/(core|physics|ai|anim|framework)\/|games\/drill\/(sim|opponent|config|arena)\.js$|games\/nightyard\/)/.test(relative(f)));
+    assert.ok(simulation.length >= 26, `${simulation.length} simulation modules`);
     for (const file of simulation) {
         const code = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
         assert.doesNotMatch(code, /from\s+'[^']*(render|platform|ui)\//, `${relative(file)} imports a presentation layer`);

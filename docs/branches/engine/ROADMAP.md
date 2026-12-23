@@ -9,7 +9,7 @@ Version numbers are proposed milestones. `engine-v1.0.0` is the recorded baselin
 | 1.3 | Original arena on WebGL 2: depth, camera, draw counts, context restoration | done |
 | 1.4 | Offline drill and acceptance test | done with simulated input; physical DualSense and real GPU checks are open |
 | 1.5 | WebGPU backend with WGSL behind the same interface; adapter failure, device loss, selection, WebGL 2 recovery | done, tested on a software adapter only; not yet run on a GPU |
-| 1.6 | More physics, animation, IK, navigation, perception, behaviour, particles, decals, audio; second scene | not started |
+| 1.6 | More physics, animation, IK, navigation, perception, behaviour, particles, decals, audio; second scene | done, tested in software only: Night Yard shows rigid drums, foot IK, head scanning, patrols, sight and hearing, scheduled thinking, dust, room echo and occlusion |
 | 1.7 | Profiling, worker jobs, hardware calibration with measured trade-offs | not started |
 | 1.8 | Asset pipeline and first Studio workflow with standalone export | not started |
 | 1.9 | Migrate eligible reference systems one at a time ([compatibility](COMPATIBILITY.md)) | not started |
@@ -18,6 +18,6 @@ Version numbers are proposed milestones. `engine-v1.0.0` is the recorded baselin
 
 ## Next
 
-1. Play the drill on real hardware with a DualSense and record what feels wrong, plus frame times ([benchmarks](BENCHMARKS.md)).
+1. Play both arenas on real hardware with a DualSense and record what feels wrong, plus frame times ([benchmarks](BENCHMARKS.md)).
 2. Record mouse and pad input traces on the reference game, to compare cadence, recoil and camera motion before any migration.
 3. Compare WebGL 2 and WebGPU frame times on real GPUs before choosing a default.

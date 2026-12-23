@@ -6,11 +6,14 @@ Method: [benchmarking](../../development/benchmarking.md).
 
 ## Workload size (not speed)
 
-These counts do not depend on hardware. Drill, start of a round, 1280×720, shadows on; WebGL 2 and WebGPU report the same:
+These counts do not depend on hardware. Start of a round, 1280×720, shadows on, WebGL 2; WebGPU reported the same for Cover Fire:
 
-| Draw calls | Triangles (all passes) | GPU buffers | Buffer memory | Texture memory | Build size |
+| Arena | Draw calls | Triangles (all passes) | GPU buffers | Buffer memory | Texture memory |
 |---|---|---|---|---|---|
-| 14 | 18,777 | 23 | 0.48 MB | 19.9 MB (albedo array and 2048² shadow map, estimated) | 387 KiB |
+| Cover Fire | 14 | 18,777 | 23 | 0.48 MB | 19.9 MB (albedo array and 2048² shadow map, estimated) |
+| Night Yard | 12 | 53,561 | 22 | 0.48 MB | 19.9 MB |
+
+The one build with both arenas is 451 KiB. A simulation tick of the Night Yard averaged under 0.2 ms in Node on the build machine (no rendering), which says nothing about other hardware.
 
 ## To record on real hardware
 

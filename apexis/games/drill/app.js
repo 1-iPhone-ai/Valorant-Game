@@ -20,16 +20,23 @@ import { createRenderer } from '../../src/render/renderer.js';
 import { preferred } from '../../src/render/device.js';
 import { Effects } from '../../src/render/effects.js';
 import { LineList } from '../../src/render/lines.js';
-import { DrillSim } from './sim.js';
 import { Hud } from './hud.js';
-import { Presentation, verticalFov } from './presentation.js';
+import { Presentation, verticalFov, drumParts } from './presentation.js';
 import { drawShot } from './inspector.js';
 import * as screens from './screens.js';
+import { SCENARIOS } from './scenarios.js';
+import { loadScene } from '../../src/framework/scene.js';
+import { MATERIALS } from '../../src/render/materials.js';
 
 const FINISH_DELAY = 1.8; // seconds of aftermath before the results
 const RESULTS_GUARD_MS = 800; // a jump or shot still being pressed as the drill ends does nothing
 const ZONE_COLORS = { head: [1, 0.85, 0.2], body: [0.3, 1, 0.55], limb: [0.3, 0.8, 1] };
 const RENDERER_NAMES = { webgl2: 'WebGL 2', webgpu: 'WebGPU' };
+
+const describeUnit = (u) => ({
+    phase: u.phase, health: u.health, alive: u.alive, x: u.body.x, y: u.body.y, z: u.body.z,
+    awareness: u.awareness ? u.awareness.level : null,
+});
 
 /** The player's storage, settings and any problem found reading them. */
 export function loadSettings(win) {
@@ -41,17 +48,31 @@ export function loadSettings(win) {
     return { storage, persistent, store, settings, problems: [loaded.problem, ...problems].filter(Boolean) };
 }
 
+/** The arena last played, or the one asked for. */
+export function lastScenario(win, asked) {
+    const { storage, persistent } = browserStorage(win);
+    const store = new JsonStore('apexis.drill.scenario', { storage, persistent });
+    const saved = store.load().value;
+    const id = asked || (saved && saved.version === 1 && saved.id);
+    return { store, scenario: SCENARIOS.find((s) => s.id === id) || SCENARIOS[0] };
+}
+
 export class App {
-    /** `renderer` draws on `canvas` through `device` (see createRenderer). */
-    constructor({ win, doc, canvas, device, renderer, scene, config, saved = loadSettings(win), attempts = [], options = {}, onFatal = () => {} }) {
-        Object.assign(this, { win, doc, canvas, device, renderer, scene, config, options, onFatal });
+    /**
+     * `renderer` draws on `canvas` through `device` (see createRenderer). `scenario` is one of
+     * SCENARIOS and `scene` its loaded scene.
+     */
+    constructor({ win, doc, canvas, device, renderer, scenario, scene, scenarioStore, saved = loadSettings(win), attempts = [], options = {}, onFatal = () => {} }) {
+        Object.assign(this, { win, doc, canvas, device, renderer, scenario, scene, config: scenario.config, scenarioStore, options, onFatal });
+        this.scenarios = SCENARIOS;
         this.scope = new Scope('drill');
         this.world = new CollisionWorld(scene.colliders);
         this.nav = new NavGrid(this.world);
 
         const { storage, persistent, store, settings, problems } = saved;
+        this.storage = { storage, persistent };
         this.settingsStore = store;
-        this.bestStore = new JsonStore('apexis.drill.best', { storage, persistent });
+        this.bestStore = new JsonStore(scenario.bestKey, this.storage);
         this.settings = settings;
         this.settingsProblems = problems;
         this.maps = bindingMaps(settings);
@@ -62,7 +83,7 @@ export class App {
         this.hudRoot = doc.getElementById('hud');
         this.hud = new Hud(doc, this.hudRoot);
         this.input = new InputPipeline(settings.look);
-        this.clock = new FixedClock({ hz: config.hz });
+        this.clock = new FixedClock({ hz: this.config.hz });
         this.assist = new AimAssist();
         this.lines = new LineList();
         this.toggled = new Set();
@@ -128,7 +149,7 @@ export class App {
         this.menu = new Menu({ doc, win, root: doc.getElementById('menu'), scope: this.scope, sound: () => this.audio.play('ui') });
         this.presentation = new Presentation({
             renderer: this.renderer, audio: this.audio, effects: this.effects, hud: this.hud,
-            world: this.world, config, gamepads: this.gamepads,
+            world: this.world, config: this.config, scenario, gamepads: this.gamepads,
         });
 
         watchLifecycle({ doc, win, scope: this.scope, onInterrupt: (reason) => this.interrupt(reason), onReturn: () => {} });
@@ -288,7 +309,27 @@ export class App {
     // ------------------------------------------------------------ drill flow
 
     createSim(seed) {
-        return new DrillSim({ scene: this.scene, world: this.world, nav: this.nav, config: this.config, seed });
+        return new this.scenario.Sim({ scene: this.scene, world: this.world, nav: this.nav, config: this.config, seed });
+    }
+
+    /** Changes the arena, from the title screen only: a drill never changes under its player. */
+    selectScenario(id) {
+        const scenario = this.scenarios.find((s) => s.id === id);
+        if (!scenario || scenario === this.scenario || this.state !== 'title' || this.switching) return;
+        const scene = loadScene(scenario.scene, MATERIALS);
+        Object.assign(this, { scenario, scene, config: scenario.config });
+        this.world = new CollisionWorld(scene.colliders);
+        this.nav = new NavGrid(this.world);
+        this.sim = null;
+        this.recorder = null;
+        this.replay = null;
+        this.best = undefined;
+        this.bestStore = new JsonStore(scenario.bestKey, this.storage);
+        this.clock = new FixedClock({ hz: this.config.hz });
+        this.renderer.setScene(scene);
+        this.presentation.use({ scenario, world: this.world, config: this.config });
+        if (this.scenarioStore) this.scenarioStore.save({ version: 1, id });
+        this.menu.open(screens.titleScreen(this));
     }
 
     nextSeed() {
@@ -325,7 +366,7 @@ export class App {
         this.setState('playing');
         this.audio.unlock();
         this.captureMouse(fromClick);
-        this.hud.showBanner('Take them down', 1.4);
+        this.hud.showBanner(this.scenario.start, 1.4);
     }
 
     pause(reason = '') {
@@ -606,18 +647,21 @@ export class App {
     updateAssist() {
         const s = this.settings.aimAssist;
         const sim = this.sim;
-        if (!s.enabled || this.deviceKind !== 'gamepad' || !sim.opponent.alive || sim.phase !== 'playing') {
+        const units = sim.units.filter((u) => u.alive);
+        if (!s.enabled || this.deviceKind !== 'gamepad' || !units.length || sim.phase !== 'playing') {
             this.input.assist = null;
             this.assist.reset();
             return;
         }
         const eye = sim.eye();
-        const part = (name) => sim.opponent.parts.find((p) => p.name === name);
-        const chest = part('chest'), head = part('head');
         const stick = this.input.stick;
+        const targets = units.flatMap((unit) => {
+            const part = (name) => unit.parts.find((p) => p.name === name);
+            const chest = part('chest'), head = part('head'), i = sim.units.indexOf(unit);
+            return [{ id: `chest${i}`, ...chest.c, radius: 0.3 }, { id: `head${i}`, ...head.c, radius: head.r }];
+        });
         this.input.assist = this.assist.update({
-            strength: s.strength, eye, yaw: this.input.yaw, pitch: this.input.pitch,
-            targets: [{ id: 'chest', ...chest.c, radius: 0.3 }, { id: 'head', ...head.c, radius: head.r }],
+            strength: s.strength, eye, yaw: this.input.yaw, pitch: this.input.pitch, targets,
             visible: (target) => this.world.lineOfSight(eye, target),
             steering: Math.hypot(stick.lx, stick.ly, stick.mx, stick.my) > 0.05,
         });
@@ -678,15 +722,16 @@ export class App {
         const view = state === 'playing' ? this.input.peekView(now)
             : state === 'replay' ? this.replayView() : { yaw: this.input.yaw, pitch: this.input.pitch };
         this.lines.clear();
-        let camera = null, opponentParts = null;
+        let camera = null, shotParts = null;
         if (state === 'inspector') {
             const record = this.inspected();
             drawShot(this.lines, record);
             if (this.inspectorView) camera = this.inspectorCamera(record);
             if (camera) camera.yaw += this.panelOffset(camera.fovY);
-            opponentParts = record.parts || null; // as it stood when the shot was fired
+            // everything as it stood when the shot was fired
+            if (record.parts) shotParts = [...record.parts, ...record.others, ...record.props.flatMap((p) => drumParts(p))];
         } else if (this.showHitboxes) {
-            for (const part of sim.opponent.parts) if (part.zone) this.lines.part(part, ZONE_COLORS[part.zone]);
+            for (const unit of sim.units) for (const part of unit.parts) if (part.zone) this.lines.part(part, ZONE_COLORS[part.zone]);
             const last = sim.shotLog[sim.shotLog.length - 1];
             if (last && last.origin && sim.time - last.time < 1.5) this.lines.line(last.origin, last.point, [1, 1, 1]);
         }
@@ -701,7 +746,7 @@ export class App {
             prompt: this.prompt(),
             lines: this.lines,
             camera,
-            opponentParts,
+            shotParts,
             showViewmodel: state !== 'inspector',
         });
         this.markSubmitted(sim);
@@ -793,6 +838,7 @@ export class App {
         const last = sim && sim.shotLog[sim.shotLog.length - 1];
         return {
             state: this.state,
+            scenario: this.scenario.id,
             menu: this.menu.screen ? this.menu.screen.id : null,
             device: this.deviceKind,
             frames: this.frames,
@@ -807,7 +853,10 @@ export class App {
                 seed: sim.seed, tick: sim.tick, time: sim.time, phase: sim.phase, health: sim.health, score: sim.score, timeLeft: sim.timeLeft,
                 player: { x: sim.player.x, y: sim.player.y, z: sim.player.z, grounded: sim.player.grounded, crouch: sim.player.crouch },
                 weapon: { ammo: sim.weapon.ammo, adsT: sim.weapon.adsT, reloading: !!sim.weapon.reload, shots: sim.weapon.shots },
-                opponent: { phase: sim.opponent.phase, health: sim.opponent.health, x: sim.opponent.body.x, y: sim.opponent.body.y, z: sim.opponent.body.z },
+                opponent: sim.opponent && describeUnit(sim.opponent),
+                units: sim.units.map(describeUnit),
+                props: sim.props ? sim.props.bodies.map((b) => ({ id: b.id, x: b.x, y: b.y, z: b.z })) : [],
+                visibility: sim.visibility,
                 stats: { ...sim.stats },
                 shotCount: sim.shotSerial,
                 lastShot: last ? {

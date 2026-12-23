@@ -1,5 +1,5 @@
 // Turns simulation state and events into what the player sees and hears: the camera, the posed
-// opponent, the weapon in hand, effects, sound, rumble and the HUD. Reads the simulation only.
+// units and props, the weapon in hand, effects, sound, rumble and the HUD. Reads the simulation only.
 
 import { vec3, lerp, clamp, smoothstep, directionFromAngles, wrapAngle, DEG, mat4, mat4Compose, mat4TransformPoint, quat, quatFromYawPitchRoll, quatSlerp } from '../../src/core/math.js';
 import { spreadDegrees } from '../../src/framework/weapon.js';
@@ -14,6 +14,16 @@ export function verticalFov(horizontalAt16By9) {
 
 const lerpVec = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) });
 
+/** A steel drum standing at {x, y, z}. */
+export function drumParts({ x, y, z }) {
+    const ring = (dy) => ({ shape: 'cylinder', material: 'metal-dark', c: { x, y: y + dy, z }, r: 0.372, h: 0.05 });
+    return [
+        { shape: 'cylinder', material: 'container-orange', c: { x, y: y + 0.45, z }, r: 0.355, h: 0.9 },
+        ring(0.03), ring(0.46), ring(0.885),
+        { shape: 'disc', material: 'metal', c: { x, y: y + 0.9, z }, r: 0.35, h: 0.025 },
+    ];
+}
+
 function blendParts(previous, current, alpha) {
     if (!previous || previous.length !== current.length) return current;
     return current.map((part, i) => {
@@ -25,14 +35,20 @@ function blendParts(previous, current, alpha) {
 }
 
 export class Presentation {
-    constructor({ renderer, audio, effects, hud, world, config, gamepads }) {
+    constructor({ renderer, audio, effects, hud, world, config, scenario, gamepads }) {
         this.renderer = renderer;
         this.audio = audio;
         this.effects = effects;
         this.hud = hud;
+        this.gamepads = gamepads;
+        this.use({ scenario, world, config });
+    }
+
+    /** The arena being shown. */
+    use({ scenario, world, config }) {
+        this.scenario = scenario;
         this.world = world;
         this.config = config;
-        this.gamepads = gamepads;
         this.reset(null);
     }
 
@@ -55,8 +71,24 @@ export class Presentation {
         return {
             x: p.x, y: p.y, z: p.z, eye: p.eyeHeight,
             recoilYaw: w.recoilYaw * f, recoilPitch: w.recoilPitch * f, adsT: w.adsT,
-            parts: sim.opponent.parts, oppX: sim.opponent.body.x, oppZ: sim.opponent.body.z,
+            units: sim.units.map((u) => ({ parts: u.parts, x: u.body.x, z: u.body.z })),
+            props: sim.props ? sim.props.bodies.map((b) => ({ x: b.x, y: b.y, z: b.z })) : [],
         };
+    }
+
+    /** The units and props between two ticks. */
+    movingParts(prev, cur, alpha) {
+        const parts = [];
+        cur.units.forEach((u, i) => {
+            const before = prev.units[i];
+            const jumped = !before || Math.hypot(u.x - before.x, u.z - before.z) > TELEPORT;
+            parts.push(...blendParts(jumped ? null : before.parts, u.parts, alpha));
+        });
+        cur.props.forEach((p, i) => {
+            const before = prev.props[i] || p;
+            parts.push(...drumParts(Math.hypot(p.x - before.x, p.z - before.z) > TELEPORT ? p : lerpVec(before, p, alpha)));
+        });
+        return parts;
     }
 
     /** Call after every sim.step. */
@@ -78,7 +110,8 @@ export class Presentation {
                 break;
             }
             case 'impact':
-                effects.impact(event.point, event.normal, surfaceOf(event.material));
+                // no bullet mark on a prop: it would hang in the air once the prop moves
+                effects.impact(event.point, event.normal, surfaceOf(event.material), { mark: !event.prop });
                 audio.play('impact', { position: event.point, surface: surfaceOf(event.material), occluded: occluded(event.point) });
                 break;
             case 'hit': {
@@ -89,17 +122,28 @@ export class Presentation {
                 audio.play(event.zone === 'head' ? 'head' : 'hit');
                 break;
             }
-            case 'kill':
-                hud.showBanner(event.head ? 'Headshot: target down' : 'Target down');
+            case 'kill': {
+                const noun = this.scenario.noun === 'sentry' ? 'sentry' : 'target';
+                hud.showBanner(event.head ? `Headshot: ${noun} down` : `${noun[0].toUpperCase()}${noun.slice(1)} down`);
                 audio.play('kill');
                 break;
+            }
             case 'oppShot': {
                 effects.tracer(event.from, event.to, [1, 0.5, 0.3]);
                 effects.muzzle(event.from, 0.14);
-                if (!event.hit && event.surface && event.normal) effects.impact(event.to, event.normal, surfaceOf(event.surface));
+                if (!event.hit && event.surface && event.normal) effects.impact(event.to, event.normal, surfaceOf(event.surface), { mark: !event.prop });
                 audio.play('enemyShot', { position: event.from, occluded: occluded(event.from) });
+                this.flash = { position: [event.from.x, event.from.y, event.from.z], color: [1, 0.55, 0.25], intensity: 3, radius: 6, until: this.time + 0.05 };
                 break;
             }
+            case 'shout':
+                audio.play('shout', { position: event, occluded: occluded(event), gain: 1.3 });
+                hud.showToast('Spotted', 1.4);
+                break;
+            case 'thud':
+                audio.play('thud', { position: event, occluded: occluded(event), gain: clamp(event.speed / 5, 0.3, 1) });
+                this.effects.puff({ x: event.x, y: event.y - 0.35, z: event.z }, 'concrete', Math.min(12, 3 + Math.round(event.speed * 2)));
+                break;
             case 'oppStep':
                 audio.play('step', { position: event, occluded: occluded(vec3(event.x, event.y + 1, event.z)), surface: 'metal', gain: 1.4 });
                 break;
@@ -129,7 +173,7 @@ export class Presentation {
                 break;
             case 'finish':
                 audio.play(event.result === 'won' ? 'win' : 'lose');
-                hud.showBanner(event.result === 'won' ? 'Drill complete' : 'Drill failed', 2.5);
+                hud.showBanner(event.result === 'won' ? this.scenario.won : this.scenario.lost, 2.5);
                 break;
             default:
                 break;
@@ -139,10 +183,11 @@ export class Presentation {
     /**
      * Draws one frame. options: {view: {yaw, pitch}, alpha, dt (0 freezes the world), hudDt, time,
      * fov (vertical, hip),
-     * prompt, lines, camera (override), opponentParts (override), showViewmodel}
+     * prompt, lines, camera (override), shotParts (override for everything that moves), showViewmodel}
      */
     frame(sim, options) {
-        const { view, alpha, dt, hudDt = dt, time, fov, prompt = '', lines = null, showViewmodel = true, opponentParts = null } = options;
+        const { view, alpha, dt, hudDt = dt, time, fov, prompt = '', lines = null, showViewmodel = true, shotParts = null } = options;
+        this.time = time;
         const config = this.config;
         const cur = this.current || this.snapshot(sim);
         const prev = this.previous || cur;
@@ -171,6 +216,7 @@ export class Presentation {
         this.effects.update(dt);
         const events = this.pending.splice(0);
         for (const event of events) this.handle(event, sim, listener);
+        if (this.audio.setRoom) this.audio.setRoom(roomAt(this.scenario.config.rooms, listener));
 
         // weapon in hand
         const speed = sim.player.horizontalSpeed;
@@ -191,8 +237,7 @@ export class Presentation {
         this.playerShot = null;
 
         const flash = this.flash && this.flash.until > time ? this.flash : null;
-        const parts = opponentParts
-            || blendParts(Math.hypot(cur.oppX - prev.oppX, cur.oppZ - prev.oppZ) > TELEPORT ? null : prev.parts, cur.parts, alpha);
+        const parts = shotParts || this.movingParts(prev, cur, alpha);
         this.renderer.render({ camera, time, parts, viewParts, effects: this.effects, lines, flash, viewFovY: VIEW_FOV_Y });
         this.updateHud(sim, camera, adsT, prompt, hudDt);
     }
@@ -218,11 +263,31 @@ export class Presentation {
             health: sim.health, maxHealth: this.config.player.health,
             ammo: w.ammo, magazine: def.magazine, weaponName: def.name,
             reload: w.reload ? w.reload.elapsed / w.reload.duration : null,
-            kills: sim.stats.kills, killsToWin: this.config.rules.killsToWin,
+            kills: sim.stats.kills, killsToWin: this.config.rules.killsToWin, targets: this.scenario.targets,
+            stealth: this.scenario.stealth ? stealthOf(sim) : null,
             timeLeft: sim.timeLeft, score: sim.score, ads: adsT,
             crosshairGap: Math.max(3, gap + 3), prompt, viewYaw: camera.yaw,
         }, dt);
     }
+}
+
+/** How exposed the player is: how lit, and the worst any sentry knows. */
+export function stealthOf(sim) {
+    let level = 0, alert = false;
+    for (const unit of sim.units) {
+        if (!unit.alive || !unit.awareness) continue;
+        level = Math.max(level, unit.awareness.level);
+        alert = alert || unit.awareness.alert;
+    }
+    return { light: sim.visibility, state: alert ? 'alert' : level >= 0.35 ? 'noticed' : 'unseen' };
+}
+
+/** How much a listener's room echoes: 0 in the open. `rooms`: [{min, max, echo}]. */
+export function roomAt(rooms, p) {
+    for (const room of rooms || []) {
+        if (p.x >= room.min[0] && p.x <= room.max[0] && p.y >= room.min[1] && p.y <= room.max[1] && p.z >= room.min[2] && p.z <= room.max[2]) return room.echo;
+    }
+    return 0;
 }
 
 /** Sound and dust category of a material name. */

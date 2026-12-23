@@ -1,6 +1,6 @@
 # Engine branch: changelog
 
-## Unreleased: APEXIS first playable drill and WebGPU backend (milestones 1.1–1.5)
+## Unreleased: APEXIS drill, WebGPU backend and Night Yard (milestones 1.1–1.6)
 
 The reference game is unchanged.
 
@@ -29,6 +29,14 @@ Fixed after a review of the two backends:
 - Stronger tests: each drawn element is compared between the backends, the picture is compared after a rebuild, and real device loss and renderer selection are covered. Three deliberately broken builds now fail.
 
 A test compares a recorded controller trace (tap, sustained fire, bursts, rapid aiming, interrupted reload, stick aiming) across 30, 60, 144, 240 and irregular frame rates.
+
+Night Yard and world systems (milestone 1.6):
+
+- A second original arena, Night Yard, chosen on the title screen or with `#arena=night`: take down three sentries within four minutes.
+- Sentries patrol, look around with their heads, see in a cone that reaches further into light, hear shots, steps and knocked drums, call each other and fight. Low and still in the dark keeps them unaware; the HUD shows how lit you are and whether you are noticed.
+- Drums slide when shot or bumped, stop bullets and sight, and raise dust and noise when they land. Feet find steps and edges with two-bone IK, enclosed rooms echo, and each arena keeps its own best score.
+- Engine: senses and awareness (`ai/perception`), a budgeted scheduler (`ai/scheduler`), upright rigid bodies (`physics/rigid`), and a shared combat simulation and unit body (`framework/combat`, `framework/unit`) used by both arenas. Cover Fire plays as before.
+- Tests: `apexis-world.test.js`, `apexis-night.test.js`, `apexis-night-play.test.js`.
 
 Fixed after a review of the drill, before release:
 

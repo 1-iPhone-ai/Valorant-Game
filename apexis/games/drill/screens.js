@@ -30,13 +30,15 @@ const note = (text) => ({ kind: 'note', text });
 const percent = (v) => `${Math.round(v * 100)}%`;
 
 export function titleScreen(app) {
+    const arena = app.scenario;
     return {
         id: 'title',
-        kicker: 'APEXIS engine · original training arena',
-        title: 'Cover Fire',
-        subtitle: `Take down ${app.config.rules.killsToWin} sparring units within ${app.config.rules.duration / 60} minutes before they take you down.`,
+        kicker: `APEXIS engine · ${arena.kicker}`,
+        title: arena.title,
+        subtitle: arena.subtitle(app.config),
         items: [
-            button('Start drill', () => app.startDrill({ fromClick: true }), { primary: true }),
+            { kind: 'choice', label: 'Arena', get: () => app.scenario.id, set: (v) => app.selectScenario(v), options: app.scenarios.map((s) => [s.id, s.title]) },
+            button(`Start ${arena.mode}`, () => app.startDrill({ fromClick: true }), { primary: true }),
             button('Settings', () => app.showSettings('title')),
             button('Controls', () => app.showControls('title')),
             note(() => app.statusText()),
@@ -49,11 +51,11 @@ export function pauseScreen(app, reason) {
     return {
         id: 'pause',
         kicker: reason ? `Paused: ${reason}` : 'Paused',
-        title: 'Cover Fire',
+        title: app.scenario.title,
         items: [
             note(() => (app.device.lost ? 'Waiting for the graphics device…' : '')),
             button('Resume', () => app.resume(true), { primary: true }),
-            button('Restart drill', () => app.startDrill({ fromClick: true })),
+            button(`Restart ${app.scenario.mode}`, () => app.startDrill({ fromClick: true })),
             button('Shot inspector', () => app.showInspector('pause'), { disabled: !app.hasShots() }),
             button('Settings', () => app.showSettings('pause')),
             button('Controls', () => app.showControls('pause')),
@@ -66,7 +68,7 @@ export function pauseScreen(app, reason) {
 
 export function resultsScreen(app, sim, extra) {
     const s = sim.stats;
-    const title = sim.phase === 'won' ? 'Drill complete' : sim.health <= 0 ? 'You were taken down' : 'Time ran out';
+    const title = sim.phase === 'won' ? app.scenario.won : sim.health <= 0 ? 'You were taken down' : 'Time ran out';
     return {
         id: 'results',
         guardMs: extra.guardMs,
@@ -75,7 +77,8 @@ export function resultsScreen(app, sim, extra) {
         items: [
             { kind: 'table', rows: () => [
                 ['Score', sim.score], ['Best score', extra.best ?? '—'],
-                ['Targets', `${s.kills} / ${app.config.rules.killsToWin}`], ['Accuracy', `${percent(sim.accuracy())} (${s.hits}/${s.shots})`],
+                [app.scenario.targets, `${s.kills} / ${app.config.rules.killsToWin}`], ['Accuracy', `${percent(sim.accuracy())} (${s.hits}/${s.shots})`],
+                ...(app.scenario.stealth ? [['Ever spotted', sim.seenAlert ? 'Yes' : 'No']] : []),
                 ['Headshots', s.headshots], ['Damage taken', s.damageTaken],
                 ['Time used', `${(app.config.rules.duration - sim.timeLeft).toFixed(1)} s`], ['Seed', sim.seed],
             ] },
@@ -189,7 +192,7 @@ export function controlsScreen(app, returnTo) {
 
 export function inspectorScreen(app, returnTo) {
     const record = () => app.inspected();
-    const description = () => describeShot(record(), { world: app.world, config: app.config });
+    const description = () => describeShot(record(), { world: app.world, config: app.config, noun: app.scenario.noun });
     return {
         id: 'inspector',
         className: 'side',

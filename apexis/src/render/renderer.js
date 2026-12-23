@@ -72,8 +72,6 @@ export class Renderer {
     /** `scene` is loaded scene data (framework/scene.js). */
     constructor(device, { scene, shadowSize = 2048, textureSize = 256, shadows = true } = {}) {
         this.device = device;
-        this.environment = scene.environment;
-        this.lights = scene.lights.slice(0, MAX_LIGHTS - 1); // the last slot is for muzzle flashes
         this.shadows = shadows;
         this.shadowSize = shadowSize;
         this.width = 1;
@@ -88,10 +86,7 @@ export class Renderer {
             sphere: this.createMesh('sphere', sphereMesh()),
             cylinder: this.createMesh('cylinder', cylinderMesh()),
         };
-        this.staticBatches = [
-            this.createStaticBatch('box', scene.boxes),
-            this.createStaticBatch('wedge', scene.ramps),
-        ].filter(Boolean);
+        this.staticBatches = [];
         this.actors = new PartBatch(this, 256, 'actors');
         this.view = new PartBatch(this, 96, 'viewmodel');
 
@@ -110,12 +105,25 @@ export class Renderer {
         const layers = buildTextureLayers(textureSize);
         this.albedo = device.createTexture({ label: 'albedo', ...layers });
         this.shadowMap = device.createShadowMap({ label: 'sun-shadow', size: shadowSize });
-        this.fitShadow(scene.colliders);
-        this.shadowUniforms = device.createBuffer({ label: 'shadow', usage: 'uniform', data: this.lightViewProjection });
+        this.setScene(scene);
 
         this.createPipelines();
         this.camera = createCameraMatrices();
         this.viewCamera = createCameraMatrices();
+    }
+
+    /** Changes what is drawn around the actors: geometry, lights, sky and the sun's shadow. */
+    setScene(scene) {
+        this.environment = scene.environment;
+        this.lights = scene.lights.slice(0, MAX_LIGHTS - 1); // the last slot is for muzzle flashes
+        for (const batch of this.staticBatches) batch.buffer.destroy();
+        this.staticBatches = [
+            this.createStaticBatch('box', scene.boxes),
+            this.createStaticBatch('wedge', scene.ramps),
+        ].filter(Boolean);
+        this.fitShadow(scene.colliders);
+        if (this.shadowUniforms) this.shadowUniforms.write(this.lightViewProjection);
+        else this.shadowUniforms = this.device.createBuffer({ label: 'shadow', usage: 'uniform', data: this.lightViewProjection });
     }
 
     createPipelines() {
@@ -372,7 +380,11 @@ class PartBatch {
 
     add(part, parent) {
         const material = this.materials.get(part.material) || this.materials.get('armor');
-        if (part.shape === 'box') {
+        if (part.shape === 'cylinder') { // upright, open: {c, r, h}
+            this.push(this.cylinder, part.c, null, part.r, part.h, part.r, material, parent);
+        } else if (part.shape === 'disc') { // a lid: a flattened sphere {c, r, h}
+            this.push(this.sphere, part.c, null, part.r, part.h, part.r, material, parent);
+        } else if (part.shape === 'box') {
             const h = part.half;
             this.push(this.box, part.c, part.q, h.x * 2, h.y * 2, h.z * 2, material, parent);
         } else if (part.shape === 'sphere') {

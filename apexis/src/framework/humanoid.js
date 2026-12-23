@@ -15,7 +15,9 @@ const AXIS_X = { x: 1, y: 0, z: 0 }, AXIS_Y = { x: 0, y: 1, z: 0 }, AXIS_Z = { x
 
 /**
  * pose: {x, y, z, yaw, aimPitch, crouch (0..1), walkPhase, walkBlend (0..1),
- *        strafe (-1..1), flinch (0..1), death (0..1), deathTilt (-1..1)}
+ *        strafe (-1..1), flinch (0..1), death (0..1), deathTilt (-1..1),
+ *        lookYaw (how far the head is turned from the body),
+ *        groundAt (x, z) => surface height or null: the feet stand on it (stairs, ramps, edges)}
  */
 export function humanoidParts(pose) {
     const crouch = clamp(pose.crouch || 0, 0, 1);
@@ -24,8 +26,20 @@ export function humanoidParts(pose) {
     const walk = clamp(pose.walkBlend || 0, 0, 1) * (1 - death);
     const phase = pose.walkPhase || 0;
     const pitch = clamp(pose.aimPitch || 0, -0.7, 0.7) * (1 - death);
+    const look = clamp(pose.lookYaw || 0, -1.2, 1.2) * (1 - death);
 
-    const hipY = lerp(0.96, 0.6, crouch) + walk * 0.025 * Math.cos(phase * 2);
+    // where the feet go (swinging along the direction of travel) and the ground under each
+    const strafe = clamp(pose.strafe || 0, -1, 1);
+    const stride = 0.34 * walk;
+    const feet = [1, -1].map((side) => {
+        const swing = Math.sin(phase + (side > 0 ? 0 : Math.PI));
+        const lift = Math.max(0, Math.cos(phase + (side > 0 ? 0 : Math.PI))) * 0.16 * walk;
+        const x = 0.14 * side + swing * stride * strafe;
+        const z = -swing * stride * (1 - Math.abs(strafe)) + side * 0.05 + (crouch > 0.5 && side < 0 ? 0.22 : 0);
+        return { side, x, z, lift, ground: footing(pose, x, z) * (1 - death) };
+    });
+    // the hips sink as far as the lower foot needs to reach
+    const hipY = lerp(0.96, 0.6, crouch) + walk * 0.025 * Math.cos(phase * 2) + Math.min(0, feet[0].ground, feet[1].ground);
     const lean = lerp(0.06, 0.38, crouch) + flinch * -0.18;
     const parts = [];
 
@@ -56,8 +70,10 @@ export function humanoidParts(pose) {
     const headC = upper(0, hipY + 0.73, -0.01);
     parts.push({ name: 'neck', zone: 'body', material: 'armor', shape: 'capsule', a: upper(0, hipY + 0.55, 0), b: upper(0, hipY + 0.66, 0), r: 0.055 });
     parts.push({ name: 'head', zone: 'head', material: 'armor', shape: 'sphere', c: headC, r: 0.135 });
-    const headQ = quatMultiply(quat(), torsoQ, quatFromAxisAngle(quat(), AXIS_X, pitch));
-    parts.push({ name: 'visor', zone: 'head', material: 'visor', shape: 'box', c: at(headC.x, headC.y + 0.01, headC.z - 0.115), half: at(0.1, 0.028, 0.03), q: headQ });
+    // the head turns on the neck, and the visor with it
+    const headQ = quatMultiply(quat(), quatFromAxisAngle(quat(), AXIS_Y, look),
+        quatMultiply(quat(), torsoQ, quatFromAxisAngle(quat(), AXIS_X, pitch)));
+    parts.push({ name: 'visor', zone: 'head', material: 'visor', shape: 'box', c: at(headC.x - 0.115 * Math.sin(look), headC.y + 0.01, headC.z - 0.115 * Math.cos(look)), half: at(0.1, 0.028, 0.03), q: headQ });
 
     // --- weapon held in front of the chest
     const gunC = aimed(0.09, hipY + 0.39, -0.36);
@@ -78,16 +94,10 @@ export function humanoidParts(pose) {
         parts.push({ name: side > 0 ? 'forearmR' : 'forearmL', zone: 'limb', material: 'armor-light', shape: 'capsule', a: elbow, b: wrist, r: 0.05 });
     }
 
-    // --- legs: feet swing along the direction of travel, knees solved by IK
-    const strafe = clamp(pose.strafe || 0, -1, 1);
-    const stride = 0.34 * walk;
-    for (const side of [1, -1]) {
-        const swing = Math.sin(phase + (side > 0 ? 0 : Math.PI));
-        const lift = Math.max(0, Math.cos(phase + (side > 0 ? 0 : Math.PI))) * 0.16 * walk;
-        const footX = 0.14 * side + swing * stride * strafe;
-        const footZ = -swing * stride * (1 - Math.abs(strafe)) + side * 0.05 + (crouch > 0.5 && side < 0 ? 0.22 : 0);
+    // --- legs: knees solved by IK to reach the feet
+    for (const { side, x, z, lift, ground } of feet) {
         const hip = at(0.1 * side, hipY - 0.02, 0);
-        const foot = at(footX, 0.09 + lift, footZ);
+        const foot = at(x, 0.09 + lift + ground, z);
         const { joint: knee, end: ankle } = solveTwoBone(hip, foot, 0.45, 0.45, at(0.1 * side, 0, -1));
         parts.push({ name: side > 0 ? 'thighR' : 'thighL', zone: 'limb', material: 'armor', shape: 'capsule', a: hip, b: knee, r: 0.082 });
         parts.push({ name: side > 0 ? 'shinR' : 'shinL', zone: 'limb', material: 'armor-light', shape: 'capsule', a: knee, b: ankle, r: 0.065 });
@@ -95,6 +105,16 @@ export function humanoidParts(pose) {
     }
 
     return toWorld(parts, pose, death);
+}
+
+const FOOT_REACH = 0.4;
+
+/** Height of the ground under a foot at local (x, z), above or below where the body stands. */
+function footing(pose, x, z) {
+    if (!pose.groundAt) return 0;
+    const c = Math.cos(pose.yaw || 0), s = Math.sin(pose.yaw || 0);
+    const y = pose.groundAt(pose.x + x * c + z * s, pose.z - x * s + z * c);
+    return y === null ? 0 : clamp(y - pose.y, -FOOT_REACH, FOOT_REACH);
 }
 
 /** Applies the death fall (about the feet), then yaw and position. */

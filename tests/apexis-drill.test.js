@@ -691,6 +691,8 @@ test('damaged settings are reported and kept, changed settings survive a browser
             assert.equal(await page.evaluate(() => window.apexisTest.settings.look.mouseSensX), 1.1);
             assert.match(await page.evaluate(() => localStorage.getItem('apexis.drill.settings')), /"mouseSensX":1\.1/, 'saved at once');
             assert.deepEqual(first.errors, []);
+            // leaving the page stops the rendering and has the browser write storage out
+            await page.goto('about:blank');
             await waitForDisk(profile, '"mouseSensX":1.1');
         } finally {
             await first.close();

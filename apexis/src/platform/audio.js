@@ -13,6 +13,7 @@ export class AudioEngine {
         this.live = 0; // sources currently playing
         this.played = 0;
         this.seed = 12345;
+        this.room = 0; // how much the listener's surroundings echo, 0..1
     }
 
     get available() { return !!this.Context && !this.error; }
@@ -48,6 +49,28 @@ export class AudioEngine {
             x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
             data[i] = (x / 4294967296) * 2 - 1;
         }
+        // a short echo for indoor spaces: a synthesised decaying response, fed by a send
+        if (ctx.createConvolver) {
+            const length = Math.floor(ctx.sampleRate * 0.7);
+            const response = ctx.createBuffer(2, length, ctx.sampleRate);
+            for (let c = 0; c < 2; c++) {
+                const side = response.getChannelData(c);
+                for (let i = 0; i < length; i++) side[i] = data[(i + c * 7919) % data.length] * Math.pow(1 - i / length, 2.6);
+            }
+            const convolver = ctx.createConvolver();
+            convolver.buffer = response;
+            this.send = ctx.createGain();
+            this.send.gain.value = this.room;
+            this.send.connect(convolver);
+            convolver.connect(this.master);
+        }
+    }
+
+    /** How much sounds echo where the listener is (0 in the open, about 0.5 in a small room). */
+    setRoom(level) {
+        if (level === this.room) return;
+        this.room = level;
+        if (this.send) this.send.gain.setTargetAtTime(level, this.ctx.currentTime, 0.08);
     }
 
     setVolume(volume) {
@@ -95,6 +118,7 @@ export class AudioEngine {
             tail = panner;
         }
         tail.connect(this.master);
+        if (this.send) tail.connect(this.send);
         return volume;
     }
 
@@ -153,6 +177,7 @@ export class AudioEngine {
     destroy() {
         if (this.ctx && this.ctx.state !== 'closed') this.ctx.close().catch(() => {});
         this.ctx = null;
+        this.send = null;
     }
 }
 
@@ -196,4 +221,12 @@ const SOUNDS = {
     win: (a, out) => [523, 659, 784, 1047].forEach((f, i) => a.tone(out, { at: i * 0.11, duration: 0.28, frequency: f, type: 'triangle', gain: 0.22 })),
     lose: (a, out) => [392, 330, 262].forEach((f, i) => a.tone(out, { at: i * 0.16, duration: 0.34, frequency: f, type: 'triangle', gain: 0.22 })),
     ui: (a, out) => a.tone(out, { duration: 0.035, frequency: 880, gain: 0.06 }),
+    shout: (a, out) => {
+        a.tone(out, { duration: 0.14, frequency: 420, to: 560, type: 'sawtooth', gain: 0.22 });
+        a.tone(out, { at: 0.17, duration: 0.2, frequency: 520, to: 330, type: 'sawtooth', gain: 0.22 });
+    },
+    thud: (a, out) => {
+        a.tone(out, { duration: 0.18, frequency: 180, to: 90, type: 'triangle', gain: 0.5 });
+        a.noiseBurst(out, { duration: 0.09, type: 'bandpass', frequency: 700, q: 1.2, gain: 0.6 });
+    },
 };
