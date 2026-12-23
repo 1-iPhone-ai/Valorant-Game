@@ -97269,7 +97269,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         while (!S.cancelled) {
                             await nextFrame();
                             const el = performance.now() - t0;
-                            if (el >= M.gpuMs && (!(withTimer || r.gpuN > 0) || r.gpuN >= M.gpuMin || el >= M.gpuMs * 3)) break;   // samples arriving: wait for gpuMin (bounded)
+                            // at least 6 frames (3 of result lag, 3 samples), so one long stall at the start cannot end the step empty
+                            if (el >= M.gpuMs && r.n >= 6 && (!(withTimer || r.gpuN > 0) || r.gpuN >= M.gpuMin || el >= M.gpuMs * 3)) break;   // samples arriving: wait for gpuMin (bounded)
                             if (r.n >= 3 && el > 250) { const d0 = dist(r.iv, r.n); if (d0.median > GUARD_MS) { guard = true; break; } }
                         }
                         S.collecting = false;

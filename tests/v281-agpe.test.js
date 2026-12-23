@@ -238,7 +238,7 @@ test('Quick full benchmark: schema, scores, bottleneck probe, calibration, histo
         const R = out.result;
         return { ok: out.ok, status: R.status, schema: [R.schema, R.schemaVersion, R.scoreMethod], keys: Object.keys(R).sort(), seen: Array.from(seen),
             kernels: R.cpu.kernels.map((k) => [k.id, k.available, k.throughput > 0]), workers: R.cpu.workers && R.cpu.workers.available, physical: R.cpu.workers && R.cpu.workers.physicalCores.source,
-            gpu: R.gpu.workloads.map((w) => [w.workload, w.timing, w.steps.length]), runs: R.game.runs.map((g) => [g.id, !!g.fps, g.samples > 0, g.pacing && g.pacing.frames > 0]),
+            timer: !!(V28.gpuTimer.status() || {}).supported, gpu: R.gpu.workloads.map((w) => [w.workload, w.timing, w.steps.length]), runs: R.game.runs.map((g) => [g.id, !!g.fps, g.samples > 0, g.pacing && g.pacing.frames > 0]),
             scores: R.scores, bottleneck: R.bottleneck, profile: R.profile, calib: R.calibration.recommendations.map((x) => x.profile), notes: R.notes,
             hist: V28.lab.history.length, ls: (JSON.parse(localStorage.getItem('valorant_v281_bench_history') || '[]')).length, ctx: V28.monitor.contextStats('benchmark').frames,
             txt: V28.lab.exportText(R).length, csv: V28.lab.exportCSV(R).split('\n').length, json: JSON.parse(V28.lab.exportJSON(R)).id === R.id, personal: 'personalProfile' in R.environment };
@@ -252,11 +252,15 @@ test('Quick full benchmark: schema, scores, bottleneck probe, calibration, histo
     assert.ok(r.kernels.length === 5 && r.kernels.every((k) => k[1] && k[2]), JSON.stringify(r.kernels));
     assert.strictEqual(r.workers, true);
     assert.ok(['estimated', 'unavailable'].includes(r.physical), 'physical cores are never presented as detected');
-    assert.ok(r.gpu.length >= 6 && r.gpu.every((w) => w[1] === 'indirect' && w[2] >= 1), 'SwiftShader exposes no GPU timer: every GPU result is indirect ' + JSON.stringify(r.gpu));
+    // Playwright's SwiftShader has had no timer query up to Chromium 1243; from 1254 (Chrome 158, what CI installs) it
+    // has one, whose results arrive late, so there a workload is 'gpu-timer' only when enough samples came back
+    const timed = r.gpu.some((w) => w[1] === 'gpu-timer');
+    assert.ok(r.gpu.length >= 6 && r.gpu.every((w) => (r.timer ? ['indirect', 'gpu-timer'] : ['indirect']).includes(w[1]) && w[2] >= 1),
+        `without a GPU timer every GPU result is indirect (timer ${r.timer}) ` + JSON.stringify(r.gpu));
     assert.deepStrictEqual(r.runs.map((x) => x[0]), ['reference', 'probe.res50']);
     assert.ok(r.runs.every((x) => x[1] && x[2] && x[3]), JSON.stringify(r.runs));
     assert.ok(r.scores.cpu.value > 0);
-    assert.strictEqual(r.scores.gpu.value, null, 'no GPU score without the GPU timer');
+    if (!timed) assert.strictEqual(r.scores.gpu.value, null, 'no GPU score without the GPU timer');
     assert.ok(r.scores.gameplay.value > 0 && r.scores.stability.value >= 0 && r.scores.stability.value <= 100);
     assert.ok(r.scores.notes.some((n) => /not a reference machine/.test(n)));
     assert.ok(r.notes.some((n) => /Software rendering/.test(n)));
