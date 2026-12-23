@@ -4,6 +4,16 @@ Mainline releases, newest first. Graphics and Engine keep their own changelogs i
 
 Up to V2.8.1 every build was a separate file; those are frozen in [`archive/versions/`](archive/versions/) under their original names, which is what the entries below refer to. From now on the active build is `game/valorant-fps.html` and releases are Git tags.
 
+## Unreleased: fixes to the existing game (2026-12-23)
+
+- **Competitive (V2.6):** a Radiant rating above 99 can be saved; a failed restore or import also rolls back your record and season; the IndexedDB copy is the one the checksum was made from; a tournament played as the second team is recorded the right way round; a match you quit is not replayed by the next one, and abandoning scores the right match.
+- **Ranked:** your Bot Skill setting is no longer replaced after a match.
+- **Controller:** View closing the career screen no longer reopens it, and Y locking in an agent no longer changes weapon.
+- **Settings:** equipped level-reward weapon skins survive a reload; choosing Enhanced Animations Off survives a reload, and the setting shows what is on (still on by default since V2.7).
+- **Audio:** no audio context is made before the first click or key press.
+- **Benchmark:** a lost WebGL context is reported as that; a GPU step no longer ends without a time after one long stall.
+- **Tests:** `tests/fixtures/` (a clean profile, a V2.6.1 save, a seeded match), `active-fixes`, `v26-integrity` and `fixtures` tests; `ranked`, `cinematic`, `cast`, `menu`, `viewmodel`, the benchmark and Match economy tests updated for the current build.
+
 ## Repository reorganization (2026-12-21, no version change)
 
 - The active build is `game/valorant-fps.html`, byte-identical to V2.8.1.
