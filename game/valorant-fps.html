@@ -74833,6 +74833,8 @@
 
                 V30.emit && V30.emit('settingsLoaded');
                 this.bindEvents();
+                // Unlocked level skins first (progression.init runs later): applyAllSettings resets a skin that is not unlocked
+                if (typeof progression !== 'undefined') progression.load();
                 this.applyAllSettings(false);
                 this.syncAllUI();
                 this.drawCrosshairPreview();

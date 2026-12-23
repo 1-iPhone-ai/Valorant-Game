@@ -31,3 +31,21 @@ test('a WebGL context lost during a GPU benchmark is reported as that, not as a 
     await frames(5);
     assert.deepEqual(errors, []);
 });
+
+const reboot = async (page) => {
+    await page.reload();
+    await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0, null, { timeout: 180000 });
+};
+
+test('an equipped level-reward weapon skin is still equipped after a reload', async () => {
+    const { page, errors, evaluate } = await boot({ file: FILE });
+    await evaluate(() => {
+        // Level 4 unlocks Ember; equip it from its settings card as a player would
+        progression.award(progression.need(1) + progression.need(2) + progression.need(3), 'test');
+        document.querySelector('#setting-skin-cards [data-skin="ember"]').click();
+    });
+    assert.equal(await evaluate(() => game.userSettings.weaponSkin), 'ember');
+    await reboot(page);
+    assert.deepEqual(await evaluate(() => [game.userSettings.weaponSkin, JSON.parse(localStorage.getItem('valorant_v16_user_settings')).weaponSkin]), ['ember', 'ember']);
+    assert.deepEqual(errors, []);
+});
