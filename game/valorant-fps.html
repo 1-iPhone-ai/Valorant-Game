@@ -88561,7 +88561,10 @@
 
                 // Resolve Tournament Match if this was a tournament game!
                 if (cm.tournamentMatchId) {
-                    resolveTournamentMapResult(cm.tournamentMatchId, !!info.won, info.us, info.them, mapId, false);
+                    // The bracket takes team A's result; startTournamentMap puts the player's squad on blue even when it is team B
+                    const tm = findTournamentMatch(cm.tournamentMatchId);
+                    const isB = !!(tm && cm.mm && cm.mm.orgBlueId === tm.teamBId);
+                    resolveTournamentMapResult(cm.tournamentMatchId, isB ? !info.won : !!info.won, isB ? info.them : info.us, isB ? info.us : info.them, mapId, false);
                 }
 
                 const v30Out = {};   // V3.0: the authoritative, deduplicated result (career consequences apply here)

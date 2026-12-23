@@ -100,3 +100,32 @@ test('a save or backup taken while the game changes is written as it was when ta
     }
     assert.deepEqual(errors, []);
 });
+
+// Ends the running match through the real finish path
+const finishMatch = (evaluate, us, them) => evaluate(([us, them]) => {
+    matchMode.us = us; matchMode.them = them; matchMode.round = us + them;
+    matchMode.finish(performance.now());
+}, [us, them]);
+
+test('a tournament map is recorded for the bracket side the player is on', async () => {
+    const { page, errors, evaluate } = await game();
+    const id = await evaluate(() => {
+        const c = V26.competitive;
+        const T = c.createTournament({ size: 4, bestOf: 1, seed: 77 });
+        const m = T.rounds[0].matches.find((x) => x.teamAId === 'human_squad' || x.teamBId === 'human_squad');
+        // Seeding decides the slot and it is not always the first: put the player's squad in the second one
+        if (m.teamAId === 'human_squad') [m.teamAId, m.teamBId] = [m.teamBId, m.teamAId];
+        m.maps = ['ascent']; m.vetoDone = true;
+        V26.ui.openTournamentVeto(m.id, false);
+        return m.id;
+    });
+    await page.click('#v26-lobby-lock');
+    await page.waitForFunction(() => matchMode.active);
+    await finishMatch(evaluate, 13, 4);
+    const r = await evaluate((id) => {
+        const m = V26.competitive.findTournamentMatch(id), d = m.mapResults[0];
+        return { winner: m.winnerId, teamB: m.teamBId, aWon: d.aWon, scoreA: d.scoreA, scoreB: d.scoreB, wins: [m.winsA, m.winsB] };
+    }, id);
+    assert.deepEqual(r, { winner: 'human_squad', teamB: 'human_squad', aWon: false, scoreA: 4, scoreB: 13, wins: [0, 1] });
+    assert.deepEqual(errors, []);
+});
