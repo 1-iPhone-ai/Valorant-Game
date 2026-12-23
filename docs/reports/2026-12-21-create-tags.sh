@@ -15,8 +15,10 @@ tag() { # name commit message
 tag checkpoint/graphics-v2.9-wip     cf0716ee69c4e0dbd910397cc0132f6b652f79f3 Import\ V2.9\ build\ \(unfinished\ snapshot\)
 tag checkpoint/graphics-v2.9.1       2ce51a92b72d7df104d1252cc54a09738f1242d1 Import\ V2.9.1\ build:\ Hardware\ Optimization\ Center\ and\ My\ Computers
 tag checkpoint/graphics-v2.9.2       683422bab020e1f5375e117beddab8fc399bb8e9 Import\ V2.9.2\ build:\ Deep\ PC\ Optimization\ and\ Graphics\ Intelligence
+tag checkpoint/graphics-v2.9.3       80c207c7de13e8e4abf99400ce5e08159d73844e "Import V2.9.3 build: Advanced Graphics Performance and Rendering Optimization"
 tag checkpoint/pre-reorg-2026-12-21  6fd1cd719412747579cce7ef0be693715498aab4 Repository\ exactly\ as\ it\ was\ before\ the\ reorganization
 tag engine-v1.0.0                    c71bcab759cb676bee954f537c1ca15f85e37189 Engine\ baseline:\ V2.8.1\ game\,\ no\ custom\ engine\ code
+tag graphics-v1.0.0                  d3b96b63a01950c33a156a306e3a42f631fecf07 "Graphics baseline: build V2.9.3"
 tag v1.5.0                           30416dfac46de9deb3c50771cd29a4d773d56c2d Valorant\ Game\ v1.5.0\ \(tag\ added\ 2026-12\ to\ an\ existing\ commit\)
 tag v1.7.0                           4e31a5d175049911e49e211a72588dbdfc1b5334 Valorant\ Game\ v1.7.0\ \(tag\ added\ 2026-12\ to\ an\ existing\ commit\)
 tag v1.8.1                           e4f62bec0b853d273c5a2b102d2c10aedbd2e4b8 Valorant\ Game\ v1.8.1\ \(tag\ added\ 2026-12\ to\ an\ existing\ commit\)

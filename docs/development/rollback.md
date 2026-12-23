@@ -36,6 +36,7 @@ Until [the tag script](../reports/2026-12-21-create-tags.sh) has been run, these
 | `checkpoint/graphics-v2.9-wip` | graphics branch with the unfinished V2.9 build |
 | `checkpoint/graphics-v2.9.1` | graphics branch with V2.9.1 |
 | `checkpoint/graphics-v2.9.2` | graphics branch with V2.9.2 |
+| `checkpoint/graphics-v2.9.3` | graphics branch with V2.9.3 |
 
 To look around a checkpoint without changing anything: `git switch --detach <tag>`.
 
