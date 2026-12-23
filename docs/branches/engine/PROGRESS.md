@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Work branch | `work/engine/apexis`, from `engine` at `0efb8d5`; not merged |
-| Last verified commit | `3729eb7` |
+| Last verified commit | `822f083` |
 | Runnable file | `tests/out/apexis/arena.html` (generated, not in Git) |
 | Milestones | 1.1–1.6 done with simulated input and software GPUs; [roadmap](ROADMAP.md) |
 
