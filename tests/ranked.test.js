@@ -5,30 +5,41 @@ const { boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
 
-// End the current match with a given score and stats (the real finish path)
+// From V2.6 (the active build) the competitive record (V26) is the rank authority and mirrors itself into the V1.7
+// rankedLadder; before it the ladder was the authority. The helpers set and read whichever the loaded build uses.
 const HELPERS = () => {
+    window.__v26 = () => (typeof V26 !== 'undefined' && V26.competitive) ? V26.competitive : null;
+    // End the current match with a given score and stats (the real finish path); returns the rank change
     window.__finish = (us, them, kills, deaths) => {
-        matchMode.us = us; matchMode.them = them;
+        matchMode.us = us; matchMode.them = them; matchMode.round = Math.max(matchMode.round, us + them);
         matchMode.stats.kills = kills; matchMode.stats.deaths = deaths;
         matchMode.finish(performance.now());
-        return rankedLadder.lastChange;
+        return __v26() ? __v26().state().human.matchHistory[0].rankChange : rankedLadder.lastChange;
     };
     window.__placeAt = (step, rr) => {
         rankedLadder.placed = true; rankedLadder.placements = [1, 2, 3, 4, 5].map(() => ({ won: true, diff: 0, perf: 0 }));
         rankedLadder.step = step; rankedLadder.rr = rr; rankedLadder.shield = false;
+        if (__v26()) Object.assign(__v26().state().human, { placed: true, placements: rankedLadder.placements.slice(), step, rr, shield: false, mmr: __v26().stepToMmrCenter(step), rd: 60 });
     };
+    window.__setRR = (rr) => { rankedLadder.rr = rr; if (__v26()) __v26().state().human.rr = rr; };
 };
+// The competitive record loads from IndexedDB after the page is up
+const competitiveReady = (page) => page.waitForFunction(() => typeof V26 === 'undefined' || !V26.competitive || V26.competitive.state().booted, null, { timeout: 120000 });
 
 test('ranked: a main menu mode that runs a full Match; five placements, then a rank; casual modes no longer move your rank', { timeout: 400000 }, async () => {
     const { page, errors, evaluate } = await boot({ quality: 'medium', menu: true });
     await evaluate(HELPERS);
+    await competitiveReady(page);
     const r = await evaluate(() => {
         const out = {};
         document.querySelector('[data-act="modes"]').click();
         document.querySelector('[data-mode="ranked"]').click();
         out.label = document.getElementById('mm-mode-val').textContent;
+        out.v26 = !!__v26();
         mainMenu.resume();
-        out.mode = [currentModeId(), game.gameMode, matchMode.ranked, matchMode.variant, matchMode.cfg.winTarget === MATCH.winTarget];
+        // A full Match: first to 13 from V2.6 (its competitive format), first to 7 before
+        const full = __v26() ? __v26().MATCH_FORMATS.competitive : MATCH, W = full.winTarget;
+        out.mode = [currentModeId(), game.gameMode, matchMode.ranked, matchMode.variant, matchMode.cfg.winTarget === W];
         out.hud0 = document.getElementById('open-career-btn').textContent;
         out.bots0 = game.userSettings.botDifficulty;
         // Casual rank changes are gone
@@ -36,7 +47,7 @@ test('ranked: a main menu mode that runs a full Match; five placements, then a r
         tacticalEnhancements.onRangeCompleted(25, 80, 50, 'S');
         out.casual = [rankedLadder.placed, rankedLadder.placements.length, rankedLadder.rr];
         // Placements: no rank until the fifth
-        const results = [[7, 3], [7, 4], [5, 7], [7, 2], [7, 5]];
+        const results = [[W, 3], [W, 4], [W - 2, W], [W, 2], [W, 5]];
         out.steps = results.map(([us, them], i) => {
             const c = __finish(us, them, 16, 10);
             const placed = rankedLadder.placed;
@@ -47,9 +58,10 @@ test('ranked: a main menu mode that runs a full Match; five placements, then a r
         out.panel = document.querySelector('#match-result .rk-panel').textContent.replace(/\s+/g, ' ').trim();
         out.restored = game.userSettings.botDifficulty;
         out.history = rankedLadder.history.length;
+        out.finishedAt = Date.now();
         return out;
     });
-    assert.equal(r.label, 'RANKED');
+    assert.equal(r.label, r.v26 ? 'RANKED 2.0' : 'RANKED');
     assert.deepEqual(r.mode, ['ranked', 'match', true, 'match', true], 'a full Match flagged ranked');
     assert.equal(r.hud0, 'UNRANKED 0/5 [K]');
     assert.equal(r.bots0, 'gold', 'placements are against Gold bots');
@@ -63,9 +75,22 @@ test('ranked: a main menu mode that runs a full Match; five placements, then a r
     assert.equal(r.restored, 'gold', 'your Bot Skill setting is back after the match');
     assert.equal(r.history, 5);
 
-    // Saved across a reload
+    // Saved across a reload (the competitive record is written a moment after the match, off the combat frames)
+    // (waitForFunction cannot poll IndexedDB: its predicate has to answer at once)
+    const storedMatches = () => evaluate(() => typeof V26 === 'undefined' || !V26.competitive ? 5 : new Promise((resolve) => {
+        const req = indexedDB.open('valorant_v26_ecosystem_db', 1);
+        req.onerror = () => resolve(-1);
+        req.onsuccess = () => {
+            const get = req.result.transaction('state', 'readonly').objectStore('state').get('main');
+            get.onsuccess = () => { req.result.close(); resolve(get.result ? get.result.human.matchHistory.length : 0); };
+            get.onerror = () => resolve(-1);
+        };
+    }));
+    for (const end = Date.now() + 30000; await storedMatches() !== 5 && Date.now() < end;) await page.waitForTimeout(200);
+    assert.equal(await storedMatches(), 5, 'the competitive record is stored');
     await page.reload();
     await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0, null, { timeout: 180000 });
+    await competitiveReady(page);
     const saved = await evaluate(() => [rankedLadder.placed, rankedLadder.nameOf(rankedLadder.step), rankedLadder.rr, rankedLadder.history.length]);
     assert.deepEqual(saved, [true, r.rank[0], r.rank[1], 5]);
     const [programs, watermark] = await programState(page);
@@ -74,11 +99,19 @@ test('ranked: a main menu mode that runs a full Match; five placements, then a r
 });
 
 test('ranked RR: wins and losses scale with the margin and your play; promotion with a demotion shield; demotion; floors and the top', { timeout: 300000 }, async () => {
-    const { errors, evaluate } = await boot({ quality: 'medium' });
+    const { page, errors, evaluate } = await boot({ quality: 'medium' });
     await evaluate(HELPERS);
+    await competitiveReady(page);
     const r = await evaluate(() => {
         const L = rankedLadder, out = {};
-        const R = (won, us, them, kills, deaths, mvps) => L.rrFor({ won, us, them, kills, deaths, mvps: mvps || 0 });
+        // The RR a result is worth, from the same start each time (Gold 2, 50 RR, opponents of equal rating)
+        const R = (won, us, them, kills, deaths, mvps) => {
+            const c = __v26();
+            if (!c) return L.rrFor({ won, us, them, kills, deaths, mvps: mvps || 0 });
+            __placeAt(10, 50);
+            const mmr = c.state().human.mmr;
+            return c.RatingEngine.updateHumanAfterMatch({ won, us, them, rounds: us + them, blueAvgMmr: mmr, redAvgMmr: mmr, playerStats: { kills, deaths, dmg: kills * 150 } }).delta;
+        };
         out.winBig = R(true, 7, 1, 20, 8); out.winClose = R(true, 7, 6, 20, 8);
         out.winCarry = R(true, 7, 5, 25, 8, 3); out.winBottom = R(true, 7, 5, 4, 12);
         out.lossClose = R(false, 6, 7, 15, 12); out.lossBig = R(false, 1, 7, 15, 12);
@@ -90,11 +123,11 @@ test('ranked RR: wins and losses scale with the margin and your play; promotion 
         out.promote = [c.event, L.nameOf(L.step), L.rr < 90, L.shield];
         out.banner = document.querySelector('#match-result .rk-panel').textContent.replace(/\s+/g, ' ');
         // The next heavy loss is absorbed by the shield (stays Gold 3 at 0 RR)
-        L.rr = 5; matchMode.start('match', true);
+        __setRR(5); matchMode.start('match', true);
         c = __finish(1, 7, 3, 14);
         out.shielded = [c.event, L.nameOf(L.step), L.rr, L.shield];
         // Without a shield, dropping below 0 demotes
-        L.rr = 5; matchMode.start('match', true);
+        __setRR(5); matchMode.start('match', true);
         c = __finish(1, 7, 3, 14);
         out.demote = [c.event, L.nameOf(L.step), L.rr > 70];
         // Iron 1 floor; Radiant top keeps counting RR
@@ -121,8 +154,9 @@ test('ranked RR: wins and losses scale with the margin and your play; promotion 
 });
 
 test('ranked: bots play at your level; leaving after a round counts as a loss, leaving before it starts does not', { timeout: 300000 }, async () => {
-    const { errors, evaluate } = await boot({ quality: 'medium' });
+    const { page, errors, evaluate } = await boot({ quality: 'medium' });
     await evaluate(HELPERS);
+    await competitiveReady(page);
     const r = await evaluate(() => {
         const L = rankedLadder, out = {};
         game.userSettings.botDifficulty = 'gold';
@@ -152,6 +186,7 @@ test('ranked: bots play at your level; leaving after a round counts as a loss, l
 test('ranked screen in the main menu, PLAY RANKED, the result bar moving from the old RR, and promotion and demotion banners', { timeout: 400000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'medium', menu: true });
     await evaluate(HELPERS);
+    await competitiveReady(page);
     const unranked = await evaluate(() => {
         rankedLadder.placements = [{ won: true, diff: 3, perf: 2 }, { won: false, diff: -2, perf: 0 }];
         mainMenu.render();
