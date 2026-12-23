@@ -98,10 +98,15 @@ const standAndAim = (page, spot, part) => page.evaluate(([spot, part]) => {
     a.input.setView(Math.atan2(-d.x, -d.z) - s.weapon.recoilYaw, Math.atan2(d.y, Math.hypot(d.x, d.z)) - s.weapon.recoilPitch);
 }, [spot, part]);
 
-/** Test hook aims and keeps the player alive; shots go through the input pipeline. */
-const winDrill = (page) => page.evaluate(() => new Promise((resolve, reject) => {
+/**
+ * Test hook aims and keeps the player alive. The trigger is either injected into the input
+ * pipeline ('hook') or pulled on the simulated gamepad ('pad').
+ */
+const winDrill = (page, trigger = 'hook') => page.evaluate((trigger) => new Promise((resolve, reject) => {
     const a = window.apexisTest;
     const deadline = performance.now() + 200000;
+    const fire = (pressed) => (trigger === 'pad' ? window.fakePad.button(7, pressed ? 1 : 0)
+        : a.emit({ t: performance.now(), type: pressed ? 'down' : 'up', action: 'fire', source: 'test' }));
     let down = false, wait = 0;
     const act = () => {
         if (a.state !== 'playing') return resolve();
@@ -109,7 +114,7 @@ const winDrill = (page) => page.evaluate(() => new Promise((resolve, reject) => 
         const s = a.sim, o = s.opponent;
         s.health = 100;
         if (down) {
-            a.emit({ t: performance.now(), type: 'up', action: 'fire', source: 'test' });
+            fire(false);
             down = false;
             wait = 1;
         } else if (wait > 0) wait--;
@@ -132,13 +137,34 @@ const winDrill = (page) => page.evaluate(() => new Promise((resolve, reject) => 
             if (a.world.lineOfSight(eye, head)) {
                 const d = { x: head.x - eye.x, y: head.y - eye.y, z: head.z - eye.z };
                 a.input.setView(Math.atan2(-d.x, -d.z) - s.weapon.recoilYaw, Math.atan2(d.y, Math.hypot(d.x, d.z)) - s.weapon.recoilPitch);
-                a.emit({ t: performance.now(), type: 'down', action: 'fire', source: 'test' });
+                fire(true);
                 down = true;
             }
         }
         requestAnimationFrame(act);
     };
     requestAnimationFrame(act);
+}), trigger);
+
+/** Test hook: let the opponent move and shoot again, somewhere it can see the player, until it hits. */
+const takeAHit = (page) => page.evaluate(() => new Promise((resolve) => {
+    const a = window.apexisTest, o0 = a.sim.opponent;
+    delete o0.relocate;
+    o0.timer = 0;
+    const wait = () => {
+        const s = a.sim, o = s.opponent;
+        if (s.health < 100) return resolve();
+        const eye = o.eye();
+        if (!a.world.lineOfSight(eye, s.eye())) {
+            for (let i = 0; i < 24; i++) {
+                const x = o.body.x + Math.cos(i / 24 * Math.PI * 2) * 6, z = o.body.z + Math.sin(i / 24 * Math.PI * 2) * 6;
+                const g = a.world.groundAt(x, z, 0.3, o.body.y + 0.4);
+                if (g && s.player.fits(x, g.y, z) && a.world.lineOfSight(eye, { x, y: g.y + 1.62, z })) { s.player.reset({ x, y: g.y, z }); break; }
+            }
+        }
+        requestAnimationFrame(wait);
+    };
+    wait();
 }));
 
 test('cold start from disk with the network blocked: one file, no requests, a 3D scene on WebGL 2', async () => {
@@ -291,25 +317,7 @@ test('cover stops a shot and the inspector says why; a clear shot and the oppone
         const { inputMs, processedMs, submitMs } = state.sim.lastShot;
         assert.ok(processedMs >= inputMs && submitMs >= processedMs, `input ${inputMs}, simulated ${processedMs}, submitted ${submitMs}`);
 
-        // let the opponent fight again: stand where it can see the player and wait to be hit
-        await page.evaluate(() => { const o = window.apexisTest.sim.opponent; delete o.relocate; o.timer = 0; });
-        await page.evaluate(() => new Promise((resolve) => {
-            const a = window.apexisTest;
-            const wait = () => {
-                const s = a.sim, o = s.opponent;
-                if (s.health < 100) return resolve();
-                const eye = o.eye();
-                if (!a.world.lineOfSight(eye, s.eye())) {
-                    for (let i = 0; i < 24; i++) {
-                        const x = o.body.x + Math.cos(i / 24 * Math.PI * 2) * 6, z = o.body.z + Math.sin(i / 24 * Math.PI * 2) * 6;
-                        const g = a.world.groundAt(x, z, 0.3, o.body.y + 0.4);
-                        if (g && s.player.fits(x, g.y, z) && a.world.lineOfSight(eye, { x, y: g.y + 1.62, z })) { s.player.reset({ x, y: g.y, z }); break; }
-                    }
-                }
-                requestAnimationFrame(wait);
-            };
-            wait();
-        }));
+        await takeAHit(page);
         state = await game.inspect();
         assert.ok(state.sim.health < 100 && state.sim.stats.damageTaken > 0);
         assert.deepEqual(game.errors, []);
@@ -446,6 +454,82 @@ test('simulated gamepad: menus, sticks, triggers, reload, pause, restart, discon
     }
 });
 
+test('simulated gamepad: a blocked shot, damage both ways, the inspector, finishing and restarting', async () => {
+    const game = await boot({ gamepad: true });
+    const { page } = game;
+    const pad = (fn, ...args) => page.evaluate(([f, a]) => window.fakePad[f](...a), [fn, args]);
+    const tap = async (button) => { await pad('button', button, 1); await game.frames(3); await pad('button', button, 0); await game.frames(3); };
+    // released in the frame the shot appears, so a slow frame cannot turn one pull into a burst
+    const pullTrigger = async () => {
+        const fired = await page.evaluate(() => new Promise((resolve) => {
+            const a = window.apexisTest, before = a.sim.shotSerial;
+            window.fakePad.button(7, 1);
+            const wait = () => {
+                if (a.sim.shotSerial === before) return requestAnimationFrame(wait);
+                window.fakePad.button(7, 0);
+                resolve(a.sim.shotSerial - before);
+            };
+            requestAnimationFrame(wait);
+        }));
+        await game.frames(2);
+        assert.equal(fired, 1, 'one pull, one round');
+    };
+    try {
+        await pad('connect');
+        await tap(0);
+        await game.until(() => window.apexisTest.state === 'playing');
+        await game.ticks(6);
+        const stage = await stageOpponent(page);
+        assert.ok(stage, 'found a cover with both a clear and a blocked line');
+
+        await standAndAim(page, stage.blocked, 'chest');
+        await game.ticks(20);
+        await standAndAim(page, stage.blocked, 'chest');
+        await pullTrigger();
+        let state = await game.inspect();
+        assert.equal(state.device, 'gamepad');
+        assert.equal(state.sim.lastShot.result, 'blocked', JSON.stringify(state.sim.lastShot));
+        assert.equal(state.sim.opponent.health, 100);
+
+        await tap(8); // Create: shot inspector
+        await game.until(() => window.apexisTest.state === 'inspector');
+        assert.match(await text(page, '#menu'), /Blocked:/);
+        await tap(1); // circle: back to the pause menu
+        await game.until(() => window.apexisTest.state === 'paused');
+        await tap(1); // circle: resume
+        await game.until(() => window.apexisTest.state === 'playing');
+        await game.ticks(20);
+
+        await standAndAim(page, stage.clear, 'chest');
+        await pad('button', 6, 1); // L2
+        await game.ticks(20);
+        await standAndAim(page, stage.clear, 'chest');
+        await pullTrigger();
+        await pad('button', 6, 0);
+        state = await game.inspect();
+        assert.ok(['body', 'limb', 'head'].includes(state.sim.lastShot.result), JSON.stringify(state.sim.lastShot));
+        assert.equal(state.sim.opponent.health, 100 - state.sim.lastShot.damage);
+
+        await takeAHit(page);
+        state = await game.inspect();
+        assert.ok(state.sim.health < 100 && state.sim.stats.damageTaken > 0);
+
+        await winDrill(page, 'pad');
+        await game.until(() => window.apexisTest.state === 'results');
+        state = await game.inspect();
+        assert.equal(state.sim.phase, 'won');
+        assert.match(await text(page, '#menu'), /Drill complete/);
+        await game.frames(3);
+        await tap(0); // Restart has the focus
+        await game.until(() => window.apexisTest.state === 'playing');
+        state = await game.inspect();
+        assert.deepEqual([state.restarts, state.sim.stats.shots, state.sim.health, state.device], [1, 0, 100, 'gamepad']);
+        assert.deepEqual(game.errors, []);
+    } finally {
+        await game.close();
+    }
+});
+
 test('losing focus or hiding the tab pauses, releases held input and never replays the gap', async () => {
     const game = await boot();
     const { page } = game;
@@ -558,6 +642,22 @@ test('without WebGL 2 the page says so, and no other renderer is tried', async (
     }
 });
 
+/**
+ * Chromium writes localStorage to disk some seconds after the page does, and closing it sooner
+ * under load can lose the write. A restart is only meaningful once the value is on disk.
+ */
+async function waitForDisk(dir, text, timeoutMs = 60000) {
+    const holds = (d) => fs.readdirSync(d, { withFileTypes: true }).some((entry) => {
+        const full = path.join(d, entry.name);
+        if (entry.isDirectory()) return holds(full);
+        return full.includes('Local Storage') && fs.readFileSync(full).includes(text);
+    });
+    for (const end = Date.now() + timeoutMs; !holds(dir);) {
+        assert.ok(Date.now() < end, `the browser never wrote ${text} to its profile`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+}
+
 test('damaged settings are reported and kept, changed settings survive a browser restart', async () => {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'apexis-profile-'));
     const seed = () => { if (!localStorage.getItem('apexis.drill.settings') && !localStorage.getItem('apexis.drill.settings.bad')) localStorage.setItem('apexis.drill.settings', '{broken'); };
@@ -571,11 +671,13 @@ test('damaged settings are reported and kept, changed settings survive a browser
             await page.keyboard.press('ArrowRight');
             await page.keyboard.press('ArrowRight');
             assert.equal(await page.evaluate(() => window.apexisTest.settings.look.mouseSensX), 1.1);
+            assert.match(await page.evaluate(() => localStorage.getItem('apexis.drill.settings')), /"mouseSensX":1\.1/, 'saved at once');
             assert.deepEqual(first.errors, []);
+            await waitForDisk(profile, '"mouseSensX":1.1');
         } finally {
             await first.close();
         }
-        const second = await boot({ profile, initScript: seed });
+        const second = await boot({ profile }); // no seeding: this is the player coming back
         try {
             const { page } = second;
             assert.equal(await page.evaluate(() => window.apexisTest.settings.look.mouseSensX), 1.1, 'kept');
