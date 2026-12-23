@@ -59,6 +59,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `shiftTimes` | after a pause | milliseconds to add to stored deadlines |
 | `v25.matchStart`, `v25.roundStart`, `v25.assigned`, `v25.command` | squads | `{ S }`, `{ S, side, now }`, `{ list, side, p, team }`, `{ kind }` |
 | `menu.init`, `menu.render` | menu built, redrawn | `{ menu }` |
+| `matchStopped`, `dmStop` | the Match or Deathmatch engine has finished stopping | `{ mode }` |
 
 | Filter | Value | Context |
 |---|---|---|
@@ -68,6 +69,8 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `v25.callout` | callout text (`null` silences it) | `{ a, kind }` |
 | `v25.hurtAt` | health under which a fighting bot considers falling back | `{ a, mine, theirs }` |
 | `overlayRoot` | the overlay the controller navigates, or `null` | |
+| `match.cfg`, `match.side`, `match.enemyCount` | rules, the player's side and the number of enemies, for the `'custom'` Match variant only | `{ mode }` |
+| `loadout.mode` | the loadout rule when no Match is running (`'free'`, `'locked'`) | |
 
 | Claim | Handled when true |
 |---|---|
@@ -79,10 +82,37 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `v25.planGoal` | a V3.0 block set this bot's goal instead of the built-in plan |
 | `v25.hudCall` | a squad callout `{ from, text }` is shown by COMMS instead of the V25 line |
 | `v25.utility` | hold the bot's planned (phase) ability throws this think; requests, self-sustain and ultimates are not held. `{ a, now, side, B }` |
+| `match.endRound`, `match.finish`, `match.hud` | a `'custom'` run ends the round (or changes `won`/`reason`), shows its own result, draws its own HUD |
+| `dm.check`, `dm.board`, `dm.finish` | Gun Game's win check, scoreboard and time-up |
+| `ability.cast` | an ability is refused (abilities off) |
+| `menu.leaveMatch` | the menu is about to leave a match; MODES asks first for ranked and career matches |
 
 `V25.ai.v30` gives the squad helpers: `setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys, callout, agentProfile, actorSkill, liveMs, sideOf, command, cast, state()`.
 
 The career, headquarters and playbook services are described in [career.md](career.md) and the block headers.
+
+## Custom games (MODES)
+
+`V30.scenario` is the one way to set up a played situation (debrief retry, training drills, the editor).
+
+```
+V30.scenario.start(def, opts) -> { ok: true } | { ok: false, reason, errors }
+V30.scenario.restart() / exit() -> { ok, reason }
+V30.scenario.active() -> null | { id, label, def, phase, round, us, them, result: null | { won, reason } }
+V30.scenario.validate(def) -> { ok, errors, def }      // the normalised definition; spawn walls need that map built
+V30.scenario.encode(def) -> { ok, code } ; decode(code) -> { ok, def } | { ok: false, reason }
+V30.scenario.slots() / save(def, slot?) / remove(slot)
+```
+
+`def = { id?, label?, map, side: 'attack'|'defend', objective: 'elim'|'plant'|'retake'|'defuse', team: [unit] (1 to 5, first is the player), enemies: [unit] (1 to 5), spike: { state: 'none'|'carried'|'planted', site, secondsLeft }, timeLimit, botProfile: 'default'|'beginner'|'intermediate'|'advanced'|'expert'|'elite', seed, note: ''|'reconstructed', buySeconds?, credits?, abilities?, rounds? }` and `unit = { agentId?, weapon?, armor?: 0|25|50, hp?: 1..100, spawn?: 'default' | { x, z, yaw } }`. Unit and rule defaults: Vandal, 50 armor, 100 health, map spawns, one round, no buy time, abilities on.
+
+`start` refuses with `reason: 'match-in-progress'` while another match or deathmatch is running; pass `{ leave: true }` to end it. Events: `scenario.start { def }`, `scenario.end { def, won, reason, stats }` (only when the objective is decided; `stats = { kills, deaths, headshots, damage, plants, defuses, planted, us, them, rounds, seconds }`), `scenario.exit { def }` (left, decided or not). `restart` does not emit `scenario.exit`.
+
+A run is the Match engine's `'custom'` variant: no V26 prepared match, no ladder, and `progression` is inert while it lasts, so nothing writes ranked, competitive, career or profile records. Leaving restores the mode, map, Squad AI setting and roster, agent, weapons, loadout, credits and vitals. The only storage written is `valorant_v30_modes_*` (saves and custom results), and only with saving switched on.
+
+The added modes (`tdm`, `gungame`, `elim`, `duel`, `retakes`) are `setGameMode` ids; `V30.modes.has(id)`, `current()`, `active()`, `results()`, events `modes.start { mode, def }` and `modes.end { mode, won, draw, reason, stats }`.
+
+The modes before V3.0, as audited: Wave (endless, no result), Match, Retake (solo against six guards, endless, no rounds or result), Practice Range, Deathmatch (free-for-all, first to 40 or 6 minutes), Spike Rush, Aim Trainer, Ranked. There was no team deathmatch, weapon progression, spikeless elimination, 1v1 or team retake.
 
 ## Rules
 
