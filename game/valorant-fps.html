@@ -3938,6 +3938,8 @@
         .v30-cr-result i { font-style: normal; font-weight: 800; }
         .v30-cr-result i.up { color: #00e5a3; }
         .v30-cr-result i.down { color: #ff4655; }
+        /* Career players (az_ ids) have no V26 profile to open: their names are plain text, not dead links */
+        [data-v26-profile^="az_"] { color: inherit !important; cursor: inherit !important; text-decoration: none !important; pointer-events: none; }
         /* ===== END V3.0 CSS CAREER ===== */
 
 
@@ -100516,6 +100518,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 // PLAY AGAIN would start an ordinary match; a fixture is played once
                 const again = overlay.querySelector('#match-again-btn');
                 if (again) again.remove();
+                // Career players have no competitive profile (their names are not links, CSS): nothing says to click one
+                for (const el of overlay.querySelectorAll('.match-result-card div')) {
+                    const t = el.firstChild;
+                    if (t && t.nodeType === 3 && /^\s*Click any AI player name/.test(t.nodeValue)) t.nodeValue = '';
+                }
                 if (res) {
                     const sec = document.createElement('div');
                     sec.className = 'v30-cr-result';

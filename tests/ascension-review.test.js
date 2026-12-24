@@ -135,6 +135,38 @@ test('A fixture gives back the map and the agent, and a forgotten career gives b
     await g.page.close();
 });
 
+test('The career result screen shows names as plain text; an ordinary match keeps its profile links', { timeout: 900000 }, async () => {
+    const g = await open();
+    const screen = () => g.evaluate(() => {
+        const o = document.getElementById('match-result');
+        const names = Array.from(o.querySelectorAll('[data-v26-profile]'));
+        return {
+            names: names.length,
+            links: names.filter((n) => getComputedStyle(n).cursor === 'pointer' || getComputedStyle(n).textDecorationLine !== 'none').length,
+            invites: /Click any AI player name/.test(o.textContent)
+        };
+    });
+    await trialCareer(g);
+    await launch(g);
+    await g.evaluate(() => matchMode.finish(performance.now(), { surrendered: true }));
+    await g.frames(3);
+    const career = await screen();
+    assert.ok(career.names > 0, 'the scoreboard lists the players');
+    assert.deepEqual({ links: career.links, invites: career.invites }, { links: 0, invites: false });
+    assert.equal(await g.evaluate(() => !!document.getElementById('v30-career-continue')), true);
+
+    await g.evaluate(() => tacticalDirector.setGameMode('match'));
+    await g.page.waitForFunction(() => matchMode.active && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await g.frames(3);
+    await g.evaluate(() => matchMode.finish(performance.now(), { surrendered: true }));
+    await g.frames(3);
+    const quick = await screen();
+    assert.ok(quick.links > 0, 'quick play names still open profiles');
+    assert.equal(quick.invites, true);
+    assert.deepEqual(g.errors, []);
+    await g.page.close();
+});
+
 test('A fixture resumed after a reload gives the player the gun, armour and ult charge they held', { timeout: 900000 }, async () => {
     const g = await open();
     const skip = () => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
