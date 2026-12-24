@@ -8,6 +8,7 @@ Reference game (milestone 1.9, first step):
 - `node apexis/embed.js` copies the module into `game/valorant-fps.html`, so the game stays one file.
 - Rays that rounding decides, ties on shared faces and rays not of length one still go to Three.js, so results match ([compatibility](COMPATIBILITY.md)).
 - Tests: `tests/apexis-migration.test.js`.
+- `node tests/tools/apexis-soak.js` plays the APEXIS drill for a long session and checks that resources stay level.
 
 - New engine in `apexis/`: math, fixed 60 Hz clock, seeded streams, timestamped input, replay, grid collision and character controller, navigation, scene format, weapon, humanoid hit zones, a raw WebGL 2 renderer, keyboard, mouse, gamepad, audio, storage and menus.
 - Cover Fire, an original training drill: one court, one rifle, one opponent that moves between cover and fires back, score, timer, win or loss, instant restart, shot inspector and replay check.
