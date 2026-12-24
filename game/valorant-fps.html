@@ -74803,8 +74803,9 @@
             t: 0, countdown: 0, score: 0, hits: 0, misses: 0, reactions: [], onTime: 0, total: 0,
             origin: new THREE.Vector3(), best: {}, lastResult: null, _ray: new THREE.Ray(), _v: new THREE.Vector3(),
             KEY: 'valorant_v17_aim_best',
-            // V3.0 TRAINING: each run draws from its own seeded stream, so a seed gives the same targets again
-            seed: 1, hub: false, rng: null, custom: null, run: null, phase: [0, 0, 0], prevCells: [-1, -1], layout: [],
+            // V3.0 TRAINING: a run with a seed draws from its own stream, so the seed gives the same targets again.
+            // Seed 0 is the trainer as before: a new layout every run
+            seed: 0, hub: false, rng: null, custom: null, run: null, phase: [0, 0, 0], prevCells: [-1, -1], layout: [],
 
             init: function () {
                 if (this.group) return;
@@ -74902,13 +74903,13 @@
                 this.origin.set(aimL.x, 0, aimL.z);
             },
 
-            // opts (V3.0 TRAINING): { seed, hub }; without them the picker's seed
+            // opts (V3.0 TRAINING): { seed, hub }; without them the picker's seed, if one was chosen there
             begin: function (drill, opts) {
                 if (!AIM_DRILLS[drill]) return;
                 this.drill = drill;
                 this.hub = !!(opts && opts.hub);
-                this.seed = (opts && opts.seed) || (V30.filter && V30.filter('aim.seed', 1, { drill })) || 1;
-                this.rng = V30.rng ? V30.rng(V30.hash(drill + ':' + this.seed)) : null;
+                this.seed = (opts && opts.seed) || (V30.filter && V30.filter('aim.seed', 0, { drill })) || 0;
+                this.rng = this.seed && V30.rng ? V30.rng(V30.hash(drill + ':' + this.seed)) : null;
                 this.custom = AIM_DRILLS[drill].custom || null;
                 this.run = null; this.prevCells = [-1, -1]; this.layout = [];
                 this.phase = [0, 0, 0].map(() => (this.rng ? this.rng.next() * 6.283185307 : 0));
@@ -106286,13 +106287,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const IDS = Object.keys(DRILLS);
 
             // ---- Storage -----------------------------------------------------------------------------------------------
-            const blank = () => ({ v: 1, seeds: {}, runs: [], calls: [] });
+            const blank = () => ({ v: 1, seeds: {}, pick: false, runs: [], calls: [] });   // pick: the aim picker repeats a seed
             let mem = blank(), loaded = false, stored = false;
             const benching = () => typeof V27 !== 'undefined' && !!(V27.bench && V27.bench.active);
             const canStore = () => !!settingsManager.lsEnabled && !benching();
 
             function cleanRun(r) {
-                if (!r || !own(DRILLS, r.d) || !isSeed(r.s) || !finite(r.v)) return null;
+                // Seed 0: an aim run on a new layout each time
+                if (!r || !own(DRILLS, r.d) || !(isSeed(r.s) || (r.s === 0 && DRILLS[r.d].kind === 'aim')) || !finite(r.v)) return null;
                 const m = {};
                 for (const x of DRILLS[r.d].metrics) if (r.m && finite(r.m[x.k])) m[x.k] = r.m[x.k];
                 return { d: r.d, s: r.s, g: str(r.g, 16), t: finite(r.t) ? r.t : 0, v: r.v, m };
@@ -106306,6 +106308,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const out = blank();
                 if (!raw || typeof raw !== 'object' || raw.v !== 1) return out;
                 for (const id of IDS) if (raw.seeds && isSeed(raw.seeds[id])) out.seeds[id] = raw.seeds[id];
+                out.pick = raw.pick === true;
                 if (Array.isArray(raw.runs)) out.runs = raw.runs.slice(-MAX_RUNS).map(cleanRun).filter(Boolean);
                 if (Array.isArray(raw.calls)) out.calls = raw.calls.slice(-MAX_CALLS).map(cleanCall).filter(Boolean);
                 return out;
@@ -106323,7 +106326,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     let raw = null;
                     try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
                     const s = clean(raw);
-                    mem = { v: 1, seeds: Object.assign(s.seeds, mem.seeds), runs: s.runs.concat(mem.runs), calls: s.calls.concat(mem.calls) };
+                    mem = { v: 1, seeds: Object.assign(s.seeds, mem.seeds), pick: s.pick || mem.pick, runs: s.runs.concat(mem.runs), calls: s.calls.concat(mem.calls) };
                     trim();
                 }
                 return mem;
@@ -106610,9 +106613,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('aim.begin', ({ drill, seed, hub }) => {
                 if (hub) equip(); else unequip();   // AGAIN re-equips too
                 // The line under the mode's title names the run being played
-                if (roundSubstatusEl && own(DRILLS, drill)) roundSubstatusEl.textContent = `${DRILLS[drill].name} • SEED ${seed}`;
+                if (roundSubstatusEl && own(DRILLS, drill)) roundSubstatusEl.textContent = `${DRILLS[drill].name} • ${seed ? 'SEED ' + seed : 'RANDOM LAYOUT'}`;
             });
-            V30.on('aim.seed', (v, ctx) => seedOf(ctx.drill));
+            V30.on('aim.seed', (v, ctx) => (store().pick ? seedOf(ctx.drill) : undefined));
             V30.on('shiftTimes', (ms) => {
                 if (!aimTrainer.active) return;
                 for (const t of aimTrainer.targets) t.bornAt += ms;
@@ -106720,7 +106723,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const d = DRILLS[id];
                 if (!run) return '<p>Nothing was measured, so this run was not recorded.</p>';
                 const t = trend(id, seed, gun), p = d.metrics.find((x) => x.k === d.primary);
-                return `<p><b>${esc(p.name)} ${show(id, run.v)}</b> on seed ${seed}${gun ? ' with the ' + esc(gunName(gun)) : ''}. ${esc(p.help)}</p>
+                return `<p><b>${esc(p.name)} ${show(id, run.v)}</b> on ${seed ? 'seed ' + seed : 'a random layout'}${gun ? ' with the ' + esc(gunName(gun)) : ''}. ${esc(p.help)}</p>
                     <p>Best ${show(id, t.best)}, ${t.n} run${t.n === 1 ? '' : 's'} recorded. ${esc(verdictText(t))}.</p>${note ? `<p>${esc(note)}</p>` : ''}`;
             }
             const gunName = (g) => (own(GUN_DEFS, g) ? GUN_DEFS[g].name : g);
@@ -106743,18 +106746,40 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             // ---- The aim trainer's picker and result card ----------------------------------------------------------------
             let cardAt = 0;
-            const pickerSeed = () => { const a = ['gridshot', 'flick', 'tracking'].map((id) => seedOf(id)); return a.every((n) => n === a[0]) ? String(a[0]) : 'set per drill'; };
+            const PICKER = ['gridshot', 'flick', 'tracking'];
+            const pickerSeed = () => { const a = PICKER.map((id) => seedOf(id)); return a.every((n) => n === a[0]) ? String(a[0]) : 'set per drill'; };
+            // The picker's layout line: new targets every run until a seed is chosen
+            const pickerHtml = () => {
+                const on = store().pick;
+                return `<span>${on ? 'LAYOUT SEED' : 'TARGET LAYOUT'} <b id="v30-tr-pickseed">${esc(on ? pickerSeed() : 'RANDOM')}</b> (${on ? 'same seed, same targets' : 'new targets every run'})</span>${button('pick-seed', '-1', '‹', 'aim-btn')}${button('pick-seed', '1', '›', 'aim-btn')}${button('pick-seed', 'new', 'NEW SEED', 'aim-btn')}${on ? button('pick-seed', 'off', 'RANDOM', 'aim-btn') : ''}`;
+            };
             V30.on('aim.picker', ({ el }) => {
                 const cards = el.querySelector('.aim-cards'), panel = el.querySelector('.aim-panel');
                 if (!cards || !panel) return;
                 const row = document.createElement('div');
                 row.className = 'v30-tr-picker';
-                row.innerHTML = `<span>LAYOUT SEED <b id="v30-tr-pickseed">${esc(pickerSeed())}</b> (same seed, same targets)</span>${button('pick-seed', '-1', '‹', 'aim-btn')}${button('pick-seed', '1', '›', 'aim-btn')}${button('pick-seed', 'new', 'NEW', 'aim-btn')}`;
+                row.innerHTML = pickerHtml();
                 panel.insertBefore(row, cards);
                 const leave = el.querySelector('[data-aim="leave"]');
                 if (leave) leave.insertAdjacentHTML('beforebegin', button('hub', '', 'MORE DRILLS & PLAN', 'aim-btn') + ' ');
                 cardAt = performance.now();
             });
+            function pickSeed(v, el) {
+                const row = el.querySelector('.v30-tr-picker'), pad = gamepadController.navFocus && row && row.contains(gamepadController.navFocus);
+                if (v === 'off') store().pick = false;
+                else {
+                    const n = v === 'new' ? newSeed() : Math.max(1, Math.min(999999, seedOf('gridshot') + Number(v)));
+                    for (const id of PICKER) seedOf(id, n);
+                    store().pick = true;
+                }
+                save();
+                if (!row) return;
+                row.innerHTML = pickerHtml();
+                // The line was written anew: keep the keyboard and controller where they were
+                const b = row.querySelector(`[data-v="${v}"]`) || row.querySelector('[data-tr]');
+                b.focus({ preventScroll: true });
+                if (pad) gamepadController.setNavFocus(b);
+            }
             V30.on('aim.finish', ({ drill, seed, gun, metrics, el }) => {
                 const run = own(DRILLS, drill) && metrics ? record(drill, seed, gun, metrics) : null;
                 cardAt = performance.now();
@@ -106776,12 +106801,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (!b || e.defaultPrevented) return;
                     e.stopPropagation();
                     if (b.dataset.tr === 'hub') openHub();
-                    else if (b.dataset.tr === 'pick-seed') {
-                        const n = b.dataset.v === 'new' ? newSeed() : Math.max(1, Math.min(999999, seedOf('gridshot') + Number(b.dataset.v)));
-                        for (const id of ['gridshot', 'flick', 'tracking']) seedOf(id, n);
-                        const out = el.querySelector('#v30-tr-pickseed');
-                        if (out) out.textContent = String(n);
-                    }
+                    else if (b.dataset.tr === 'pick-seed') pickSeed(b.dataset.v, el);
                 });
             }
             V30.on('aim.picker', bindAim);
@@ -106931,12 +106951,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     for (let i = runs.length - 1; i >= 0 && keys.length < 4; i--) if (runs[i].d === id && !keys.some((k) => k.s === runs[i].s && k.g === runs[i].g)) keys.push({ s: runs[i].s, g: runs[i].g });
                     const rows2 = keys.map((k) => {
                         const t = trend(id, k.s, k.g), top = Math.max(1, Math.max.apply(null, t.values));
-                        return `<div class="v30-tr-row"><div class="info"><b>Seed ${k.s}${k.g ? ' • ' + esc(gunName(k.g)) : ''}</b> <span class="v30-tr-note">${t.n} run${t.n === 1 ? '' : 's'}</span><br>Last ${show(id, t.last)} • best ${show(id, t.best)} • recent average ${show(id, t.recent)}<br><span class="v30-tr-verdict ${t.verdict}">${esc(verdictText(t))}</span></div>
+                        return `<div class="v30-tr-row"><div class="info"><b>${k.s ? 'Seed ' + k.s : 'Random layouts'}${k.g ? ' • ' + esc(gunName(k.g)) : ''}</b> <span class="v30-tr-note">${t.n} run${t.n === 1 ? '' : 's'}</span><br>Last ${show(id, t.last)} • best ${show(id, t.best)} • recent average ${show(id, t.recent)}<br><span class="v30-tr-verdict ${t.verdict}">${esc(verdictText(t))}</span></div>
                             <div class="v30-tr-bars" role="img" aria-label="${esc(p.name)} of the last ${t.values.length} runs: ${t.values.join(', ')}">${t.values.map((v) => `<i style="height:${Math.round(4 + 96 * v / top)}%"></i>`).join('')}</div></div>`;
                     }).join('');
                     return `<div class="v30-tr-box v30-tr-trend"><h4>${esc(d.name)}</h4><p class="v30-tr-note">${esc(p.name)}: ${esc(p.help)} ${d.better === 'lower' ? 'Lower is better.' : 'Higher is better.'}</p>${rows2}</div>`;
                 }).join('');
-                return `<p class="v30-tr-note">Runs are compared only within one drill, seed and gun. A trend needs ${TREND_MIN} runs; it compares the later half of the last 10 with the earlier half.</p>${blocks}`;
+                return `<p class="v30-tr-note">Runs are compared only within one drill, seed and gun (aim trainer runs on a new layout each time are grouped as random layouts). A trend needs ${TREND_MIN} runs; it compares the later half of the last 10 with the earlier half.</p>${blocks}`;
             }
             function draw() {
                 const el = view();

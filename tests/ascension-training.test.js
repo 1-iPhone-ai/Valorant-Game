@@ -303,8 +303,30 @@ test('Training: the aim trainer picker takes the seed and the keyboard, and stil
     await evaluate(() => tacticalDirector.setGameMode('aim'));
     await frames(2);
     assert.deepEqual(await evaluate(() => Array.from(document.querySelectorAll('#aim-trainer .aim-card b')).map((b) => b.textContent)), ['GRIDSHOT', 'FLICK', 'TRACKING']);
+    const pickText = () => evaluate(() => document.getElementById('v30-tr-pickseed').textContent);
+    // Until a seed is chosen the aim trainer is as it was: new targets every run
+    assert.equal(await pickText(), 'RANDOM');
+    const randomRun = async () => {
+        await page.click('#aim-trainer [data-aim="drill:gridshot"]');
+        await goLive(g);
+        const l = await evaluate(() => [aimTrainer.seed, aimTrainer.layout.slice(0, 3), document.getElementById('round-substatus').textContent]);
+        await hitAll(g, 1);
+        await timeUp(g);
+        return l;
+    };
+    const one = await randomRun();
+    assert.match(await doneCard(g), /on a random layout with/);
+    await page.click('#aim-trainer [data-aim="again"]');
+    await goLive(g);
+    const again = await evaluate(() => [aimTrainer.seed, aimTrainer.layout.slice(0, 3)]);
+    await timeUp(g);
+    await page.click('#aim-trainer [data-aim="pick"]');
+    assert.deepEqual([one[0], again[0], one[2]], [0, 0, 'GRIDSHOT • RANDOM LAYOUT']);
+    assert.notDeepEqual(again[1], one[1]);
+    assert.equal((await lastRun(g)).s, 0, 'recorded, as a random layout');
+    assert.equal(await evaluate(() => V30.training.trend('gridshot', 0).n), 1);
     await page.click('#aim-trainer [data-tr="pick-seed"][data-v="1"]');
-    assert.equal(await evaluate(() => document.getElementById('v30-tr-pickseed').textContent), '2');
+    assert.equal(await pickText(), '2');
     await page.waitForTimeout(500);
     await arrows(g, '#aim-trainer', '[data-aim="drill:gridshot"]');
     await page.keyboard.press('Enter');
@@ -316,6 +338,8 @@ test('Training: the aim trainer picker takes the seed and the keyboard, and stil
     assert.match(await evaluate(() => document.getElementById('round-substatus').textContent), /^\w+ • SEED 2$/, 'the line under the title names the run');
     // Back at the picker, its own button opens the other drills and the plan
     await page.click('#aim-trainer [data-aim="pick"]');
+    await page.click('#aim-trainer [data-tr="pick-seed"][data-v="off"]');
+    assert.equal(await pickText(), 'RANDOM');
     await page.click('#aim-trainer .aim-panel [data-tr="hub"]');
     assert.deepEqual(await evaluate(() => [mainMenu.open, mainMenu.view]), [true, 'training']);
     noErrors(g);
