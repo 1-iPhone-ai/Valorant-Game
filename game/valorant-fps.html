@@ -103971,6 +103971,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function retryDef(r, ri, moment) {
                 const round = roundOf(r, ri), m = moments(r, ri).find((x) => x.id === (moment || 'start'));
                 const no = (reason) => ({ ok: false, reason });
+                if (live()) return no(WHY.live);   // placing units may rebuild the map: never under a match in play
                 if (!round || !m) return no('That moment was not recorded');
                 const t = Math.max(firstT(round), m.t), states = stateAt(r, round, t);
                 const dead = justDied(round, t);
@@ -104548,7 +104549,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             function frame(now, delta) {
                 if (!vw) return;
-                if (live()) { close({ quiet: true }); return; }
+                if (live()) { close({ quiet: true, keepMap: true }); return; }
+                // A pause menu raised underneath (controller unplugged, window left) is put away: closing lands on it
+                if (mainMenu.open) { vw.home.menu = vw.home.menu || { kind: 'pause', view: 'main' }; mainMenu.hide(); }
+                // Whatever is paused behind the replay keeps its clocks, as it does behind the pause menu
+                mainMenu._freezeTimers(now);
                 if (replayDirector.clip) replayDirector.stop();
                 const dt = Math.min(0.1, Math.max(0, delta || 0));
                 if (vw.playing) {
@@ -104613,7 +104618,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (next.scrollIntoView) next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
             }
             function viewerKey(e) {
-                if (e.ctrlKey || e.metaKey || e.altKey) return false;
+                if (e.ctrlKey || e.metaKey || e.altKey) {
+                    // The game reads its keys with or without a modifier: those must not act on what is behind.
+                    // Other browser shortcuts are left alone
+                    if (!/^(Key[PGBJKNTM]|F[1-9]|Tab)$/.test(e.code)) return false;
+                    e.stopImmediatePropagation();
+                    return true;
+                }
                 e.stopImmediatePropagation();
                 const code = e.code;
                 vw.heldKeys.add(code);
@@ -104711,8 +104722,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* already free */ } }
                 if (game.keys) for (const k in game.keys) game.keys[k] = false;
                 game.mouseDown = false;
-                const mapBefore = game.mapPreset;
-                if (game.mapPreset !== r.mapId) tacticalDirector.cycleMapPreset(r.mapId);
+                // Looking at another map rebuilds this one: what stands on it (a paused wave, retake or range) is noted first
+                const mapBefore = game.mapPreset, held = mapBefore !== r.mapId ? standing() : null;
+                if (held) tacticalDirector.cycleMapPreset(r.mapId);
+                mainMenu._lastNow = 0;
                 const offs = [0];
                 for (const x of r.rounds) offs.push(offs[offs.length - 1] + lengthOf(x));
                 // Open on a lost round when there is one: that is what there is to learn from
@@ -104722,7 +104735,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 // Where closing leads back to. A practice retry hands on the one the debrief was first opened from
                 const home = o.home || { from: o.from || 'api', result, menu, opener };
                 vw = { rec: r, which: o.which === 'fixture' ? 'fixture' : 'last', from: o.from || 'api', home, offs, ri, t: firstT(r.rounds[ri]), playing: false, speed: 1,
-                    cam: 'follow', player: you >= 0 ? you : 0, heat: 'off', scope: 'round', tab: o.tab || 'notes', msg: null, mapBefore,
+                    cam: 'follow', player: you >= 0 ? you : 0, heat: 'off', scope: 'round', tab: o.tab || 'notes', msg: null, mapBefore, held,
                     states: [], drawnAt: 0, rosterAt: 0, rosterKey: '', heatKey: '', heatCells: 0, heldKeys: new Set(), padMove: {}, look: null,
                     free: { x: 0, y: 20, z: 20, yaw: 0, pitch: -0.8 }, eye: { x: 0, y: 20, z: 20, yaw: 0, pitch: -0.8 }, effects: effectObjects(),
                     drawDistance: adaptiveSettings.drawDistance, el: null, map: null, heatCanvas: null, base: null, bounds: null, labels: null, view: null, posed: false };
@@ -104758,7 +104771,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 V30.emit('debrief.open', { matchId: r.matchId, round: r.rounds[ri].n, from: vw.from });
                 return { ok: true };
             }
-            // quiet: something else is taking the screen, so nothing is put back in front of it
+            // What a map rebuild moves (the player, the live bots, the spike), and putting it back
+            const standing = () => ({ at: characterController.position.clone(), spike: tacticalDirector.spikeGroup ? tacticalDirector.spikeGroup.position.clone() : null,
+                bots: enemyObjects.filter((e) => e.isActive && !e.hit).map((e) => ({ e, at: Object.assign({}, e.position), mesh: e.mesh.position.clone(), yaw: e.mesh.rotation.y, health: e.health, armor: e.armor })) });
+            function putBack(h) {
+                characterController.position.copy(h.at); characterController.prevSimPosition.copy(h.at);
+                if (h.spike && tacticalDirector.spikeGroup) tacticalDirector.spikeGroup.position.copy(h.spike);
+                for (const b of h.bots) {
+                    const e = b.e;
+                    if (!e.isActive || e.hit) continue;
+                    Object.assign(e.position, b.at); e.mesh.position.copy(b.mesh); e.mesh.rotation.y = b.yaw; e.health = b.health; e.armor = b.armor;
+                    e.poseDirty = true; syncEnemyBroadphase(e);
+                }
+                packEnemyBatches();
+            }
+
+            // quiet: something else is taking the screen, so nothing is put back in front of it.
+            // keepMap: what is taking it has already built the map it wants
             function close(o) {
                 if (!vw) return false;
                 postRender();
@@ -104772,7 +104801,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 scene.remove(stage);
                 v.heatCanvas.width = v.base.width = 0;
                 adaptiveSettings.drawDistance = v.drawDistance; mapVisibilityDirty = true;
-                if (game.mapPreset !== v.mapBefore) tacticalDirector.cycleMapPreset(v.mapBefore);
+                if (!(o && o.keepMap) && game.mapPreset !== v.mapBefore) {
+                    tacticalDirector.cycleMapPreset(v.mapBefore);
+                    if (v.held) putBack(v.held);
+                }
+                mainMenu._lastNow = 0;
                 shadowManager.markEvent();
                 timingResetPending = true;
                 gamepadController.clearNavFocus();
@@ -104782,7 +104815,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
 
             function goHome(h) {
-                if (h.result) h.result.classList.add('visible');
+                if (h.result && matchMode.active && matchMode.phase === 'over') h.result.classList.add('visible');
                 if (h.menu) {
                     mainMenu.show(h.menu.kind);
                     if (h.menu.view !== 'main' && !V30.openView(h.menu.view)) mainMenu.setView(h.menu.view);

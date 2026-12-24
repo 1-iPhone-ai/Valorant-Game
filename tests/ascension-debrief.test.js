@@ -659,3 +659,69 @@ test('a defence round: the retake and the round start can be practised, and what
     sameRecords(before, await records(g), 'after practising a retake');
     assert.deepEqual(errors, []);
 });
+
+// ---- Found in review --------------------------------------------------------------------------------------------------
+// A one-round quick match, lost, with a little fighting in it
+async function oneRound(g, atBuy) {
+    const { page, evaluate, frames } = g;
+    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); document.getElementById('mode-match-btn').click(); });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 1, winByTwo: false }); });
+    if (atBuy) { await evaluate(atBuy); await frames(2); }
+    await loseRound(g, 4);
+    await finishMatch(g);
+}
+const standingNow = (g) => g.evaluate(() => {
+    const at = (v) => [Math.round(v.x * 10) / 10, Math.round(v.z * 10) / 10];
+    return { map: game.mapPreset, you: at(characterController.position), bots: enemyObjects.filter((e) => e.isActive && !e.hit).map((e) => at(e.mesh.position)) };
+});
+
+test('review: a paused session behind the replay keeps its clock, its places and its menu, and no game key reaches it', { timeout: 900000 }, async () => {
+    const g = await open({ initScript: fakePad });
+    const { page, frames, evaluate, errors } = g;
+    await oneRound(g);
+    const map = await evaluate(() => V30.debrief.record().mapId);
+    // A retake with the spike down, on another map, paused
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    await frames(4);
+    await evaluate((m) => tacticalDirector.cycleMapPreset(m === 'bind' ? 'ascent' : 'bind'), map);
+    await evaluate(() => tacticalDirector.setGameMode('retake'));
+    await frames(6);
+    await evaluate(() => mainMenu.show('pause'));
+    await frames(4);
+    const left = () => evaluate(() => tacticalDirector.spikeDetonateAt - performance.now());
+    const before = await standingNow(g), clock = await left();
+    assert.equal(await evaluate(() => tacticalDirector.spikeState), 'planted');
+    assert.ok(before.bots.length > 0);
+    assert.equal((await evaluate(() => V30.debrief.open())).ok, true);
+    await page.waitForTimeout(4000);
+    await frames(3);
+    // The controller was in use and the window loses focus: the pause menu must not rise underneath the replay
+    await evaluate(() => window.__tap(14));
+    await frames(2);
+    await evaluate(() => window.dispatchEvent(new Event('blur')));
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [V30.debrief.isOpen(), mainMenu.open]), [true, false], 'the replay is still what is on screen');
+    await evaluate(() => window.dispatchEvent(new Event('focus')));
+    // A mode key held with Control is still the game's mode key: it stops here
+    await page.keyboard.press('Control+F7');
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [V30.debrief.isOpen(), matchMode.active]), [true, false], 'no match was started behind the replay');
+    await evaluate(() => V30.debrief.close());
+    await frames(3);
+    const after_ = await standingNow(g), clockAfter = await left();
+    assert.ok(Math.abs(clockAfter - clock) < 2000, `the retake clock stood still: ${Math.round(clock)} then ${Math.round(clockAfter)}`);
+    assert.deepEqual(after_, before, 'map, player and bots are where the pause left them');
+
+    // Asked for while a match is being played, a retry definition changes nothing
+    await evaluate(() => { mainMenu.hide(); tacticalDirector.setGameMode('match'); });
+    await page.waitForFunction(() => matchMode.active && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await toLive(g);
+    await frames(3);
+    const live = await standingNow(g);
+    assert.notEqual(live.map, map, 'the match is on another map than the recording');
+    const asked = await evaluate(() => { const r = V30.debrief.retryDef(0, 'start'); return { ok: r.ok, reason: r.reason }; });
+    assert.deepEqual(asked, { ok: false, reason: 'Replay is available only after the match is over.' });
+    assert.deepEqual((await standingNow(g)).you, live.you, 'the player was not moved');
+    assert.deepEqual(errors, []);
+});
