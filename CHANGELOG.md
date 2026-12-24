@@ -12,6 +12,10 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **Settings:** equipped level-reward weapon skins survive a reload; choosing Enhanced Animations Off survives a reload, and the setting shows what is on (still on by default since V2.7).
 - **Audio:** no audio context is made before the first click or key press.
 - **Benchmark:** a lost WebGL context is reported as that; a GPU step no longer ends without a time after one long stall.
+- **HUD:** HUD Size scales the minimap, top bar, spike and status panels again.
+- **First-person body:** Show Body takes effect at once, without a reload.
+- **Bots:** under V2.7's unified animation, Wave, Deathmatch and Range bots show reloads, casts, plant and defuse, door pushes, windups and death poses again, and step the way they strafe; with "Unified enemies" off they animate instead of freezing, and leaning heads stay in their hit boxes.
+- **Tests:** rendering, animation and structure tests follow V2.5 to V2.7.3 (Enhanced Animations by default, warm-ups on first use, the vista mesh, per-agent cast lengths, switching interrupts a reload).
 - **Tests:** `tests/fixtures/` (a clean profile, a V2.6.1 save, a seeded match), `active-fixes`, `v26-integrity` and `fixtures` tests; `ranked`, `cinematic`, `cast`, `menu`, `viewmodel`, the benchmark and Match economy tests updated for the current build.
 
 ## Repository reorganization (2026-12-21, no version change)
