@@ -83395,11 +83395,16 @@
             }
 
             // ---- 4. Isolated deterministic PRNG ------------------------------------------------------------------
-            let seed = 0x25a1;
+            // V3.0 AIMIND: with tendencies on (S.split, set by the AIMIND block), each team draws from its own stream, so
+            // what one side does out of sight cannot move the other side's dice. Off: one shared stream, as before.
+            // rollsFor(team) makes the draws that follow come from team's stream; put rollSide back afterwards.
+            let seed = 0x25a1, rollSide = null;
+            const teamSeed = { blue: 0, red: 0 };
+            function rollsFor(team) { const was = rollSide; rollSide = S.split && team ? team : null; return was; }
+            function asTeam(team, fn) { const was = rollsFor(team); try { return fn(); } finally { rollSide = was; } }
             function rnd() {
-                seed |= 0;
-                seed = (seed + 0x6D2B79F5) | 0;
-                let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                const s = rollSide ? (teamSeed[rollSide] = (teamSeed[rollSide] + 0x6D2B79F5) | 0) : (seed = ((seed | 0) + 0x6D2B79F5) | 0);
+                let t = Math.imul(s ^ (s >>> 15), 1 | s);
                 t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
                 return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
             }
@@ -83889,8 +83894,10 @@
                     const effR = clear ? baseR : baseR * 0.72;
                     if (dist > effR) continue;
                     const err = baseErr + dist * (clear ? 0.09 : 0.18);
+                    const rolls = rollsFor(a.team);
                     const ang = rnd() * Math.PI * 2;
                     const rad = rnd() * err;
+                    rollSide = rolls;
                     const ex = x + Math.cos(ang) * rad, ez = z + Math.sin(ang) * rad;
                     const conf = clamp((kind === 'shot' ? 0.62 : kind === 'tp' ? 0.72 : 0.46) * (1 - dist / (effR * 1.4)), 0.18, 0.75);
                     remember(a, src.id, ex, ez, conf, err, 'hear_' + kind, 'estimated', now);
@@ -83945,7 +83952,9 @@
             }
             function callout(a, kind, text, foeId, x, z, err, obsClass, now) {
                 const sk = actorSkill(a);
+                const rolls = rollsFor(a.team);
                 const delay = sk.comm * (0.72 + rnd() * 0.56);
+                rollSide = rolls;
                 if (V30.has && V30.has('v25.callout')) { text = V30.filter('v25.callout', text, { a, kind }); if (text === null) return; }   // V3.0 (after rnd: same random stream)
                 S.events.push({
                     at: now + delay, sentAt: now, team: a.team, kind,
@@ -83962,8 +83971,10 @@
                     const from = S.byId[e.from];
                     if (e.foeId && S.byId[e.foeId]) {
                         // Add slight drift error proportional to comm delay
+                        const rolls = rollsFor(e.team);
                         const jx = e.x + rndSigned() * Math.min(2.5, e.err * 0.35);
                         const jz = e.z + rndSigned() * Math.min(2.5, e.err * 0.35);
+                        rollSide = rolls;
                         boardPost(e.team, e.foeId, jx, jz, e.obsClass === 'confirmed' ? 0.82 : 0.56, e.err, e.obsClass, now);
                     }
                     if (e.team === 'blue' && from && !S.spectator) hudCall(from, e.text);
@@ -84005,7 +84016,7 @@
                 return { x: clamp(x, -E + 3, E - 3), z: clamp(z, -E + 3, E - 3) };
             }
             function reachableNear(fx, fz, p) {
-                const ck = `${Math.round(fx / 4)},${Math.round(fz / 4)}:${Math.round(p.x / 2)},${Math.round(p.z / 2)}:${game.mapPreset}`;
+                const ck = `${rollSide || ''}|${Math.round(fx / 4)},${Math.round(fz / 4)}:${Math.round(p.x / 2)},${Math.round(p.z / 2)}:${game.mapPreset}`;
                 const c = S.reachCache.get(ck);
                 if (c) return c;
                 let res = p;
@@ -84200,6 +84211,7 @@
 
             // ---- 13. Fair Strategic Planner & Dynamic Role Assignment --------------------------------------------
             function plan(team, side, now) {
+                const rolls = rollsFor(team);   // V3.0: this team's stream
                 const B = S.team[team], A = S.adapt, keys = siteKeys(), call = B.buy;
                 const list = aliveOf(team === 'blue' ? S.blue : S.red);
                 const w = {};
@@ -84237,6 +84249,7 @@
                 B.plan = p2; B.phase = side === 'attack' ? 'setup' : 'hold'; B.phaseAt = now; B.staged.clear();
                 assign(list, side, p2);
                 V30.emit && V30.emit('v25.assigned', { list, side, p: p2, team });
+                rollSide = rolls;
                 return p2;
             }
             function wpick(w) {
@@ -84309,6 +84322,7 @@
                 S.variant = variant;
                 S.matchSeed = S.devSeed != null ? S.devSeed : ((Date.now() ^ 0x5bd1e995) >>> 0);
                 seed = S.matchSeed | 0;
+                S.split = false; rollSide = null; teamSeed.blue = (S.matchSeed ^ 0x3c6ef372) | 0; teamSeed.red = (S.matchSeed ^ 0x1f83d9ab) | 0;   // V3.0
                 S.round = 0; S.rounds = []; S.lossStreak = { blue: 0, red: 0 }; S.lastLoss = { blue: null, red: null };
                 S.tel = { decisions: 0, shots: 0, hits: 0, headshots: 0, reloads: 0, swaps: 0, pickups: 0, abilities: 0, ults: 0, kills: { blue: 0, red: 0 }, utils: 0, comms: 0, stuck: 0, recover: 0, stuckAt: [], thinkMs: 0, stepMs: 0, stepMax: 0, steps: 0, by: { blue: {}, red: {} }, agentCasts: {} };
                 S.adapt = { observedBy: { blue: {}, red: {} }, fails: { blue: {}, red: {} }, rushes: { blue: 0, red: 0 } };
@@ -84377,6 +84391,7 @@
                 }
                 clearRoundEntities();
                 S.actors = []; S.blue = []; S.red = []; S.byId = {}; S.events = []; S.active = false; S.spectator = false;
+                S.split = false; rollSide = null;
                 S.spike = null; S.cmd = null; S.wheel = false; S.spec = null; S.buyRequests = [];
                 S.losCache.clear(); S.reachCache.clear();
                 if (S.hud) { S.hud.root.classList.remove('on'); S.hud.wheel.classList.remove('on'); S.hud.spec.classList.remove('on'); }
@@ -84464,6 +84479,7 @@
                 // Economy & Buying per team
                 const halfRound = (r) => r <= halfR ? r : (r <= halfR * 2 ? r - halfR : 1);
                 for (const team of ['blue', 'red']) {
+                    const rolls = rollsFor(team);   // V3.0: this team's stream
                     const B = S.team[team] = newBoard(team);
                     const list = team === 'blue' ? S.blue : S.red;
                     B.buy = matchMode.variant === 'spikerush'
@@ -84491,6 +84507,7 @@
                             }
                         }
                     }
+                    rollSide = rolls;
                 }
                 for (const a of S.red) {
                     const e = a.ref;
@@ -84903,7 +84920,9 @@
                     const pt = posOf(tgt), dist = d2(me.x, me.z, pt.x, pt.z);
                     a.look = pt;
                     const mine = aliveOf(mates(a)).length, theirs = aliveOf(foes(a)).length;
-                    const hurt = hpOf(a) < (32 + (1 - a.pers.riskTolerance) * 20);
+                    let hurtAt = 32 + (1 - a.pers.riskTolerance) * 20;
+                    if (V30.has && V30.has('v25.hurtAt')) hurtAt = V30.filter('v25.hurtAt', hurtAt, { a, mine, theirs });   // V3.0
+                    const hurt = hpOf(a) < hurtAt;
                     if (hurt && (theirs >= mine || dist > 18) && rnd() < sk.disc * (1.15 - a.pers.aggression) && a.task !== 'fallback') {
                         const cov = findCoverNear(a, pt.x, pt.z, 9);
                         setGoal(a, cov.x, cov.z, 'run', 'fallback');
@@ -85552,10 +85571,12 @@
                     if (t.kind !== 'player' && src !== t) {
                         const pt = posOf(t), ps = posOf(src);
                         const trueBearing = Math.atan2(ps.x - pt.x, ps.z - pt.z);
+                        const rolls = rollsFor(t.team);   // V3.0: the hurt player's team rolls the noise
                         const noisyBearing = trueBearing + rndSigned() * 0.45; // ±26 deg bearing noise
                         const approxDist = 11 + rnd() * 11; // approximate distance band (not true distance!)
                         const gx = clamp(pt.x + Math.sin(noisyBearing) * approxDist, -navGrid.EXT + 3, navGrid.EXT - 3);
                         const gz = clamp(pt.z + Math.cos(noisyBearing) * approxDist, -navGrid.EXT + 3, navGrid.EXT - 3);
+                        rollSide = rolls;
                         remember(t, src.id, gx, gz, 0.42, 8.5, 'damage_dir', 'estimated', now);
                     }
                 }
@@ -85918,7 +85939,10 @@
                     } else {
                         const d = normAng(Math.atan2(x - _o.x, z - _o.z) - a.yaw);
                         facing = Math.cos(d);
-                        if (a.team === src.team && facing > 0.2 && rnd() < actorSkill(a).disc) {
+                        const rolls = rollsFor(a.team);
+                        const turns = a.team === src.team && facing > 0.2 && rnd() < actorSkill(a).disc;
+                        rollSide = rolls;
+                        if (turns) {
                             a.yaw = normAng(a.yaw + Math.PI * 0.85); a.aimYaw = a.yaw; // physically turns away!
                             continue;
                         }
@@ -85947,7 +85971,9 @@
                 }
                 const B = S.team[a.team], sk = actorSkill(a), me = posOf(a);
                 const err = sk.err;
+                const rolls = rollsFor(a.team);
                 const ex = tx + rndSigned() * err, ez = tz + rndSigned() * err;
+                rollSide = rolls;
                 const kind = ab.kind;
                 const col = agentHex(a.agentId);
 
@@ -86484,6 +86510,8 @@
                     }
                 }
 
+                if (V30.has && V30.has('v25.utility') && V30.claim('v25.utility', { a, now, side, B })) return;   // V3.0: utility timing
+
                 // 3) Phase-specific individual ability choices
                 const trySlot = (matchRe, tx, tz) => {
                     for (const s of ['e', 'q', 'c']) {
@@ -86760,7 +86788,7 @@
                 syncGame(dt, now);
                 if (now >= (S.teamAt || 0)) {
                     S.teamAt = now + 250;
-                    teamTick('blue', now); teamTick('red', now);
+                    asTeam('blue', () => teamTick('blue', now)); asTeam('red', () => teamTick('red', now));
                     stepAiAbilityEntities(now);
                 }
                 const t0 = performance.now();
@@ -86768,8 +86796,10 @@
                     if (a.kind === 'player' || now < a.nextThink) continue;
                     if (!isAlive(a) && !(a.agentId === 'clove' && a.kit && a.kit.e.charges > 0 && now - a.deadAt < 12000)) continue;
                     if (performance.now() - t0 > S.budgetMs) { S.tel.deferred = (S.tel.deferred || 0) + 1; break; }
+                    const rolls = rollsFor(a.team);   // V3.0
                     think(a, now);
                     a.nextThink = now + (1000 / actorSkill(a).think) * (0.82 + rnd() * 0.36);
+                    rollSide = rolls;
                 }
                 S.tel.thinkMs += performance.now() - t0;
                 for (const a of S.actors) {
@@ -86781,8 +86811,10 @@
                         a.ref.poseDirty = true;
                         continue;
                     }
+                    const rolls = rollsFor(a.team);   // V3.0
                     moveActor(a, dt, now);
                     combatStep(a, now);
+                    rollSide = rolls;
                     if (a.kind === 'enemy') a.ref.hasSight = !!(a.target && a.target.kind === 'player');
                 }
                 spikeStep(dt, now);
@@ -102883,6 +102915,469 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK AIMIND =====
+        // V3.0 Ascension: minds for the squad bots. Every player has stable tendencies; every team remembers only what
+        // reached its own blackboard (after the callout delay) and what is public (the plant, the score), with older rounds
+        // fading; the pressure of the score and a seeded match director move plans, pacing and positions. Nothing here
+        // touches weapons, hit rules, health or reactions, reads player input or an unseen position, or overrides a playbook
+        // play or a squad order. It acts only through the V25 hooks and V25.ai.v30, so it does nothing with AI squads off.
+        // Setting v30AiMind ('on' | 'off'). Service V30.aimind, event aimind.explain: docs/architecture/ascension.md.
+        V30.aimind = (function () {
+            const DECAY = 0.75, KEEP = 24, EXPLAIN_MAX = 200, OPPONENTS = 30, FAST_MS = 35000;
+            const api = () => V25.ai.v30;
+            const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+            const on = () => game.userSettings.v30AiMind !== 'off';
+            V30.defineSettings({ v30AiMind: 'on' }, (u) => { if (u.v30AiMind !== 'off') u.v30AiMind = 'on'; });
+
+            let live = null;        // the match in progress with minds on
+            let matches = 0;
+            const explains = [];    // why a team changed its plan; shown once the round is over
+            const current = () => (live && on() && api().state().active ? live : null);
+            const playing = () => { const p = V30.playbook && V30.playbook.current(); return !!p && p.state !== 'done'; };
+            const mine = (team) => !(team === 'blue' && playing());   // your play decides your squad
+
+            // ---- Tendencies ---------------------------------------------------------------------------------------
+            // Players with stored ratings (career and ranked rosters) use them. Others get habits from a hash of their
+            // name, in the same ranges V25 rolls, so the same opponent behaves the same way next time.
+            const DERIVED = { aggression: [0.25, 0.55], patience: [0.25, 0.55], riskTolerance: [0.25, 0.55], teamOrientation: [0.35, 0.55],
+                independence: [0.25, 0.55], positioningDiscipline: [0.35, 0.50], communicationFreq: [0.40, 0.50], mechanicalConsistency: [0.35, 0.50],
+                adaptability: [0.35, 0.50], utilityPreference: [0.35, 0.55], clutchComposure: [0.30, 0.55] };
+            function derivedPers(key) {
+                const r = V30.rng(V30.hash('mind:' + key)), p = {};
+                for (const k in DERIVED) p[k] = +(DERIVED[k][0] + r.next() * DERIVED[k][1]).toFixed(3);
+                return p;
+            }
+            function traits(pers, sk, agentId) {
+                const avg = (...v) => { const n = v.filter((x) => typeof x === 'number' && isFinite(x)); return n.length ? n.reduce((s, x) => s + x, 0) / n.length : 0.5; };
+                const t = {
+                    aggression: avg(pers.aggression),
+                    positioning: avg(pers.positioningDiscipline, sk && sk.positioning),
+                    patience: avg(pers.patience),
+                    mechanics: sk ? avg(sk.aim, sk.tracking, sk.consistency) : avg(pers.mechanicalConsistency),
+                    risk: avg(pers.riskTolerance),
+                    utility: avg(pers.utilityPreference, sk && sk.utility),
+                    adaptation: avg(pers.adaptability, sk && sk.adaptation),
+                    lurk: clamp(0.6 * avg(pers.independence) + 0.4 * api().agentProfile(agentId).lurkBias, 0, 1)
+                };
+                for (const k in t) t[k] = +t[k].toFixed(3);
+                return t;
+            }
+            const tendOf = (a) => (live && live.tend.get(a.id)) || traits(a.pers, a.skillProfile, a.agentId);
+            function teamAvg(team) {
+                const out = { aggression: 0, patience: 0, risk: 0, adaptation: 0 };
+                const bots = api().state()[team].filter((a) => a.kind !== 'player');
+                for (const a of bots) { const t = tendOf(a); for (const k in out) out[k] += t[k] / bots.length; }
+                return out;
+            }
+            function describe(t) {
+                const out = [];
+                if (t.aggression > 0.62) out.push('aggressive'); else if (t.aggression < 0.38) out.push('passive');
+                if (t.patience > 0.62) out.push('patient'); else if (t.patience < 0.38) out.push('impatient');
+                if (t.risk > 0.62) out.push('takes risks'); else if (t.risk < 0.38) out.push('cautious');
+                if (t.lurk > 0.6) out.push('lurks');
+                if (t.positioning > 0.65) out.push('holds tight angles');
+                if (t.utility > 0.65) out.push('uses utility early');
+                if (t.adaptation > 0.65) out.push('adapts fast');
+                return out;
+            }
+
+            // ---- Team memory --------------------------------------------------------------------------------------
+            // One record a round: the attack a defence faced (the plant, or two or more attackers seen at one site) and
+            // how fast it came, or how many defenders an attack saw at each site
+            const newMind = () => ({ rounds: [], prior: { hits: {}, def: {}, fast: 0, slow: 0 }, cur: null, read: null, sites: [] });
+            function siteNear(x, z) {
+                let best = null, bd = 20;
+                for (const k of api().siteKeys()) { const s = api().sitePos(k), d = Math.hypot(x - s.x, z - s.z); if (d < bd) { bd = d; best = k; } }
+                return best;
+            }
+            function sample(now) {
+                const S = api().state(), lm = api().liveMs(now);
+                for (const team of ['blue', 'red']) {
+                    const B = S.team[team], cur = live.team[team].cur;
+                    if (!B || !cur) continue;
+                    for (const c of B.contacts.values()) {
+                        if (c.conf < 0.4) continue;
+                        const site = siteNear(c.x, c.z);
+                        if (!site) continue;
+                        const seen = cur.seen[site] || (cur.seen[site] = new Set());
+                        seen.add(c.id);
+                        if (seen.size >= 2 && cur.first[site] === undefined) cur.first[site] = lm;
+                    }
+                }
+            }
+            function commit(team) {
+                const S = api().state(), T = live.team[team], cur = T.cur;
+                if (!cur) return;
+                T.cur = null;
+                const planted = (S.spike && S.spike.plantedSite) || null;
+                const rec = { round: live.round, side: cur.side, hit: null, pace: null, def: {} };
+                const count = (k) => (cur.seen[k] ? cur.seen[k].size : 0);
+                if (cur.side === 'defend') {
+                    let hit = planted, best = 1;
+                    if (!hit) for (const k in cur.seen) if (count(k) > best) { best = count(k); hit = k; }
+                    rec.hit = hit;
+                    const at = planted && S.liveAt ? S.spike.plantedAt - S.liveAt : cur.first[hit];
+                    if (hit && at !== undefined) rec.pace = at < FAST_MS ? 'fast' : 'slow';
+                } else {
+                    for (const k in cur.seen) rec.def[k] = Math.min(3, count(k));
+                    const went = planted || (S.team[team].plan && S.team[team].plan.site);
+                    if (went) { T.sites.push(went); if (T.sites.length > 8) T.sites.shift(); }
+                }
+                T.rounds.push(rec);
+                if (T.rounds.length > KEEP) T.rounds.shift();
+            }
+            // What a team currently believes: recent rounds count most, and what it brought from past matches fades
+            function memoryOf(team) {
+                const T = live.team[team], out = { hits: {}, def: {}, fast: 0, slow: 0 };
+                const faced = T.rounds.filter((r) => r.side === 'defend'), went = T.rounds.filter((r) => r.side === 'attack');
+                const old = Math.pow(DECAY, faced.length), oldDef = Math.pow(DECAY, went.length), P = T.prior;
+                for (const k in P.hits) out.hits[k] = P.hits[k] * old;
+                for (const k in P.def) out.def[k] = P.def[k] * oldDef;
+                out.fast = P.fast * old; out.slow = P.slow * old;
+                faced.forEach((r, i) => {
+                    const w = Math.pow(DECAY, faced.length - 1 - i);
+                    if (r.hit) out.hits[r.hit] = (out.hits[r.hit] || 0) + w;
+                    if (r.pace) out[r.pace] += w;
+                });
+                went.forEach((r, i) => {
+                    const w = Math.pow(DECAY, went.length - 1 - i);
+                    for (const k in r.def) out.def[k] = (out.def[k] || 0) + w * r.def[k];
+                });
+                return out;
+            }
+            function leading(map) {
+                let site = null, n = 0, total = 0;
+                for (const k of api().siteKeys()) { const v = map[k] || 0; total += v; if (v > n) { n = v; site = k; } }
+                return { site, n, share: total ? n / total : 0, total };
+            }
+            // A team that adapts readily acts on less evidence
+            function hitRead(mem, adaptation) { const r = leading(mem.hits); return r.site && r.n >= 2 - adaptation && r.share >= 0.55 ? r : null; }
+            function defRead(mem, adaptation) { const r = leading(mem.def); return r.site && r.total >= 3 && r.share >= clamp(0.8 - adaptation * 0.35, 0.55, 0.7) ? r : null; }
+            const paceRead = (mem) => (mem.fast >= 1.5 && mem.fast >= mem.slow * 1.5 ? 'fast' : (mem.slow >= 1.5 && mem.slow >= mem.fast * 1.5 ? 'slow' : null));
+
+            // ---- Rival memory: career fixtures remember the opposition's view of your squad across matches ---------
+            if (V30.career && V30.career.registerData) V30.career.registerData('aimind', {
+                create: () => ({ opp: {} }),
+                validate: (v) => !!v && typeof v === 'object' && !!v.opp && typeof v.opp === 'object' && !Array.isArray(v.opp)
+            });
+            const scaled = (map, f, cap) => { const out = {}; for (const k in (map || {})) if (map[k] > 0) out[k] = Math.min(cap, map[k] * f); return out; };
+            function priorFor(oppId) {
+                const data = V30.career.data('aimind'), own = data && data.opp[oppId], rv = V30.career.rivalMemory(oppId);
+                if (own) return { hits: scaled(own.hits, 0.9, 3), def: scaled(own.def, 0.9, 3), fast: Math.min(3, (own.fast || 0) * 0.9), slow: Math.min(3, (own.slow || 0) * 0.9) };
+                // A rivalry recorded without minds: what their defenders saw, and how fast your plants came
+                if (rv) return { hits: scaled(rv.seen, 0.6, 3), def: {}, fast: Math.min(3, (rv.fast || 0) * 0.6), slow: Math.min(3, (rv.slow || 0) * 0.6) };
+                return newMind().prior;
+            }
+            V30.on('career.result', ({ result }) => {
+                const m = live;
+                if (!m || !m.opp || m.recorded || !result || result.fixtureId !== m.fixtureId) return;
+                m.recorded = true;
+                if (api().state().active) commit('red');   // a forfeit ends inside a round
+                const mem = memoryOf('red');
+                const keep = (map) => { const out = {}; for (const k in map) if (map[k] >= 0.05) out[k] = +Math.min(4, map[k]).toFixed(2); return out; };
+                V30.career.mutate((c) => {
+                    const d = c.ext.aimind && c.ext.aimind.opp ? c.ext.aimind : (c.ext.aimind = { opp: {} });
+                    const met = d.opp[m.opp] ? d.opp[m.opp].met || 0 : 0;
+                    d.opp[m.opp] = { hits: keep(mem.hits), def: keep(mem.def), fast: +mem.fast.toFixed(2), slow: +mem.slow.toFixed(2), met: met + 1, at: c.world.season * 100 + c.world.week };
+                    const ids = Object.keys(d.opp).sort((a, b) => d.opp[a].at - d.opp[b].at);
+                    while (ids.length > OPPONENTS) delete d.opp[ids.shift()];
+                }, 'aimind');
+                V30.emit('aimind.remembered', { opponentId: m.opp, fixtureId: m.fixtureId });
+            });
+
+            // ---- Pressure: public facts only, and it changes choices only -----------------------------------------
+            function pressure(team) {
+                const own = team === 'blue' ? matchMode.us : matchMode.them, opp = team === 'blue' ? matchMode.them : matchMode.us;
+                const target = matchMode.cfg.winTarget || 7;
+                const desperate = opp >= target - 1 || opp - own >= 3;
+                return { own, opp, desperate, comfortable: !desperate && (own >= target - 1 || own - opp >= 3), decider: own >= target - 1 || opp >= target - 1 };
+            }
+
+            // ---- Explanations -------------------------------------------------------------------------------------
+            const who = (team) => (api().state().spectator ? team.toUpperCase() : (team === 'red' ? 'They' : 'Your squad'));
+            const you = () => (api().state().spectator ? 'the other side' : 'you');
+            function explain(team, kind, site, text) {
+                explains.push({ match: live.id, round: matchMode.round, team, kind, site: site || null, text, done: false });
+                if (explains.length > EXPLAIN_MAX) explains.shift();
+                count(team, 'adapted');
+            }
+            function hitText(team, site) {
+                const faced = live.team[team].rounds.filter((r) => r.side === 'defend');
+                let streak = 0;
+                for (let i = faced.length - 1; i >= 0 && faced[i].hit === site; i--) streak++;
+                const recent = faced.slice(-5), n = recent.filter((r) => r.hit === site).length;
+                const whose = api().state().spectator ? "the attackers'" : 'your';
+                if (streak >= 2) return `${who(team)} stacked ${site}: they saw ${whose} last ${streak} ${site} hits.`;
+                if (n) return `${who(team)} stacked ${site}: they saw ${site} hit in ${n} of ${whose} last ${recent.length} attack${recent.length > 1 ? 's' : ''}.`;
+                return `${who(team)} stacked ${site}: they remember ${whose} ${site} hits from past matches.`;
+            }
+            function defText(team, avoided, went) {
+                const recent = live.team[team].rounds.filter((r) => r.side === 'attack').slice(-5);
+                const n = recent.filter((r) => r.def[avoided] > 0).length;
+                const seen = n ? `they saw ${you()} defending ${avoided} in ${n} of the last ${recent.length} round${recent.length > 1 ? 's' : ''}`
+                    : `they remember ${you()} stacking ${avoided} in past matches`;
+                return `${who(team)} went ${went}: ${seen}.`;
+            }
+            V30.on('roundEnd', () => {
+                if (!current()) return;
+                commit('blue'); commit('red');
+                const S = api().state();
+                for (const e of explains) {
+                    if (e.done || e.match !== live.id) continue;
+                    e.done = true;
+                    V30.emit('aimind.explain', { round: e.round, team: e.team, kind: e.kind, site: e.site, text: e.text });
+                    if (e.team === 'red' || S.spectator) addCustomKillFeedMessage(`<span style="color:#c4b5fd;font-weight:900;">[READ]</span> ${V30.esc(e.text)}`);
+                }
+            });
+
+            // ---- Match lifecycle ----------------------------------------------------------------------------------
+            V30.on('v25.matchStart', ({ S }) => {
+                live = null;
+                if (!on()) return;
+                S.split = true;
+                live = { id: ++matches, seed: S.matchSeed, fixtureId: null, opp: null, recorded: false, round: 0, sampleAt: 0, tend: new Map(), team: { blue: newMind(), red: newMind() }, stats: { blue: {}, red: {} } };
+                for (const a of S.actors) {
+                    if (a.kind === 'player') continue;
+                    if (!a.playerId) { const p = derivedPers(a.name); Object.assign(a.pers, p, { aggr: p.aggression, team: p.teamOrientation, util: p.utilityPreference }); }
+                    live.tend.set(a.id, traits(a.pers, a.skillProfile, a.agentId));
+                }
+                const cm = V26.competitive.state().currentMatch, cr = V30.career;
+                if (!cm || !cm.careerFixtureId || !cr || !cr.active()) return;
+                const fx = cr.nextFixture();
+                if (!fx || fx.id !== cm.careerFixtureId) return;
+                live.fixtureId = fx.id; live.opp = fx.opponent.id;
+                live.team.red.prior = priorFor(fx.opponent.id);
+            });
+            V30.on('matchStart', () => { if (!api().state().active) live = null; });
+            V30.on('matchStop', () => { live = null; });
+            V30.on('v25.roundStart', () => {
+                if (!current()) return;
+                live.round = matchMode.round;
+                for (const team of ['blue', 'red']) live.team[team].cur = { side: api().sideOf(team), seen: {}, first: {} };
+            });
+            V30.on('simStep', () => {
+                if (!current() || matchMode.phase !== 'live') return;
+                const now = performance.now();
+                if (now < live.sampleAt) return;
+                live.sampleAt = now + 250;
+                sample(now);
+            });
+
+            // ---- The plan: pressure, the director, then what the team has learned ---------------------------------
+            V30.on('v25.planWeights', (w, { team, side }) => {
+                if (!current() || !mine(team)) return;
+                const pr = pressure(team), risk = teamAvg(team).risk, lost = api().state().lossStreak[team] || 0;
+                const up = (k, f) => { if (w[k] !== undefined) w[k] *= f; };
+                if (pr.desperate) {
+                    if (risk >= 0.5) { up('rush', 1.45); up('fake', 1.25); up('aggressive', 1.5); up('stack', 1.2); }
+                    else { up('default', 1.35); up('execute', 1.15); up('standard', 1.3); }
+                } else if (pr.comfortable && risk < 0.5) { up('default', 1.25); up('standard', 1.25); }
+                if (lost >= 2 && risk >= 0.5 && side === 'attack') up('fake', 1.25);
+            });
+            V30.on('v25.plan', (p, { team, side, keys }) => {
+                if (!current() || !mine(team)) return;
+                const T = live.team[team], avg = teamAvg(team);
+                // The director: its own seeded stream per match, round and team; it varies timing and repeats, never a result
+                const r = V30.rng(V30.hash(`director:${live.seed}:${matchMode.round}:${team}`)), x = r.next(), y = r.next();
+                p.tempo = x < 0.22 ? 'early' : (x > 0.78 ? 'late' : 'normal');
+                if (side === 'attack' && p.strat !== 'rush') {
+                    const pace = (0.8 + avg.patience * 0.4) * (p.tempo === 'early' ? 0.75 : (p.tempo === 'late' ? 1.2 : 1));
+                    p.commitAt = clamp(p.commitAt * pace, 4000, Math.max(4000, p.deadline - 4000));
+                    const n = T.sites.length;
+                    if (keys.length > 1 && n >= 2 && T.sites[n - 1] === p.site && T.sites[n - 2] === p.site && y < 0.5) {
+                        const to = p.alt !== p.site ? p.alt : keys.find((k) => k !== p.site);
+                        p.alt = p.site; p.site = to;
+                    }
+                }
+                const mem = memoryOf(team);
+                T.read = null;
+                if (side === 'defend') {
+                    const read = hitRead(mem, avg.adaptation), pace = paceRead(mem);
+                    if (read) { T.read = { site: read.site, changed: p.strat === 'stack' && p.stack !== read.site }; p.stack = read.site; }
+                    if (pace === 'fast' && p.strat === 'aggressive') { p.strat = 'standard'; explain(team, 'hold', null, `${who(team)} stayed home: ${you()} had been hitting fast.`); }
+                    else if (pace === 'slow' && p.strat === 'standard') { p.strat = 'aggressive'; explain(team, 'push', null, `${who(team)} pushed forward: ${you()} had been hitting late.`); }
+                } else if (keys.length > 1) {
+                    const read = defRead(mem, avg.adaptation);
+                    if (read && p.site === read.site) {
+                        const to = keys.filter((k) => k !== read.site).sort((a, b) => (mem.def[a] || 0) - (mem.def[b] || 0))[0];
+                        p.alt = p.site; p.site = to;   // the fake and the lurk now show the stacked site
+                        explain(team, 'avoid', read.site, defText(team, read.site, to));
+                    }
+                }
+            });
+            V30.on('v25.assigned', ({ list, side, p, team }) => {
+                if (!current() || !mine(team)) return;
+                const bots = list.filter((a) => a.kind !== 'player'), T = live.team[team];
+                if (!bots.length) return;
+                if (side === 'attack') {
+                    // The player with the most taste for it lurks; on a slow default a second may
+                    if (p.strat === 'rush') return;
+                    const lurkers = bots.filter((a) => a.assign !== 'entry').sort((a, b) => tendOf(b).lurk - tendOf(a).lurk || a.id - b.id);
+                    const was = bots.find((a) => a.assign === 'lurker'), best = lurkers[0];
+                    const give = (a, role) => {
+                        if (role === 'lurker' && a.carrier) { const c = bots.find((o) => o !== a && o.assign !== 'lurker' && o.assign !== 'entry') || bots.find((o) => o !== a); if (c) { a.carrier = false; c.carrier = true; } }
+                        a.assign = role;
+                    };
+                    if (was && best && best !== was && tendOf(best).lurk > tendOf(was).lurk + 0.08) { const role = best.assign; give(was, role); give(best, 'lurker'); }
+                    const second = lurkers.find((a) => a.assign === 'support' && tendOf(a).lurk > 0.68);
+                    if (p.strat === 'default' && second && bots.length >= 4) give(second, 'lurker');
+                    return;
+                }
+                if (!T.read) return;
+                // Move defenders to the site the team now expects, without ever leaving another site empty
+                const want = teamAvg(team).adaptation > 0.6 ? 2 : 1;
+                const order = { anchor: 0, info: 1, rotator: 2 };
+                const movers = bots.filter((a) => a.home !== T.read.site).sort((a, b) => (order[a.assign] || 0) - (order[b.assign] || 0) || a.id - b.id);
+                let moved = 0;
+                for (const a of movers) {
+                    if (moved >= want) break;
+                    if (bots.filter((o) => o.home === a.home && o.assign !== 'rotator').length <= 1 && a.assign !== 'rotator') continue;
+                    a.home = T.read.site; a.assign = 'anchor'; moved++;
+                }
+                if (moved || T.read.changed) explain(team, 'stack', T.read.site, hitText(team, T.read.site));
+            });
+
+            // ---- Choices in the round -----------------------------------------------------------------------------
+            function count(team, k) { if (live) live.stats[team][k] = (live.stats[team][k] || 0) + 1; }
+            const behaves = (a) => !!current() && a.kind !== 'player' && mine(a.team) && !(a.cmd && a.cmd.until > performance.now());
+            const foesOf = (a) => api().state()[a.team === 'blue' ? 'red' : 'blue'];
+            // A lost round with a rifle to keep: the cautious walk away from it
+            function shouldSave(a, now, side, t) {
+                if (a.carrier || !a.primary || t.risk >= 0.45 || pressure(a.team).decider) return false;
+                const ours = api().aliveOf(api().mates(a)).length, theirs = api().aliveOf(foesOf(a)).length;
+                if (!(theirs - ours >= 3 || (ours === 1 && theirs >= 3))) return false;
+                const td = tacticalDirector, planted = td.spikeState === 'planted';
+                if (side === 'attack') return !planted && matchMode.phaseEndsAt - now < 25000 + (0.45 - t.risk) * 40000;
+                return planted && td.spikeDetonateAt - now < 14000 + (0.45 - t.risk) * 30000;
+            }
+            function hold(a, task) { const me = api().posOf(a); api().setGoal(a, me.x, me.z, 'hold', task); }
+            function go(a, to, pace, task) {
+                const me = api().posOf(a), near = Math.hypot(me.x - to.x, me.z - to.z) < 1.3;
+                api().setGoal(a, near ? me.x : to.x, near ? me.z : to.z, near ? 'hold' : pace, task);
+            }
+            V30.on('v25.planGoal', ({ a, now, side, B, P }) => {
+                if (!behaves(a)) return false;
+                const h = api(), t = tendOf(a), me = h.posOf(a), idx = h.mates(a).indexOf(a), bend = [0, 0.4, -0.4, 0.75, -0.75][idx % 5];
+                if (shouldSave(a, now, side, t)) {
+                    const sp = h.spawnOf(a.team);
+                    if (a.task !== 'save') count(a.team, 'saves');
+                    go(a, h.holdAt(a, 'mind:save', () => h.openNear(sp.x, sp.z, 0.8)), 'run', 'save');
+                    return true;
+                }
+                if (side === 'defend') {
+                    if (B.phase === 'retake' || B.phase === 'retakeGo') return false;
+                    if (a.rotateTo) {   // how long it takes to believe the call and leave
+                        const wait = clamp(t.patience * 2.6 + (1 - t.adaptation) * 1.6 - t.aggression * 1.8 - t.risk * 0.6, 0, 3.5) * 1000;
+                        if (now - B.rotateAt >= wait) return false;
+                        if (a.task !== 'wait') count(a.team, 'slowRotations');
+                        hold(a, 'wait');
+                        return true;
+                    }
+                    if (a.assign === 'rotator' || (a.assign === 'info' && h.liveMs(now) < 22000)) return false;
+                    const pr = pressure(a.team), pace = paceRead(memoryOf(a.team));
+                    const forward = pace !== 'fast' && ((t.aggression > 0.6 && t.risk > 0.5) || ((pace === 'slow' || (pr.desperate && t.risk > 0.55)) && t.aggression > 0.5));
+                    const deep = !forward && t.risk < 0.45 && (t.positioning > 0.55 || t.patience > 0.6);
+                    if (!forward && !deep) return false;
+                    const k = a.home || P.site, s = h.sitePos(k), as = matchSpawn('attack');
+                    const key = 'mind:' + (forward ? 'fwd' : 'deep') + k;
+                    if (!a.hold || a.hold.key !== key) count(a.team, forward ? 'forwardHolds' : 'deepHolds');
+                    const at = h.holdAt(a, key, () => h.stagingFor(k, forward ? as : { x: 2 * s.x - as.x, z: 2 * s.z - as.z }, forward ? 9 + t.aggression * 3 : 5.5, bend));
+                    let peek = null;
+                    if (forward) {   // step out towards the last report, then back, at the player's own rhythm
+                        let c = null;
+                        for (const x of B.contacts.values()) if (now - x.t < 3000 && Math.hypot(x.x - s.x, x.z - s.z) < 30 && (!c || x.t > c.t)) c = x;
+                        const period = 2200 + t.patience * 4000;
+                        if (c && (now - B.phaseAt + idx * 700) % (period + 900) > period) {
+                            const d = Math.hypot(c.x - at.x, c.z - at.z) || 1;
+                            peek = h.openNear(at.x + (c.x - at.x) / d * 3.2, at.z + (c.z - at.z) / d * 3.2, 0.6);
+                            if (a.task !== 'peek') count(a.team, 'peeks');
+                        }
+                    }
+                    go(a, peek || at, 'walk', peek ? 'peek' : 'anchor');
+                    if (!a.look) a.look = { x: (s.x * 2 + as.x) / 3, z: (s.z * 2 + as.z) / 3 };
+                    return true;
+                }
+                if (B.phase !== 'setup' && B.phase !== 'fake' && B.phase !== 'execute') return false;
+                const sp = h.spawnOf(a.team);
+                if (a.assign === 'lurker' && P.strat !== 'rush') {
+                    if (t.lurk <= 0.6) return false;
+                    if (a.task !== 'lurk') count(a.team, 'deepLurks');
+                    const at = h.holdAt(a, 'mind:lurk' + P.alt, () => h.stagingFor(P.alt, sp, 8.5, -0.35));
+                    go(a, at, 'walk', 'lurk'); a.look = h.sitePos(P.alt);
+                    return true;
+                }
+                if (B.phase === 'execute') {   // the patient follow a beat later
+                    const extra = Math.max(0, t.patience - 0.55) * 3000;
+                    const order = { entry: 0, second: 1, support: 2 }[a.assign];
+                    if (!extra || order === undefined || now - B.phaseAt >= order * 950 * (1.2 - h.actorSkill(a).coord * 0.45) + extra) return false;
+                    hold(a, 'wait');
+                    return true;
+                }
+                const site = B.phase === 'fake' && idx % 2 === 0 ? P.alt : P.site;
+                const base = P.strat === 'default' ? 18 + (idx % 2) * 5.5 : 14.5 + (idx % 3);
+                const d = clamp(base + (t.patience - t.aggression) * 7, 10, 27);
+                if (Math.abs(d - base) < 1.5) return false;
+                const at = h.holdAt(a, 'mind:stage' + site + B.phase, () => h.stagingFor(site, sp, d, bend * 0.6));
+                go(a, at, Math.hypot(me.x - at.x, me.z - at.z) > 12 ? 'run' : 'walk', 'stage');
+                a.look = a.look || h.sitePos(site);
+                return true;
+            });
+            // The hurt fall back sooner when outnumbered if cautious; risk takers hang on when the match is slipping
+            V30.on('v25.hurtAt', (at, { a, mine: ours, theirs }) => {
+                if (!behaves(a)) return;
+                const t = tendOf(a);
+                let v = at;
+                if (theirs > ours && t.risk < 0.5) v += 6;
+                if (pressure(a.team).desperate && t.risk >= 0.5) v -= 6;
+                return clamp(v, 22, 62);
+            });
+            // Utility timing: patient players who are not keen on it keep it for a first report; on a hit they time it
+            V30.on('v25.utility', ({ a, now, side, B }) => {
+                if (!behaves(a) || a.target) return false;
+                const t = tendOf(a);
+                let held = false;
+                if (side === 'defend') held = tacticalDirector.spikeState !== 'planted' && t.utility < 0.55 && !B.contacts.size && api().liveMs(now) < t.patience * 14000;
+                else held = B.phase === 'execute' && now - B.phaseAt < Math.max(0, t.patience - 0.5) * 3000;
+                if (held) count(a.team, 'utilityHeld');
+                return held;
+            });
+
+            // ---- Settings row -------------------------------------------------------------------------------------
+            function syncRow() {
+                const g = document.getElementById('setting-ai-mind-pills');
+                if (g) g.querySelectorAll('.settings-pill-opt').forEach((b) => b.classList.toggle('active', b.dataset.aimind === (on() ? 'on' : 'off')));
+            }
+            V30.on('boot', () => {
+                const box = document.getElementById('settings-squad-box');
+                if (!box || document.getElementById('setting-ai-mind-pills')) return;
+                const row = document.createElement('div');
+                row.className = 'settings-control-row';
+                row.innerHTML = '<div class="settings-control-label"><strong>Tendencies &amp; Adaptation</strong><small>ON: every AI player has lasting habits, and each squad plans around what it has actually seen (in a career, across matches), the score and the clock. It never changes weapons, hit chances or what a bot may know. OFF: the squad AI without them. Applies from the next match</small></div>'
+                    + '<div class="settings-pill-group" id="setting-ai-mind-pills"><button class="settings-pill-opt" data-aimind="on">ON</button><button class="settings-pill-opt" data-aimind="off">OFF</button></div>';
+                const diag = document.getElementById('setting-ai-diag-pills');
+                box.insertBefore(row, diag ? diag.closest('.settings-control-row') : null);
+                settingsManager.bindPillGroup('setting-ai-mind-pills', 'data-aimind', (v) => { game.userSettings.v30AiMind = v === 'off' ? 'off' : 'on'; settingsManager.saveToStorage(); });
+                syncRow();
+            });
+            V30.on('settingsLoaded', syncRow);
+
+            const copyExplain = (e) => ({ round: e.round, team: e.team, kind: e.kind, site: e.site, text: e.text });
+            return {
+                enabled: on,
+                active: () => !!current(),
+                // A player in the match (actor or actor id), or any roster entry: { playerId, name, personality, skills, agentId }
+                tendencies: (x) => { const a = typeof x === 'object' ? x : api().state().byId[x]; return a && a.kind !== 'player' ? Object.assign({}, tendOf(a)) : null; },
+                tendenciesFor: (m) => traits(m.personality || derivedPers(m.name || m.playerId), m.skills || null, m.agentId),
+                describe,
+                // Reasons from finished rounds of the last match (or { round }); nothing about the round in play
+                explanations: (filter) => {
+                    const f = filter || {}, last = explains.length ? explains[explains.length - 1].match : 0, id = live ? live.id : last;
+                    return explains.filter((e) => e.done && e.match === id && (!f.round || e.round === f.round)).map(copyExplain);
+                },
+                // What one team currently believes about the other, from its own observations (for debriefs and tests)
+                memory: (team) => (live && live.team[team] ? JSON.parse(JSON.stringify(Object.assign(memoryOf(team), { rounds: live.team[team].rounds }))) : null),
+                stats: () => (live ? JSON.parse(JSON.stringify(live.stats)) : null)
+            };
+        })();
         // ===== END V3.0 BLOCK AIMIND =====
 
 

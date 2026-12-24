@@ -66,6 +66,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `v25.plan` | the round plan `{ strat, site, ... }` | `{ team, side, now, keys }` |
 | `v25.go` | whether the attack commits | `{ team, B, P, bots, lm, staged, need, now }` |
 | `v25.callout` | callout text (`null` silences it) | `{ a, kind }` |
+| `v25.hurtAt` | health under which a fighting bot considers falling back | `{ a, mine, theirs }` |
 | `overlayRoot` | the overlay the controller navigates, or `null` | |
 
 | Claim | Handled when true |
@@ -77,6 +78,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `menu.act`, `menu.click`, `menu.back`, `menu.key` | main-menu input |
 | `v25.planGoal` | a V3.0 block set this bot's goal instead of the built-in plan |
 | `v25.hudCall` | a squad callout `{ from, text }` is shown by COMMS instead of the V25 line |
+| `v25.utility` | hold the bot's planned (phase) ability throws this think; requests, self-sustain and ultimates are not held. `{ a, now, side, B }` |
 
 `V25.ai.v30` gives the squad helpers: `setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys, callout, agentProfile, actorSkill, liveMs, sideOf, command, cast, state()`.
 
@@ -93,6 +95,30 @@ The career, headquarters and playbook services are described in [career.md](care
 - UI is DOM. Creating a Three.js material after the shader warm-up breaks the "no new programs" tests.
 - A module that keeps data in a career registers it: `V30.career.registerData(key, { create, validate })`, stored at `career.ext[key]`.
 
+## AIMIND: tendencies, memory, pressure, director
+
+Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptation"; turning it on applies from the next match). With it off, or with AI squads off, the squad AI behaves as before.
+
+- **Tendencies** (0..1): `aggression, positioning, patience, mechanics, risk, utility, adaptation, lurk`. Stored ratings for career and ranked players; other bots get V25 personalities hashed from their name, so they keep their habits across matches. They move holding positions (forward, deep, peeking), stage distance, execute timing, rotation delay, utility timing, lurking and saving.
+- **Team memory:** per team, one record a round, from that team's own blackboard contacts (after callout delay) plus the public plant; at most 24 rounds, older rounds weigh 0.75 per round. A defence that reads a favoured site moves one or two defenders to it; an attack that reads a stacked site goes elsewhere.
+- **Rival memory:** in career fixtures the opposition starts from `career.ext.aimind.opp[teamId]` (what it saw of you last time; falls back to `V30.career.rivalMemory(teamId)`), and saves what it saw when the result is applied (at most 30 opponents). The page-closed-and-resumed case starts from that stored data, not from the lost rounds' records.
+- **Pressure** (score, match point, loss streak, alive counts, clock) changes plan weights, the fall-back threshold and saving. It never touches weapons, accuracy, reactions or health.
+- **Director:** a `V30.rng` stream per match seed, round and team varies commit timing and repeated sites. It never reads player input and never decides an outcome.
+- **Dice:** with minds on, V25 draws each team's random numbers from its own stream, so one side's hidden activity cannot change the other side's decisions (`tests/ascension-aimind.test.js`).
+- A live playbook play keeps blue's plan, assignments and movement; squad orders keep the ordered bot.
+
+| `V30.aimind` | |
+|---|---|
+| `enabled()`, `active()` | the setting; whether minds are running in this match |
+| `tendencies(actorOrId)` | a bot's traits in the match (`null` for you) |
+| `tendenciesFor({ playerId, name, personality, skills, agentId })` | the same for a roster entry outside a match |
+| `describe(traits)` | short words: `'aggressive'`, `'lurks'`, ... |
+| `explanations({ round }?)` | `[{ round, team, kind: 'stack'|'avoid'|'hold'|'push', site, text }]`, finished rounds of the last match only |
+| `memory(team)` | `{ hits, def, fast, slow, rounds }`: what that team currently believes (debrief and tests) |
+| `stats()` | per team counts: `forwardHolds, deepHolds, peeks, slowRotations, deepLurks, saves, utilityHeld, adapted` |
+
+Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only when memory actually changed that round's plan (the opposition's reasons also appear in the kill feed as `[READ]`); `aimind.remembered` `{ opponentId, fixtureId }` after rival memory is saved.
+
 ## Module services
 
 | Service | Provided by | Used for |
@@ -101,5 +127,6 @@ The career, headquarters and playbook services are described in [career.md](care
 | `V30.career.active/create/load/unload/commit/nextFixture/playFixture/liveFixture/lastResult/registerData/rosterFor` | CAREER | everything that asks about the career |
 | `V30.playbook.plays/call/go/fallback/current/log` | PLAYBOOK | orders and the debrief |
 | `V30.comms.say/captions/styleOf/mute` | COMMS | any spoken or captioned line |
+| `V30.aimind.tendencies/tendenciesFor/describe/explanations/memory/stats` | AIMIND | debrief, scouting |
 
 Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.

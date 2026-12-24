@@ -1,0 +1,313 @@
+// Ascension AIMIND (V3.0): nothing hidden from a squad changes what it decides; what it has seen of you changes how it
+// plans against you in a later career match; players keep their habits; the setting turns it all off.
+'use strict';
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { boot, closeBrowser } = require('./harness');
+
+after(closeBrowser);
+
+const GAME = 'game/valorant-fps.html';
+
+// The game stepped on a fixed clock with seeded Math.random in one synchronous run, so the same inputs give the same play
+const HELPERS = () => {
+    window.__run = (fn) => {
+        const realPerf = performance.now.bind(performance), realDate = Date.now, realRandom = Math.random;
+        const T0 = Math.max(window.__end || 0, 1e7) + 1000;
+        let el = 0, seed = 20221, tick = 0;
+        performance.now = () => T0 + el;
+        Date.now = () => 1.7e12 + T0 + el;
+        Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+        simClock = gameClock = gameTime = T0;
+        const step = (secs, done) => {
+            for (let k = 0; k < Math.round(secs * 60); k++) {
+                el += SIM_DT * 1000; simClock += SIM_DT * 1000; gameClock += SIM_DT * 1000; gameTime = gameClock;
+                game.health = 100;
+                stepSimulation(SIM_DT, simClock);
+                const now = performance.now();
+                if (tick++ % 3 === 0) { runActorEvents(now); updatePooledEffects(now); agentSystem.updateRender(simClock, gameNow(), SIM_DT * 3); }
+                tacticalDirector.update(SIM_DT, now);
+                if (replayDirector.busy && replayDirector.busy()) replayDirector.stop();
+                if (done && done(k)) return true;
+            }
+            return false;
+        };
+        try { return fn(step); } finally { window.__end = T0 + el; performance.now = realPerf; Date.now = realDate; Math.random = realRandom; }
+    };
+    window.__put = (a, x, z) => { const api = V25.ai.v30, p = api.openNear(x, z, 0.8), v = api.posOf(a); v.set(p.x, v.y, p.z); };
+    window.__freeze = (a) => { a.nextThink = 1e15; a.goal = null; a.target = null; };
+    // The buy phase skipped; true once the round is live
+    window.__live = (step) => { if (matchMode.phase === 'buy') matchMode.phaseEndsAt = performance.now(); return step(40, () => matchMode.phase === 'live'); };
+    // Every opponent eliminated through the game's damage path, then on until the round is over
+    window.__wipeRed = (step) => {
+        for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
+        return step(5, () => matchMode.phase !== 'live');
+    };
+};
+const open = async (options) => {
+    const g = await boot(Object.assign({ file: GAME, quality: 'low', initScript: HELPERS }, options));
+    await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    return g;
+};
+
+// One seeded round, logging everything red (the opponents) knows and decides twice a second. The variants differ only
+// in blue's private state: 'a' and 'b' put an unseen blue player in two places red cannot see, and in 'b' you also stand
+// somewhere else unseen, give a squad order, look around, and your squad talks among itself. 'seen' stands that player in front of a red one.
+async function redRound(variant, secondHalf, seconds) {
+    const g = await open();
+    const out = await g.evaluate(({ variant, secondHalf, seconds }) => __run((step) => {
+        game.userSettings.aiSquad = 'on'; game.userSettings.aiSkill = 'advanced';
+        V25.ai.dev.setSeed(7);
+        tacticalDirector.setGameMode('match');
+        if (secondHalf) { matchMode.round = matchMode.cfg.halfRounds; matchMode.startRound(performance.now()); }
+        __live(step);
+        const api = V25.ai.v30, S = api.state();
+        const mates = S.blue.filter((a) => a.kind === 'ally'), hidden = mates[0];
+        mates.forEach(__freeze);
+        const base = api.spawnOf('blue');
+        if (variant === 'a') __put(hidden, base.x, base.z);
+        const you = S.blue.find((a) => a.kind === 'player');
+        if (variant === 'b') { __put(hidden, base.x + 6, base.z + 2); const p = api.posOf(you); __put(you, p.x - 3, p.z + 4); }
+        if (variant === 'seen') { const eye = S.red[0], p = api.posOf(eye); __put(hidden, p.x + Math.sin(eye.yaw) * 5, p.z + Math.cos(eye.yaw) * 5); }
+        const where = () => { const p = api.posOf(hidden); return [+p.x.toFixed(2), +p.z.toFixed(2)]; };
+        const at = where(), log = [];
+        let saw = false;
+        const red = () => JSON.stringify([
+            S.team.red.plan && [S.team.red.plan.strat, S.team.red.plan.site, S.team.red.plan.alt, S.team.red.plan.stack, Math.round(S.team.red.plan.commitAt), S.team.red.plan.tempo],
+            S.team.red.phase,
+            Array.from(S.team.red.contacts.values()).map((c) => [c.id, +c.x.toFixed(2), +c.z.toFixed(2), +c.conf.toFixed(3)]),
+            S.red.map((a) => { const p = api.posOf(a); return [a.alive, a.assign, a.home || '', a.rotateTo || '', a.task, a.target ? a.target.id : 0,
+                a.goal ? [+a.goal.x.toFixed(2), +a.goal.z.toFixed(2)] : 0, +p.x.toFixed(2), +p.z.toFixed(2), a.gun, a.kit.c.charges + a.kit.q.charges + a.kit.e.charges]; })
+        ]);
+        step(seconds, (k) => {
+            if (variant === 'b') {
+                if (k === 60) { V25.ai.dev.command('follow'); mates.forEach(__freeze); }   // the order alone, not them acting on it (that red could see)
+                if (k % 90 === 30) api.callout(hidden, 'spot', 'BLUE ONLY', S.red[(k / 90 | 0) % 5].id, base.x, base.z, 2, 'confirmed', performance.now());
+                camera.rotation.y = 1 + k * 0.01;
+            }
+            for (const id of [hidden.id, you.id]) if (S.team.red.contacts.has(id) || S.red.some((a) => a.mem.has(id))) saw = true;
+            if (k % 30 === 0) log.push(red());
+        });
+        const p = api.posOf(you);
+        return { log, saw, at, stood: [+p.x.toFixed(2), +p.z.toFixed(2)], active: V30.aimind.active(), side: matchMode.side,
+            blueContacts: JSON.stringify(Array.from(S.team.blue.contacts.values()).map((c) => [c.id, +c.x.toFixed(1), +c.z.toFixed(1)])),
+            redMemory: JSON.stringify(V30.aimind.memory('red')) };
+    }), { variant, secondHalf, seconds });
+    out.errors = g.errors;
+    return out;
+}
+const firstDifference = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return `sample ${i}: ${a[i]} != ${b[i]}`; return null; };
+
+test('Paired simulations: changing only what red cannot know leaves every red decision the same', { timeout: 900000 }, async () => {
+    // Red defending (the first half) and red attacking (the second)
+    for (const [half, seconds, side] of [['first half', 22, 'attack'], ['second half', 14, 'defend']]) {
+        const second = half === 'second half';
+        const a = await redRound('a', second, seconds), b = await redRound('b', second, seconds);
+        assert.deepEqual([a.active, b.active, a.side, b.side], [true, true, side, side]);
+        assert.deepEqual([a.saw, b.saw], [false, false], `${half}: red never observed the hidden player`);
+        assert.notDeepEqual(a.at, b.at, 'the hidden player really stood elsewhere');
+        assert.notDeepEqual(a.stood, b.stood, 'and so did you');
+        assert.notEqual(a.blueContacts, b.blueContacts, 'and blue really knew different things');
+        assert.ok(a.log.length >= seconds * 2 - 1 && new Set(a.log).size > 5, 'red was busy');
+        assert.equal(firstDifference(a.log, b.log), null, `${half}: red decided the same`);
+        assert.equal(a.redMemory, b.redMemory);
+        assert.deepEqual(a.errors.concat(b.errors), []);
+        if (!second) {
+            // The log does catch a difference red can see
+            const seen = await redRound('seen', second, seconds);
+            assert.equal(seen.saw, true);
+            assert.notEqual(firstDifference(a.log, seen.log), null, 'an observed difference does change what red does');
+        }
+    }
+});
+
+// A manager career (every fixture watched, both squads AI). In the first match against a team, your attackers go to B:
+// in front of one of their defenders (observed), or they never leave their spawn (unobserved). Then the return fixture.
+async function rivalry(observed) {
+    const g = await open();
+    const start = await g.evaluate(() => {
+        localStorage.clear();
+        game.userSettings.aiSquad = 'on';
+        V25.ai.dev.setSeed(31);
+        const made = V30.career.create({ slot: 1, name: 'Mara', path: 'coach', region: 'verd', seed: 9, org: { name: 'PALE HARBOR', tag: 'PLH', color: '#22c55e', accent: '#14532d', emblem: 'wave' } });
+        const fx = V30.career.nextFixture();
+        return { ok: made.ok, opp: fx.opponent.id, played: V30.career.playFixture() };
+    });
+    assert.ok(start.ok && start.played.ok, JSON.stringify(start));
+    await g.frames(3);
+    const first = await g.evaluate((observed) => __run((step) => {
+        const api = V25.ai.v30;
+        const sightings = [];   // per round red defended: attackers on their board near B at once
+        let rounds = 0;
+        while (matchMode.phase !== 'over' && rounds++ < 16) {
+            if (!__live(step)) break;
+            const S = api.state(), blue = S.blue.slice(), red = S.red.filter(api.isAlive);
+            blue.forEach(__freeze);
+            const redDefends = api.sideOf('red') === 'defend';
+            const lookouts = [];
+            let show = () => {};
+            if (redDefends && observed) {
+                const site = api.sitePos('B'), from = matchSpawn('attack');
+                const d = Math.hypot(from.x - site.x, from.z - site.z), ux = (from.x - site.x) / d, uz = (from.z - site.z) / d;
+                red.slice(0, 2).forEach((eye, i) => {
+                    __put(eye, site.x + ux * 7 - uz * (i * 3 - 1.5), site.z + uz * 7 + ux * (i * 3 - 1.5));
+                    const p = api.posOf(eye);
+                    lookouts.push([eye, p.clone(), Math.atan2(site.x - p.x, site.z - p.z)]);
+                    eye.nextThink = 0;
+                    // No abilities for them here: their own smoke would hide the attackers who come after the first
+                    for (const k of ['c', 'q', 'e']) eye.kit[k].charges = 0;
+                    eye.util.smoke = eye.util.flash = eye.util.recon = eye.ultPoints = 0;
+                });
+                // Your attackers show themselves at B one after another (a lookout calls out the one they aim at)
+                const home = api.posOf(blue[0]).clone();
+                show = (n) => blue.slice(0, 3).forEach((a, i) => __put(a, i === n ? site.x : home.x + i, i === n ? site.z : home.z));
+            }
+            let most = 0;
+            for (let n = 0; n < 3; n++) {
+                show(n);
+                step(2.2, () => {
+                    // Their lookouts stay at their post, watching the site
+                    for (const [eye, at, facing] of lookouts) { api.posOf(eye).copy(at); eye.yaw = eye.aimYaw = facing; eye.ref.mesh.rotation.y = facing; }
+                    most = Math.max(most, Array.from(S.team.red.contacts.values()).filter((c) => Math.hypot(c.x - api.sitePos('B').x, c.z - api.sitePos('B').z) < 20).length);
+                    return false;
+                });
+            }
+            if (redDefends) sightings.push(most);
+            __wipeRed(step);
+            step(12, () => matchMode.phase !== 'post');
+        }
+        const data = V30.career.data('aimind');
+        return { phase: matchMode.phase, sightings, data, rival: V30.career.rivalMemory(V30.career.lastResult().opponent.id), history: V30.career.active().history.length };
+    }), observed);
+    assert.equal(first.phase, 'over', JSON.stringify(first));
+    assert.equal(first.history, 1);
+    // On to the return fixture
+    const again = await g.evaluate((opp) => {
+        let n = 0;
+        while (V30.career.nextFixture() && V30.career.nextFixture().opponent.id !== opp && n++ < 14) if (!V30.career.simulateFixture().ok) break;
+        const fx = V30.career.nextFixture();
+        V25.ai.dev.setSeed(77);
+        return { opp: fx && fx.opponent.id, played: V30.career.playFixture() };
+    }, start.opp);
+    assert.equal(again.opp, start.opp);
+    assert.ok(again.played.ok, JSON.stringify(again));
+    await g.frames(3);
+    const second = await g.evaluate(() => __run((step) => {
+        const api = V25.ai.v30;
+        __live(step);
+        const S = api.state(), red = S.red.slice();
+        const at = { side: api.sideOf('red'), homesB: red.filter((a) => a.home === 'B').length, stack: S.team.red.plan.stack, strat: S.team.red.plan.strat,
+            hits: V30.aimind.memory('red').hits, during: V30.aimind.explanations() };
+        step(1);
+        __wipeRed(step);
+        return Object.assign(at, { after: V30.aimind.explanations(), feed: killFeed.textContent.indexOf('[READ]') >= 0 });
+    }));
+    return { opp: start.opp, first, second, errors: g.errors };
+}
+
+test('Rival memory: a pattern they saw changes their plan in the next meeting; one they never saw does not', { timeout: 900000 }, async () => {
+    const seen = await rivalry(true), unseen = await rivalry(false);
+    console.log('rivalry', JSON.stringify({ seen: [seen.first.sightings, seen.first.data.opp[seen.opp], seen.second], unseen: [unseen.first.sightings, unseen.first.data.opp[unseen.opp], unseen.second] }));
+    assert.ok(seen.first.sightings.filter((n) => n >= 2).length >= 2, 'in two rounds or more their defenders saw two or more of you at B');
+    assert.ok(unseen.first.sightings.length >= 2 && unseen.first.sightings.every((n) => n === 0), 'and saw nothing there otherwise');
+    assert.ok(seen.first.data.opp[seen.opp].hits.B >= 1.5, 'the sightings are kept with the career');
+    assert.ok(!(unseen.first.data.opp[unseen.opp].hits.B > 0), 'nothing unseen is kept');
+    assert.deepEqual([seen.second.side, unseen.second.side], ['defend', 'defend']);
+    assert.ok(seen.second.hits.B >= 1.5 && !(unseen.second.hits.B > 0));
+    assert.ok(seen.second.homesB > unseen.second.homesB, `more of them hold B (${seen.second.homesB} against ${unseen.second.homesB})`);
+    assert.equal(seen.second.stack, 'B');
+    const read = (s) => s.after.filter((e) => e.team === 'red' && e.kind === 'stack');
+    assert.equal(seen.second.during.length, 0, 'their reasons are not shown while the round is on');
+    assert.equal(read(seen.second).length, 1);
+    assert.match(read(seen.second)[0].text, /stacked B: they .*B/);
+    assert.equal(read(unseen.second).length, 0);
+    assert.deepEqual([seen.second.feed, unseen.second.feed], [true, false], 'the reason is told once the round is over');
+    assert.deepEqual(seen.errors.concat(unseen.errors), []);
+});
+
+test('Tendencies last across matches and show in play; the setting and Squad AI off take them away', { timeout: 900000 }, async () => {
+    const g = await open();
+    const match = (seed, rounds) => g.evaluate(({ seed, rounds }) => __run((step) => {
+        game.userSettings.aiSquad = 'spectate'; game.userSettings.aiSkill = 'advanced';
+        V25.ai.dev.setSeed(seed);
+        tacticalDirector.setGameMode('match');
+        const api = V25.ai.v30, S = api.state();
+        const players = S.red.concat(S.blue).map((a) => ({ name: a.name, agent: a.agentId, t: V30.aimind.tendencies(a.id), pers: a.pers.aggression }));
+        let mindHolds = 0;
+        for (let r = 0; r < rounds; r++) {
+            __live(step);
+            step(100, (k) => { if (k % 30 === 0) mindHolds += S.red.concat(S.blue).filter((a) => a.hold && a.hold.key.startsWith('mind:')).length; return matchMode.phase !== 'live'; });
+            step(12, () => matchMode.phase !== 'post');
+        }
+        // Asked about the roster entry (the stored player, or just the name), the service says what the bot plays with
+        const pure = S.red.concat(S.blue).every((a) => {
+            const p = a.playerId && V26.competitive.state().byId[a.playerId];
+            const entry = p ? { name: p.name, personality: p.personality, skills: p.skills, agentId: a.agentId } : { name: a.name, agentId: a.agentId };
+            return JSON.stringify(V30.aimind.tendenciesFor(entry)) === JSON.stringify(V30.aimind.tendencies(a.id));
+        });
+        const stored = S.red.concat(S.blue).filter((a) => a.playerId).length;
+        return { players, mindHolds, pure, stored, stats: V30.aimind.stats(), split: !!S.split, memory: V30.aimind.memory('red'), active: V30.aimind.active() };
+    }), { seed, rounds });
+
+    const one = await match(101, 3), two = await match(202, 1);
+    assert.deepEqual([one.active, one.split], [true, true]);
+    const byName = new Map(one.players.map((p) => [p.name, p.t]));
+    const again = two.players.filter((p) => byName.has(p.name));
+    assert.ok(again.length >= 1, 'somebody meets again');
+    for (const p of again) assert.deepEqual(p.t, byName.get(p.name), `${p.name} has the same habits in another match`);
+    assert.ok(one.pure && two.pure, 'the same habits are what the service tells anyone who asks by name');
+    assert.equal(new Set(one.players.map((p) => JSON.stringify(p.t))).size, byName.size, 'different players differ');
+    for (const p of one.players) for (const k of ['aggression', 'positioning', 'patience', 'mechanics', 'risk', 'utility', 'adaptation', 'lurk']) assert.ok(p.t[k] >= 0 && p.t[k] <= 1, `${p.name} ${k}`);
+    const sum = (k) => (one.stats.blue[k] || 0) + (one.stats.red[k] || 0);
+    console.log('behaviour', JSON.stringify(one.stats), one.mindHolds, 'stored players', one.stored, two.stored);
+    assert.ok(one.mindHolds > 0, 'positions come from tendencies');
+    assert.ok(sum('forwardHolds') + sum('deepHolds') > 0, 'defenders hold forward or deep');
+    assert.ok(one.memory.rounds.length === 3, 'a record a round');
+
+    // Off, through the settings screen
+    await g.evaluate(() => { settingsManager.toggleSettings(true); settingsManager.switchTab('video'); });
+    await g.page.click('#setting-ai-mind-pills [data-aimind="off"]');
+    const saved = await g.evaluate(() => { settingsManager.toggleSettings(false); return [game.userSettings.v30AiMind, document.querySelector('#setting-ai-mind-pills [data-aimind="off"]').classList.contains('active')]; });
+    assert.deepEqual(saved, ['off', true]);
+    const off = await match(101, 1);
+    assert.deepEqual([off.active, off.split, off.stats, off.memory, off.mindHolds], [false, false, null, null, 0]);
+
+    const squadsOff = await g.evaluate(() => __run((step) => {
+        game.userSettings.v30AiMind = 'on'; game.userSettings.aiSquad = 'off';
+        tacticalDirector.setGameMode('match');
+        __live(step);
+        step(3);
+        return [V25.ai.v30.state().active, V30.aimind.active(), V30.aimind.stats()];
+    }));
+    assert.deepEqual(squadsOff, [false, false, null]);
+    assert.deepEqual(g.errors, []);
+});
+
+test('A playbook play is never overridden', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => __run((step) => {
+        game.userSettings.aiSquad = 'on'; game.userSettings.aiSkill = 'advanced';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('match');
+        const api = V25.ai.v30, S = api.state();
+        const md = V30.playbook._map(), near = md.callouts[0];
+        const call = V30.playbook.call({ name: 'HOLD TEST', map: game.mapPreset, side: 'attack', site: 'A', mode: 'call', deadline: 90, fallback: 'other',
+            roles: [0, 1, 2, 3].map(() => ({ role: 'support', via: '', stage: near.name, util: 'none', target: 'entrance', when: 'go' })) });
+        __live(step);
+        let blueMind = 0, samples = 0;
+        step(15, (k) => {
+            if (k % 30) return false;
+            const play = V30.playbook.current();
+            if (!play || play.state === 'done') return false;
+            samples++;
+            blueMind += S.blue.filter((a) => a.hold && a.hold.key.startsWith('mind:')).length;
+            return false;
+        });
+        return { call, samples, blueMind, active: V30.aimind.active() };
+    }));
+    assert.equal(r.call.ok, true, JSON.stringify(r.call));
+    assert.equal(r.active, true);
+    assert.ok(r.samples > 10, 'the play ran: ' + r.samples);
+    assert.equal(r.blueMind, 0, 'no teammate was moved off the play');
+    assert.deepEqual(g.errors, []);
+});
