@@ -110541,13 +110541,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- The first-visit tour ----------------------------------------------------------------------------------
             const pad = (action) => `<kbd>${esc(gamepadController.glyphFor(action))}</kbd>`;
             const key = (k) => `<kbd>${k}</kbd>`;
+            const bound = (action) => key(esc(String((U().keybinds || {})[action] || DEFAULT_USER_SETTINGS.keybinds[action]).replace(/^(Key|Digit)/, '')));
             const STEPS = [
                 ['WELCOME', () => '<p>A five-a-side tactical shooter with a career to run: plant or defuse the spike, win rounds, build a team.</p>'
                     + '<p class="v30a-small">Five short screens. Skip now if you like: Settings › Accessibility replays this.</p>'],
                 ['MOVE AND SHOOT', () => `<ul><li>Move ${key('W')}${key('A')}${key('S')}${key('D')} · pad: left stick</li><li>Aim with the mouse · pad: right stick</li>`
-                    + `<li>Shoot ${key('Left click')} ${pad('fire')} · aim down sights ${key('Right click')} ${pad('ads')}</li><li>Jump ${key('Space')} ${pad('jump')} · crouch ${key('Ctrl')} ${pad('crouch')} · reload ${key('R')} ${pad('reload')}</li></ul>`
+                    + `<li>Shoot ${key('Left click')} ${pad('fire')} · aim down sights ${key('Right click')} ${pad('ads')}</li><li>Jump ${bound('jump')} ${pad('jump')} · crouch ${key('Ctrl')} ${pad('crouch')} · reload ${bound('reload')} ${pad('reload')}</li></ul>`
                     + '<p class="v30a-small">Standing still, the first shots of a burst are the accurate ones.</p>'],
-                ['ABILITIES, BUYING AND THE SPIKE', () => `<ul><li>Abilities ${key('C')} ${pad('ability1')} · ${key('Q')} ${pad('ability2')} · ${key('E')} ${pad('ability3')} · ultimate ${key('X')} ${pad('ult')}</li>`
+                ['ABILITIES, BUYING AND THE SPIKE', () => `<ul><li>Abilities ${bound('abilityC')} ${pad('ability1')} · ${bound('abilityQ')} ${pad('ability2')} · ${bound('abilityE')} ${pad('ability3')} · ultimate ${bound('abilityX')} ${pad('ult')}</li>`
                     + `<li>Buy at the start of a round: ${key('B')} · pad: hold ${pad('buy')}</li><li>Plant or defuse: hold ${key('F')} ${pad('use')}</li><li>Pause: ${key('Esc')} · pad: ${key(esc(gamepadController.glyph('MENU')))}</li></ul>`],
                 ['MAKE IT COMFORTABLE', () => ['captions', 'soundCaptions', 'reducedMotion', 'cues', 'palette', 'abilityHints'].map(optionRow).join('')],
                 ['FIND THINGS LATER', () => `<ul><li>${key('P')} opens Settings. Its search box (${key('/')}) finds any option.</li>`
@@ -110801,9 +110802,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden || mainMenu.open || !mainMenu.started || !V30.career || !V30.career.liveFixture) return;
                 const live = V30.career.liveFixture();
-                if (!live || !live.inMatch || matchMode.phase === 'over') return;
+                if (!live || !live.inMatch || matchMode.phase === 'over' || photoMode.active) return;   // (photo mode holds the game already)
                 if (replayDirector.clip) replayDirector.stop();   // a round highlight ends here
                 if (game.settingsOpen) settingsManager.toggleSettings(false);
+                // (an open shop or agent picker would keep the controller, unseen, under the pause menu)
+                if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
+                if (game.agentPickerOpen) tacticalDirector.toggleAgentPicker(false);
                 mainMenu.show('pause');
             });
 
@@ -110847,7 +110851,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     e.preventDefault(); list[0].focus({ preventScroll: true }); return true;
                 }
                 if (e.code === 'ArrowLeft' || e.code === 'Escape') { e.preventDefault(); $('[data-act="play"]', mainMenu.el).focus({ preventScroll: true }); return true; }
-                if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); list[1 - i].focus({ preventScroll: true }); return true; }
+                // (in a small window the offer is the end of the menu's own column: the menu walks through it)
+                if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && offer.parentElement === mainMenu.el) { e.preventDefault(); list[1 - i].focus({ preventScroll: true }); return true; }
                 if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); list[i].click(); return true; }
                 return false;
             });
@@ -110866,6 +110871,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return true;
             });
             V30.on('holdSim', () => !!layer);
+            // (the pad's Menu button would resume a pause menu still open underneath)
+            V30.on('pad.navigate', (c) => !!layer && c.pressed(GP.MENU));
             V30.on('menu.pauseOnUnlock', () => !!layer);
             V30.on('pad.active', () => { abilKey = ''; });
             let tick = 0;

@@ -166,3 +166,67 @@ test('HUD layout: a part moved while empty stays on screen, a bigger HUD is not 
     assert.deepEqual(errors, []);
 });
 
+// A scripted stand-in for navigator.getGamepads(): standard mapping, 18 buttons
+function fakePad() {
+    const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard',
+        axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
+    window.__press = (i, on) => { pad.buttons[i].pressed = on; pad.buttons[i].value = on ? 1 : 0; };
+    navigator.getGamepads = () => [pad, null, null, null];
+}
+
+test('Menus: the offer in a small window, the tour keys, the pad under an overlay, and a hidden tab with the shop open', { timeout: 600000 }, async () => {
+    const { errors, frames, evaluate, page } = await open({ menu: true, initScript: fakePad, viewport: { width: 900, height: 540 } });
+    await frames(3);
+    // The offer ends the menu's column here: Down walks into it and on round to the top again
+    await evaluate(() => document.querySelector('[data-act="play"]').focus());
+    const walk = [];
+    for (let i = 0; i < 16; i++) {
+        await page.keyboard.press('ArrowDown');
+        walk.push(await evaluate(() => { const a = document.activeElement; return a.dataset.v30a || a.dataset.act || a.textContent.slice(0, 8); }));
+    }
+    const skip = walk.indexOf('skip');
+    assert.ok(skip > 0 && walk.slice(skip).includes('play'), walk.join(' '));
+
+    // The tour names the keys as bound
+    const text = await evaluate(() => {
+        game.userSettings.keybinds.reload = 'KeyT';
+        V30.access.onboarding.open(1);
+        const t = document.querySelector('#v30a-tour li:last-child').textContent;
+        V30.access.onboarding.skip();
+        game.userSettings.keybinds.reload = 'KeyR';
+        return t;
+    });
+    assert.match(text, /reload T /);
+
+    // Opened over the pause menu, the pad's Menu button does not resume the match menu underneath
+    await evaluate(() => { mainMenu.resume(); });
+    await frames(2);
+    await evaluate(() => { mainMenu.show('pause'); V30.access.onboarding.open(0); });
+    await frames(2);
+    await evaluate(() => new Promise((done) => {
+        const f0 = frameIndex;
+        __press(9, true);
+        const tick = () => { if (frameIndex > f0) { __press(9, false); done(); } else requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+    }));
+    await frames(2);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, mainMenu.kind, V30.access.onboarding.step()]), [true, 'pause', 0]);
+    await evaluate(() => { V30.access.onboarding.skip(); mainMenu.resume(); });
+
+    // A career match, the shop open, the tab hidden: the shop closes, so the pause menu has the controller
+    assert.ok(await evaluate(() => {
+        const made = V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
+        const accepted = V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
+        return made.ok && accepted.ok && V30.career.playFixture().ok;
+    }));
+    await frames(4);
+    await evaluate(() => { if (mainMenu.open) mainMenu.resume(); });
+    await frames(2);
+    await evaluate(() => tacticalDirector.toggleBuyMenu(true));
+    await frames(2);
+    assert.equal(await evaluate(() => game.buyMenuOpen), true);
+    await evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; });
+    await frames(2);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, game.buyMenuOpen, gamepadController.menuRoot().id]), [true, false, 'main-menu']);
+    assert.deepEqual(errors, []);
+});
