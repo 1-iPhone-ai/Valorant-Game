@@ -104535,6 +104535,24 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (RUN) showNotification('The map is fixed while a custom game is on', 1800);
                 }
             }, true);
+            // The Competitive Hub's own start buttons ([O]) end a match too: ask, then press the same button again
+            document.addEventListener('click', (e) => {
+                const b = e.target && e.target.closest && e.target.closest('button[data-act="play-ranked"], button[data-act="play-comp"], button[data-act="spectate-ai"]');
+                const stake = b && atStake();
+                if (!stake) return;
+                e.stopPropagation(); e.preventDefault();
+                const act = b.dataset.act;
+                V26.ui.closeHub();
+                mainMenu.show('pause');
+                askLeave(stake, () => {
+                    tacticalDirector.setGameMode('wave');
+                    mainMenu.mode = 'wave';
+                    mainMenu.hide();
+                    V26.ui.openHub();
+                    const again = document.querySelector(`#v26-hub-body button[data-act="${act}"]`);
+                    if (again) again.click();
+                });
+            }, true);
             V30.on('menu.act', (a) => {
                 if (a === 'map' && RUN) { showNotification('The map is fixed while a custom game is on', 1800); return true; }
                 if (a === 'agent' && RUN) { showNotification('The agent is fixed while a custom game is on', 1800); return true; }

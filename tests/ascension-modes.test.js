@@ -733,6 +733,15 @@ test('Leaving a ranked match or a career fixture asks first', { timeout: 900000 
     await click('[data-a="no"]');
     await click('[data-act="play"]');
     assert.deepEqual(await evaluate(() => [matchMode.active && matchMode.ranked, mainMenu.open, currentModeId()]), [true, false, 'ranked']);
+    // So does the Competitive Hub's own start button
+    await page.keyboard.press('o');
+    await page.click('[data-act="play-comp"]');
+    await frames(2);
+    assert.match(await text(), /LEAVE THE RANKED MATCH\?/);
+    assert.equal(await evaluate(() => matchMode.active && matchMode.ranked), true);
+    await click('[data-a="no"]');
+    await click('[data-act="play"]');
+    assert.equal(await evaluate(() => matchMode.active && matchMode.ranked && !mainMenu.open), true);
     // A mode key asks too
     await page.keyboard.press('F1');
     await frames(2);
@@ -765,8 +774,19 @@ test('Leaving a ranked match or a career fixture asks first', { timeout: 900000 
     assert.match(await text(), /LEAVE THE CAREER MATCH\?/);
     await click('[data-a="no"]');
     assert.equal(await evaluate(() => V30.career.liveFixture().inMatch && currentModeId()), 'match');
-    await chooseAndPlay('tdm');
+    // From the hub, saying yes ends the fixture and goes on to what was pressed
+    await click('[data-act="play"]');
+    await page.keyboard.press('o');
+    await page.click('[data-act="play-comp"]');
+    await frames(2);
+    assert.match(await text(), /LEAVE THE CAREER MATCH\?/);
     await click('[data-a="yes"]');
+    await frames(3);
+    assert.equal(await evaluate(() => !!(V30.career.liveFixture() && V30.career.liveFixture().inMatch) || matchMode.active), false);
+    assert.equal(await page.locator('#v26-lobby-lock').isVisible(), true);
+    await page.click('#v26-lobby-cancel');
+    await evaluate(() => mainMenu.show('pause'));
+    await chooseAndPlay('tdm');
     await frames(3);
     assert.deepEqual(await evaluate(() => [currentModeId(), !!(V30.career.liveFixture() && V30.career.liveFixture().inMatch)]), ['tdm', false]);
     noErrors(g);
