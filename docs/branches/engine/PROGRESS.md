@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Work branch | `work/engine/apexis`, from `engine` at `0efb8d5`; not merged |
-| Last verified commit | `8672d04` |
+| Last verified commit | `99d546b` |
 | Milestones | 1.1–1.8 done with simulated input and software GPUs; 1.9 started (hit tests against the map, enemies and targets moved, on by default); [roadmap](ROADMAP.md) |
 | Runnable files | `tests/out/apexis/arena.html` (Cover Fire and Night Yard) and `tests/out/apexis/studio.html` (APEXIS Studio), both generated and not in Git |
 | Still on the legacy runtime | the reference game `game/valorant-fps.html` (Three.js r128, except its hit tests). APEXIS's own arenas, Studio and exported games use none of it |
@@ -52,12 +52,13 @@ Both need the packages in `tests/` (`npm ci`) and a Chromium that Playwright can
 
 ## Evidence
 
-- All 180 APEXIS tests passed, run one file at a time, before the enemy and target hit tests were added: build rules, logic, both arenas and the Studio opened from disk with every non-file request blocked, faults found in reviews, both renderers, senses and drums, restarts without leaks, profiling, calibration and the worker, project files and export, and the migrated hit tests against Three.js. `apexis-migration.test.js`, now 7 tests, passes on the current build; the full APEXIS run on it is still to come.
+- All 183 APEXIS tests pass at `99d546b`, run one file at a time: build rules, logic, both arenas and the Studio opened from disk with every non-file request blocked, faults found in reviews, both renderers, senses and drums, restarts without leaks, profiling, calibration and the worker, project files and export, and the migrated hit tests against Three.js.
 - The settings-survive-a-restart test has timed out under load waiting for Chromium to write its profile; it passes alone.
 - Keyboard and mouse and a simulated DualSense each played movement, aiming, firing, a blocked shot, damage both ways, reload, pause, completion and restart. In those runs a test hook places the player and aims; the shots and buttons go through the real input path.
 - Renderers reported: WebGL 2 and WebGPU, both on SwiftShader (software).
 - A 20-minute session of seeded random play (53 rounds, restarts and arena switches) kept every live resource count the same, held the JavaScript heap between 5 and 9 MB without climbing, and raised no errors.
-- The reference game's 39 suites that touch shooting, sight, bots and abilities, with the map hit tests on: 175 tests pass and 37 fail, and the same 37 fail on the untouched game ([known issues](KNOWN-ISSUES.md)). The run with the enemy and target hit tests on has not finished.
+- The reference game's 39 suites that touch shooting, sight, bots and abilities, with all engine hit tests on: 175 tests pass and 37 fail, and the same 37 fail on the untouched game ([known issues](KNOWN-ISSUES.md)). Twenty more suites that touch actors and modes fail only tests that also fail on the untouched game. Both sets ran at `de9de5b`, before the last small fix at the end of a ray's reach.
+- `tests/tools/same.js`, all parts, between the untouched game and `99d546b`: no difference in settings, still views, wave on every map, the other game modes or any agent's abilities. A copy with the enemy and target hit tests broken on purpose differs in all five combat scenarios.
 - Map hit-test queries take 27–38% less time than with Three.js in software-VM JavaScript ([benchmarks](BENCHMARKS.md)).
 
 ## Not verified

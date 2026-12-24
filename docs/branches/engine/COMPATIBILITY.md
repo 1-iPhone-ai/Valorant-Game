@@ -40,6 +40,7 @@ Shots, melee, the ability beams, the sniper scope's rangefinder and the benchmar
 Evidence:
 
 - `tests/apexis-migration.test.js`: in Node, 60,000 rays against Three.js bit for bit (boxes, merged boxes, rings, discs, spheres; turned, squashed and mirrored; all three face sides); in the game, 2,500 rays in each of twelve setups (every map; wave, range, retake, deathmatch and match; high and low content tiers) with enemies turned, pitched, rolled, rescaled and moving. Deliberately broken copies fail it.
+- The older suites that touch shooting, actors and modes (59 of them) fail the same tests with the switch on as on the untouched game, and `tests/tools/same.js` finds no difference between the two builds across game modes and abilities.
 - An adversarial review compared the module and the game's wrapper with Three.js r128 on adversarial inputs (odd attribute types and draw ranges, mirrored, sheared, singular and projective matrices, rays along edges): no record differed. It found the tie fault above and gaps in the tests, all fixed.
 - Speed: see [benchmarks](BENCHMARKS.md).
 
