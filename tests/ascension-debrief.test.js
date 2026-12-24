@@ -29,9 +29,16 @@ async function open(options) {
 }
 const state = (g) => g.evaluate(() => V30.debrief.state());
 const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+// Ends the named phase if the match is still in it, looked at and ended in one call: at a few seconds a frame a buy
+// phase runs out between two calls, and skipping "it" then timed out the live round that had followed
+const skipFrom = (g, phase) => g.evaluate((p) => {
+    if (matchMode.phase !== p) return false;
+    matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+    return true;
+}, phase);
 async function toLive(g) {
-    if (await g.evaluate(() => matchMode.phase === 'post')) { await skipPhase(g); await g.frames(3); }
-    if (await g.evaluate(() => matchMode.phase === 'buy')) { await skipPhase(g); await g.frames(3); }
+    if (await skipFrom(g, 'post')) await g.frames(3);
+    if (await skipFrom(g, 'buy')) await g.frames(3);
     await g.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
 }
 // Lets the squads fight for some seconds of game time (stops when the round ends by itself)
@@ -54,6 +61,8 @@ async function winRound(g, seconds) {
         await g.frames(3);
     }
     await g.evaluate(() => V25.ai.dev.fast(1500));
+    const after = await g.evaluate(() => ({ us: matchMode.us, phase: matchMode.phase, spike: tacticalDirector.spikeState, rounds: (matchMode.roundLog || []).map((r) => `${r.won ? 'won' : 'lost'}: ${r.reason}`) }));
+    assert.equal(after.us, before + 1, 'the round is won: ' + JSON.stringify(after));
 }
 async function finishMatch(g) {
     await skipPhase(g);
