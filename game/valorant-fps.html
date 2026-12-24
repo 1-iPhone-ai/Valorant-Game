@@ -22472,12 +22472,12 @@
             
             onDisconnect: function() {
                 if (this.index === -1) return;
-                const playing = this.active && this.inPlay();
+                const playing = this.active && this.onTheClock();
                 this.releaseAll();
                 this.index = -1;
                 this.setActive(false);
                 showNotification('🎮 Controller disconnected', 1800);
-                if (playing) mainMenu.show('pause');   // nobody is holding the controls: stop the match
+                if (playing) this.stopTheClock();   // nobody is holding the controls: stop the match
                 if (typeof settingsManager !== 'undefined' && settingsManager.syncControllerStatus) settingsManager.syncControllerStatus();
                 V30.emit && V30.emit('pad.disconnect', { pad: this });
                 const pads = navigator.getGamepads();
@@ -22488,9 +22488,9 @@
             onBlur: function() {
                 if (this.index === -1 || this.suspended) return;
                 this.suspended = true;
-                const playing = this.active && this.inPlay();
+                const playing = this.active && this.onTheClock();
                 this.releaseAll();
-                if (playing) mainMenu.show('pause');
+                if (playing) this.stopTheClock();
             },
             
             onFocus: function() {
@@ -22499,9 +22499,18 @@
                 this.rearm = true;
             },
             
-            // Playing: no menu, photo mode or result is up
-            inPlay: function() {
-                return !this.menuOpen() && !(typeof photoMode !== 'undefined' && photoMode.active) && matchMode.phase !== 'over';
+            // Time is running: play, or a panel opened over it (buy menu, scoreboard, picker, call wheel).
+            // The pause menu, photo mode, results, the range card and the drill picker wait by themselves
+            onTheClock: function() {
+                if (mainMenu.open || (typeof photoMode !== 'undefined' && photoMode.active) || matchMode.phase === 'over') return false;
+                const over = V30.overlayRoot && V30.overlayRoot();
+                return !over || !/^(match-result|dm-result|range-scorecard|aim-trainer)$/.test(over.id);
+            },
+            stopTheClock: function() {
+                mainMenu.show('pause');   // first, so closing a panel under it does not take the mouse back
+                if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
+                if (game.agentPickerOpen) tacticalDirector.toggleAgentPicker(false);
+                if (typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.careerModalOpen) tacticalEnhancements.toggleCareerModal(false);
             },
             
             glyph: function(name) {
@@ -55785,7 +55794,7 @@
                         try { document.exitPointerLock(); } catch (err) {}
                     }
                 } else {
-                    if (!deviceInfo.touchEnabled && document.pointerLockElement !== renderer.domElement) {
+                    if (!mainMenu.open && !deviceInfo.touchEnabled && document.pointerLockElement !== renderer.domElement) {
                         try { (() => { try { const _pl = renderer.domElement.requestPointerLock(); if (_pl && _pl.catch) _pl.catch(() => {}); } catch (_e) {} })(); } catch (err) {}
                     }
                 }
@@ -77741,7 +77750,7 @@
                     }
                 } else {
                     overlay.classList.remove('open');
-                    if (!deviceInfo.touchEnabled && !game.buyMenuOpen && !game.agentPickerOpen && !game.settingsOpen) {
+                    if (!mainMenu.open && !deviceInfo.touchEnabled && !game.buyMenuOpen && !game.agentPickerOpen && !game.settingsOpen) {
                         try { (() => { try { const _pl = renderer.domElement.requestPointerLock(); if (_pl && _pl.catch) _pl.catch(() => {}); } catch (_e) {} })(); } catch (err) {}
                     }
                 }

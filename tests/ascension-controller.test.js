@@ -785,3 +785,31 @@ test('Screens under the pause menu: Options still pauses from them, and the menu
     assert.deepEqual(await evaluate(() => [mainMenu.open, document.getElementById('match-result').classList.contains('visible')]), [false, true]);
     assert.deepEqual(errors, []);
 });
+
+test('Losing the pad or the window pauses with the buy menu, scoreboard, picker or call wheel open', { timeout: 900000 }, async () => {
+    const t = await open(XBOX);
+    const { page, evaluate, frames, tap, errors } = t;
+    await evaluate(() => { window.__v26SkipBanners = true; tacticalDirector.setGameMode('match'); });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 180000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+    const panels = {
+        'buy menu': () => tacticalDirector.toggleBuyMenu(true),
+        scoreboard: () => tacticalEnhancements.toggleCareerModal(true, 'scoreboard'),
+        'agent picker': () => tacticalDirector.toggleAgentPicker(true),
+        'call wheel': () => V30.playbook.open()
+    };
+    const seen = () => evaluate(() => [mainMenu.open, mainMenu.kind, game.buyMenuOpen, tacticalEnhancements.careerModalOpen, game.agentPickerOpen, V30.playbook.isOpen()]);
+    let how = 'unplug';
+    for (const [name, openPanel] of Object.entries(panels)) {
+        await tap(BTN.L3);   // the pad is the device in use
+        await evaluate(openPanel);
+        await frames(3);
+        if (how === 'unplug') await evaluate(() => __plug(false)); else await evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
+        await frames(4);
+        assert.deepEqual(await seen(), [true, 'pause', false, false, false, false], `${how} with the ${name} open`);
+        await evaluate((h) => { if (h === 'unplug') __plug(true); else window.dispatchEvent(new FocusEvent('focus')); mainMenu.resume(); }, how);
+        await frames(4);
+        how = how === 'unplug' ? 'blur' : 'unplug';
+    }
+    assert.deepEqual(errors, []);
+});
