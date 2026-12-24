@@ -260,7 +260,14 @@ test('Tendencies last across matches and show in play; the setting and Squad AI 
             return JSON.stringify(V30.aimind.tendenciesFor(entry)) === JSON.stringify(V30.aimind.tendencies(a.id));
         });
         const stored = S.red.concat(S.blue).filter((a) => a.playerId).length;
-        return { players, mindHolds, pure, stored, stats: V30.aimind.stats(), split: !!S.split, memory: V30.aimind.memory('red'), active: V30.aimind.active() };
+        // Habits are the player's: a ranked player picks an agent to suit each squad, and that must change none of them.
+        // Asked here for every agent, since whether two matches give anyone a different one is up to the matchmaker
+        const followsAgent = S.red.concat(S.blue).filter((a) => a.kind !== 'player' && Object.keys(AGENT_DEFS).some((agentId) => {
+            const p = a.playerId && V26.competitive.state().byId[a.playerId];
+            const entry = p ? { name: p.name, personality: p.personality, skills: p.skills, agentId } : { name: a.name, agentId };
+            return JSON.stringify(V30.aimind.tendenciesFor(entry)) !== JSON.stringify(V30.aimind.tendencies(a.id));
+        })).map((a) => a.name);
+        return { players, mindHolds, pure, followsAgent, stored, stats: V30.aimind.stats(), split: !!S.split, memory: V30.aimind.memory('red'), active: V30.aimind.active() };
     }), { seed, rounds });
 
     const one = await match(101, 3), two = await match(202, 1);
@@ -270,6 +277,7 @@ test('Tendencies last across matches and show in play; the setting and Squad AI 
     assert.ok(again.length >= 1, 'somebody meets again');
     for (const p of again) assert.deepEqual(p.t, byName.get(p.name), `${p.name} has the same habits in another match`);
     assert.ok(one.pure && two.pure, 'the same habits are what the service tells anyone who asks by name');
+    assert.deepEqual([one.followsAgent, two.followsAgent], [[], []], 'habits do not change with the agent played');
     assert.equal(new Set(one.players.map((p) => JSON.stringify(p.t))).size, byName.size, 'different players differ');
     for (const p of one.players) for (const k of ['aggression', 'positioning', 'patience', 'mechanics', 'risk', 'utility', 'adaptation', 'lurk']) assert.ok(p.t[k] >= 0 && p.t[k] <= 1, `${p.name} ${k}`);
     const sum = (k) => (one.stats.blue[k] || 0) + (one.stats.red[k] || 0);

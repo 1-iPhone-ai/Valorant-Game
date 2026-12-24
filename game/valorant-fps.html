@@ -103343,7 +103343,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const k in DERIVED) p[k] = +(DERIVED[k][0] + r.next() * DERIVED[k][1]).toFixed(3);
                 return p;
             }
-            function traits(pers, sk, agentId) {
+            function traits(pers, sk) {
                 const avg = (...v) => { const n = v.filter((x) => typeof x === 'number' && isFinite(x)); return n.length ? n.reduce((s, x) => s + x, 0) / n.length : 0.5; };
                 const t = {
                     aggression: avg(pers.aggression),
@@ -103353,12 +103353,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     risk: avg(pers.riskTolerance),
                     utility: avg(pers.utilityPreference, sk && sk.utility),
                     adaptation: avg(pers.adaptability, sk && sk.adaptation),
-                    lurk: clamp(0.6 * avg(pers.independence) + 0.4 * api().agentProfile(agentId).lurkBias, 0, 1)
+                    lurk: clamp(avg(pers.independence), 0, 1)   // the player's own habit: the agent in hand changes none (lurkTaste)
                 };
                 for (const k in t) t[k] = +t[k].toFixed(3);
                 return t;
             }
-            const tendOf = (a) => (live && live.tend.get(a.id)) || traits(a.pers, a.skillProfile, a.agentId);
+            const tendOf = (a) => (live && live.tend.get(a.id)) || traits(a.pers, a.skillProfile);
+            // Who lurks also weighs the agent being played, as V25's own assignment does
+            const lurkTaste = (a) => clamp(0.6 * tendOf(a).lurk + 0.4 * api().agentProfile(a.agentId).lurkBias, 0, 1);
             function teamAvg(team) {
                 const out = { aggression: 0, patience: 0, risk: 0, adaptation: 0 };
                 const bots = api().state()[team].filter((a) => a.kind !== 'player');
@@ -103579,7 +103581,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const a of S.actors) {
                     if (a.kind === 'player') continue;
                     if (!a.playerId) { const p = derivedPers(a.name); Object.assign(a.pers, p, { aggr: p.aggression, team: p.teamOrientation, util: p.utilityPreference }); }
-                    live.tend.set(a.id, traits(a.pers, a.skillProfile, a.agentId));
+                    live.tend.set(a.id, traits(a.pers, a.skillProfile));
                 }
                 const cm = V26.competitive.state().currentMatch, cr = V30.career;
                 if (!cm || !cm.careerFixtureId || !cr || !cr.active()) return;
@@ -103658,14 +103660,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (side === 'attack') {
                     // The player with the most taste for it lurks; on a slow default a second may
                     if (p.strat === 'rush') return;
-                    const lurkers = bots.filter((a) => a.assign !== 'entry').sort((a, b) => tendOf(b).lurk - tendOf(a).lurk || a.id - b.id);
+                    const lurkers = bots.filter((a) => a.assign !== 'entry').sort((a, b) => lurkTaste(b) - lurkTaste(a) || a.id - b.id);
                     const was = bots.find((a) => a.assign === 'lurker'), best = lurkers[0];
                     const give = (a, role) => {
                         if (role === 'lurker' && a.carrier) { const c = bots.find((o) => o !== a && o.assign !== 'lurker' && o.assign !== 'entry') || bots.find((o) => o !== a); if (c) { a.carrier = false; c.carrier = true; } }
                         a.assign = role;
                     };
-                    if (was && best && best !== was && tendOf(best).lurk > tendOf(was).lurk + 0.08) { const role = best.assign; give(was, role); give(best, 'lurker'); }
-                    const second = lurkers.find((a) => a.assign === 'support' && tendOf(a).lurk > 0.68);
+                    if (was && best && best !== was && lurkTaste(best) > lurkTaste(was) + 0.08) { const role = best.assign; give(was, role); give(best, 'lurker'); }
+                    const second = lurkers.find((a) => a.assign === 'support' && lurkTaste(a) > 0.68);
                     if (p.strat === 'default' && second && bots.length >= 4) give(second, 'lurker');
                     return;
                 }
@@ -103748,7 +103750,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (B.phase !== 'setup' && B.phase !== 'fake' && B.phase !== 'execute') return false;
                 const sp = h.spawnOf(a.team);
                 if (a.assign === 'lurker' && P.strat !== 'rush') {
-                    if (t.lurk <= 0.6) return false;
+                    if (lurkTaste(a) <= 0.6) return false;
                     if (a.task !== 'lurk') count(a.team, 'deepLurks');
                     const at = h.holdAt(a, 'mind:lurk' + P.alt, () => h.stagingFor(P.alt, sp, 8.5, -0.35));
                     go(a, at, 'walk', 'lurk'); a.look = h.sitePos(P.alt);
@@ -103815,7 +103817,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 active: () => !!current(),
                 // A player in the match (actor or actor id), or any roster entry: { playerId, name, personality, skills, agentId }
                 tendencies: (x) => { const a = typeof x === 'object' ? x : api().state().byId[x]; return a && a.kind !== 'player' ? Object.assign({}, tendOf(a)) : null; },
-                tendenciesFor: (m) => traits(m.personality || derivedPers(m.name || m.playerId), m.skills || null, m.agentId),
+                tendenciesFor: (m) => traits(m.personality || derivedPers(m.name || m.playerId), m.skills || null),
                 describe,
                 // Reasons from finished rounds of the last match (or { round }); nothing about the round in play
                 explanations: (filter) => {
