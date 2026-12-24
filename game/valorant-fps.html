@@ -110726,12 +110726,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     e.preventDefault();
                     picked = g.dataset.hud;
                     const at = entry(picked);
-                    drag = { x: e.clientX, y: e.clientY, ex: at.x, ey: at.y };
+                    drag = { x: e.clientX, y: e.clientY, ex: at.x, ey: at.y, g, id: e.pointerId };
                     g.setPointerCapture(e.pointerId);
                     renderEditor();
                 });
                 el.addEventListener('pointermove', (e) => {
                     if (!drag) return;
+                    // A pointer taken away before its first move was never captured, so no lostpointercapture follows
+                    if (!drag.g.hasPointerCapture(drag.id)) { drag = null; return; }
                     const x = Math.round(drag.ex + (e.clientX - drag.x) / window.innerWidth * 100), y = Math.round(drag.ey + (e.clientY - drag.y) / window.innerHeight * 100);
                     const at = entry(picked);
                     if (x !== at.x || y !== at.y) { hudSet(picked, { x, y }); renderEditor(); }

@@ -163,6 +163,15 @@ test('HUD layout: a part moved while empty stays on screen, a bigger HUD is not 
     await page.mouse.move(box.x - 120, box.y - 60, { steps: 2 });
     await page.mouse.up();
     assert.deepEqual(await evaluate(() => V30.access.hud.get('abilities')), { x: 0, y: 0, s: 100, on: true });
+    // The same when it is taken away before the capture ever took hold: no lostpointercapture comes then (on a slow
+    // machine the case above can be this one too). Released inside the press itself, after the editor's own listener
+    await evaluate(() => document.querySelector('#v30a-hud').addEventListener('pointerdown',
+        (e) => e.target.closest('.v30a-handle').releasePointerCapture(e.pointerId), { once: true }));
+    await page.mouse.move(box.x + 20, box.y + box.height - 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 120, box.y - 60, { steps: 2 });
+    await page.mouse.up();
+    assert.deepEqual(await evaluate(() => V30.access.hud.get('abilities')), { x: 0, y: 0, s: 100, on: true }, 'a drag that never held the pointer');
     assert.deepEqual(errors, []);
 });
 
