@@ -4461,6 +4461,41 @@
 
 
         /* ===== V3.0 CSS BROADCAST ===== */
+        #v30-bc-bar { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 8px; white-space: nowrap; pointer-events: auto; }
+        #v30-bc-bar .v30-bc-series { padding: 5px 12px; background: rgba(8, 12, 22, 0.86); border: 1px solid rgba(253, 230, 138, 0.45); border-radius: 3px; color: #fde68a; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; }
+        #v30-bc-bar button { padding: 5px 10px; background: rgba(8, 12, 22, 0.82); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 3px; color: #e2e8f0; font-family: inherit; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; cursor: pointer; }
+        #v30-bc-bar button[aria-pressed="true"] { border-color: rgba(56, 246, 255, 0.7); }
+        #v30-bc-intro { position: fixed; inset: 0; z-index: 2150; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 14, 0.66); pointer-events: auto; }
+        .v30-bc-card { width: min(760px, 94vw); max-height: 94vh; overflow-y: auto; box-sizing: border-box; padding: 20px 26px; background: rgba(12, 18, 32, 0.97); border: 1px solid rgba(148, 163, 184, 0.35); border-top: 3px solid #ff4655; border-radius: 6px; color: #e2e8f0; text-align: center; }
+        .v30-bc-head { color: #ff8a93; font-size: 12px; font-weight: 900; letter-spacing: 0.18em; text-transform: uppercase; }
+        .v30-bc-card h2 { margin: 8px 0 2px; font-size: 28px; letter-spacing: 0.08em; }
+        .v30-bc-card h2 i { font-style: normal; color: #94a3b8; font-size: 18px; margin: 0 8px; }
+        .v30-bc-sub { color: #94a3b8; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; }
+        .v30-bc-stakes { margin: 10px 0 14px; color: #fde68a; font-size: 14px; }
+        .v30-bc-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
+        .v30-bc-team { border-left: 3px solid; padding: 6px 10px; background: rgba(15, 23, 42, 0.7); min-width: 0; }
+        .v30-bc-team h3 { margin: 0 0 6px; font-size: 14px; letter-spacing: 0.08em; }
+        .v30-bc-team ul { list-style: none; margin: 0; padding: 0; }
+        .v30-bc-team li { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: 13px; }
+        .v30-bc-team li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .v30-bc-team li u { text-decoration: none; margin-left: 6px; padding: 0 4px; border: 1px solid rgba(148, 163, 184, 0.45); border-radius: 2px; color: #94a3b8; font-size: 9px; font-weight: 800; }
+        .v30-bc-team li span { color: #94a3b8; }
+        .v30-bc-team li em { font-style: normal; color: #64748b; font-size: 11px; min-width: 74px; text-align: right; }
+        .v30-bc-go { margin-top: 14px; padding: 9px 22px; background: #ff4655; border: 0; border-radius: 3px; color: #fff; font-family: inherit; font-size: 13px; font-weight: 900; letter-spacing: 0.12em; cursor: pointer; }
+        .v30-bc-go:focus, .v30-bc-go.gp-focus, #v30-bc-next:focus, #v30-bc-next.gp-focus { outline: 2px solid #fde68a; outline-offset: 2px; }
+        body.v30-bc.replay-active #ui-root > #v30-captions { visibility: visible !important; }
+        .match-result-card.v30-bc-watched { box-sizing: border-box; pointer-events: auto; max-height: calc(100% - 16px); overflow-y: auto; }
+        .match-result-card.v30-bc-watched .match-result-grid { display: none; }   /* your own kills and deaths mean nothing for a match you watched */
+        .match-result-card.v30-bc-watched .match-result-actions { position: sticky; bottom: -24px; z-index: 1; margin: 0 -30px -24px; padding: 10px 0 14px; background: rgba(15, 23, 42, 0.98); }   /* on a short screen the buttons stay in view */
+        .v30-bc-result { margin: 8px 0; }
+        .v30-bc-score { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; color: #fde68a; }
+        .v30-bc-score b { color: #fff; margin: 0 6px; }
+        .v30-bc-maps { margin-top: 3px; color: #94a3b8; font-size: 12px; }
+        .v30-bc-maps span { margin: 0 6px; }
+        #v30-view-broadcast { display: flex; flex-direction: column; gap: 8px; }
+        .v30-bc-title { color: #f1f5f9; font-size: 16px; font-weight: 900; letter-spacing: 0.2em; }
+        .v30-bc-help { color: #94a3b8; font-size: 11px; line-height: 1.5; }
+        @media (max-height: 760px) { .main-menu .v30-view .v30-bc-opt { padding-top: 6px; padding-bottom: 6px; font-size: 15px; } }
         /* ===== END V3.0 CSS BROADCAST ===== */
 
 
@@ -87516,17 +87551,24 @@
                 const want = S.active && (S.spectator || (matchMode.playerDead && S.spec)) && matchMode.phase !== 'over';
                 if (!want) { if (S.specOn) restoreView(); return; }
                 if (S.spectator && !S.spec) S.spec = { a: null, switchAt: 0, autoAt: 0 };
-                if (S.spectator && S.specMode === 'auto' && now >= (S.spec.autoAt || 0)) {
+                // V3.0 BROADCAST: while a director listens, the automatic camera is theirs (whom to watch, when to cut)
+                const dir = S.spectator && S.specMode === 'auto' && V30.has && V30.has('spec.direct') ? { S, now, cam: null } : null;
+                const directed = !!dir && V30.claim('spec.direct', dir);
+                if (!directed && S.spectator && S.specMode === 'auto' && now >= (S.spec.autoAt || 0)) {
                     const best = pickAutoSpec(now);
                     if (best && best !== S.spec.a) { S.spec.a = best; S.spec.autoAt = now + 2600; }
                 }
-                if (!S.spec.a || (!isAlive(S.spec.a) && (!S.spec.switchAt || now >= S.spec.switchAt))) nextSpec();
+                if (!S.spec.a || (!directed && !isAlive(S.spec.a) && (!S.spec.switchAt || now >= S.spec.switchAt))) nextSpec();
                 const a = S.spec.a;
                 if (!a || (typeof replayDirector !== 'undefined' && replayDirector.busy && replayDirector.busy())) return;
                 if (!S.specOn) { S.specOn = true; S.gunWas = weaponGroup.visible; weaponGroup.visible = false; if (typeof document !== 'undefined' && document.body) document.body.classList.add('v25-spectating'); }
                 const p = posOf(a), fx = Math.sin(a.aimYaw), fz = Math.cos(a.aimYaw);
                 const mode = S.spectator ? S.specMode : (S.specMode === 'fp' ? 'fp' : 'follow'); // restrict ranked player death cam to team follow/fp!
-                if (mode === 'fp') {
+                if (directed && dir.cam) {   // V3.0 BROADCAST: the director's own angle (a plant or a defuse)
+                    camera.position.set(dir.cam.x, dir.cam.y, dir.cam.z);
+                    camera.lookAt(dir.cam.lx, dir.cam.ly, dir.cam.lz);
+                    S.spec._init = false;
+                } else if (mode === 'fp') {
                     camera.position.set(p.x + fx * 0.25, p.y + (a.crouch ? 1.05 : 1.48), p.z + fz * 0.25);
                     camera.rotation.set(a.aimPitch, a.aimYaw + Math.PI, 0, 'YXZ');
                 } else if (mode === 'overview' && S.spectator) {
@@ -87719,13 +87761,14 @@
                 if (e.target && e.target.tagName === 'INPUT') return false;
                 if (game.settingsOpen || game.buyMenuOpen || game.agentPickerOpen || mainMenu.open) return false;
                 if (e.code === 'KeyL' && !e.repeat) {
-                    if (S.spectator || (matchMode.playerDead && S.spec)) { nextSpec(); return true; }
+                    if (S.spectator || (matchMode.playerDead && S.spec)) { nextSpec(); V30.emit && V30.emit('spec.input', { kind: 'next' }); return true; }
                     S.wheel = !S.wheel; S.hud.wheel.classList.toggle('on', S.wheel);
                     return true;
                 }
                 if (e.code === 'KeyV' && !e.repeat && (S.spectator || (matchMode.playerDead && S.spec))) {
                     const modes = S.spectator ? ['follow', 'fp', 'auto', 'overview', 'free'] : ['follow', 'fp'];
                     S.specMode = modes[(modes.indexOf(S.specMode) + 1) % modes.length];
+                    V30.emit && V30.emit('spec.input', { kind: 'camera' });
                     return true;
                 }
                 if (!S.wheel) return false;
@@ -91170,6 +91213,7 @@
             // ---- 5. Pre-Match Intro & Halftime Summary (§54, §57) ------------------------------------------------
             function showPreMatchIntro(cm) {
                 if (!cm || (typeof V25 !== 'undefined' && V25.ai && V25.ai.info && V25.ai.dev && window.__v26SkipBanners)) return;
+                if (V30.claim && V30.claim('match.intro', { cm })) return;   // V3.0 BROADCAST: a watched match has its own intro
                 ensureBuilt();
                 const mm = cm.mm, c = C();
                 UI.els.banner.innerHTML = `<div class="v26-banner-card">
@@ -108629,6 +108673,837 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK BROADCAST =====
+        // V3.0 Ascension: the broadcast desk for matches you watch (Squad AI: Spectate, a career coach or manager, a week you
+        // sit out). Nothing here runs while you play: every entry point checks watching(). Commentary says public facts only
+        // (the kill feed, the spike being planted, alive counts, round results, the score); the director points the spectator
+        // camera at players it could already follow with [L].
+        //   V30.broadcast.watching()              a spectated match is on screen
+        //   V30.broadcast.watch(opts?) -> bool    start an AI match to watch ({ series: 1|3|5, length: 'short'|'full' })
+        //   V30.broadcast.series() -> { kind: 'exhibition'|'tournament', bestOf, blue, red, blueName, redName, map, maps, done,
+        //                               winner } | null
+        //   V30.broadcast.nextMap() -> bool       the next map of an undecided series
+        //   V30.broadcast.director() -> { on, subject, level, why, cuts: [{ at, id, name, level, why }] }
+        //   V30.broadcast.lines() -> the commentary of this match; replay() -> the last replay cut queued
+        //   Events: 'broadcast.cut' { id, level, why }, 'broadcast.line' { text, kind }, 'broadcast.replay' clip
+        // Keys while watching: [L] next player, [V] camera, [R] director on/off, [T] commentary, [1-5] / [6-0] pick a player.
+        // Controller: RB next, Y camera, D-pad up director, LB commentary (your own bindings of those actions).
+        V30.broadcast = (function () {
+            const MIN_HOLD = 2600, URGENT_HOLD = 1400, MIN_GAP = 1200, RETURN_BLOCK = 4000, ROAM_MAX = 9000, DEATH_BEAT = 900, HYST = 20;
+            const THINK_MS = 200, LINE_GAP = 1800, LINE_WAIT_MAX = 4000, INTRO_MS = 9000;
+            const CUT_LOG = 60, LINE_LOG = 40, RECENT = 24, MOMENTS = 60;
+            const SERIES = [1, 3, 5];
+            V30.defineSettings({ v30Broadcast: { director: 'on', commentary: 'on', replays: 'on', intro: 'on', series: 1, length: 'short' } }, (u) => {
+                const s = u.v30Broadcast && typeof u.v30Broadcast === 'object' ? u.v30Broadcast : {};
+                const on = (v) => (v === 'off' ? 'off' : 'on');
+                u.v30Broadcast = { director: on(s.director), commentary: on(s.commentary), replays: on(s.replays), intro: on(s.intro),
+                    series: SERIES.indexOf(s.series) >= 0 ? s.series : 1, length: s.length === 'full' ? 'full' : 'short' };
+            });
+            const cfg = () => game.userSettings.v30Broadcast;
+            const save = () => settingsManager.saveToStorage();
+            const esc = V30.esc;
+            const api = () => V25.ai.v30;
+            const S = () => V25.ai.v30.state();
+            const benching = () => !!((typeof V27 !== 'undefined' && V27.bench && V27.bench.active) || (typeof V28 !== 'undefined' && V28.lab && V28.lab.running));
+            const watching = () => matchMode.active && game.gameMode === 'match' && !!S().active && !!S().spectator && !benching();
+            const bare = (n) => String(n || '').replace(/ \[AI\]$/, '');
+            const bots = (team) => S().actors.filter((a) => a.kind !== 'player' && (!team || a.team === team));
+            const alive = (team) => bots(team).filter((a) => api().isAlive(a)).length;
+            const byId = (id) => (id ? S().byId[id] || null : null);
+            const other = (team) => (team === 'blue' ? 'red' : 'blue');
+            const mapName = (id) => { const m = typeof MAP_PRESETS !== 'undefined' && MAP_PRESETS[id]; return m ? m.name : String(id || '').toUpperCase(); };
+            const clip2 = (n) => String(n || '').slice(0, 28);
+
+            let desk = null;     // the watched match on screen
+            let ex = null;       // an exhibition series (in memory only): { bestOf, mm, length, maps, blue, red, done }
+            let lastCut = null;  // the last replay cut queued
+            let cutCount = 0;
+
+            // ---- Series --------------------------------------------------------------------------------------------
+            // A tournament series is read from the bracket (V26 records each map); an exhibition series is kept here
+            function seriesOf(cm) {
+                if (cm && cm.tournamentMatchId && V26.competitive) {
+                    const m = V26.competitive.findTournamentMatch(cm.tournamentMatchId);
+                    if (!m) return null;
+                    const isB = !!(cm.mm && cm.mm.orgBlueId === m.teamBId);   // startTournamentMap may put team B on blue
+                    const blue = isB ? m.winsB : m.winsA, red = isB ? m.winsA : m.winsB;
+                    const done = m.status === 'done';
+                    return { kind: 'tournament', id: m.id, bestOf: m.bestOf, blue, red,
+                        blueName: (cm.mm && cm.mm.teamBlueName) || 'Blue', redName: (cm.mm && cm.mm.teamRedName) || 'Red',
+                        map: m.mapResults.length + (done ? 0 : 1), done, winner: done ? (blue > red ? 'blue' : 'red') : null,
+                        maps: m.mapResults.map((r) => ({ map: r.map, blue: isB ? r.scoreB : r.scoreA, red: isB ? r.scoreA : r.scoreB })) };
+                }
+                if (ex && (!cm || cm.mm === ex.mm)) {
+                    return { kind: 'exhibition', bestOf: ex.bestOf, blue: ex.blue, red: ex.red, blueName: ex.mm.teamBlueName || 'Blue', redName: ex.mm.teamRedName || 'Red',
+                        map: ex.maps.length + (ex.done ? 0 : 1), done: ex.done, winner: ex.done && ex.blue !== ex.red ? (ex.blue > ex.red ? 'blue' : 'red') : null, maps: ex.maps.slice() };
+                }
+                return null;
+            }
+            function recordMap(us, them, mapId) {
+                if (!ex || !desk || !desk.cm || desk.cm.mm !== ex.mm || ex.done) return;
+                ex.maps.push({ map: mapId, blue: us, red: them });
+                if (us > them) ex.blue++; else if (them > us) ex.red++;
+                const need = Math.ceil(ex.bestOf / 2);
+                // Drawn maps count for neither side; the series still ends
+                ex.done = ex.blue >= need || ex.red >= need || ex.maps.length >= ex.bestOf + 2;
+            }
+            function mapFor(seed, used) {
+                const all = V26.competitive.ALL_MAPS || ['ascent', 'bind', 'haven', 'icebox', 'lotus', 'split', 'skyline'];
+                const pool = all.filter((m) => used.indexOf(m) < 0);
+                return V30.rng(seed || 1).pick(pool.length ? pool : all);
+            }
+
+            // Start an AI match and watch it. opts: { series, length, resume } (resume: the next map of the exhibition series)
+            function watch(opts) {
+                opts = opts || {};
+                if (!V26.competitive || !V26.competitive.state().booted || benching()) return false;
+                const c = cfg(), resume = !!opts.resume && !!ex && !ex.done;
+                const bestOf = resume ? ex.bestOf : (SERIES.indexOf(opts.series) >= 0 ? opts.series : c.series);
+                const length = resume ? ex.length : (opts.length === 'full' || opts.length === 'short' ? opts.length : c.length);
+                const format = V26.competitive.MATCH_FORMATS[length === 'full' ? 'competitive' : 'short'];
+                // Whatever is running ends first, against its own current match
+                if (matchMode.active || dmMode.active) tacticalDirector.setGameMode('wave');
+                V26.competitive.state().currentMatch = null;
+                let mm = resume ? ex.mm : opts.mm;
+                if (!mm) mm = V26.competitive.findMatch({ spectator: true, humanAgent: game.activeAgent || 'jett' });
+                const seed = V30.hash((mm.teamBlueName || '') + '|' + (mm.teamRedName || '') + '|' + Date.now());
+                const map = opts.map || mapFor(seed, resume ? ex.maps.map((m) => m.map) : []);
+                if (!resume) ex = bestOf > 1 ? { bestOf, mm, length, maps: [], blue: 0, red: 0, done: false } : null;
+                if (game.agentPickerOpen) tacticalDirector.toggleAgentPicker(false);
+                if (game.settingsOpen) settingsManager.toggleSettings(false);
+                if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
+                if (mainMenu.open) { mainMenu.selecting = false; mainMenu.started = true; mainMenu.hide(); }
+                mainMenu.mode = 'match';
+                if (game.mapPreset !== map) tacticalDirector.cycleMapPreset(map);
+                // Squad AI is set to Spectate only while the match starts (V25 latches it); your own setting is put back
+                const was = game.userSettings.aiSquad;
+                game.userSettings.aiSquad = 'spectate';
+                try {
+                    V26.competitive.prepareMatch({ ranked: false, spectator: true, map, matchmaking: mm, format });
+                    tacticalDirector.setGameMode('match');
+                } finally {
+                    game.userSettings.aiSquad = was;
+                    save();
+                }
+                if (!watching()) return false;
+                desk.launched = true;
+                if (!deviceInfo.touchEnabled && !document.pointerLockElement) { try { const l = document.body.requestPointerLock(); if (l && l.catch) l.catch(() => {}); } catch (e) {} }
+                return true;
+            }
+            function nextMap() {
+                const se = desk ? seriesOf(desk.cm) : seriesOf(null);
+                if (!se || se.done) return false;
+                if (se.kind === 'tournament') {
+                    if (!V26.ui || !V26.ui.openTournamentVeto) return false;
+                    const was = game.userSettings.aiSquad;
+                    try { V26.ui.openTournamentVeto(se.id, true); } finally { game.userSettings.aiSquad = was; save(); }
+                    if (desk) desk.launched = true;
+                    return watching();
+                }
+                return watch({ resume: true });
+            }
+
+            // ---- Director: whom the automatic camera follows -------------------------------------------------------
+            const D = { subject: null, since: 0, level: 0, why: '', prev: null, prevAt: -1e9, lastCut: -1e9, thinkAt: 0, cuts: [],
+                hp: new Map(), hurt: new Map(), kills: new Map(), shot: null };
+            const _look = new THREE.Vector3(), _cam = new THREE.Vector3(), _eye = new THREE.Vector3(), _tgt = new THREE.Vector3();
+            function resetDirector(full) {
+                D.subject = null; D.since = 0; D.level = 0; D.why = ''; D.prev = null; D.prevAt = -1e9; D.lastCut = -1e9; D.thinkAt = 0; D.shot = null;
+                D.hp.clear(); D.hurt.clear(); D.kills.clear();
+                if (full) D.cuts.length = 0;
+            }
+            // How much there is to see on this player now: 4 plant or defuse, 3 clutch, 2 fight, 1 spike or contact, 0 nothing
+            function score(a, now, pool, count) {
+                let v = 0, level = 0, why = 'roam';
+                const up = (l, w) => { if (level < l) { level = l; why = w; } };
+                if (a.planting || a.defusing) { v += 100; up(4, a.planting ? 'plant' : 'defuse'); }
+                if (count[a.team] === 1 && count[other(a.team)] >= 1) { v += 80; up(3, 'clutch'); }
+                if ((a.target && api().isAlive(a.target)) || (a.firedAt && now - a.firedAt < 1500)) { v += 50; up(2, 'fight'); }
+                if (now - (D.hurt.has(a.id) ? D.hurt.get(a.id) : -1e9) < 2000) { v += 20; up(2, 'under fire'); }
+                if (now - (D.kills.has(a.id) ? D.kills.get(a.id) : -1e9) < 2500) v += 15;
+                if (a.roundKills >= 2) v += 5 * Math.min(4, a.roundKills);
+                const p = api().posOf(a);
+                if (S().spike && a === S().spike.carrier) { v += 20; up(1, 'spike'); }
+                if (tacticalDirector.spikeState === 'planted') {
+                    const sp = tacticalDirector.activeSpikeSitePos;
+                    if (sp && Math.hypot(p.x - sp.x, p.z - sp.z) < 10) { v += 25; up(1, 'post-plant'); }
+                }
+                let near = 1e9;
+                for (const b of pool) if (b.team !== a.team) { const q = api().posOf(b), d = Math.hypot(p.x - q.x, p.z - q.z); if (d < near) near = d; }
+                if (near < 14) { v += 14 - near; up(1, 'contact'); }
+                return { v, level, why };
+            }
+            function cut(a, s, now, why) {
+                if (D.subject && D.subject !== a) { D.prev = D.subject; D.prevAt = now; }
+                D.subject = a; D.since = now; D.lastCut = now; D.level = s.level; D.why = why || s.why; D.shot = null;
+                const spec = S().spec;
+                if (spec) { spec.a = a; spec.switchAt = 0; spec._init = false; }   // a cut, not a swoop through the walls
+                D.cuts.push({ at: Math.round(now), id: a.id, name: bare(a.name), level: s.level, why: D.why });
+                if (D.cuts.length > CUT_LOG) D.cuts.shift();
+                V30.emit('broadcast.cut', { id: a.id, level: s.level, why: D.why });
+            }
+            function think(now) {
+                const pool = bots().filter((a) => api().isAlive(a));
+                if (!pool.length) return;
+                const count = { blue: 0, red: 0 };
+                for (const a of pool) {
+                    count[a.team]++;
+                    const hp = a.kind === 'enemy' ? a.ref.health : a.hp;
+                    if (D.hp.has(a.id) && hp < D.hp.get(a.id)) D.hurt.set(a.id, now);
+                    D.hp.set(a.id, hp);
+                }
+                let best = null, bestS = null;
+                for (const a of pool) { const s = score(a, now, pool, count); if (!best || s.v > bestS.v) { best = a; bestS = s; } }
+                const cur = D.subject && api().isAlive(D.subject) ? D.subject : null;
+                if (!cur) {
+                    // Hold on a fallen player for a beat, then cut; the one who got them first, if there is anything to see
+                    if (D.subject && !D.subject.alive && now - D.subject.deadAt < DEATH_BEAT) return;
+                    const killer = D.subject ? byId(D.subject.killer) : null;
+                    if (killer && killer.kind !== 'player' && api().isAlive(killer) && bestS.level < 3) { cut(killer, score(killer, now, pool, count), now, 'killer'); return; }
+                    cut(best, bestS, now, D.subject ? 'death' : 'open');
+                    return;
+                }
+                const curS = score(cur, now, pool, count);
+                D.level = curS.level;
+                if (best === cur) return;
+                const held = now - D.since;
+                if (now - D.lastCut < MIN_GAP) return;
+                if (best === D.prev && now - D.prevAt < RETURN_BLOCK && bestS.level < 3) return;   // no ping-pong
+                const urgent = bestS.level >= 3 && bestS.level > curS.level;
+                if (urgent ? held >= URGENT_HOLD : ((held >= MIN_HOLD && bestS.v > curS.v + HYST) || (held >= ROAM_MAX && curS.level === 0))) cut(best, bestS, now);
+            }
+            // A raised angle on a plant or a defuse, kept while it lasts; only one with a clear line to the player
+            function objectiveShot(a) {
+                if (D.shot && D.shot.id === a.id) return D.shot.cam;
+                const p = api().posOf(a), yaw = a.aimYaw || 0;
+                _look.set(p.x, p.y + 0.9, p.z);
+                let cam = null;
+                for (const o of [[2.5, 4.2, 3.0], [-2.5, 4.2, 3.0], [1.4, 3.6, 2.6], [-1.4, 3.6, 2.6], [Math.PI, 3.0, 2.4]]) {
+                    _cam.set(p.x + Math.sin(yaw + o[0]) * o[1], p.y + o[2], p.z + Math.cos(yaw + o[0]) * o[1]);
+                    if (agentSystem.hasWallLineOfSight(_look, _cam, _cam.distanceTo(_look))) {
+                        cam = { x: _cam.x, y: _cam.y, z: _cam.z, lx: _look.x, ly: _look.y, lz: _look.z };
+                        break;
+                    }
+                }
+                D.shot = { id: a.id, cam };
+                return cam;
+            }
+            V30.on('spec.direct', (ctx) => {
+                if (!desk || !watching()) return false;
+                if (replayDirector.busy()) return true;   // the subject holds while a replay runs
+                if (ctx.now >= D.thinkAt || (ctx.S.spec && !ctx.S.spec.a)) { D.thinkAt = ctx.now + THINK_MS; think(ctx.now); }
+                const a = ctx.S.spec && ctx.S.spec.a;
+                if (a && a.alive && (a.planting || a.defusing)) ctx.cam = objectiveShot(a);
+                return true;
+            });
+            // Taking the camera (next player, a number) is a manual override: the director stays off until asked back
+            V30.on('spec.input', ({ kind }) => {
+                if (!desk || !watching()) return;
+                if (kind === 'next' && S().specMode === 'auto') S().specMode = 'follow';
+                if (kind === 'camera' && S().specMode === 'auto') resetDirector();
+                refreshBar();
+            });
+            function setDirector(on) {
+                cfg().director = on ? 'on' : 'off';
+                save();
+                if (desk && watching()) {
+                    const st = S();
+                    if (on) { st.specMode = 'auto'; resetDirector(); }
+                    else if (st.specMode === 'auto') st.specMode = 'follow';
+                    refreshBar();
+                    showNotification(`Director camera ${on ? 'on' : 'off'}`, 1400);
+                }
+            }
+            function pickPlayer(i) {
+                const team = i < 5 ? 'blue' : 'red', a = bots(team)[i % 5];
+                if (!a || !api().isAlive(a) || !S().spec) return;
+                if (S().specMode === 'auto' || S().specMode === 'overview' || S().specMode === 'free') S().specMode = 'follow';
+                S().spec.a = a; S().spec.switchAt = 0; S().spec._init = false;
+                refreshBar();
+            }
+
+            // ---- Commentary: public facts only, never a line twice running ------------------------------------------
+            const CASTERS = [{ name: 'Quill', team: 'cast' }, { name: 'Vance', team: 'cast' }];
+            const LINES = {
+                open: ['Welcome to {map}: {blue} against {red}.', '{blue} and {red} on {map}. Here we go.', 'Live from {map}, it is {blue} versus {red}.'],
+                pistol: ['Pistol round.', 'Fresh half, fresh pistols.', 'Light buys to open: pistols out.'],
+                point: ['Match point for {team}.', '{team} can close the map right here.', 'One more round gives {team} the map.'],
+                half: ['Half time: sides swap at {us}-{them}.', 'Into the second half, {us}-{them} on the board.', 'Ends change with the score {us}-{them}.'],
+                first: ['{killer} draws first blood on {victim}.', 'First pick to {killer}: {victim} is down.', '{victim} falls first, {killer} the one.'],
+                kill: ['{killer} takes down {victim} with the {weapon}.', '{victim} falls to {killer}.', '{killer} finds {victim}.', '{weapon} work from {killer}: {victim} is out.'],
+                head: ['Clean headshot from {killer} on {victim}.', '{killer} goes upstairs on {victim}.', 'One to the head: {killer} over {victim}.'],
+                trade: ['{killer} trades it straight back.', 'Answered at once by {killer}.', '{killer} gets the trade on {victim}.'],
+                multi3: ['Three for {killer} this round.', '{killer} has a triple.', 'That is three from {killer}.'],
+                multi4: ['Four for {killer}!', '{killer} is on four.', 'A quadra for {killer}.'],
+                ace: ['{killer} takes all five. Ace!', 'Ace for {killer}!', 'Five out of five for {killer}.'],
+                clutch: ['{name} is alone against {n}.', 'It is down to {name}, with {n} to beat.', 'One against {n} for {name}.'],
+                plant: ['The spike is down at {site}.', 'Planted on {site}. The clock is running.', '{site} has the spike.'],
+                defuse: ['{name} defuses it: round to {team}.', 'Defused by {name}!', '{name} pulls the spike for {team}.'],
+                boom: ['The spike goes off. {team} take it.', 'Detonation: the round is {team}\'s.', '{team} see it through to the blast.'],
+                wipe: ['{team} clear them out.', 'Nobody left standing against {team}.', '{team} win the gunfight.'],
+                time: ['Time runs out: {team} hold.', 'The clock beats the attack. {team} round.', 'No plant in time, and {team} take it.'],
+                round: ['{team} take the round.', 'Round to {team}.', 'That one belongs to {team}.'],
+                score: ['{blue} {us}, {red} {them}.', 'That makes it {us} to {them}.', 'Score check: {us} to {them}.'],
+                win: ['{team} take {map}, {score}.', '{map} belongs to {team}, {score}.', '{team} close it out, {score}.'],
+                draw: ['{map} ends level, {score}.', 'Nothing between them on {map}: {score}.'],
+                lead: ['{team} lead the series {a} to {b}.', 'Series: {team} up, {a} to {b}.', '{a} to {b} to {team} in the series.'],
+                level: ['The series is level at {a}.', 'All square, {a} apiece.', 'It stands {a} maps each.'],
+                champ: ['{team} win the series {a} to {b}.', 'That is the series for {team}, {a} to {b}.', '{team} take it all, {a} to {b}.']
+            };
+            const WEAPON = (k, w) => {
+                const n = w || (k && typeof GUNS !== 'undefined' && GUNS[k.gun] ? GUNS[k.gun].name : '');
+                const t = String(n || '').trim();
+                return t && t === t.toUpperCase() ? t.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : t;
+            };
+            function phrase(cat, data) {
+                const set = LINES[cat];
+                const fill = (t) => t.replace(/\{(\w+)\}/g, (_, k) => String(data[k]));
+                const ok = (i) => (set[i].match(/\{(\w+)\}/g) || []).every((k) => { const v = data[k.slice(1, -1)]; return v !== undefined && v !== null && v !== ''; });
+                const start = Math.floor(desk.rng.next() * set.length);
+                for (let j = 0; j < set.length; j++) {
+                    const i = (start + j) % set.length;
+                    if (i === desk.last[cat] || !ok(i)) continue;
+                    const text = fill(set[i]);
+                    if (desk.recent.indexOf(text) >= 0) continue;
+                    desk.last[cat] = i;
+                    return text.charAt(0).toUpperCase() + text.slice(1);
+                }
+                return null;
+            }
+            // priority 1: colour, dropped while the desk is still talking; 2 and up wait their turn
+            function call(cat, data, priority) {
+                if (!desk || cfg().commentary !== 'on' || !watching() || S().fast) return false;
+                const now = performance.now();
+                if (priority < 2 && now < desk.nextAt) return false;
+                const delay = Math.max(0, desk.nextAt - now);
+                if (delay > LINE_WAIT_MAX) return false;
+                const text = phrase(cat, data || {});
+                if (!text) return false;
+                const who = CASTERS[desk.turn++ % CASTERS.length];
+                if (!V30.comms.say({ who, text, kind: 'cast', priority, public: true, delayMs: delay })) return false;
+                desk.nextAt = now + delay + LINE_GAP;
+                desk.recent.push(text);
+                if (desk.recent.length > RECENT) desk.recent.shift();
+                desk.lines.push({ text, cat, priority });
+                if (desk.lines.length > LINE_LOG) desk.lines.shift();
+                V30.emit('broadcast.line', { text, kind: cat });
+                return true;
+            }
+            function setCommentary(on) {
+                cfg().commentary = on ? 'on' : 'off';
+                save();
+                if (desk && watching()) { refreshBar(); showNotification(`Commentary ${on ? 'on' : 'off'}`, 1400); }
+            }
+
+            // ---- The match's events ---------------------------------------------------------------------------------
+            const newRound = () => ({ plantedAt: 0, defuser: null, clutch: {}, kills: [] });
+            function moment(m) { desk.moments.push(m); if (desk.moments.length > MOMENTS) desk.moments.shift(); }
+            V30.on('kill', (e) => {
+                if (!desk || !watching()) return;
+                const v = e.victim, k = e.killer && e.killer.kind !== 'player' ? e.killer : null;
+                if (!v || v.kind === 'player') return;
+                const now = performance.now();
+                if (k) D.kills.set(k.id, now);
+                moment({ t: now, type: 'kill', kid: k ? k.id : 0, vid: v.id, head: !!e.head, round: matchMode.round });
+                const R = desk.round, mine = v.team, theirs = other(mine);
+                const traded = !!k && R.kills.some((x) => x.kid === v.id && x.team === k.team && now - x.t < 3000);
+                const first = !R.kills.length;
+                R.kills.push({ t: now, kid: k ? k.id : 0, team: mine });
+                if (R.kills.length > 12) R.kills.shift();
+                const left = alive(mine), them = alive(theirs);
+                const last = left === 1 && them >= 2 && !R.clutch[mine] ? bots(mine).find((a) => api().isAlive(a)) : null;
+                if (last) R.clutch[mine] = true;
+                if (!k) return;
+                const data = { killer: bare(k.name), victim: bare(v.name), weapon: WEAPON(k, e.weapon) };
+                if (k.roundKills >= 5) call('ace', data, 3);
+                else if (last) call('clutch', { name: bare(last.name), n: them }, 2);
+                else if (k.roundKills === 4) call('multi4', data, 2);
+                else if (k.roundKills === 3) call('multi3', data, 2);
+                else if (first) call('first', data, 2);
+                else if (traded) call('trade', data, 1);
+                else call(e.head ? 'head' : 'kill', data, 1);
+            });
+            V30.on('simStep', () => {
+                if (!desk || matchMode.phase !== 'live' || !watching()) return;
+                const st = S(), sp = st.spike;
+                if (sp && sp.plantedSite && sp.plantedAt !== desk.round.plantedAt) {
+                    desk.round.plantedAt = sp.plantedAt;
+                    call('plant', { site: sp.plantedSite }, 2);
+                }
+                for (const a of st.actors) if (a.defusing && a.alive && a.kind !== 'player') desk.round.defuser = { id: a.id, t: performance.now() };
+            });
+            V30.on('roundStart', () => {
+                if (!desk || !watching()) return;
+                desk.round = newRound();
+                if (S().specMode === 'auto') resetDirector();
+                const r = matchMode.round, half = matchMode.cfg.halfRounds, us = matchMode.us, them = matchMode.them;
+                const T = matchMode.cfg.winTarget, two = !!matchMode.cfg.winByTwo;
+                const oneAway = (a, b) => a + 1 >= T && (!two || a + 1 - b >= 2);
+                if (r === half + 1) call('half', { us, them }, 2);
+                if (oneAway(us, them) && oneAway(them, us)) return;
+                if (oneAway(us, them)) call('point', { team: desk.names.blue }, 2);
+                else if (oneAway(them, us)) call('point', { team: desk.names.red }, 2);
+                else if (r === 1 || r === half + 1) call('pistol', {}, 1);
+            });
+            V30.on('roundEnd', ({ won, reason }) => {
+                if (!desk || !watching()) return;
+                const team = won ? 'blue' : 'red', name = desk.names[team];
+                const defuser = /DEFUSED/.test(reason) && desk.round.defuser && performance.now() - desk.round.defuser.t < 2000 ? byId(desk.round.defuser.id) : null;
+                const cat = defuser ? 'defuse' : /DETONATED/.test(reason) ? 'boom' : /TIME/.test(reason) ? 'time' : /ELIMINATED/.test(reason) ? 'wipe' : 'round';
+                call(cat, { team: name, name: defuser ? bare(defuser.name) : '' }, 2);
+                if (matchMode.round % 3 === 0) call('score', { blue: desk.names.blue, red: desk.names.red, us: matchMode.us, them: matchMode.them }, 2);
+                roundCard(team, reason, defuser);
+                if (!S().fast) replayCut(reason, defuser);
+            });
+
+            // The round card names the round's best by public facts (V1.7's card speaks of "you", who is not playing)
+            function roundCard(team, reason, defuser) {
+                if (!replayDirector.mvpEl) return;
+                const tally = new Map();
+                for (const m of desk.moments) if (m.type === 'kill' && m.round === matchMode.round && m.kid) {
+                    const t = tally.get(m.kid) || { n: 0, hs: 0 };
+                    t.n++; if (m.head) t.hs++;
+                    tally.set(m.kid, t);
+                }
+                let top = null, best = null;
+                for (const [id, t] of tally) { const a = byId(id); if (a && a.team === team && (!best || t.n > best.n || (t.n === best.n && t.hs > best.hs))) { top = a; best = t; } }
+                const who = top || defuser;
+                const stats = best ? `${best.n} kill${best.n === 1 ? '' : 's'}${best.hs ? ` • ${best.hs} headshot${best.hs === 1 ? '' : 's'}` : ''}` : esc(reason.toLowerCase());
+                replayDirector.showMvp(`<div class="round-mvp-tag">ROUND ${matchMode.round} • ${esc(desk.names[team])}</div>
+                    <div class="round-mvp-name" style="color:${esc(desk.colors[team])}">${esc(who ? bare(who.name) : desk.names[team])}</div>
+                    <div class="round-mvp-stats">${stats}</div>`, 4500);
+            }
+
+            // ---- Replay cuts between rounds: the replay system plays them, from over the shoulder ---------------------
+            function pickCut(reason, defuser) {
+                const now = performance.now(), oldest = Math.max(replayRec.oldest(), desk.recFrom || now) + 150;
+                const kills = desk.moments.filter((m) => m.type === 'kill' && m.round === matchMode.round && m.kid && m.t - 1500 >= oldest);
+                const by = new Map();
+                for (const m of kills) { const l = by.get(m.kid) || []; l.push(m); by.set(m.kid, l); }
+                let multi = null;
+                for (const l of by.values()) if (l.length >= 2 && (!multi || l.length > multi.length || (l.length === multi.length && l[l.length - 1].t > multi[multi.length - 1].t))) multi = l;
+                const names = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUADRA KILL', 5: 'ACE' };
+                const build = (kid, vid, at, from, to, label) => {
+                    const k = byId(kid);
+                    return { kind: 'highlight', from: Math.max(from, to - 7000, oldest), to, slowFrom: at - 300, slowTo: at + 250, slowRate: 0.4,
+                        tag: 'BROADCAST REPLAY', name: `${clip2(bare(k && k.name))} — ${label}`, color: '#ffd166', v30: { kid, vid, side: 0 } };
+                };
+                if (multi) { const a = multi[0], b = multi[multi.length - 1]; return build(b.kid, b.vid, b.t, a.t - 1500, b.t + 800, names[Math.min(5, multi.length)]); }
+                if (defuser && now - 3500 >= oldest) return build(defuser.id, 0, now - 400, now - 3500, now, 'THE DEFUSE');
+                if (!kills.length) return null;
+                const m = kills[kills.length - 1], v = byId(m.vid);
+                return build(m.kid, m.vid, m.t, m.t - 2500, m.t + 800, `ON ${clip2(bare(v && v.name))}`);
+            }
+            function replayCut(reason, defuser) {
+                if (cfg().replays !== 'on' || !replayDirector.enabled() || replayDirector.busy() || replayRec.count < 10) return;
+                const c = pickCut(reason, defuser);
+                if (!c || c.to - c.from < 800) return;
+                lastCut = c;
+                cutCount++;
+                replayDirector.queueHighlight(c);
+                V30.emit('broadcast.replay', c);
+            }
+
+            // replayRec records the red bots and the camera; the desk records the blue team at the same ring indices, so a
+            // cut shows both sides where they were
+            const ALLY_STRIDE = 68;
+            const nodesOf = (rig) => [rig.pelvis, rig.spine, rig.chest, rig.neck, rig.head, rig.armL.sh, rig.armL.el, rig.armL.wr, rig.armR.sh, rig.armR.el, rig.armR.wr,
+                rig.weaponPivot, rig.legL.hip, rig.legL.knee, rig.legL.ankle, rig.legR.hip, rig.legR.knee, rig.legR.ankle];
+            function writeAlly(a, d, o) {
+                const g = a.g, fig = a.fig, rig = a.v27Rig;
+                d[o] = g.position.x; d[o + 1] = g.position.y; d[o + 2] = g.position.z; d[o + 3] = g.rotation.y; d[o + 4] = g.visible ? 1 : 0;
+                d[o + 5] = fig.rotation.x; d[o + 6] = fig.rotation.y; d[o + 7] = fig.rotation.z; d[o + 8] = fig.position.y;
+                d[o + 9] = a.ringMesh && a.ringMesh.visible ? 1 : 0;
+                if (!rig) return;
+                d[o + 10] = rig.pelvis.position.y;
+                const w = rig.weaponPivot.position;
+                d[o + 11] = w.x; d[o + 12] = w.y; d[o + 13] = w.z;
+                const n = a.v30Nodes || (a.v30Nodes = nodesOf(rig));
+                for (let i = 0, j = o + 14; i < n.length; i++, j += 3) { const r = n[i].rotation; d[j] = r.x; d[j + 1] = r.y; d[j + 2] = r.z; }
+            }
+            function readAlly(a, d, oa, ob, f, from) {
+                const g = a.g, fig = a.fig, rig = a.v27Rig, src = from || d;
+                const L = (i) => d[oa + i] + (src[ob + i] - d[oa + i]) * f;
+                const A = (i) => _lerpAng(d[oa + i], src[ob + i], f);
+                const near = f < 0.5 ? d : src, no = f < 0.5 ? oa : ob;
+                g.position.set(L(0), L(1), L(2)); g.rotation.y = A(3); g.visible = near[no + 4] > 0.5;
+                fig.rotation.set(A(5), A(6), A(7)); fig.position.y = L(8);
+                if (a.ringMesh) a.ringMesh.visible = near[no + 9] > 0.5;
+                if (!rig) return;
+                rig.pelvis.position.y = L(10);
+                rig.weaponPivot.position.set(L(11), L(12), L(13));
+                const n = a.v30Nodes || (a.v30Nodes = nodesOf(rig));
+                for (let i = 0, j = 14; i < n.length; i++, j += 3) n[i].rotation.set(A(j), A(j + 1), A(j + 2));
+            }
+            function record(now) {
+                if (replayRec.lastAt !== now || !replayRec.count) return;
+                const allies = S().blue.filter((a) => a.kind === 'ally' && a.g && a.fig);
+                if (!allies.length) return;
+                let B = desk.rec;
+                if (!B || B.allies.length !== allies.length || B.allies[0] !== allies[0]) {
+                    B = desk.rec = { allies, t: new Float64Array(replayRec.N), d: new Float32Array(replayRec.N * allies.length * ALLY_STRIDE),
+                        saved: new Float32Array(allies.length * ALLY_STRIDE) };
+                    desk.recFrom = now;
+                }
+                const i = (replayRec.head - 1 + replayRec.N) % replayRec.N;
+                B.t[i] = replayRec.t[i];
+                for (let k = 0; k < allies.length; k++) writeAlly(allies[k], B.d, (i * allies.length + k) * ALLY_STRIDE);
+            }
+            function poseClip(c) {
+                const B = desk.rec, br = replayRec.bracket(replayDirector.pt);
+                // Without the blue team's poses for this moment there is no honest picture: the cut ends
+                if (!B || !br || B.t[br.a] !== replayRec.t[br.a] || B.t[br.b] !== replayRec.t[br.b]) { replayDirector.skip(); return; }
+                const n = B.allies.length;
+                for (let k = 0; k < n; k++) {
+                    const a = B.allies[k];
+                    if (!a.g) continue;
+                    writeAlly(a, B.saved, k * ALLY_STRIDE);
+                    readAlly(a, B.d, (br.a * n + k) * ALLY_STRIDE, (br.b * n + k) * ALLY_STRIDE, br.f);
+                }
+                desk.posed = true;
+                shoulder(c);
+            }
+            function restoreAllies() {
+                if (!desk || !desk.posed) return;
+                desk.posed = false;
+                const B = desk.rec;
+                for (let k = 0; k < B.allies.length; k++) if (B.allies[k].g) readAlly(B.allies[k], B.saved, k * ALLY_STRIDE, k * ALLY_STRIDE, 0);
+            }
+            // Behind and beside the player who made the play, looking past them; through their eyes when walls are in the way
+            // (the camera replayRec recorded is the seat of the fallen player, not the spectator's view)
+            function shoulder(c) {
+                const k = byId(c.v30.kid), v = byId(c.v30.vid);
+                if (!k) return;
+                const kp = api().posOf(k);
+                _eye.set(kp.x, kp.y + 1.55, kp.z);
+                if (v) { const vp = api().posOf(v); _tgt.set(vp.x, vp.y + 1.0, vp.z); }
+                else _tgt.set(kp.x + Math.sin(k.aimYaw || 0) * 6, kp.y + 1.0, kp.z + Math.cos(k.aimYaw || 0) * 6);
+                let dx = _tgt.x - _eye.x, dz = _tgt.z - _eye.z;
+                const len = Math.hypot(dx, dz) || 1;
+                dx /= len; dz /= len;
+                const shots = [[3.2, 1.0, 0.9], [3.2, -1.0, 0.9], [1.8, 0.7, 0.7], [1.8, -0.7, 0.7], [0.9, 0.35, 0.9]];
+                let found = false;
+                for (let i = 0; i < shots.length && !found; i++) {
+                    const o = shots[(c.v30.side + i) % shots.length];
+                    _cam.set(_eye.x - dx * o[0] - dz * o[1], _eye.y + o[2], _eye.z - dz * o[0] + dx * o[1]);
+                    if (!agentSystem.hasWallLineOfSight(_eye, _cam, _cam.distanceTo(_eye))) continue;
+                    c.v30.side = (c.v30.side + i) % shots.length;   // the same shoulder for the whole cut
+                    found = true;
+                }
+                if (!found) _cam.set(_eye.x + dx * 0.3, _eye.y, _eye.z + dz * 0.3);
+                camera.position.copy(_cam);
+                camera.lookAt((_eye.x + _tgt.x * 2) / 3, (_eye.y + _tgt.y * 2) / 3, (_eye.z + _tgt.z * 2) / 3);
+                camera.fov = 64;
+                camera.updateProjectionMatrix();
+                camera.updateMatrixWorld();
+                // Rain and snow wrap around the camera the frame is drawn from
+                if (weatherFX.mesh) for (const m of [weatherFX.mesh, weatherFX.splash]) m.material.uniforms.uCam.value.copy(camera.position);
+            }
+            V30.on('preRender', () => { if (desk && replayDirector.clip && replayDirector.clip.v30) poseClip(replayDirector.clip); });
+            V30.on('postRender', restoreAllies);
+
+            // ---- The intro card: rosters and what is at stake -------------------------------------------------------
+            function stakes(cm, se) {
+                if (desk.career && V30.career) {
+                    const fx = V30.career.nextFixture();
+                    if (fx && fx.id === cm.careerFixtureId) {
+                        const head = `CAREER • ${fx.stageName} • SEASON ${fx.season}, WEEK ${fx.week}`;
+                        if (fx.trial) return { head, line: 'A trial match: the coach is watching.' };
+                        if (fx.stage === 'semi') return { head, line: 'Regional semi-final: the loser\'s season ends here.' };
+                        if (fx.stage === 'final') return { head, line: 'Regional final: the winner is champion.' };
+                        if (fx.stage && fx.stage !== 'league') return { head, line: 'Single elimination in the Ascension Cup.' };
+                        const rows = V30.career.standings(fx.region);
+                        const row = (id) => rows.find((r) => r.tid === id);
+                        const a = row(fx.myTeam.id), b = row(fx.opponent.id);
+                        const place = (r, t) => `${t.name} are ${r.pos}${r.pos === 1 ? 'st' : r.pos === 2 ? 'nd' : r.pos === 3 ? 'rd' : 'th'} (${r.w}-${r.l})`;
+                        return { head, line: a && b && (a.w + a.l) ? `${place(a, fx.myTeam)}, ${place(b, fx.opponent)}. The top four reach the semi-finals.` : 'Opening week: the top four of six reach the semi-finals.' };
+                    }
+                }
+                if (se) {
+                    const head = se.kind === 'tournament'
+                        ? `${((V26.competitive.state().activeTournament || {}).name || 'TOURNAMENT')} • ${cm.tournamentStage || ''} • BEST OF ${se.bestOf}`
+                        : `EXHIBITION SERIES • BEST OF ${se.bestOf}`;
+                    const need = Math.ceil(se.bestOf / 2);
+                    const score = `${se.blueName} ${se.blue} – ${se.red} ${se.redName}`;
+                    const line = se.bestOf > 1 && se.map === 1 ? `The series opens: the first to ${need} maps takes it.`
+                        : se.blue === need - 1 && se.red === need - 1 && se.bestOf > 1 ? `Map ${se.map}, the decider: ${score}.`
+                        : se.blue === need - 1 && se.bestOf > 1 ? `Map ${se.map}: ${se.blueName} can take the series (${score}).`
+                        : se.red === need - 1 && se.bestOf > 1 ? `Map ${se.map}: ${se.redName} can take the series (${score}).`
+                        : se.bestOf > 1 ? `Map ${se.map}: ${score}.` : 'One map decides it.';
+                    return { head, line };
+                }
+                return { head: 'AI MATCH', line: `First to ${cm ? cm.format.winTarget : matchMode.cfg.winTarget} rounds.` };
+            }
+            function showIntro() {
+                hideIntro();
+                const cm = desk.cm, mm = desk.mm, se = seriesOf(cm), s = stakes(cm, se), st = S();
+                const roster = (team) => (team === 'blue' ? st.blue : st.red).filter((a) => a.kind !== 'player')
+                    .map((a) => `<li><b>${esc(bare(a.name))}<u>AI</u></b><span>${esc(a.agentDisplayName)}</span><em>${esc(a.rankLabel || '')}</em></li>`).join('');
+                const col = (team) => `<div class="v30-bc-team" style="border-color:${esc(desk.colors[team])}"><h3 style="color:${esc(desk.colors[team])}">${esc(desk.names[team])}</h3><ul>${roster(team)}</ul></div>`;
+                const el = document.createElement('div');
+                el.id = 'v30-bc-intro';
+                el.setAttribute('role', 'dialog');
+                el.setAttribute('aria-label', 'Match introduction');
+                el.innerHTML = `<div class="v30-bc-card">
+                    <div class="v30-bc-head">${esc(s.head)}</div>
+                    <h2>${esc(desk.names.blue)} <i>vs</i> ${esc(desk.names.red)}</h2>
+                    <div class="v30-bc-sub">${esc(mapName(cm && cm.map))} • FIRST TO ${cm ? cm.format.winTarget : matchMode.cfg.winTarget}</div>
+                    <p class="v30-bc-stakes">${esc(s.line)}</p>
+                    <div class="v30-bc-teams">${col('blue')}${col('red')}</div>
+                    <button type="button" class="v30-bc-go">CONTINUE [SPACE]</button></div>`;
+                el.addEventListener('mousedown', (e) => e.stopPropagation());
+                el.querySelector('button').addEventListener('click', hideIntro);
+                document.getElementById('ui-root').appendChild(el);
+                desk.intro = { el, until: performance.now() + INTRO_MS, cmId: cm ? cm.id : null };
+                const b = el.querySelector('button');
+                if (gamepadController.active) { b.textContent = `CONTINUE [${gamepadController.glyph('A')}]`; gamepadController.setNavFocus(b); }
+                else b.focus({ preventScroll: true });
+            }
+            function hideIntro() {
+                const i = desk && desk.intro;
+                if (!i) return;
+                desk.intro = null;
+                if (gamepadController.navFocus && i.el.contains(gamepadController.navFocus)) gamepadController.clearNavFocus();
+                i.el.remove();
+            }
+            V30.on('match.intro', ({ cm }) => !!(desk && desk.intro && cm && desk.intro.cmId === cm.id));
+            V30.on('overlayRoot', (v) => (v || !desk || !desk.intro || mainMenu.open || game.settingsOpen ? undefined : desk.intro.el));
+            V30.on('overlay.close', () => { if (!desk || !desk.intro || mainMenu.open) return false; hideIntro(); return true; });
+            V30.on('pad.navigate', ({ pressed }) => {
+                if (!desk || !desk.intro || mainMenu.open || game.settingsOpen || !pressed(GP.MENU)) return false;
+                hideIntro();
+                mainMenu.show('pause');
+                return true;
+            });
+
+            // ---- The bar: series score and the two switches ----------------------------------------------------------
+            function refreshBar() {
+                if (!desk || !desk.bar) return;
+                const se = seriesOf(desk.cm);
+                const pad = gamepadController.active;
+                const score = se && se.bestOf > 1 ? `BO${se.bestOf} • MAP ${se.map} • ${se.blueName} ${se.blue} – ${se.red} ${se.redName}` : '';
+                const d = S().specMode === 'auto';
+                const texts = [score,
+                    `[${pad ? gamepadController.glyphFor('ult') : 'R'}] DIRECTOR ${d ? 'ON' : 'OFF'}`,
+                    `[${pad ? gamepadController.glyphFor('ability2') : 'T'}] COMMENTARY ${cfg().commentary === 'on' ? 'ON' : 'OFF'}`];
+                const key = texts.join('|');
+                if (key === desk.barKey) return;
+                desk.barKey = key;
+                const [label, a, b] = desk.bar.children;
+                label.textContent = texts[0];
+                label.style.display = texts[0] ? '' : 'none';
+                a.textContent = texts[1]; a.setAttribute('aria-pressed', String(d));
+                b.textContent = texts[2]; b.setAttribute('aria-pressed', String(cfg().commentary === 'on'));
+            }
+            function showBar() {
+                const el = document.createElement('div');
+                el.id = 'v30-bc-bar';
+                el.innerHTML = '<span class="v30-bc-series"></span><button type="button" data-bc="director"></button><button type="button" data-bc="talk"></button>';
+                el.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); });
+                el.addEventListener('click', (e) => {
+                    const b = e.target.closest('[data-bc]');
+                    if (!b) return;
+                    if (b.dataset.bc === 'director') setDirector(S().specMode !== 'auto');
+                    else setCommentary(cfg().commentary !== 'on');
+                });
+                document.getElementById('ui-root').appendChild(el);
+                desk.bar = el;
+                refreshBar();
+            }
+
+            // ---- Life of a watched match -----------------------------------------------------------------------------
+            function close() {
+                if (!desk) return;
+                restoreAllies();
+                hideIntro();
+                clearTimeout(desk.armTimer);
+                if (desk.bar) desk.bar.remove();
+                desk = null;
+                resetDirector(true);
+                document.body.classList.remove('v30-bc');
+            }
+            function open() {
+                const cm = V26.competitive ? V26.competitive.state().currentMatch : null;
+                const mm = (cm && cm.mm) || {};
+                desk = {
+                    cm, mm, career: !!(cm && cm.careerFixtureId), launched: false,
+                    names: { blue: mm.teamBlueName || 'Blue', red: mm.teamRedName || 'Red' },
+                    colors: { blue: mm.teamBlueColor || '#38f6ff', red: mm.teamRedColor || '#ff4655' },
+                    rng: V30.rng(((S().matchSeed >>> 0) ^ V30.hash('broadcast')) >>> 0 || 1), last: {}, recent: [], lines: [], turn: 0, nextAt: 0,
+                    round: newRound(), moments: [], rec: null, recFrom: 0, posed: false, intro: null, bar: null, barKey: '', barAt: 0, armTimer: 0
+                };
+                resetDirector(true);
+                S().specMode = cfg().director === 'on' ? 'auto' : (S().specMode === 'auto' ? 'follow' : S().specMode);
+                document.body.classList.add('v30-bc');
+                showBar();
+                if (cfg().intro === 'on' && !S().fast) showIntro();
+                call('open', { map: mapName(cm && cm.map), blue: desk.names.blue, red: desk.names.red }, 2);
+            }
+            V30.on('matchStart', () => { close(); if (watching()) open(); });
+            V30.on('matchStop', close);
+            V30.on('frame', ({ now }) => {
+                if (!desk) return;
+                if (!watching()) { close(); return; }
+                record(now);
+                if (desk.intro && (now >= desk.intro.until || matchMode.phase === 'live')) hideIntro();
+                if (now >= desk.barAt) { desk.barAt = now + 250; refreshBar(); }
+                // A replay hands the viewmodel back when it ends; the watcher holds no gun
+                if (!replayDirector.clip && weaponGroup.visible && document.body.classList.contains('v25-spectating')) weaponGroup.visible = false;
+            });
+            V30.on('matchFinish', ({ won, draw, surrendered, overlay, cm }) => {
+                if (!desk || !watching()) return;
+                if (desk.bar) desk.bar.remove();
+                desk.bar = null;
+                hideIntro();
+                if (surrendered) return;   // a map given up is not a result: the series keeps the score it had
+                const us = matchMode.us, them = matchMode.them;
+                recordMap(us, them, (cm && cm.map) || game.mapPreset);
+                const se = seriesOf(desk.cm), team = draw ? null : (us > them ? 'blue' : 'red');
+                const map = mapName((cm && cm.map) || game.mapPreset), sc = team === 'red' ? `${them}-${us}` : `${us}-${them}`;
+                desk.nextAt = performance.now();
+                if (team) call('win', { team: desk.names[team], map, score: sc }, 3);
+                else call('draw', { map, score: sc }, 3);
+                if (se && se.bestOf > 1) {
+                    const lead = se.blue >= se.red ? 'blue' : 'red', a = Math.max(se.blue, se.red), b = Math.min(se.blue, se.red);
+                    if (se.done && se.winner) call('champ', { team: desk.names[se.winner], a, b }, 2);
+                    else if (a === b) call('level', { a }, 2);
+                    else call('lead', { team: desk.names[lead], a, b }, 2);
+                }
+                if (desk.career || !overlay) return;   // the career's own result screen stays as it is
+                const card = overlay.querySelector('.match-result-card');   // rebuilt for every result, so the class goes with it
+                if (card) card.classList.add('v30-bc-watched');
+                const title = overlay.querySelector('.match-result-title');
+                if (title) title.textContent = team ? `${desk.names[team]} WIN` : 'DRAW';
+                const actions = overlay.querySelector('.match-result-actions');
+                if (!actions) return;
+                if (se && se.bestOf > 1) {
+                    const box = document.createElement('div');
+                    box.className = 'v30-bc-result';
+                    box.innerHTML = `<div class="v30-bc-score">${se.done ? 'SERIES' : 'BEST OF ' + se.bestOf} • ${esc(se.blueName)} <b>${se.blue} – ${se.red}</b> ${esc(se.redName)}</div>
+                        <div class="v30-bc-maps">${se.maps.map((m) => `<span>${esc(mapName(m.map))} ${m.blue}-${m.red}</span>`).join('')}</div>`;
+                    const rounds = overlay.querySelector('.match-rounds');   // under the map's own score
+                    if (rounds) rounds.after(box); else actions.parentNode.insertBefore(box, actions);
+                }
+                const next = se && !se.done;
+                if (!next && !desk.launched) return;   // Squad AI: Spectate keeps its own PLAY AGAIN
+                const again = actions.querySelector('#match-again-btn');
+                if (again) again.style.display = 'none';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.id = 'v30-bc-next';
+                btn.textContent = next ? `NEXT MAP (${se.map})` : 'WATCH ANOTHER MATCH';
+                btn.addEventListener('click', () => { if (next) nextMap(); else watch(); });
+                actions.insertBefore(btn, actions.firstChild);
+                // Focus arrives a moment late, so a press still being made cannot skip the result
+                desk.armTimer = setTimeout(() => {
+                    if (!desk || !btn.isConnected || mainMenu.open) return;
+                    btn.focus({ preventScroll: true });
+                    if (gamepadController.active) gamepadController.setNavFocus(btn);
+                }, 700);
+            });
+
+            // ---- Input ------------------------------------------------------------------------------------------------
+            const inPlay = () => !mainMenu.open && !game.settingsOpen && !game.agentPickerOpen && !game.buyMenuOpen && !(typeof photoMode !== 'undefined' && photoMode.active) && !document.querySelector('.v26-modal.open');
+            V30.on('key', (e) => {
+                if (!desk || !watching() || !inPlay() || e.ctrlKey || e.altKey || e.metaKey) return false;
+                if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return false;
+                if (matchMode.phase === 'over') {
+                    const o = matchMode.overlay;
+                    if (!o || !o.classList.contains('visible') || !o.querySelector('#v30-bc-next')) return false;
+                    const buttons = Array.from(o.querySelectorAll('.match-result-actions button')).filter((b) => b.style.display !== 'none');
+                    const at = buttons.indexOf(document.activeElement);
+                    if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (!e.repeat && at >= 0) buttons[at].click(); return true; }
+                    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { const b = buttons[(Math.max(0, at) + (e.code === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length]; if (b) b.focus(); return true; }
+                    return false;
+                }
+                if (desk.intro && ['Space', 'Enter', 'NumpadEnter', 'Escape'].indexOf(e.code) >= 0) { e.preventDefault(); hideIntro(); return true; }
+                if (e.code === 'KeyR') { if (!e.repeat) setDirector(S().specMode !== 'auto'); return true; }
+                if (e.code === 'KeyT') { if (!e.repeat) setCommentary(cfg().commentary !== 'on'); return true; }
+                const n = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+                if (n) { if (!e.repeat) pickPlayer(n[1] === '0' ? 9 : +n[1] - 1); return true; }
+                return false;
+            });
+            // The pad: CONTROLLER moves RB (next) and Y (camera); the director and commentary take the other two
+            V30.on('pad.gameplay', ({ pad, pressed }) => {
+                if (!desk || !watching() || matchMode.phase === 'over' || (typeof photoMode !== 'undefined' && photoMode.active)) return false;
+                const take = (action, fn) => {
+                    const i = pad.map[action];
+                    if (i === null || i === undefined || !pressed(i)) return;
+                    fn();
+                    pad.prev[i] = true; pad.holdFired[i] = true;   // the press is the desk's, not an ability
+                };
+                take('ult', () => setDirector(S().specMode !== 'auto'));
+                take('ability2', () => setCommentary(cfg().commentary !== 'on'));
+                return false;
+            });
+            V30.on('wipeStorage', () => { ex = null; lastCut = null; });
+
+            // ---- The main menu's Broadcast Desk ------------------------------------------------------------------------
+            const view = { confirm: '' };   // which of the two starting buttons is asking to be pressed again
+            const sure = (act) => view.confirm === act;
+            const busy = () => (matchMode.active && matchMode.phase !== 'over') || (dmMode.active);
+            // What leaving the match in progress costs
+            const stake = () => {
+                const live = V30.career && V30.career.liveFixture && V30.career.liveFixture();
+                if (live && live.inMatch) return 'Leaving a career match forfeits it.';
+                return matchMode.ranked ? 'Leaving a ranked match counts as abandoning it.' : 'The match in progress ends now.';
+            };
+            function drawView(box, focus) {
+                const c = cfg(), se = ex && !ex.done ? seriesOf(null) : null;
+                const pad = gamepadController.active, k = (key, action) => (pad ? gamepadController.glyphFor(action) : key);
+                const btn = (act, label, note) => `<button class="mm-btn v30-bc-opt" data-bc="${act}">${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+                const loading = !(V26.competitive && V26.competitive.state().booted);
+                box.innerHTML = `<div class="v30-bc-title">BROADCAST DESK</div>`
+                    + btn('watch', sure('watch') ? 'CONFIRM: LEAVE AND WATCH' : 'WATCH AN AI MATCH', sure('watch') ? stake() : (loading ? 'The teams are still loading.' : `Best of ${c.series} between AI squads`))
+                    + (se ? btn('next', sure('next') ? 'CONFIRM: LEAVE AND CONTINUE' : `CONTINUE SERIES: MAP ${se.map}`, sure('next') ? stake() : `${se.blueName} ${se.blue} – ${se.red} ${se.redName}`) + btn('drop', 'DROP THE SERIES') : '')
+                    + btn('series', `SERIES: BEST OF ${c.series}`)
+                    + btn('length', `MAPS: FIRST TO ${c.length === 'full' ? 13 : 7}`)
+                    + btn('director', `DIRECTOR CAMERA: ${c.director.toUpperCase()}`)
+                    + btn('commentary', `COMMENTARY: ${c.commentary.toUpperCase()}`)
+                    + btn('replays', `REPLAY CUTS: ${c.replays.toUpperCase()}`, replayDirector.enabled() ? '' : 'Kill Cam is off in Settings, so no replays play.')
+                    + btn('intro', `MATCH INTRO: ${c.intro.toUpperCase()}`)
+                    + `<small class="v30-bc-help">While watching: [${esc(k('L', 'ability3'))}] next player, [${esc(k('V', 'weapon'))}] camera, [${esc(k('R', 'ult'))}] director, [${esc(k('T', 'ability2'))}] commentary${pad ? '' : ', [1-5] and [6-0] pick a player'}.</small>`;
+                if (focus) {
+                    const b = box.querySelector(`[data-bc="${focus}"]`) || box.querySelector('[data-bc="watch"]');
+                    if (b) { b.focus({ preventScroll: true }); if (pad) gamepadController.setNavFocus(b); }
+                }
+            }
+            function onViewClick(b) {
+                const act = b.dataset.bc, c = cfg(), box = V30.viewContainer('broadcast');
+                if (!act) return false;
+                if (act === 'watch' || act === 'next') {
+                    if (busy() && !sure(act)) { view.confirm = act; drawView(box, act); return true; }
+                    view.confirm = '';
+                    if (act === 'next') nextMap(); else watch();
+                    return true;
+                }
+                view.confirm = '';
+                if (act === 'drop') ex = null;
+                else if (act === 'series') c.series = SERIES[(SERIES.indexOf(c.series) + 1) % SERIES.length];
+                else if (act === 'length') c.length = c.length === 'full' ? 'short' : 'full';
+                else if (act === 'director') setDirector(c.director !== 'on');
+                else if (act === 'commentary') setCommentary(c.commentary !== 'on');
+                else if (act === 'replays') c.replays = c.replays === 'on' ? 'off' : 'on';
+                else if (act === 'intro') c.intro = c.intro === 'on' ? 'off' : 'on';
+                save();
+                drawView(box, act);
+                return true;
+            }
+            V30.addView({
+                id: 'broadcast', label: 'BROADCAST DESK',
+                value: () => { const se = ex && !ex.done ? ex : null; return se ? `SERIES ${se.blue} – ${se.red}` : 'WATCH AI MATCHES'; },
+                render: (box) => { view.confirm = ''; drawView(box); },
+                onClick: onViewClick
+            });
+
+            return {
+                watching, watch, nextMap,
+                series: () => seriesOf(desk ? desk.cm : null),
+                director: () => ({ on: watching() && S().specMode === 'auto', subject: D.subject ? bare(D.subject.name) : '', level: D.level, why: D.why, cuts: D.cuts.map((c) => Object.assign({}, c)) }),
+                lines: () => (desk ? desk.lines.map((l) => Object.assign({}, l)) : []),
+                replay: () => (lastCut ? { count: cutCount, from: lastCut.from, to: lastCut.to, name: lastCut.name, kid: lastCut.v30.kid, vid: lastCut.v30.vid } : null),
+                setDirector, setCommentary
+            };
+        })();
         // ===== END V3.0 BLOCK BROADCAST =====
 
 

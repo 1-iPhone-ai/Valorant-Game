@@ -61,6 +61,8 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `v25.matchStart`, `v25.roundStart`, `v25.assigned`, `v25.command` | squads | `{ S }`, `{ S, side, now }`, `{ list, side, p, team }`, `{ kind }` |
 | `menu.init`, `menu.render` | menu built, redrawn | `{ menu }` |
 | `matchStopped`, `dmStop` | the Match or Deathmatch engine has finished stopping | `{ mode }` |
+| `spec.input` | the viewer took the spectator camera: `[L]` / `[V]` or the pad's equivalents | `{ kind: 'next' \| 'camera' }` |
+| `broadcast.cut`, `broadcast.line`, `broadcast.replay` | BROADCAST: a director cut, a commentary line, a replay cut queued | `{ id, level, why }`, `{ text, kind }`, the clip |
 
 | Filter | Value | Context |
 |---|---|---|
@@ -82,6 +84,8 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `menu.act`, `menu.click`, `menu.back`, `menu.key` | main-menu input |
 | `v25.planGoal` | a V3.0 block set this bot's goal instead of the built-in plan |
 | `v25.hudCall` | a squad callout `{ from, text }` is shown by COMMS instead of the V25 line |
+| `spec.direct` | a director owns the spectator's automatic camera this frame: it sets `S.spec.a` and may set `ctx.cam` (`{ x, y, z, lx, ly, lz }`). `{ S, now, cam }` |
+| `match.intro` | V26's pre-match banner is not shown (another introduction is on screen). `{ cm }` |
 | `v25.utility` | hold the bot's planned (phase) ability throws this think; requests, self-sustain and ultimates are not held. `{ a, now, side, B }` |
 | `match.endRound`, `match.finish`, `match.hud` | a `'custom'` run ends the round (or changes `won`/`reason`), shows its own result, draws its own HUD |
 | `dm.check`, `dm.board`, `dm.finish` | Gun Game's win check, scoreboard and time-up |
@@ -173,6 +177,15 @@ Events: `debrief.recorded { matchId, fixtureId, rounds, bytes }`, `debrief.open 
 
 `gamepadController` (outside the blocks) reads the pad and acts through `gamepadController.map`, an action to button index table (`GP_ACTIONS`; `null` = unbound). Read it instead of a button number: `pad.map.playbook`, not `15`. Menus keep fixed buttons (D-pad, A, B, LB/RB, Menu). A screen is reachable by pad when `overlayRoot` returns it and its controls are buttons, inputs or selects; add `overlay.close` for B. The D-pad walks a scrolled list to its end before leaving it, and the right stick scrolls what cannot be focused. Stick and look tuning is `userSettings.v30Pad`.
 
+## Broadcast (watched matches)
+
+BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squads are spectated (Squad AI: Spectate, a career coach or manager, a week you sit out). A player who has died and follows a teammate is playing, not watching.
+
+- Commentary says public facts only (kill feed, spike planted, alive counts, round results, score). It goes through `V30.comms.say` with `public: true`, so caption and speech settings apply; `v30Broadcast.commentary` turns it off.
+- An exhibition series is held in memory (a reload forgets it). A tournament series is the bracket's own `winsA` / `winsB`.
+- Replay cuts are `replayDirector` highlight clips with a `v30` field. `replayRec` records only the red bots and the camera, so BROADCAST records the blue team at the same ring indices and poses it in `preRender`, restoring it in `postRender`. The settings' Kill Cam switch turns the cuts off too.
+- A watched match started from the Broadcast Desk is a V26 spectated match, like the Competitive Hub's: the AI players' observed stats and tournament results are recorded, your rank and record are not.
+
 ## Module services
 
 | Service | Provided by | Used for |
@@ -183,6 +196,7 @@ Events: `debrief.recorded { matchId, fixtureId, rounds, bytes }`, `debrief.open 
 | `V30.pad.actions/bindings/bind/plan/problems/resetBindings/capture/calibrate/screen/translate` | CONTROLLER | remapping, calibration, the screen the pad is on |
 | `gamepadController.map`, `.glyphFor(action)`, `.glyphAt(button)`, `.glyph(name)` | game + CONTROLLER | which button does an action, and what to call it |
 | `V30.comms.say/captions/styleOf/mute` | COMMS | any spoken or captioned line |
+| `V30.broadcast.watching/watch/series/nextMap/director/lines/replay/setDirector/setCommentary` | BROADCAST | watched matches: whether one is on, the series score, starting one |
 | `V30.aimind.tendencies/tendenciesFor/describe/explanations/memory/stats` | AIMIND | debrief, scouting |
 | `V30.debrief.open/close/isOpen/record/memory/coaching/order/moments/retryDef` | DEBRIEF | review after a match, practice from it |
 | `V30.training.drills/start/scenarioFor/seed/trend/analyse/plan/session/data` | TRAINING | starting a drill from a debrief or headquarters |
