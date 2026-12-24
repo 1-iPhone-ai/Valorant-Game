@@ -127,7 +127,11 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.equal(refInfo.identity, 'off', 'the reference boot has Agent Identity off');
     console.log('# reference (this build, identity off): programs', ref[0], 'watermark', ref[1], 'stalls', ref[2], refInfo.world ? '(V2.4 world)' : '');
     if (!refInfo.world) assert.deepEqual(ref.slice(0, 2), v22.slice(0, 2), 'without V2.4\'s world, the identity-off boot is V2.2\'s');
-    else assert.ok(ref[1] >= v22[1], 'V2.4\'s world only adds programs to V2.2\'s');
+    else {
+        // V2.4's world only added programs to V2.2's. Later versions replaced shaders and compile post effects and Ultra
+        // Realism on first use, so V2.2's count no longer bounds this build's: the reference must be a clean warmed boot.
+        assert.deepEqual(ref, [ref[1], ref[1], 0], 'the reference boot: programs == watermark, 0 stalls');
+    }
 
     const { page, errors, frames, evaluate } = await boot({
         menu: true,
