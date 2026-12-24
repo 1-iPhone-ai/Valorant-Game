@@ -132,6 +132,7 @@ The modes before V3.0, as audited: Wave (endless, no result), Match, Retake (sol
 - Practice and custom modes never write ranked or career records.
 - UI is DOM. Creating a Three.js material after the shader warm-up breaks the "no new programs" tests.
 - A module that keeps data in a career registers it: `V30.career.registerData(key, { create, validate })`, stored at `career.ext[key]`.
+- Leaving a mode releases what it took (listeners, timers, audio, buffers, scene objects); whatever is kept is bounded. `tests/ascension-lifecycle.test.js` counts it; a new mode belongs in `tests/tools/lifecycle-probe.js`.
 
 ## AIMIND: tendencies, memory, pressure, director
 
