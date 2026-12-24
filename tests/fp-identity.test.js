@@ -457,12 +457,17 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
                 switchWeapon('rifle');
                 const look = V23.core.resolve(id), probs = [], cells = [];
                 const model = game.weapons.rifle.model;
-                let t = performance.now() + 1000;
-                __vmStep(t - 500, t);
+                let t = performance.now() + 4000;
+                // Settle first. The weapon sway follows the camera and decays exponentially (never snapping to zero), so a
+                // shake left by the previous pass's ultimates, drawn by a frame that ran between two evaluate calls, was
+                // still dying away 500 ms on: rest was sampled while the gun moved and every row read it as drift
+                __vmStep(t - 3000, t);
                 // the gun's pose net of Enhanced Animations' idle breathing (eaFP.breath: this frame's offset, which a cast
                 // pauses in V2.2 as well), so the drift measures what the gesture leaves behind
                 const net = () => { const q = __pose(model); if (enhancedAnim.on) { q[1] -= eaFP.breath.py; q[3] -= eaFP.breath.rx; } return q; };
                 const rest = net();
+                __vmStep(t + 16, t + 112);
+                if (__dist(net(), rest) >= 1e-7) probs.push('the rest pose is still moving: ' + __dist(net(), rest));
                 // V2.3 (EP-C): the rows: every slot's cast (the ultimate for x), then the second press and the X tap; label
                 // names the row in problems and cells (c, q, e, x; e2 for a second press; 'x tap')
                 const rows = ['c', 'q', 'e', 'x'].map((slot) => ({ kind: slot === 'x' ? 'ult' : 'cast', slot, want: look.gestures[slot], label: slot }));
