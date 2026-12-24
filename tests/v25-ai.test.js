@@ -357,3 +357,60 @@ test('a squad bot walks on under a practice target that hangs in its lane', { ti
     assert.equal(r.stuck, 0, 'without sticking');
     assert.deepEqual(errors, []);
 });
+
+// Ability walls are not in the walk grid either. On Haven's C site a defuser held up between a wall cast across the
+// spike and the block beside it sidestepped past the wall's end, and from there the middle of the grid cell ahead lay
+// dead beyond that end: each step into it was pushed straight back, and it marked time there until the next recovery
+test('a squad bot held up at the end of an ability wall goes round it', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let bot = null, wall = null;
+        const goal = { x: 8, z: 37 };   // Haven's C spike spot
+        V30.on('v25.planGoal', ({ a }) => {
+            if (a !== bot) return false;
+            V25.ai.v30.setGoal(a, goal.x, goal.z, 'run', 'test');
+            return true;
+        });
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            for (const a of V25.ai._actors()) if (a.kind !== 'player' && a !== bot) a.blindUntil = performance.now() + 1000;
+            const w = V25.ai.v30.state().aiWalls;   // the test's wall alone
+            for (let i = w.length - 1; i >= 0; i--) if (w[i] !== wall) w.splice(i, 1);
+        });
+        game.userSettings.v30AiMind = 'off';   // (as above: the walk is under test, so the bot's goal is the test's)
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('haven');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = matchMode.cfg.halfRounds;
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const carrier = V25.ai.v30.state().spike.carrier;
+        bot = V25.ai._actors().find((a) => a.team === 'red' && a !== carrier);
+        // Just past the wall's end, and already marking time, as after that sidestep
+        V25.ai.dev.place(bot.id, 12.02, 38.78);
+        V25.ai.v30.setGoal(bot, goal.x, goal.z, 'run', 'test');
+        bot.stuckT = 0.8; bot.stuckStage = 1; bot.blindUntil = 0;
+        const far = mapLayout().spawns.defend, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        for (let n = 0; n < 3; n++) for (const a of V25.ai._actors()) if (a.team === 'blue' && a.kind !== 'player' && a.alive) V25.ai.dev.hit(bot.id, a.id, 1e6);
+        // The wall runs through the spot, its end between the spot and the block
+        wall = { team: 'blue', x1: 5, z1: 35.8, x2: 11, z2: 38.2, blocksMove: true, blocksSight: false, mesh: null, until: performance.now() + 60000 };
+        V25.ai.v30.state().aiWalls.push(wall);
+        const stuck = V25.ai.dev.telemetry().tel.stuck;
+        let secs = -1;
+        for (let i = 0; i < 100 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            const p = V25.ai.v30.posOf(bot);
+            if (Math.hypot(p.x - goal.x, p.z - goal.z) < 1.45) secs = i / 10;   // (near enough to defuse)
+        }
+        const p = V25.ai.v30.posOf(bot);
+        const out = { secs, at: [+p.x.toFixed(2), +p.z.toFixed(2)], stuck: V25.ai.dev.telemetry().tel.stuck - stuck };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.ok(r.secs >= 0, `the bot gets to the spot within 10 s (${JSON.stringify(r.at)})`);
+    assert.equal(r.stuck, 0, 'without sticking');
+    assert.deepEqual(errors, []);
+});

@@ -86203,6 +86203,7 @@
                 // Collision resolution + actor separation + AI solid walls
                 const q = posOf(a);
                 if (q.x !== ox || q.z !== oz) resolveEnemyMapCollision(q, 0.6, false, true);
+                const stepX = q.x - ox, stepZ = q.z - oz;
                 for (let i = 0; i < S.aiWalls.length; i++) {
                     const w = S.aiWalls[i];
                     if (!w.blocksMove) continue;
@@ -86211,7 +86212,15 @@
                     const t = clamp(((q.x - w.x1) * vx + (q.z - w.z1) * vz) / l2, 0, 1);
                     const cx = w.x1 + vx * t, cz = w.z1 + vz * t;
                     const dx = q.x - cx, dz = q.z - cz, dd = Math.hypot(dx, dz);
-                    if (dd > 1e-4 && dd < 1.15) { q.x += (dx / dd) * (1.15 - dd); q.z += (dz / dd) * (1.15 - dd); }
+                    if (dd > 1e-4 && dd < 1.15) {
+                        const push = 1.15 - dd;
+                        q.x += (dx / dd) * push; q.z += (dz / dd) * push;
+                        // (marking time against a wall's end, the push undoing each step straight into it: go round the end)
+                        if (a.stuckT > 0.3 && (t === 0 || t === 1) && stepX * dx + stepZ * dz < -0.9 * dd * Math.hypot(stepX, stepZ)) {
+                            const side = stepZ * dx - stepX * dz >= 0 ? 1 : -1;
+                            q.x -= (dz / dd) * side * push; q.z += (dx / dd) * side * push;
+                        }
+                    }
                 }
                 for (let i = 0; i < S.actors.length; i++) {
                     const b = S.actors[i];
