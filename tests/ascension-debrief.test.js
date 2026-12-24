@@ -447,9 +447,12 @@ test('controller and keyboard alone: quick play result, replay controls, practic
     await loseRound(g, 30);
     await winRound(g);
     await loseRound(g, 20);
+    const ending = await evaluate(() => Date.now());
     await finishMatch(g);
     assert.equal(await evaluate(() => V30.debrief.record().result.them), 2);
     assert.equal(await evaluate(() => V30.debrief.record().fixtureId), null);
+    // V26 writes a finished match a moment later, off the combat frames: the records are read once that is down
+    await page.waitForFunction((t) => V26.competitive.state().lastSavedAt >= t, ending, { timeout: 60000 });
     const before = await records(g);
     await frames(3);
 
