@@ -16,6 +16,8 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **First-person body:** Show Body takes effect at once, without a reload.
 - **Bots:** under V2.7's unified animation, Wave, Deathmatch and Range bots show reloads, casts, plant and defuse, door pushes, windups and death poses again, and step the way they strafe; with "Unified enemies" off they animate instead of freezing, and leaning heads stay in their hit boxes.
 - **Tests:** rendering, animation and structure tests follow V2.5 to V2.7.3 (Enhanced Animations by default, warm-ups on first use, the vista mesh, per-agent cast lengths, switching interrupts a reload).
+- **Squad AI (V2.5):** teammates and opponents no longer stick under the floating practice targets in the lanes of Haven, Lotus and other maps, or on the edge of a doorway; a planter or defuser pushed off its spot walks back and finishes.
+- **Competitive save:** a match record still waiting to be written is written when the page closes.
 - **Tests:** `tests/fixtures/` (a clean profile, a V2.6.1 save, a seeded match), `active-fixes`, `v26-integrity` and `fixtures` tests; `ranked`, `cinematic`, `cast`, `menu`, `viewmodel`, the benchmark and Match economy tests updated for the current build.
 
 ## Repository reorganization (2026-12-21, no version change)
