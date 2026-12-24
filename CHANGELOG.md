@@ -4,6 +4,12 @@ Mainline releases, newest first. Graphics and Engine keep their own changelogs i
 
 Up to V2.8.1 every build was a separate file; those are frozen in [`archive/versions/`](archive/versions/) under their original names, which is what the entries below refer to. From now on the active build is `game/valorant-fps.html` and releases are Git tags.
 
+## Unreleased (development, not shipped): achievements and cosmetics
+
+- **Collection** (Profile, Collection): 30 achievements in teamwork, mastery, career, competitive and training, each with its progress and what it unlocks. Rewards are player cards, banners, emblems, titles, sprays and two workshop finishes (Anodised, Pearl). Cosmetic only.
+- **Worn where you are seen:** the card (banner, emblem and title) is in the main menu, on Match, Spike Rush and Deathmatch results and in the career headquarters. Competitive Hub titles, season badges, tournament and career trophies and your team history are in the same place.
+- **Older profiles** keep every level unlock and choice; what their records already show is recognised once. Achievements are granted once, and a result handed in again counts once. Custom games count for nothing.
+
 ## Unreleased: fixes to the existing game (2026-12-23)
 
 - **Ascension, match debrief (development, not shipped):** after a Match, Ranked or career match, MATCH DEBRIEF on the result screen (and on the last fixture at career headquarters) replays it from recorded positions: seek, round markers, speed, any player's view, follow, free and top-down cameras, a tactical map with heatmaps, the order timeline, coaching notes with their time and evidence, and a practice retry of a round, labelled as reconstructed. Replay only after the match; practice writes no records.

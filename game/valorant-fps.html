@@ -4506,6 +4506,96 @@
 
 
         /* ===== V3.0 CSS COSMETICS ===== */
+        .v30-pc { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 260px; padding: 6px 10px; border: 1px solid rgba(226, 232, 240, 0.35); border-radius: 6px; color: #fff; text-align: left; flex: none; max-width: 100%; }
+        .v30-pc-face { display: flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 46px; border: 2px solid; border-radius: 5px; }
+        .v30-pc-emblem { width: 34px; height: 34px; }
+        .v30-pc-text { display: flex; flex-direction: column; min-width: 0; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+        .v30-pc-text b { font-size: 13px; letter-spacing: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .v30-pc-text span { font-size: 11px; font-weight: 800; letter-spacing: 2px; }
+        .v30-pc-text small { font-size: 10px; letter-spacing: 3px; color: #ffd166; }
+        .v30-pc.large { width: 340px; padding: 10px 14px; gap: 14px; }
+        .v30-pc.large .v30-pc-face { width: 68px; height: 68px; }
+        .v30-pc.large .v30-pc-emblem { width: 52px; height: 52px; }
+        .v30-pc.large .v30-pc-text b { font-size: 17px; }
+        .v30-pc.small { width: 200px; padding: 3px 8px; gap: 8px; }
+        .v30-pc.small .v30-pc-face { width: 32px; height: 32px; }
+        .v30-pc.small .v30-pc-emblem { width: 24px; height: 24px; }
+        .v30-pc.small .v30-pc-text b { font-size: 11px; letter-spacing: 1px; }
+        .v30-pc.small .v30-pc-text span { display: none; }
+        .v30-cos-tag { display: flex; align-items: center; justify-content: flex-end; gap: 8px; box-sizing: border-box; width: 170px; margin: 4px 0 0 auto; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(226, 232, 240, 0.3); }
+        .v30-cos-tag .v30-pc-emblem { width: 20px; height: 20px; }
+        .v30-cos-tag span { font-size: 10px; font-weight: 900; letter-spacing: 2px; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        @media (orientation: portrait) { .v30-cos-tag { margin-left: 0; } }
+        .v30-cos-hqcard { flex: none; }
+        @media (max-width: 1100px) { .v30-cos-hqcard { display: none; } }
+
+        #v30-cos-toast { position: fixed; top: 14px; right: 14px; z-index: 1400; box-sizing: border-box; max-width: min(340px, 80vw); padding: 8px 14px; background: rgba(12, 20, 34, 0.96); border: 1px solid #38f6ff; border-radius: 6px; color: #fff; font: 500 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(-6px); transition: opacity 0.2s, transform 0.2s; }
+        #v30-cos-toast.visible { opacity: 1; visibility: visible; transform: none; }
+        #v30-cos-toast small { display: block; font-size: 10px; font-weight: 800; letter-spacing: 3px; color: #38f6ff; }
+        #v30-cos-toast b { display: block; font-size: 14px; letter-spacing: 2px; }
+        #v30-cos-toast span { display: block; color: #cbd5e1; }
+        body.photo-on #v30-cos-toast, body.replay-active #v30-cos-toast { visibility: hidden; }
+
+        /* Result screens: the card and what the match unlocked; a tall result scrolls with its buttons kept in reach */
+        .v30-cos-result { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 10px; box-sizing: border-box; width: 0; min-width: 100%; margin: 0 0 12px; }
+        .v30-cos-new { flex: 1; min-width: 220px; max-width: 420px; padding: 6px 10px; border: 1px solid rgba(56, 246, 255, 0.45); border-radius: 6px; text-align: left; font-size: 12px; }
+        .v30-cos-new h4 { margin: 0 0 3px; font-size: 11px; letter-spacing: 0.12em; color: #38f6ff; }
+        .v30-cos-new ul { margin: 0; padding: 0; list-style: none; }
+        .v30-cos-new li b { color: #fff; }
+        .v30-cos-new li { color: #94a3b8; }
+        .aim-panel .v30-cos-new { margin: 0 auto 10px; }
+        .match-result-card:has(.v30-cos-result) { pointer-events: auto; box-sizing: border-box; max-height: calc(100% - 16px); overflow-y: auto; }
+        .match-result-card:has(.v30-cos-result) .match-result-actions { position: sticky; bottom: -24px; margin: 0 -30px -24px; padding: 10px 0 14px; background: rgba(15, 23, 42, 0.98); border-top: 1px solid rgba(148, 163, 184, 0.2); }
+
+        /* The collection */
+        .main-menu.v30cos { background: linear-gradient(180deg, rgba(6, 9, 17, 0.94), rgba(9, 13, 24, 0.92)); }
+        .main-menu.v30cos .mm-side { left: 3vw; top: 3vh; transform: none; width: min(1100px, 94vw); max-height: 94vh; overflow-y: auto; scrollbar-width: thin; }
+        .main-menu.v30cos .mm-logo, .main-menu.v30cos .mm-sub, .main-menu.v30cos .mm-foot, .main-menu.v30cos .mm-agent-tag, .main-menu.v30cos #mm-stage { display: none; }
+        .v30-cos { color: #e8edf6; font: 500 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left; }
+        .v30-cos h3, .v30-cos h4, .v30-cos p, .v30-cos ul { margin: 0; padding: 0; }
+        .v30-cos-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+        .v30-cos-sum { flex: 1; min-width: 200px; }
+        .v30-cos-sum h3 { font-size: 24px; font-weight: 900; letter-spacing: 0.14em; color: #ffd166; }
+        .v30-cos-sum b { font-size: 16px; }
+        .v30-cos .dim { color: #94a3b8; }
+        .v30-cos .msg { min-height: 1.45em; color: #38f6ff; }
+        .v30-cos-tabs { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 6px 0; background: rgba(8, 12, 22, 0.97); }
+        .v30-cos button { font: inherit; color: inherit; cursor: pointer; text-align: left; background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 4px; scroll-margin: 56px 0 8px; }
+        .v30-cos button:hover { background: rgba(30, 41, 59, 0.9); }
+        .v30-cos button:focus, .v30-cos button.gp-focus { outline: 2px solid #38f6ff; outline-offset: 1px; }
+        .v30-cos .v30-cos-tab { padding: 6px 12px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.14em; }
+        .v30-cos .v30-cos-tab[aria-pressed="true"] { border-color: #ffd166; color: #ffd166; }
+        .v30-cos h4 { margin: 10px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: 0.18em; color: #ffd166; }
+        .v30-cos h4 small { font-weight: 500; letter-spacing: 0.04em; color: #94a3b8; }
+        .v30-cos-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+        .v30-cos-grid.ach { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+        .v30-cos-grid.tiles { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+        .v30-cos .v30-cos-item, .v30-cos .v30-cos-ach { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px 10px; min-width: 0; }
+        .v30-cos-item b, .v30-cos-ach b { font-size: 12px; letter-spacing: 0.1em; }
+        .v30-cos-item small { font-size: 11px; color: #94a3b8; }
+        .v30-cos .v30-cos-item.on { border-color: #ffd166; box-shadow: inset 0 0 0 1px #ffd166; }
+        .v30-cos .v30-cos-item.on small { color: #2bf0a5; }
+        .v30-cos-item.locked b { color: #aab6cb; }
+        .v30-cos-item.locked .v30-cos-sw, .v30-cos-item.locked .v30-cos-pic { filter: saturate(0.35) brightness(0.6); }
+        .v30-cos-sw { display: block; width: 100%; height: 34px; border-radius: 3px; }
+        i.v30-cos-sw.hub { height: auto; font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.3em; color: #38f6ff; }
+        .v30-cos-pic { width: 44px; height: 44px; align-self: center; }
+        .v30-cos-ach .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; }
+        .v30-cos-ach .top i { font-style: normal; font-size: 11px; color: #cbd5e1; white-space: nowrap; }
+        .v30-cos-ach .top em { font-style: normal; font-size: 10px; font-weight: 900; letter-spacing: 0.2em; color: #38f6ff; }
+        .v30-cos-ach .how { font-size: 11.5px; color: #cbd5e1; }
+        .v30-cos-ach .bar { display: block; width: 100%; height: 5px; border-radius: 3px; overflow: hidden; background: rgba(148, 163, 184, 0.22); }
+        .v30-cos-ach .bar i { display: block; height: 100%; background: #38f6ff; }
+        .v30-cos-ach .reward { font-size: 10.5px; letter-spacing: 0.06em; color: #94a3b8; }
+        .v30-cos .v30-cos-ach.done { border-color: rgba(43, 240, 165, 0.55); }
+        .v30-cos-ach.done .bar i { background: #2bf0a5; }
+        .v30-cos-ach.done .reward, .v30-cos-ach.done .top i { color: #2bf0a5; }
+        ul.v30-cos-list { list-style: none; }
+        .v30-cos-list li { padding: 4px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+        .v30-cos-list li small { color: #94a3b8; }
+        .v30-cos-list li.cup b { color: #ffd166; }
+        .ws-lock { display: block; margin-top: 4px; font-size: 11px; color: #94a3b8; }
+        .mm-btn.ws-fin.locked { opacity: 0.55; }
         /* ===== END V3.0 CSS COSMETICS ===== */
 
 
@@ -74034,7 +74124,13 @@
             skyline:    { name: 'SKYLINE',      a: '#120a2a', b: '#ff2bd6', icon: '▙' },
             overdrive:  { name: 'OVERDRIVE',    a: '#1a0f05', b: '#f97316', icon: '⚡' },
             dawn:       { name: 'RADIANT DAWN', a: '#2a1a05', b: '#ffd166', icon: '☀' },
-            apex:       { name: 'APEX',         a: '#04201a', b: '#2bf0a5', icon: '▲' }
+            apex:       { name: 'APEX',         a: '#04201a', b: '#2bf0a5', icon: '▲' },
+            // V3.0 COSMETICS: achievement cards (art is an extra layer over the two colours)
+            kindred:    { name: 'KINDRED',      a: '#1f0d1c', b: '#f472b6', icon: '♡', art: 'radial-gradient(circle at 70% 50%, rgba(244,114,182,0.35) 0 14px, transparent 15px), radial-gradient(circle at 84% 50%, rgba(56,246,255,0.3) 0 14px, transparent 15px)' },
+            ironclad:   { name: 'IRONCLAD',     a: '#111418', b: '#94a3b8', icon: '⬢', art: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.14) 0 3px, transparent 3px 12px)' },
+            longhaul:   { name: 'LONG HAUL',    a: '#0c1426', b: '#60a5fa', icon: '∞', art: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.14) 0 18px, transparent 18px 30px)' },
+            summit:     { name: 'SUMMIT',       a: '#140f2b', b: '#facc15', icon: '♛', art: 'linear-gradient(155deg, transparent 55%, rgba(250,204,21,0.4) 55% 72%, transparent 72%), linear-gradient(205deg, transparent 55%, rgba(250,204,21,0.25) 55% 70%, transparent 70%)' },
+            silverware: { name: 'SILVERWARE',   a: '#16191f', b: '#e2e8f0', icon: '✪', art: 'linear-gradient(110deg, transparent 45%, rgba(255,255,255,0.35) 50%, transparent 55%)' }
         };
         const SPRAYS = {
             star:     { name: 'RADIANT STAR', color: 0xffd166 },
@@ -74042,7 +74138,12 @@
             target:   { name: 'ON TARGET',    color: 0x38f6ff },
             wings:    { name: 'WINGS',        color: 0xf8fafc },
             crown:    { name: 'CROWN',        color: 0xfacc15 },
-            city:     { name: 'NIGHT CITY',   color: 0xff2bd6 }
+            city:     { name: 'NIGHT CITY',   color: 0xff2bd6 },
+            // V3.0 COSMETICS: achievement sprays
+            bulwark:   { name: 'BULWARK',     color: 0x2dd4bf },
+            clockwork: { name: 'CLOCKWORK',   color: 0xf59e0b },
+            rematch:   { name: 'REMATCH',     color: 0xf97316 },
+            quickdraw: { name: 'QUICK DRAW',  color: 0xa3e635 }
         };
         const DAILY_POOL = [
             { id: 'kills15',  text: 'Get 15 kills',                          ev: 'kill',           n: 15, xp: 600 },
@@ -74088,6 +74189,16 @@
                 const hs = [0.35, 0.6, 0.45, 0.8, 0.5, 0.65, 0.3];
                 hs.forEach((h, i) => rect(-0.48 + i * 0.16, -0.45 + h / 2, 0.14, h));
                 disc(0.32, 0.42, 0.12);
+            } else if (id === 'bulwark') {   // V3.0 COSMETICS: a shield with its two halves and a boss
+                poly([[-0.04, 0.52], [-0.46, 0.38], [-0.42, -0.1], [-0.04, -0.54]]); poly([[0.04, 0.52], [0.46, 0.38], [0.42, -0.1], [0.04, -0.54]]);
+            } else if (id === 'clockwork') {
+                ring(0.2, 0.42); disc(0, 0, 0.08);
+                for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a), at = (r, w) => [c * r - s * w, s * r + c * w]; poly([at(0.4, -0.1), at(0.57, -0.07), at(0.57, 0.07), at(0.4, 0.1)]); }
+            } else if (id === 'rematch') {   // two arrows, there and back
+                poly([[-0.5, 0.1], [0.18, 0.1], [0.18, -0.02], [0.54, 0.22], [0.18, 0.46], [0.18, 0.34], [-0.5, 0.34]]);
+                poly([[0.5, -0.34], [-0.18, -0.34], [-0.18, -0.46], [-0.54, -0.22], [-0.18, 0.02], [-0.18, -0.1], [0.5, -0.1]]);
+            } else if (id === 'quickdraw') {
+                poly([[0.12, 0.6], [-0.34, -0.04], [-0.04, -0.04], [-0.16, -0.6], [0.34, 0.1], [0.04, 0.1]]);
             } else {
                 const pts = [];
                 for (let i = 0; i < 16; i++) { const a = Math.PI / 2 + i * Math.PI / 8, r = i % 2 ? 0.24 : 0.6; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
@@ -74337,7 +74448,7 @@
 
             cardHtml: function (id, small) {
                 const c = PLAYER_CARDS[id] || PLAYER_CARDS.protocol;
-                return `<div class="pc-card${small ? ' small' : ''}" style="background:linear-gradient(120deg, ${c.a} 0%, ${c.a} 45%, ${c.b} 140%); border-color:${c.b}"><span class="pc-icon" style="color:${c.b}">${c.icon}</span><span class="pc-name">${c.name}</span></div>`;
+                return `<div class="pc-card${small ? ' small' : ''}" style="background:${c.art ? c.art + ', ' : ''}linear-gradient(120deg, ${c.a} 0%, ${c.a} 45%, ${c.b} 140%); border-color:${c.b}"><span class="pc-icon" style="color:${c.b}">${c.icon}</span><span class="pc-name">${c.name}</span></div>`;
             },
 
             renderCareer: function () {
@@ -74354,7 +74465,7 @@
                     const owned = this.has(type, id);
                     const eq = (type === 'card' && this.card === id) || (type === 'spray' && this.spray === id) || (type === 'skin' && (game.userSettings.weaponSkin || 'standard') === id);
                     const lv = type === 'skin' ? this.skinLevel(id) : +(Object.keys(LEVEL_REWARDS).find((k) => LEVEL_REWARDS[k][0] === type && LEVEL_REWARDS[k][1] === id) || 0);
-                    return `<button class="mm-btn cr-item${owned ? '' : ' locked'}${eq ? ' selected' : ''}" data-equip="${type}:${id}"${owned ? '' : ' aria-disabled="true"'}>${sw}<span>${label}</span><small>${eq ? 'EQUIPPED' : owned ? 'EQUIP' : `🔒 LEVEL ${lv}`}</small></button>`;
+                    return `<button class="mm-btn cr-item${owned ? '' : ' locked'}${eq ? ' selected' : ''}" data-equip="${type}:${id}"${owned ? '' : ' aria-disabled="true"'}>${sw}<span>${label}</span><small>${eq ? 'EQUIPPED' : owned ? 'EQUIP' : lv ? `🔒 LEVEL ${lv}` : '🔒 ACHIEVEMENT'}</small></button>`;
                 };
                 const skins = Object.keys(WEAPON_SKIN_THEMES).map((id) => { const t = WEAPON_SKIN_THEMES[id]; return item('skin', id, t.label, `<i class="cr-sw" style="background:linear-gradient(90deg,#${t.body.toString(16).padStart(6, '0')} 50%,#${t.accent.toString(16).padStart(6, '0')} 50%)"></i>`); }).join('');
                 const sprays = Object.keys(SPRAYS).map((id) => item('spray', id, SPRAYS[id].name, `<i class="cr-sw" style="background:#${SPRAYS[id].color.toString(16).padStart(6, '0')}"></i>`)).join('');
@@ -74380,7 +74491,10 @@
             matte:  { label: 'MATTE',  metalness: 0.2,  roughness: 0.75 },
             satin:  { label: 'SATIN',  metalness: 0.5,  roughness: 0.45 },
             metal:  { label: 'METAL',  metalness: 0.85, roughness: 0.25 },
-            chrome: { label: 'CHROME', metalness: 1.0,  roughness: 0.08 }
+            chrome: { label: 'CHROME', metalness: 1.0,  roughness: 0.08 },
+            // V3.0 COSMETICS: chosen only once their achievement is earned (the same materials: looks only)
+            anodised: { label: 'ANODISED', metalness: 0.7,  roughness: 0.18 },
+            pearl:    { label: 'PEARL',    metalness: 0.3,  roughness: 0.12 }
         };
         const WORKSHOP_CHANNELS = [
             ['body', 'BODY'], ['secondary', 'TRIM'], ['accent', 'GLOW'], ['tracer', 'TRACER']
@@ -74395,6 +74509,8 @@
                 return { name: `CUSTOM ${i + 1}`, body: 0x1e293b, secondary: 0x334155, accent: 0x22e6ff, tracer: 0x22e6ff, finish: 'satin', glow: 1 };
             },
             slots: function () { return (game.userSettings && Array.isArray(game.userSettings.customSkins)) ? game.userSettings.customSkins : []; },
+            // V3.0 COSMETICS: a finish already on the design stays; the others may need an achievement
+            finishOpen: function (k) { return (this.draft && this.draft.finish === k) || !V30.cosmetics || V30.cosmetics.owns('finish', k); },
             themeOf: function (d) {
                 const f = WORKSHOP_FINISHES[d.finish] || WORKSHOP_FINISHES.satin;
                 return { label: `${(d.name || 'CUSTOM').toUpperCase()} // WORKSHOP`, body: d.body, secondary: d.secondary, accent: d.accent,
@@ -74442,7 +74558,7 @@
             },
             set: function (key, value) {
                 if (key === 'name') this.draft.name = String(value).slice(0, 16) || `CUSTOM ${this.slot + 1}`;
-                else if (key === 'finish') { if (WORKSHOP_FINISHES[value]) this.draft.finish = value; }
+                else if (key === 'finish') { if (WORKSHOP_FINISHES[value] && this.finishOpen(value)) this.draft.finish = value; }
                 else if (key === 'glow') this.draft.glow = Math.max(0, Math.min(2, +value));
                 else this.draft[key] = typeof value === 'string' ? parseInt(value.replace('#', ''), 16) : value;
                 this.apply();
@@ -74519,13 +74635,15 @@
                     const sw = WORKSHOP_SWATCHES.map((h) => `<button class="mm-btn ws-sw${parseInt(h.slice(1), 16) === d[key] ? ' selected' : ''}" data-ws="${key}:${h}" style="background:${h}" aria-label="${label} ${h}"></button>`).join('');
                     return `<div class="ws-row"><span class="ws-label">${label}</span>${sw}<input type="color" class="ws-pick" data-wspick="${key}" value="${hexStr(d[key])}"></div>`;
                 }).join('');
-                const fin = Object.keys(WORKSHOP_FINISHES).map((k) => `<button class="mm-btn ws-fin${d.finish === k ? ' selected' : ''}" data-ws="finish:${k}">${WORKSHOP_FINISHES[k].label}</button>`).join('');
+                const locked = Object.keys(WORKSHOP_FINISHES).filter((k) => !this.finishOpen(k));
+                const fin = Object.keys(WORKSHOP_FINISHES).map((k) => `<button class="mm-btn ws-fin${d.finish === k ? ' selected' : ''}${locked.includes(k) ? ' locked' : ''}" data-ws="finish:${k}"${locked.includes(k) ? ' aria-disabled="true"' : ''}>${WORKSHOP_FINISHES[k].label}${locked.includes(k) ? ' 🔒' : ''}</button>`).join('');
+                const lockNote = locked.map((k) => `<small class="ws-lock">🔒 ${WORKSHOP_FINISHES[k].label}: ${V30.esc(V30.cosmetics.lockText('finish', k))}</small>`).join('');
                 const equipped = game.userSettings.weaponSkin === 'custom' + (this.slot + 1);
                 el.innerHTML = `
                     <div class="ws-slots">${slots}</div>
                     <div class="ws-row"><span class="ws-label">NAME</span><input class="ws-name" id="ws-name" maxlength="16" value="${d.name.replace(/"/g, '&quot;')}"></div>
                     ${rows}
-                    <div class="ws-row"><span class="ws-label">FINISH</span>${fin}</div>
+                    <div class="ws-row"><span class="ws-label">FINISH</span>${fin}</div>${lockNote}
                     <div class="ws-row"><span class="ws-label">GLOW</span><input type="range" id="ws-glow" min="0" max="200" step="5" value="${Math.round(d.glow * 100)}"><b id="ws-glow-val">${Math.round(d.glow * 100)}%</b></div>
                     <div class="ws-actions">
                         <button class="mm-btn" data-ws="weapon">PREVIEW: ${this.weapon.toUpperCase()}</button>
@@ -109523,6 +109641,699 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK COSMETICS =====
+        // V3.0 Ascension: achievements and cosmetic recognition. Nothing here changes how a gun, bot or ability behaves:
+        // rewards are player cards, banners, emblems, titles, sprays and two workshop finishes.
+        // Most achievements read records the game already keeps (profile stats, the competitive record, the loaded
+        // career, aim bests), so older profiles are recognised and nothing is counted twice. What no record keeps (play
+        // calls, full-squad rounds, aces, comebacks, drills) is counted here under an event id, once. An achievement is
+        // granted once, ever; card and spray rewards also join progression.unlocked, which older builds keep.
+        //   V30.cosmetics.list() -> [{ id, cat, name, how, value, goal, done, at, rewards: [{ type, id, name }] }]
+        //   V30.cosmetics.owns(type, id) / lockText(type, id) / equip(type, id) -> { ok, reason }
+        //   V30.cosmetics.equipped() -> { card, banner, emblem, spray, title }   title is the text shown
+        //   V30.cosmetics.card(size) -> the player card as HTML; size 'large' | 'mid' | 'small'
+        //   V30.cosmetics.evaluate() -> ids granted now
+        //   V30.cosmetics.training({ runId, kind }) -> boolean     one finished drill; also the 'training.result' event
+        //     (aim trainer and range runs are counted here already: other drills report with their own kind)
+        //   Events: 'cosmetics.unlock' { id, name, rewards }
+        (function () {
+            const CS = V30.cosmetics = {};
+            const KEY = 'valorant_v30_cosmetics', BAD = KEY + '_bad';
+            const APPLIED_MAX = 600, FRESH_MAX = 40, TOAST_MAX = 5, TOAST_MS = 3200;
+            const esc = V30.esc;
+            const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+            const benching = () => typeof V27 !== 'undefined' && !!(V27.bench && V27.bench.active);
+            const canStore = () => typeof settingsManager !== 'undefined' && !!settingsManager.lsEnabled;
+            const runActive = () => !!(V30.modes && V30.modes.current && V30.modes.current());
+
+            // ---- What can be worn ---------------------------------------------------------------------------------------
+            // Cards and sprays are progression's (PLAYER_CARDS, SPRAYS), skins the workshop's; these three are drawn here
+            const BANNERS = {
+                standard:  { name: 'STANDARD ISSUE', bg: 'linear-gradient(110deg, #151d2e 0%, #26344f 100%)' },
+                relay:     { name: 'RELAY', bg: 'repeating-linear-gradient(115deg, rgba(56,246,255,0.22) 0 10px, transparent 10px 26px), linear-gradient(100deg, #07202b, #0f4453)' },
+                pincer:    { name: 'PINCER', bg: 'linear-gradient(60deg, transparent 46%, rgba(255,70,85,0.55) 46% 54%, transparent 54%), linear-gradient(-60deg, transparent 46%, rgba(255,209,102,0.5) 46% 54%, transparent 54%), linear-gradient(100deg, #1b0f16, #2b1a2a)' },
+                eclipse:   { name: 'ECLIPSE', bg: 'radial-gradient(circle at 82% 50%, #0b0716 0 18px, #f9a8d4 19px 21px, rgba(168,85,247,0.35) 30px, transparent 62px), linear-gradient(100deg, #120a24, #2a1248)' },
+                contour:   { name: 'CONTOUR', bg: 'repeating-radial-gradient(circle at 18% 130%, rgba(134,239,172,0.32) 0 1px, transparent 2px 13px), linear-gradient(100deg, #0b1f17, #17412f)' },
+                firstfive: { name: 'FIRST FIVE', bg: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.16) 0 14px, transparent 14px 24px) right/120px 100% no-repeat, linear-gradient(100deg, #101b33, #1e3a8a)' },
+                crownline: { name: 'CROWN LINE', bg: 'repeating-conic-gradient(from 0deg at 50% 140%, rgba(250,204,21,0.3) 0 5deg, transparent 5deg 13deg), linear-gradient(100deg, #1f1503, #4a3208)' },
+                climb:     { name: 'THE CLIMB', bg: 'linear-gradient(160deg, transparent 62%, rgba(52,211,153,0.35) 62% 72%, transparent 72%), linear-gradient(160deg, transparent 40%, rgba(52,211,153,0.22) 40% 50%, transparent 50%), linear-gradient(100deg, #061a18, #0f3d38)' },
+                gilded:    { name: 'GILDED EDGE', bg: 'linear-gradient(120deg, transparent 58%, rgba(253,230,138,0.75) 58% 61%, transparent 61% 66%, rgba(253,230,138,0.45) 66% 68%, transparent 68%), linear-gradient(100deg, #0d0b08, #2b2110)' },
+                rangeline: { name: 'RANGE LINE', bg: 'repeating-radial-gradient(circle at 84% 50%, rgba(255,255,255,0.2) 0 2px, transparent 3px 11px), linear-gradient(100deg, #220b0b, #4c1414)' }
+            };
+            // Emblems are drawn on a 2D canvas (64 x 64), once each
+            const ring = (g, x, y, r, w) => { g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke(); };
+            const path = (g, pts, close) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); if (close) g.closePath(); };
+            const EMBLEMS = {
+                core:     { name: 'CORE', color: '#cbd5e1', draw: (g) => { const hex = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; hex.push([32 + Math.cos(a) * 24, 32 + Math.sin(a) * 24]); } g.lineWidth = 5; path(g, hex, true); g.stroke(); g.beginPath(); g.arc(32, 32, 7, 0, Math.PI * 2); g.fill(); } },
+                link:     { name: 'LINK', color: '#2dd4bf', draw: (g) => { ring(g, 24, 32, 15, 6); ring(g, 40, 32, 15, 6); } },
+                bullseye: { name: 'DEAD CENTRE', color: '#ff6b78', draw: (g) => { ring(g, 32, 32, 24, 5); ring(g, 32, 32, 13, 5); g.beginPath(); g.arc(32, 32, 4, 0, Math.PI * 2); g.fill(); } },
+                laurel:   { name: 'LAUREL', color: '#facc15', draw: (g) => { for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const a = Math.PI / 2 + s * (0.35 + i * 0.4), x = 32 + Math.cos(a) * 22, y = 32 + Math.sin(a) * 22; g.save(); g.translate(x, y); g.rotate(a + s * 0.9); g.beginPath(); g.ellipse(0, 0, 8, 3.6, 0, 0, Math.PI * 2); g.fill(); g.restore(); } path(g, [[32, 18], [36, 28], [46, 29], [38, 36], [41, 46], [32, 40], [23, 46], [26, 36], [18, 29], [28, 28]], true); g.fill(); } },
+                signet:   { name: 'SIGNET', color: '#a5b4fc', draw: (g) => { g.lineWidth = 5; path(g, [[32, 6], [58, 32], [32, 58], [6, 32]], true); g.stroke(); path(g, [[32, 20], [44, 32], [32, 44], [20, 32]], true); g.fill(); } },
+                chevron:  { name: 'CHEVRON', color: '#38bdf8', draw: (g) => { g.lineWidth = 7; for (const y of [14, 30, 46]) { path(g, [[12, y], [32, y + 12], [52, y]]); g.stroke(); } } },
+                scope:    { name: 'SCOPE', color: '#a3e635', draw: (g) => { ring(g, 32, 32, 20, 4); g.lineWidth = 4; for (const d of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { path(g, [[32 + d[0] * 11, 32 + d[1] * 11], [32 + d[0] * 29, 32 + d[1] * 29]]); g.stroke(); } g.beginPath(); g.arc(32, 32, 3, 0, Math.PI * 2); g.fill(); } }
+            };
+            const TITLES = {
+                recruit: 'RECRUIT', secondshot: 'SECOND SHOT', shotcaller: 'SHOT CALLER', sweeper: 'SWEEPER', prospect: 'PROSPECT',
+                stalwart: 'STALWART', champion: 'REGIONAL CHAMPION', cupholder: 'CUP HOLDER', contender: 'CONTENDER', neverout: 'NEVER OUT'
+            };
+            const DEFAULTS = { banner: 'standard', emblem: 'core', title: 'recruit' };
+            const TYPE_NAME = { banner: 'BANNER', emblem: 'EMBLEM', title: 'TITLE', card: 'CARD', spray: 'SPRAY', finish: 'WORKSHOP FINISH', skin: 'GUN SKIN' };
+            const itemName = (type, id) => {
+                const t = type === 'banner' ? BANNERS[id] : type === 'emblem' ? EMBLEMS[id] : type === 'card' ? PLAYER_CARDS[id]
+                    : type === 'spray' ? SPRAYS[id] : type === 'finish' ? WORKSHOP_FINISHES[id] : type === 'skin' ? WEAPON_SKIN_THEMES[id] : null;
+                if (type === 'title') return TITLES[id] || id;
+                return t ? (t.name || t.label || id) : id;
+            };
+
+            // ---- The achievements ---------------------------------------------------------------------------------------
+            // value(x): x.p progression, x.h the competitive human record (or null), x.hs its career stats, x.c the loaded
+            // career (or null), x.n counters kept here, x.best aim trainer bests
+            const tStat = (k) => (x) => x.hs[k] || 0;
+            const careerTrophies = (x, kind) => (x.c ? x.c.trophies.filter((t) => t.kind === kind).length : 0);
+            const trustPeak = (x) => (x.c && x.c.profile.path === 'player' ? Object.values(x.c.relations).reduce((m, r) => Math.max(m, r.trust || 0), 0) : 0);
+            // A win against a team that had beaten you earlier (history is newest first)
+            const payback = (x) => {
+                const h = x.c ? x.c.history : [];
+                for (let i = 0; i < h.length; i++) if (h[i].us > h[i].them) for (let j = i + 1; j < h.length; j++) if (h[j].oppId === h[i].oppId && h[j].us < h[j].them) return 1;
+                return 0;
+            };
+            const aimShare = (x) => {
+                const score = (k) => (x.best && x.best[k] && x.best[k].score) || 0;
+                return Math.min(100, Math.floor(Math.max(score('gridshot') / 50, score('flick') / 35, score('tracking') / 12)));
+            };
+            const CATS = [['teamwork', 'TEAMWORK'], ['mastery', 'MASTERY'], ['career', 'CAREER'], ['competitive', 'COMPETITIVE'], ['training', 'TRAINING']];
+            const A = (id, cat, name, how, goal, value, ...give) => ({ id, cat, name, how, goal, value, give });
+            const LIST = [
+                A('cover-fire', 'teamwork', 'COVER FIRE', 'Trade 5 fallen teammates in Match or Ranked', 5, tStat('trades'), ['emblem', 'link']),
+                A('nobody-alone', 'teamwork', 'NOBODY FALLS ALONE', 'Trade 25 fallen teammates', 25, tStat('trades'), ['title', 'secondshot']),
+                A('setup-artist', 'teamwork', 'SETUP ARTIST', 'Record 25 assists in Match or Ranked', 25, tStat('assists'), ['banner', 'relay']),
+                A('on-my-call', 'teamwork', 'ON MY CALL', 'Win 5 rounds with a playbook play you called', 5, (x) => x.n.playWin || 0, ['title', 'shotcaller']),
+                A('in-step', 'teamwork', 'IN STEP', 'Win 3 attack rounds where the whole play arrived before the go', 3, (x) => x.n.syncWin || 0, ['banner', 'pincer']),
+                A('full-house', 'teamwork', 'EVERYONE HOME', 'Win 5 rounds with all five of your squad alive', 5, (x) => x.n.flawless || 0, ['spray', 'bulwark']),
+                A('trusted', 'teamwork', 'TRUSTED', 'Earn 80 trust from a career teammate', 80, trustPeak, ['card', 'kindred']),
+                A('dead-centre', 'mastery', 'DEAD CENTRE', 'Score 100 headshot kills', 100, (x) => x.p.stats.headshots || 0, ['emblem', 'bullseye']),
+                A('ironclad', 'mastery', 'IRONCLAD', 'Score 500 kills', 500, (x) => x.p.stats.kills || 0, ['card', 'ironclad'], ['finish', 'anodised']),
+                A('clean-sweep', 'mastery', 'CLEAN SWEEP', 'Take five kills in one round', 1, (x) => x.n.ace || 0, ['title', 'sweeper']),
+                A('last-standing', 'mastery', 'LAST ONE STANDING', 'Win 3 clutches in Match or Ranked', 3, tStat('clutchWins'), ['banner', 'eclipse']),
+                A('standout', 'mastery', 'STANDOUT', 'Be match MVP 5 times', 5, tStat('mvps'), ['emblem', 'laurel']),
+                A('clockwork', 'mastery', 'CLOCKWORK', 'Plant or defuse the spike 10 times', 10, (x) => (x.p.stats.plants || 0) + (x.p.stats.defuses || 0), ['spray', 'clockwork']),
+                A('seasoned', 'mastery', 'SEASONED', 'Reach profile level 10', 10, (x) => x.p.level, ['banner', 'contour']),
+                A('debut', 'career', 'DEBUT', 'Finish a career match', 1, (x) => (x.c ? x.c.totals.m : 0), ['title', 'prospect']),
+                A('signed', 'career', 'ON THE BOOKS', 'Sign a contract after your career trial', 1, (x) => (x.c && x.c.profile.path === 'player' && x.c.contract && (x.c.contract.role === 'starter' || x.c.contract.role === 'bench') ? 1 : 0), ['emblem', 'signet']),
+                A('first-five', 'career', 'FIRST FIVE', 'Win 10 career matches', 10, (x) => (x.c ? x.c.totals.w : 0), ['banner', 'firstfive']),
+                A('long-haul', 'career', 'LONG HAUL', 'Play 25 career matches yourself', 25, (x) => (x.c ? x.c.totals.rm : 0), ['card', 'longhaul'], ['title', 'stalwart']),
+                A('payback', 'career', 'PAYBACK', 'Beat a career team that beat you before', 1, payback, ['spray', 'rematch']),
+                A('region', 'career', 'REGIONAL CHAMPION', 'Win a regional title in your career', 1, (x) => careerTrophies(x, 'region'), ['banner', 'crownline'], ['title', 'champion']),
+                A('cup', 'career', 'THE CUP', 'Win the Ascension Cup', 1, (x) => careerTrophies(x, 'intl'), ['card', 'summit'], ['title', 'cupholder']),
+                A('first-win', 'competitive', 'FIRST VICTORY', 'Win a Match or Ranked game', 1, tStat('wins'), ['title', 'contender']),
+                A('winning-habit', 'competitive', 'WINNING HABIT', 'Win 10 Match or Ranked games', 10, tStat('wins'), ['banner', 'climb'], ['finish', 'pearl']),
+                A('placed', 'competitive', 'PLACED', 'Finish your ranked placements', 5, (x) => (!x.h ? 0 : x.h.placed || x.h.seasonBadges.length ? 5 : Math.min(5, x.h.placements.length)), ['emblem', 'chevron']),
+                A('gold', 'competitive', 'GOLD STANDARD', 'Peak at Gold 1 or higher in Ranked', 1, (x) => (x.h && (x.h.peakStep | 0) >= 9 ? 1 : 0), ['banner', 'gilded']),
+                A('silverware', 'competitive', 'SILVERWARE', 'Win a Competitive Hub tournament', 1, (x) => (x.h ? x.h.trophies.length : 0), ['card', 'silverware']),
+                A('turnaround', 'competitive', 'TURNAROUND', 'Win a match after trailing by 4 rounds', 1, (x) => x.n.comeback || 0, ['title', 'neverout']),
+                A('warm-hands', 'training', 'WARM HANDS', 'Finish 10 training drills', 10, (x) => x.n.drill || 0, ['emblem', 'scope']),
+                A('quick-draw', 'training', 'QUICK DRAW', 'Aim trainer score: 5000 in Gridshot, 3500 in Flick or 1200 in Tracking', 100, aimShare, ['spray', 'quickdraw']),
+                A('range-officer', 'training', 'RANGE OFFICER', 'Complete the 30-bot range challenge 3 times', 3, (x) => x.n.range || 0, ['banner', 'rangeline'])
+            ];
+            const byId = {}, sources = {};
+            for (const a of LIST) {
+                byId[a.id] = a;
+                a.unit = a.id === 'quick-draw' ? '%' : '';   // how near the best score is, as a share
+                for (const [type, id] of a.give) (sources[type + ':' + id] || (sources[type + ':' + id] = [])).push(a);
+            }
+            const FINISH_LOCKED = (id) => !!sources['finish:' + id];
+
+            // ---- The saved record ---------------------------------------------------------------------------------------
+            const blank = () => ({ v: 1, earned: {}, counters: {}, applied: [], fresh: [], equipped: { banner: 'standard', emblem: 'core', title: null }, hubSeen: null });
+            let store = null, loaded = false, frozen = false;
+            const strings = (v, max) => (Array.isArray(v) ? v.filter((s) => typeof s === 'string' && s.length <= 200).slice(-max) : []);
+            function sanitize(d) {
+                const out = blank();
+                if (d.earned && typeof d.earned === 'object') for (const k of Object.keys(d.earned).slice(0, 200)) {
+                    const e = d.earned[k];
+                    if (k.length <= 40 && e && typeof e === 'object') out.earned[k] = { at: Number(e.at) || 0, via: String(e.via || '').slice(0, 20) };
+                }
+                if (d.counters && typeof d.counters === 'object') for (const k of Object.keys(d.counters).slice(0, 40)) {
+                    const n = Math.floor(Number(d.counters[k]));
+                    if (n > 0 && k.length <= 20) out.counters[k] = Math.min(n, 1e9);
+                }
+                out.applied = strings(d.applied, APPLIED_MAX);
+                out.fresh = strings(d.fresh, FRESH_MAX);
+                const q = d.equipped || {};
+                if (own(BANNERS, q.banner)) out.equipped.banner = q.banner;
+                if (own(EMBLEMS, q.emblem)) out.equipped.emblem = q.emblem;
+                if (own(TITLES, q.title)) out.equipped.title = q.title;
+                out.hubSeen = typeof d.hubSeen === 'string' ? d.hubSeen.slice(0, 120) : null;
+                return out;
+            }
+            // The stored record; null when there is none. A damaged one is set aside, a newer build's is never written over
+            function readDisk() {
+                let raw = null;
+                try { raw = localStorage.getItem(KEY); } catch (e) { return null; }
+                if (!raw) return null;
+                try {
+                    const d = JSON.parse(raw);
+                    if (d && d.v > 1) { frozen = true; return null; }
+                    if (!d || typeof d !== 'object' || d.v !== 1) throw new Error('shape');
+                    return sanitize(d);
+                } catch (e) {
+                    try { localStorage.setItem(BAD, raw.slice(0, 100000)); localStorage.removeItem(KEY); } catch (e2) {}
+                    return null;
+                }
+            }
+            // Another tab (or saving switched back on) may hold more: nothing earned or counted is ever dropped
+            function merge(into, disk) {
+                for (const k in disk.earned) if (!into.earned[k]) into.earned[k] = disk.earned[k];
+                for (const k in disk.counters) into.counters[k] = Math.max(into.counters[k] || 0, disk.counters[k]);
+                const seen = new Set(into.applied);
+                into.applied = disk.applied.filter((x) => !seen.has(x)).concat(into.applied).slice(-APPLIED_MAX);
+            }
+            function S() {
+                if (!store) store = blank();
+                if (!loaded && canStore()) {
+                    loaded = true;
+                    const d = readDisk();
+                    if (d) { merge(d, store); store = d; }
+                }
+                return store;
+            }
+            function save() {
+                if (benching() || !canStore() || !store) return;
+                const d = readDisk();
+                if (frozen) return;
+                if (d) merge(store, d);
+                try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+            }
+            V30.on('wipeStorage', () => { try { localStorage.removeItem(KEY); localStorage.removeItem(BAD); } catch (e) {} });
+
+            // ---- Granting -----------------------------------------------------------------------------------------------
+            let ready = false, pending = 0, recent = [];
+            const human = () => { const e = V26.competitive && V26.competitive.state(); return e && e.booted ? e.human : null; };
+            const listOf = (h, k) => (h && Array.isArray(h[k]) ? h[k] : []);   // an older competitive record may lack one
+            function snapshot() {
+                const h = human();
+                return { p: progression, h, hs: (h && h.careerStats) || {}, c: V30.career && V30.career.active ? V30.career.active() : null,
+                    n: S().counters, best: (typeof aimTrainer !== 'undefined' && aimTrainer.best) || {} };
+            }
+            function valueOf(a, x) { let v = 0; try { v = Number(a.value(x)) || 0; } catch (e) {} return Math.max(0, v); }
+            // Card and spray rewards live in progression too (so they equip, save and survive as level rewards do)
+            function giveRewards(ids) {
+                let changed = false;
+                for (const id of ids) for (const [type, item] of (byId[id] ? byId[id].give : [])) {
+                    if ((type === 'card' || type === 'spray') && progression.unlocked[type].indexOf(item) === -1) { progression.unlocked[type].push(item); changed = true; }
+                }
+                if (changed) progression.save();
+            }
+            const progress = (a, x) => `${Math.min(a.goal, valueOf(a, x))}${a.unit}/${a.goal}${a.unit}`;
+            const rewardsOf = (a) => a.give.map(([type, id]) => ({ type, id, name: itemName(type, id) }));
+            const rewardText = (a) => a.give.map(([type, id]) => `${itemName(type, id)} ${TYPE_NAME[type]}`).join(' + ');
+            // quiet: recognised from records that existed already (at start-up, on loading a career), so no toast each
+            function evaluate(quiet) {
+                if (!ready || benching()) return [];
+                const s = S(), x = snapshot(), got = [];
+                for (const a of LIST) {
+                    if (s.earned[a.id] || valueOf(a, x) < a.goal) continue;
+                    s.earned[a.id] = { at: Date.now(), via: quiet ? 'history' : 'play' };
+                    s.fresh.push(a.id);
+                    if (s.fresh.length > FRESH_MAX) s.fresh.shift();
+                    got.push(a.id);
+                }
+                if (!got.length) return got;
+                save();
+                giveRewards(got);
+                for (const id of got) {
+                    const a = byId[id];
+                    if (!quiet) { recent.push(id); if (recent.length > LIST.length) recent.shift(); toast('ACHIEVEMENT', a.name, rewardText(a)); }
+                    V30.emit('cosmetics.unlock', { id, name: a.name, rewards: rewardsOf(a) });
+                }
+                if (mainMenu.open) { mainMenu.render(); if (mainMenu.view === 'collection') draw(); }
+                return got;
+            }
+            const later = () => { if (!pending) pending = setTimeout(() => { pending = 0; evaluate(false); }, 250); };
+
+            // ---- Toasts (their own small box, over the game and over the menu) ----------------------------------------------
+            let toastEl = null, toastTimer = 0;
+            const toasts = [];
+            function toast(head, title, sub) {
+                if (toasts.length >= TOAST_MAX) toasts.shift();
+                toasts.push({ head, title, sub });
+                if (!toastTimer) nextToast();
+            }
+            function nextToast() {
+                if (!toastEl) {
+                    toastEl = document.createElement('div');
+                    toastEl.id = 'v30-cos-toast';
+                    toastEl.setAttribute('role', 'status');
+                    document.body.appendChild(toastEl);
+                }
+                const t = toasts.shift();
+                if (!t) { toastEl.classList.remove('visible'); toastTimer = 0; return; }
+                toastEl.innerHTML = `<small>${esc(t.head)}</small><b>${esc(t.title)}</b><span>${esc(t.sub)}</span>`;
+                toastEl.classList.add('visible');
+                toastTimer = setTimeout(nextToast, TOAST_MS);
+            }
+
+            // ---- Events no record keeps: counted once each ------------------------------------------------------------------
+            function count(name, eventId) {
+                if (benching() || !eventId) return false;
+                const s = S(), id = name + '|' + String(eventId).slice(0, 150);
+                if (s.applied.indexOf(id) !== -1) return false;
+                s.applied.push(id);
+                if (s.applied.length > APPLIED_MAX) s.applied.splice(0, s.applied.length - APPLIED_MAX);
+                s.counters[name] = (s.counters[name] || 0) + 1;
+                return true;
+            }
+            const squad = () => (V25.ai && V25.ai.v30 ? V25.ai.v30.state() : null);
+            const counts = (mode) => !!mode && mode.variant !== 'custom' && !runActive() && !benching() && !(squad() && squad().active && squad().spectator);
+            // One id per match, the same after a career fixture is resumed and if its result is submitted again
+            let matchId = null, matchNo = 0;
+            function idOf(mode, cm) {
+                if (matchId) return matchId;
+                const C = V30.career && V30.career.active ? V30.career.active() : null;
+                const live = C && V30.career.liveFixture();
+                const current = cm || (mode.variant === 'match' && V26.competitive ? V26.competitive.state().currentMatch : null);
+                if (C && current && current.careerFixtureId) matchId = 'fx:' + C.id + ':' + current.careerFixtureId;
+                else if (C && live && live.inMatch) matchId = 'fx:' + C.id + ':' + live.fixtureId;
+                else if (mode.variant === 'match' && current) matchId = 'm:' + current.id;
+                else matchId = 'n:' + Date.now().toString(36) + '-' + (++matchNo);
+                return matchId;
+            }
+            V30.on('matchStart', () => { matchId = null; recent = []; });
+            V30.on('roundStart', ({ mode }) => { if (counts(mode)) idOf(mode); });
+            V30.on('roundEnd', ({ mode, won }) => {
+                if (!counts(mode)) return;
+                const key = idOf(mode) + ':r' + mode.round, S25 = squad();
+                let changed = false;
+                if ((mode.rs && mode.rs.kills.length >= 5) && count('ace', key)) changed = true;
+                if (won) {
+                    if (S25 && S25.active && S25.blue.length >= 5 && S25.blue.every((a) => V25.ai.v30.isAlive(a)) && count('flawless', key)) changed = true;
+                    // PLAYBOOK's own round listener ran first: the log holds this round's calls and how they went
+                    const R = V30.playbook && V30.playbook.log ? V30.playbook.log(mode.round) : null;
+                    const last = R && R.plays.length ? R.plays[R.plays.length - 1] : null;
+                    const stands = !!last && last.by === 'player' && (R.events.filter((e) => e.type === 'call' || e.type === 'cancel').pop() || {}).type !== 'cancel';
+                    if (stands && (mode.side === 'defend' || R.go) && count('playWin', key)) changed = true;
+                    if (stands && mode.side === 'attack' && R.go && R.go.expected >= 3 && R.go.arrived >= R.go.expected && count('syncWin', key)) changed = true;
+                }
+                if (changed) save();
+                evaluate(false);
+            });
+            V30.on('matchFinish', ({ mode, won, overlay, cm }) => {
+                if (counts(mode) && !(cm && cm.spectator) && won) {
+                    // How far behind the match ever was (the start of a resumed fixture is what the log does not hold)
+                    const log = mode.roundLog || [];
+                    let diff = (mode.us - mode.them) - log.reduce((n, r) => n + (r.won ? 1 : -1), 0), low = diff;
+                    for (const r of log) { diff += r.won ? 1 : -1; low = Math.min(low, diff); }
+                    if (low <= -4 && count('comeback', idOf(mode, cm))) save();
+                }
+                evaluate(false);
+                attachResult(overlay);
+            });
+            V30.on('matchResult', () => evaluate(false));
+            V30.on('career.result', () => evaluate(false));
+            V30.on('career.changed', later);
+            V30.on('career.loaded', () => evaluate(true));
+            V30.on('kill', later);
+
+            // ---- Training -------------------------------------------------------------------------------------------------
+            function trained(kind, runId) {
+                if (runActive() || !runId || !count('drill', runId)) return false;
+                if (kind === 'range') count('range', runId);
+                save();
+                evaluate(false);
+                return true;
+            }
+            CS.training = (info) => !!info && trained(String(info.kind || 'drill'), info.runId);
+            // The aim trainer and the range are counted by the wrappers below, not a second time from an event
+            V30.on('training.result', (info) => { if (info && info.kind !== 'aim' && info.kind !== 'range') CS.training(info); });
+            let runNo = 0;
+            const newRun = (kind) => kind + ':' + Date.now().toString(36) + '-' + (++runNo);
+            const aimFinish = aimTrainer.finish;
+            aimTrainer.finish = function () {
+                const r = aimFinish.apply(this, arguments);
+                recent = [];
+                if (this.score > 0) trained('aim', newRun('aim'));   // standing still is not a drill
+                else evaluate(false);
+                const panel = this.el && this.el.querySelector('.aim-panel'), actions = panel && panel.querySelector('.aim-actions');
+                if (actions && recent.length) actions.insertAdjacentHTML('beforebegin', unlockList(recent, 'UNLOCKED BY THIS RUN'));
+                recent = [];
+                return r;
+            };
+            const rangeDone = tacticalDirector.completeRangeChallenge;
+            tacticalDirector.completeRangeChallenge = function () {
+                const r = rangeDone.apply(this, arguments);
+                trained('range', newRun('range'));
+                return r;
+            };
+            const dmStart = dmMode.start;
+            dmMode.start = function () { recent = []; return dmStart.apply(this, arguments); };
+            const dmFinish = dmMode.finish;
+            dmMode.finish = function () {
+                const r = dmFinish.apply(this, arguments);
+                if (!runActive() && this.overlay && this.overlay.classList.contains('visible')) { evaluate(false); attachResult(this.overlay); }
+                return r;
+            };
+            // Progression saves whenever a stat, level or challenge moves
+            const progressionSave = progression.save;
+            progression.save = function () {
+                const r = progressionSave.apply(this, arguments);
+                if (ready) later();
+                return r;
+            };
+
+            // ---- Worn and owned -------------------------------------------------------------------------------------------
+            const earned = (id) => !!S().earned[id];
+            function owns(type, id) {
+                if (type === 'card' || type === 'spray') return progression.has(type, id);
+                if (type === 'skin') return !!WEAPON_SKIN_THEMES[id] && progression.has('skin', id);
+                if (type === 'finish') return !!WORKSHOP_FINISHES[id] && (!FINISH_LOCKED(id) || sources['finish:' + id].some((a) => earned(a.id)));
+                if (type === 'title' && id.startsWith('hub:')) { const h = human(); return listOf(h, 'titles').includes(id.slice(4)); }
+                const table = type === 'banner' ? BANNERS : type === 'emblem' ? EMBLEMS : type === 'title' ? TITLES : null;
+                return !!table && own(table, id) && (id === DEFAULTS[type] || (sources[type + ':' + id] || []).some((a) => earned(a.id)));
+            }
+            function lockText(type, id) {
+                if (owns(type, id)) return '';
+                const from = sources[type + ':' + id];
+                if (from) { const a = from[0]; return `${a.how} (${progress(a, snapshot())})`; }
+                const level = type === 'skin' ? progression.skinLevel(id) : Object.keys(LEVEL_REWARDS).find((k) => LEVEL_REWARDS[k][0] === type && LEVEL_REWARDS[k][1] === id);
+                return level ? `Reach level ${level}` : 'Locked';
+            }
+            // The title shown: the one chosen here, else the Competitive Hub's active title (choosing there wins again)
+            function titleText() {
+                const s = S(), h = human();
+                if (h && h.activeTitle !== s.hubSeen) {
+                    if (s.hubSeen !== null) s.equipped.title = null;
+                    s.hubSeen = h.activeTitle;
+                    save();
+                }
+                const t = s.equipped.title;
+                if (t && owns('title', t)) return TITLES[t];
+                return (h && h.activeTitle) || TITLES.recruit;
+            }
+            const worn = (type) => { const id = S().equipped[type]; return owns(type, id) ? id : DEFAULTS[type]; };
+            const equipped = () => ({ card: progression.card, banner: worn('banner'), emblem: worn('emblem'), spray: progression.spray, title: titleText() });
+            function equip(type, id) {
+                id = String(id);
+                if (!owns(type, id)) return { ok: false, reason: lockText(type, id) || 'Locked' };
+                if (type === 'card' || type === 'spray' || type === 'skin') progression.equip(type, id);
+                else if (type === 'banner' || type === 'emblem') { S().equipped[type] = id; save(); }
+                else if (type === 'title') {
+                    const s = S(), h = human();
+                    if (id.startsWith('hub:')) {   // a title of the competitive record: the Hub shows it too
+                        h.activeTitle = s.hubSeen = id.slice(4);
+                        s.equipped.title = null;
+                        V26.competitive.saveEcosystem();
+                    } else { s.equipped.title = id; s.hubSeen = h ? h.activeTitle : null; }
+                    save();
+                } else return { ok: false, reason: 'not-wearable' };
+                mainMenu.render();
+                return { ok: true, reason: null };
+            }
+
+            // ---- Pictures ---------------------------------------------------------------------------------------------------
+            const pictures = new Map();   // one data URL per emblem and spray
+            function picture(key, paint) {
+                let url = pictures.get(key);
+                if (url === undefined) {
+                    const c = document.createElement('canvas');
+                    c.width = c.height = 64;
+                    const g = c.getContext('2d');
+                    url = '';
+                    if (g) { paint(g); url = c.toDataURL(); }
+                    pictures.set(key, url);
+                }
+                return url;
+            }
+            const emblemUrl = (id) => picture('e:' + id, (g) => { const e = EMBLEMS[id]; g.strokeStyle = g.fillStyle = e.color; g.lineJoin = 'round'; e.draw(g); });
+            // The spray's own triangles, flat on the canvas
+            const sprayUrl = (id) => picture('s:' + id, (g) => {
+                const geo = progression.sprayGeo(id), p = geo.attributes.position, ix = geo.index;
+                g.fillStyle = '#' + SPRAYS[id].color.toString(16).padStart(6, '0');
+                for (let i = 0; i < ix.count; i += 3) {
+                    path(g, [0, 1, 2].map((k) => [32 + p.getX(ix.getX(i + k)) * 52, 32 - p.getY(ix.getX(i + k)) * 52]), true);
+                    g.fill();
+                }
+            });
+            const img = (url, alt, cls) => `<img class="${cls}" alt="${esc(alt)}" src="${url}">`;
+            const cardBg = (c) => `${c.art ? c.art + ', ' : ''}linear-gradient(120deg, ${c.a} 0%, ${c.a} 45%, ${c.b} 140%)`;
+            function card(size) {
+                const q = equipped(), c = PLAYER_CARDS[q.card] || PLAYER_CARDS.protocol;
+                return `<div class="v30-pc ${size || 'mid'}" data-card="${q.card}" data-banner="${q.banner}" data-emblem="${q.emblem}" style="background:${BANNERS[q.banner].bg}">`
+                    + `<div class="v30-pc-face" style="background:${cardBg(c)};border-color:${c.b}">${img(emblemUrl(q.emblem), EMBLEMS[q.emblem].name + ' emblem', 'v30-pc-emblem')}</div>`
+                    + `<div class="v30-pc-text"><b class="v30-pc-title">${esc(q.title)}</b><span class="v30-pc-name">${c.icon} ${c.name}</span><small>LEVEL ${progression.level}</small></div></div>`;
+            }
+
+            // ---- The result screens -------------------------------------------------------------------------------------------
+            function unlockList(ids, head) {
+                return `<div class="v30-cos-new"><h4>${esc(head)}</h4><ul>${ids.slice(-6).map((id) => `<li><b>${esc(byId[id].name)}</b> ${esc(rewardText(byId[id]))}</li>`).join('')}</ul>`
+                    + (ids.length > 6 ? `<small>and ${ids.length - 6} more in your collection</small>` : '') + '</div>';
+            }
+            function attachResult(overlay) {
+                const result = overlay && overlay.querySelector('.match-result-card');
+                if (!result || runActive()) return;
+                const old = result.querySelector('.v30-cos-result');
+                if (old) old.remove();
+                // High on the screen: under the round strip (the career report sits above it), else under the score
+                const at = result.querySelector(':scope > .match-rounds') || result.querySelector(':scope > .v30-cr-result') || result.querySelector(':scope > .match-result-score');
+                const html = `<div class="v30-cos-result">${card('mid')}${recent.length ? unlockList(recent, 'UNLOCKED THIS MATCH') : ''}</div>`;
+                if (at) at.insertAdjacentHTML('afterend', html); else result.insertAdjacentHTML('beforeend', html);
+                recent = [];
+            }
+
+            // ---- The collection view --------------------------------------------------------------------------------------------
+            const TABS = [['achievements', 'ACHIEVEMENTS'], ['cards', 'CARDS & BANNERS'], ['titles', 'EMBLEMS & TITLES'], ['sprays', 'SPRAYS & WEAPONS'], ['history', 'TROPHY CASE']];
+            const ui = { tab: 'achievements', from: 'career', msg: '', seen: [] };
+            const box = () => V30.viewContainer('collection');
+            const scroller = () => mainMenu.el.querySelector('.mm-side');
+            const earnedCount = () => LIST.filter((a) => earned(a.id)).length;
+            function item(type, id, label, sw, on) {
+                const have = owns(type, id), why = have ? '' : lockText(type, id);
+                return `<button class="v30-cos-item${have ? '' : ' locked'}${on ? ' on' : ''}" data-cos="eq:${type}:${esc(id)}" data-k="eq:${type}:${esc(id)}" aria-pressed="${!!on}"${have ? '' : ' aria-disabled="true"'}>`
+                    + `${sw}<b>${esc(label)}</b><small>${on ? 'EQUIPPED' : have ? 'EQUIP' : '&#128274; ' + esc(why)}</small></button>`;
+            }
+            const grid = (cls, items) => `<div class="v30-cos-grid ${cls}">${items.join('')}</div>`;
+            const head = (t, note) => `<h4>${esc(t)}${note ? ` <small>${esc(note)}</small>` : ''}</h4>`;
+            const swatch = (bg) => `<i class="v30-cos-sw" style="background:${bg}"></i>`;
+            const PAGES = {
+                achievements() {
+                    const x = snapshot(), s = S();
+                    return CATS.map(([cat, name]) => {
+                        const list = LIST.filter((a) => a.cat === cat);
+                        return head(name, `${list.filter((a) => s.earned[a.id]).length} of ${list.length}`) + grid('ach', list.map((a) => {
+                            const done = !!s.earned[a.id], v = done ? a.goal : Math.min(a.goal, valueOf(a, x));
+                            const tag = ui.seen.includes(a.id) ? '<em>NEW</em>' : done ? '<i>&#10003;</i>' : `<i>${v}${a.unit} / ${a.goal}${a.unit}</i>`;
+                            return `<button class="v30-cos-ach${done ? ' done' : ''}" data-cos="ach:${a.id}" data-k="ach:${a.id}" data-done="${done}">`
+                                + `<span class="top"><b>${esc(a.name)}</b>${tag}</span><span class="how">${esc(a.how)}</span>`
+                                + `<span class="bar"><i style="width:${Math.round(v / a.goal * 100)}%"></i></span><span class="reward">${done ? 'UNLOCKED' : 'UNLOCKS'}: ${esc(rewardText(a))}</span></button>`;
+                        }));
+                    }).join('');
+                },
+                cards() {
+                    const q = equipped();
+                    return head('PLAYER CARDS', 'the face of your card') + grid('wide', Object.keys(PLAYER_CARDS).map((id) => item('card', id, PLAYER_CARDS[id].name, swatch(cardBg(PLAYER_CARDS[id])), q.card === id)))
+                        + head('BANNERS', 'behind your card') + grid('wide', Object.keys(BANNERS).map((id) => item('banner', id, BANNERS[id].name, swatch(BANNERS[id].bg), q.banner === id)));
+                },
+                titles() {
+                    const q = equipped(), s = S(), h = human(), chosen = s.equipped.title && owns('title', s.equipped.title) ? s.equipped.title : null;
+                    const hub = h ? listOf(h, 'titles').map((t) => item('title', 'hub:' + t, t, '<i class="v30-cos-sw hub">HUB</i>', !chosen && h.activeTitle === t)) : [];
+                    return head('EMBLEMS') + grid('tiles', Object.keys(EMBLEMS).map((id) => item('emblem', id, EMBLEMS[id].name, img(emblemUrl(id), '', 'v30-cos-pic'), q.emblem === id)))
+                        + head('TITLES') + grid('', Object.keys(TITLES).map((id) => item('title', id, TITLES[id], '', chosen === id || (!chosen && !h && id === DEFAULTS.title))))
+                        + (hub.length ? head('COMPETITIVE TITLES', 'season ranks and tournaments from the Competitive Hub') + grid('', hub) : '');
+                },
+                sprays() {
+                    const skin = game.userSettings.weaponSkin || 'standard';
+                    const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+                    const finishes = Object.keys(WORKSHOP_FINISHES).filter(FINISH_LOCKED).map((id) => {
+                        const have = owns('finish', id);
+                        return `<button class="v30-cos-item${have ? '' : ' locked'}" data-cos="workshop" data-k="finish:${id}">${swatch('linear-gradient(135deg, #64748b, #f1f5f9 45%, #334155)')}<b>${WORKSHOP_FINISHES[id].label} FINISH</b>`
+                            + `<small>${have ? 'USE IN THE WORKSHOP' : '&#128274; ' + esc(lockText('finish', id))}</small></button>`;
+                    });
+                    return head('SPRAYS', '[N] sprays the equipped one') + grid('tiles', Object.keys(SPRAYS).map((id) => item('spray', id, SPRAYS[id].name, img(sprayUrl(id), '', 'v30-cos-pic'), progression.spray === id)))
+                        + head('GUN SKINS') + grid('', Object.keys(WEAPON_SKIN_THEMES).map((id) => { const t = WEAPON_SKIN_THEMES[id]; return item('skin', id, t.label.split(' // ')[0], swatch(`linear-gradient(90deg, ${hex(t.body)} 50%, ${hex(t.accent)} 50%)`), skin === id); }))
+                        + head('WEAPON WORKSHOP', 'your own designs, and the finishes achievements unlock') + grid('', finishes.concat(`<button class="v30-cos-item" data-cos="workshop" data-k="workshop"><b>OPEN THE WORKSHOP</b><small>Design a gun skin</small></button>`));
+                },
+                history() {
+                    const h = human(), C = V30.career && V30.career.active ? V30.career.active() : null;
+                    const rows = (list, empty) => (list.length ? `<ul class="v30-cos-list">${list.join('')}</ul>` : `<p class="dim">${esc(empty)}</p>`);
+                    const cups = (C ? C.trophies.slice().reverse().map((t) => `<li class="cup"><b>${t.kind === 'intl' ? 'ASCENSION CUP' : 'REGIONAL TITLE'}</b> ${esc(t.team)} <small>career, season ${t.s | 0}</small></li>`) : [])
+                        .concat(listOf(h, 'trophies').map((t) => `<li class="cup"><b>${esc(t.name)}</b> <small>Competitive Hub tournament</small></li>`));
+                    const badges = listOf(h, 'seasonBadges').map((b) => `<li><b style="color:${/^#[0-9a-f]{3,8}$/i.test(b.color) ? b.color : '#e2e8f0'}">${esc(b.icon)} ${esc(b.rank)}</b> <small>${esc(b.seasonName || 'season ' + (b.seasonId | 0))}</small></li>`);
+                    const seasons = C ? C.seasons.slice().reverse().map((x) => `<li><b>${esc(x.team || 'No team')}</b> season ${x.s | 0}: ${x.w | 0}W ${x.l | 0}L${x.champion ? ' · champions' : ''}${x.intl ? ' · cup winners' : ''}</li>`) : [];
+                    const miles = C ? C.milestones.slice(-8).reverse().map((m) => `<li><small>S${m.s | 0} W${m.w | 0}</small> ${esc(m.t)}</li>`) : [];
+                    const earnedRows = LIST.filter((a) => earned(a.id)).sort((a, b) => S().earned[b.id].at - S().earned[a.id].at).slice(0, 10)
+                        .map((a) => `<li><b>${esc(a.name)}</b> <small>${esc(new Date(S().earned[a.id].at).toLocaleDateString())}${S().earned[a.id].via === 'history' ? ', from your record' : ''}</small></li>`);
+                    return head('TROPHIES') + rows(cups, 'No trophies yet: regional titles, the Ascension Cup and Hub tournaments are kept here.')
+                        + (badges.length ? head('SEASON BADGES') + rows(badges, '') : '')
+                        + head('TEAM HISTORY', C ? C.profile.name : '') + rows(seasons, C ? 'Your first season is still being played.' : 'No career loaded. Your seasons and teams appear here.')
+                        + (miles.length ? head('MILESTONES') + rows(miles, '') : '')
+                        + head('LATEST ACHIEVEMENTS') + rows(earnedRows, 'None yet.');
+                }
+            };
+            function focusedKey() {
+                const pad = gamepadController.active && gamepadController.navFocus;
+                const f = pad && box().contains(pad) ? pad : document.activeElement;
+                return f && box() && box().contains(f) && f.dataset ? f.dataset.k || null : null;
+            }
+            function focusOn(el) {
+                if (!el) return;
+                el.focus({ preventScroll: true });
+                el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                gamepadController.clearNavFocus();
+                if (gamepadController.active) gamepadController.setNavFocus(el);
+            }
+            // The page is rebuilt: the focus and the scroll stay where they were
+            function draw(o) {
+                const root = box(); if (!root) return;
+                const x = o || {}, key = 'focus' in x ? x.focus : focusedKey(), top = scroller().scrollTop;
+                root.innerHTML = `<div class="v30-cos"><div class="v30-cos-head">${card('large')}<div class="v30-cos-sum"><h3>COLLECTION</h3>`
+                    + `<p><b>${earnedCount()}</b> of ${LIST.length} achievements</p><p class="dim">Cosmetic only: nothing here changes how you play.</p><p class="msg" aria-live="polite">${esc(ui.msg)}</p></div></div>`
+                    + `<div class="v30-cos-tabs">${TABS.map(([id, label]) => `<button class="v30-cos-tab" data-cos="tab:${id}" data-k="tab:${id}" aria-pressed="${ui.tab === id}">${label}</button>`).join('')}</div>`
+                    + `<div class="v30-cos-body" data-tab-body="${ui.tab}">${PAGES[ui.tab]()}</div></div>`;
+                scroller().scrollTop = x.top ? 0 : top;
+                const wanted = key && root.querySelector(`[data-k="${CSS.escape(key)}"]`);
+                if (key) focusOn(wanted || root.querySelector('.v30-cos-tab[aria-pressed="true"]'));
+            }
+            function open(tab) {
+                ui.tab = tab; ui.msg = '';
+                draw({ focus: `tab:${tab}`, top: true });
+            }
+            function act(b) {
+                const [what, type, ...rest] = String(b.dataset.cos || '').split(':');
+                if (what === 'tab') { open(type); return; }
+                if (what === 'workshop') { skinWorkshop.open(); mainMenu.setView('workshop'); gamepadController.clearNavFocus(); return; }
+                if (what === 'ach') {
+                    const a = byId[type];
+                    if (!earned(a.id)) ui.msg = `${a.name}: ${a.how} (${progress(a, snapshot())}).`;
+                    else {
+                        const [t, id] = a.give[0];
+                        ui.msg = t === 'finish' ? `${itemName(t, id)} finish: choose it in the Workshop.` : (equip(t, id).ok ? `Equipped the ${itemName(t, id)} ${TYPE_NAME[t].toLowerCase()}.` : '');
+                    }
+                } else if (what === 'eq') {
+                    const id = [...rest].join(':'), r = equip(type, id);
+                    if (r.ok) ui.msg = `Equipped ${id.startsWith('hub:') ? id.slice(4) : itemName(type, id)}.`;
+                    else { ui.msg = `Locked: ${r.reason}.`; if (soundFX.buyDeny) soundFX.buyDeny(); }
+                }
+                draw({ focus: b.dataset.k });
+            }
+            function cycleTab(d) {
+                const i = TABS.findIndex((t) => t[0] === ui.tab);
+                open(TABS[(i + d + TABS.length) % TABS.length][0]);
+            }
+            // The nearest control in a direction (the controller's own rule, so both move alike)
+            function neighbour(items, from, dx, dy) {
+                const a = from.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+                let best = null, score = Infinity;
+                for (const el of items) {
+                    if (el === from) continue;
+                    const b = el.getBoundingClientRect(), vx = b.left + b.width / 2 - ax, vy = b.top + b.height / 2 - ay;
+                    const along = vx * dx + vy * dy;
+                    if (along <= 4) continue;
+                    const s = along + Math.abs(vx * dy - vy * dx) * 2.5;
+                    if (s < score) { score = s; best = el; }
+                }
+                return best;
+            }
+            function onKey(e) {
+                const code = e.code, f = document.activeElement, view = box().parentElement;
+                const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[code];
+                if (dir) {
+                    e.preventDefault();
+                    const items = gamepadController.focusables(view);
+                    const to = items.includes(f) ? neighbour(items, f, dir[0], dir[1]) : items[0];
+                    if (to) { gamepadController.clearNavFocus(); to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+                    else scroller().scrollTop += dir[1] * 120;
+                    return true;
+                }
+                if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') {
+                    e.preventDefault();
+                    if (!e.repeat && f && f.tagName === 'BUTTON' && view.contains(f)) f.click();
+                    return true;
+                }
+                if (code === 'Escape') { e.preventDefault(); if (!e.repeat) mainMenu.back(); return true; }
+                if (code === 'KeyQ' || code === 'BracketLeft' || code === 'KeyE' || code === 'BracketRight') {
+                    e.preventDefault();
+                    if (!e.repeat) cycleTab(code === 'KeyQ' || code === 'BracketLeft' ? -1 : 1);
+                    return true;
+                }
+                // Keys other screens listen for on the window do nothing behind the collection
+                if (code === 'KeyK' || code === 'KeyN' || code === 'KeyT' || code === 'F6') { e.stopPropagation(); return true; }
+                return false;
+            }
+            V30.addView({
+                id: 'collection', label: 'COLLECTION', wide: true,
+                value: () => { const n = S().fresh.length; return `${earnedCount()}/${LIST.length}${n ? ` • ${n} NEW` : ''}`; },
+                render: () => {
+                    ui.from = mainMenu.view === 'collection' ? ui.from : mainMenu.view;
+                    ui.msg = ''; ui.tab = 'achievements';
+                    ui.seen = S().fresh.slice();   // marked NEW for this visit
+                    if (S().fresh.length) { S().fresh = []; save(); }
+                    draw({ focus: null, top: true });
+                    // Once the menu has shown the view (it focuses BACK, at the foot of the page): start at the top, on the tabs
+                    queueMicrotask(() => { if (mainMenu.view === 'collection') { focusOn(box().querySelector('.v30-cos-tab[aria-pressed="true"]')); scroller().scrollTop = 0; } });
+                },
+                // Back to wherever it was opened from
+                back: () => {
+                    if (ui.from === 'hq') { V30.openView('hq'); return true; }
+                    if (ui.from === 'career') { progression.renderCareer(); mainMenu.setView('career'); return true; }
+                    return false;
+                },
+                onClick: (b) => { if (!b.dataset.cos) return false; act(b); return true; },
+                onKey
+            });
+
+            // ---- The menu, the headquarters and the pad -------------------------------------------------------------------------
+            V30.on('menu.init', ({ menu }) => {
+                // The collection is part of the profile: its button sits there, not in the main list
+                const b = menu.el.querySelector('.mm-view[data-view="main"] [data-act="collection"]');
+                const profile = menu.el.querySelector('.mm-view[data-view="career"]');
+                if (b && profile) profile.insertBefore(b, profile.firstChild);
+                // The headquarters header carries your card (it is redrawn whole, so the card is put back each time)
+                const hq = V30.viewContainer('hq');
+                if (hq && window.MutationObserver) new MutationObserver(() => {
+                    const meta = hq.querySelector('.hq-head .hq-meta');
+                    if (meta && !hq.querySelector('.v30-cos-hqcard')) meta.insertAdjacentHTML('beforebegin', `<div class="v30-cos-hqcard">${card('small')}</div>`);
+                }).observe(hq, { childList: true });
+            });
+            V30.on('menu.render', ({ menu }) => {
+                menu.el.classList.toggle('v30cos', menu.view === 'collection');
+                const tag = document.getElementById('mm-card');
+                if (tag) {
+                    const q = equipped();
+                    tag.insertAdjacentHTML('beforeend', `<div class="v30-cos-tag" data-banner="${q.banner}" data-emblem="${q.emblem}" style="background:${BANNERS[q.banner].bg}">${img(emblemUrl(q.emblem), EMBLEMS[q.emblem].name + ' emblem', 'v30-pc-emblem')}<span>${esc(q.title)}</span></div>`);
+                }
+            });
+            V30.on('pad.navigate', ({ pressed }) => {
+                if (!mainMenu.open || mainMenu.view !== 'collection' || game.settingsOpen || game.agentPickerOpen) return false;
+                if (pressed(GP.LB)) { cycleTab(-1); return true; }
+                if (pressed(GP.RB)) { cycleTab(1); return true; }
+                // One highlight: keyboard focus follows the controller's
+                const nf = gamepadController.navFocus;
+                if (nf && box().contains(nf) && document.activeElement !== nf) nf.focus({ preventScroll: true });
+                return false;
+            });
+
+            // ---- Start-up -----------------------------------------------------------------------------------------------------
+            // What the records already show is recognised quietly, with one note; rewards of past grants are put back if the
+            // profile lost them
+            function recognise() {
+                const got = evaluate(true);
+                if (got.length) toast('COLLECTION', `${got.length} ACHIEVEMENT${got.length === 1 ? '' : 'S'}`, 'Recognised from your record: see Profile, Collection');
+            }
+            V30.on('boot', () => {
+                ready = true;
+                giveRewards(Object.keys(S().earned));
+                recognise();
+            });
+            V30.on('v26Ready', recognise);
+
+            Object.assign(CS, {
+                list: () => {
+                    const x = snapshot(), s = S();
+                    return LIST.map((a) => ({ id: a.id, cat: a.cat, name: a.name, how: a.how, goal: a.goal, done: !!s.earned[a.id], at: s.earned[a.id] ? s.earned[a.id].at : 0,
+                        value: s.earned[a.id] ? a.goal : Math.min(a.goal, valueOf(a, x)), rewards: rewardsOf(a) }));
+                },
+                owns, lockText, equip, equipped, card,
+                evaluate: () => evaluate(false)
+            });
+        })();
         // ===== END V3.0 BLOCK COSMETICS =====
 
 

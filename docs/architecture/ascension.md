@@ -201,6 +201,22 @@ BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squa
 | `V30.debrief.open/close/isOpen/record/memory/coaching/order/moments/retryDef` | DEBRIEF | review after a match, practice from it |
 | `V30.training.drills/start/scenarioFor/seed/trend/analyse/plan/session/data` | TRAINING | starting a drill from a debrief or headquarters |
 
-Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`, `training.run`, `training.session`.
 
 Training history is `valorant_v30_training` in `localStorage` (at most 300 runs, 60 a drill, and 120 called rounds; held in memory only while saving is off, removed by wipe). `V30.training.start(id, { seed, leave })` refuses with `match-in-progress` unless `leave` is set, so ask the player first. The aim trainer emits `aim.picker`, `aim.begin`, `aim.finish`, `aim.stop` and reads its picker seed through the `aim.seed` filter (0 or unanswered: a new layout every run, the default until a seed is chosen on the picker; recorded as seed 0). MODES emits `modes.hold` just before it keeps the player's guns and loadout, so a module that lent the player a gun takes it back first. In a playbook round log, a utility entry a teammate took over has `covered: true` beside the teammate's own `code: 'cover'` entry: count one of them.
+| `V30.cosmetics.list/owns/lockText/equip/equipped/card/evaluate/training` | COSMETICS | achievements, rewards, the player card on any screen |
+
+Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`, `cosmetics.unlock` `{ id, name, rewards }`.
+
+## Achievements and cosmetics (COSMETICS)
+
+- Cosmetic only. Cards and sprays are `PLAYER_CARDS` and `SPRAYS` (earned ones also join `progression.unlocked`, which
+  older builds keep); banners, emblems and titles are the block's own; `anodised` and `pearl` are workshop finishes.
+- Saved apart, under `localStorage['valorant_v30_cosmetics']` (`{ v: 1, earned, counters, applied, fresh, equipped,
+  hubSeen }`), with the settings' consent and wiped with them.
+- Most achievements read existing records (profile stats, the competitive record, the loaded career, aim bests), so
+  nothing is counted twice and an older profile is recognised. What no record keeps (play calls, full-squad rounds,
+  aces, comebacks, drills) is counted under an event id: career fixture and round, V26 match and round, or a run id.
+- A training module reports a finished drill with `V30.emit('training.result', { runId, kind })` (or
+  `V30.cosmetics.training`), once per run; the aim trainer (when something was hit) and the range challenge are counted
+  already, so an event of kind `aim` or `range` is ignored. Nothing is counted during a custom run.
+
