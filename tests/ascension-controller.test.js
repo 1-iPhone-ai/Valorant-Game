@@ -834,3 +834,36 @@ test('N sprays without putting the combat report over a live match; K opens it',
     assert.deepEqual(await report(), [false, null]);
     assert.deepEqual(errors, []);
 });
+
+test('The pad settings page follows a factory reset; the right stick scrolls a headquarters page once', { timeout: 600000 }, async () => {
+    const t = await open(DUALSENSE, { menu: true });
+    const { page, evaluate, frames, tap, choose, errors } = t;
+    await evaluate(() => { V30.pad.bind('jump', 1, 'swap'); settingsManager.toggleSettings(true); document.querySelector('.settings-tab-btn[data-tab="controls"]').click(); });
+    await frames(3);
+    const shown = () => evaluate(() => [document.querySelector('#v30-pad [data-v30k="bind-jump"]').textContent, gamepadController.map.jump]);
+    await tap(BTN.L3);
+    assert.equal((await shown())[1], 1);
+    await evaluate(() => document.getElementById('settings-reset-btn').click());
+    await frames(3);
+    assert.deepEqual(await shown(), [await evaluate(() => gamepadController.glyphFor('jump')), 0], 'the page shows the restored button');
+    await evaluate(() => settingsManager.toggleSettings(false));
+    await frames(2);
+    await choose('[data-act="hq"]');
+    await frames(3);
+    assert.equal(await evaluate(() => mainMenu.view), 'hq');
+    await page.setViewportSize({ width: 960, height: 230 });   // short enough for the page to need scrolling
+    await frames(3);
+    // Two poll steps 16 ms apart with the stick pushed down: one scroller at 900 px a second, about 14 px
+    const moved = await evaluate(() => {
+        const gp = gamepadController, side = document.querySelector('#main-menu .mm-side');
+        gp.clearNavFocus();
+        side.scrollTop = 0;
+        const step = (now) => gp.navigate(__pad, new Array(24).fill(false), () => false, null, now, { x: 0, y: 1, mag: 1 });
+        const room = side.scrollHeight - side.clientHeight;
+        step(1000); step(1016);
+        return { room, by: side.scrollTop };
+    });
+    assert.ok(moved.room > 60, `the page scrolls (${moved.room})`);
+    assert.ok(moved.by > 0 && moved.by <= 20, `scrolled once, not twice: ${moved.by}`);
+    assert.deepEqual(errors, []);
+});

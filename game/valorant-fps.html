@@ -101816,23 +101816,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { const c = o.querySelector('.match-result-card'); if (c) c.scrollTop += e.code === 'ArrowDown' ? 80 : -80; return true; }
                 return false;
             });
-            V30.on('pad.navigate', ({ pressed, right }) => {
+            V30.on('pad.navigate', ({ pressed }) => {
                 if (game.settingsOpen || game.agentPickerOpen || game.buyMenuOpen) return false;
                 if (!mainMenu.open) {
                     const o = resultScreen();
                     if (!o) return false;
                     if (pressed(GP.MENU)) { mainMenu.show('pause'); return true; }
-                    const c = o.querySelector('.match-result-card');
-                    if (right && c) c.scrollTop += right.y * 24;
-                    return false;
+                    return false;   // the right stick scrolls through the pad's own menu scroll
                 }
                 if (mainMenu.view !== 'hq') return false;
                 if (pressed(GP.LB)) { cycleTab(-1); return true; }
                 if (pressed(GP.RB)) { cycleTab(1); return true; }
-                // One highlight: keyboard focus follows the controller's, and the right stick scrolls long pages
+                // One highlight: keyboard focus follows the controller's (the pad's menu scroll moves long pages)
                 const nf = gamepadController.navFocus;
                 if (inHq(nf) && document.activeElement !== nf) nf.focus({ preventScroll: true });
-                if (right && Math.abs(right.y) > 0.2) scroller().scrollTop += right.y * 24;
                 return false;
             });
         })();
@@ -104214,6 +104211,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 watchPrompts(now);
             });
             V30.on('pad.connect', () => { apply(); redraw(); });
+            // Loaded again or reset to factory: the page shows the values now in force
+            V30.on('settingsLoaded', () => { capture = null; pending = null; note = ''; redraw(); });
             V30.on('pad.disconnect', () => { missing = []; capture = null; if (calib) cancelCalibration('The controller disconnected'); redraw(); });
 
             // ---- Screens the pad could not reach: results, range card, aim trainer, competitive windows -------------
