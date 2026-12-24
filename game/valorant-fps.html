@@ -74921,6 +74921,7 @@
                 for (const t of this.targets) {
                     t.alive = false; t.mesh.visible = false;
                     t.cell = -1; t.popT = -1;   // V3.0: nothing of the last run shapes this one
+                    t.mesh.material.emissiveIntensity = 0.8;   // (the recoil and tracking drills change it)
                     t.mesh.material.color.setHex(AIM_DRILLS[drill].color).convertSRGBToLinear();
                     t.mesh.material.emissive.copy(t.mesh.material.color);
                 }
@@ -106464,21 +106465,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const pop = (at, t) => { at.hits++; t.alive = false; t.popT = 0; };
             const rows = (id, m) => DRILLS[id].metrics.filter((x) => x.k !== 'score').map((x) => [x.name.toUpperCase(), finite(m && m[x.k]) ? m[x.k] + x.unit : '—']);
 
+            // A bullet this soon after a target left (hit, or too slow) is the rest of that shot, not an early one
+            const LATE_MS = 250;
             const REACTION = {
-                start(at) { at.run = { done: 0, times: [], timeouts: 0, early: 0, nextAt: at.t + 1 + R(at) * 2 }; },
-                next(at) { at.run.done++; at.run.nextAt = at.t + 1 + R(at) * 2; },
+                start(at) { at.run = { done: 0, times: [], timeouts: 0, early: 0, goneAt: 0, nextAt: at.t + 1 + R(at) * 2 }; },
+                next(at, now) { at.run.done++; at.run.goneAt = now; at.run.nextAt = at.t + 1 + R(at) * 2; },
                 tick(at, dt, now) {
                     const r = at.run, t = at.targets[0], o = at.origin;
                     if (!r) return false;
                     if (t.alive) {
-                        if (now - t.bornAt >= 2000) { r.timeouts++; r.times.push(2000); hide(t); this.next(at); }
+                        if (now - t.bornAt >= 2000) { r.timeouts++; r.times.push(2000); hide(t); this.next(at, now); }
                     } else if (r.done < TRIALS && t.popT < 0 && at.t >= r.nextAt) at.put(t, o.x + (R(at) - 0.5) * 6, 1.4 + R(at), o.z - 9, now);
                     return r.done >= TRIALS && t.popT < 0;
                 },
                 shot(at, ray, now) {
                     const r = at.run, t = at.targets[0];
                     if (!r) return;
-                    if (!t.alive) { if (r.done < TRIALS) { r.early++; at.score = Math.max(0, at.score - 100); if (soundFX.buyDeny) soundFX.buyDeny(); } return; }
+                    if (!t.alive) { if (r.done < TRIALS && now - r.goneAt >= LATE_MS) { r.early++; at.score = Math.max(0, at.score - 100); if (soundFX.buyDeny) soundFX.buyDeny(); } return; }
                     if (!rayHitsSphere(ray, t.mesh.position, t.mesh.scale.x, 80)) { at.misses++; return; }
                     const ms = Math.round(now - t.bornAt);
                     r.times.push(ms);
@@ -106486,7 +106489,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     at.score += Math.max(0, Math.round((1000 - ms) / 2));
                     pop(at, t);
                     if (soundFX.hitTick) soundFX.hitTick(false);
-                    this.next(at);
+                    this.next(at, now);
                 },
                 metrics(at) { const r = at.run; return r.times.length && (at.hits || at.misses || r.early) ? { median: Math.round(median(r.times)), timeouts: r.timeouts, early: r.early, score: at.score } : null; },
                 accuracy(at) { return share(at.hits, at.hits + at.misses); },

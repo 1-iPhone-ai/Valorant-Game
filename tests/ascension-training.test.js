@@ -226,7 +226,7 @@ test('Training: each aim drill runs to a score from the screen, a seed lays it o
         for (let i = 0; i < 12; i++) {
             await evaluate(() => { aimTrainer.run.nextAt = aimTrainer.t; });
             await until(g, () => aimTrainer.targets[0].alive);
-            await evaluate(() => { __aimAt(aimTrainer.targets[0].mesh.position); __fire(); });
+            await evaluate(() => { __aimAt(aimTrainer.targets[0].mesh.position); __fire(); __fire(); });   // a click held for a second bullet
         }
         await until(g, () => aimTrainer.state === 'done');
         return evaluate(() => aimTrainer.layout.slice());
@@ -267,6 +267,7 @@ test('Training: each aim drill runs to a score from the screen, a seed lays it o
 
     // Stop & shoot: standing does not count, a shot on the move does not count, a stopped shot after moving does
     await startCard(g, 'movement');
+    assert.deepEqual(await evaluate(() => aimTrainer.targets.map((t) => t.mesh.material.emissiveIntensity)), [0.8, 0.8, 0.8], 'the last drill left no glow');
     const place = await evaluate(() => aimTrainer.layout[0]);
     assert.deepEqual(await evaluate(() => { __aimAt(aimTrainer.targets[0].mesh.position); __fire(); return [aimTrainer.run.clean, aimTrainer.targets[0].alive]; }), [0, true]);
     await evaluate(() => { const cc = characterController; cc.position.x += 2; cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0); });
