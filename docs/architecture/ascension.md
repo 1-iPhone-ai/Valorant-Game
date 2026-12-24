@@ -86,6 +86,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `dm.check`, `dm.board`, `dm.finish` | Gun Game's win check, scoreboard and time-up |
 | `ability.cast` | an ability is refused (abilities off) |
 | `menu.leaveMatch` | the menu is about to leave a match; MODES asks first for ranked and career matches |
+| `menu.pauseOnUnlock` | the mouse was released by a result card, so no pause menu |
 
 `V25.ai.v30` gives the squad helpers: `setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys, callout, agentProfile, actorSkill, liveMs, sideOf, command, cast, state()`.
 

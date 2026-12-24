@@ -4212,6 +4212,10 @@
 
 
         /* ===== V3.0 CSS MODES ===== */
+        /* The mode list is long now: it scrolls inside the menu instead of running off the screen */
+        .main-menu .mm-view[data-view="modes"] { max-height: calc(94vh - 170px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
+        .main-menu .mm-view[data-view="modes"] > .mm-btn { flex: none; }
+        .main-menu .mm-view[data-view="modes"] > .mm-back { position: sticky; bottom: 0; background: rgba(15, 23, 42, 0.97); }
         .v30-md-tag { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); display: none; gap: 8px; align-items: center; white-space: nowrap; pointer-events: none; padding: 3px 10px; font: 700 11px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0.08em; color: #e8edf6; background: rgba(10, 14, 24, 0.78); border: 1px solid rgba(255, 209, 102, 0.55); border-radius: 3px; }
         .v30-md-tag.visible { display: flex; }
         .v30-md-tag b { color: #ffd166; }
@@ -4253,13 +4257,15 @@
         .md-row { display: flex; align-items: center; gap: 4px; }
         .md-row span { flex: 1; font-size: 10.5px; letter-spacing: 0.16em; color: #8b99b2; }
         .md-row b { min-width: 92px; text-align: center; }
-        .md-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px; margin-bottom: 4px; background: rgba(15, 23, 42, 0.75); border-left: 3px solid #38f6ff; border-radius: 3px; }
+        .md-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; padding: 5px 6px; margin-bottom: 4px; background: rgba(15, 23, 42, 0.75); border-left: 3px solid #38f6ff; border-radius: 3px; }
         .md-unit.enemies { border-left-color: #ff4655; }
-        .md-unit > i { font-style: normal; font-weight: 800; font-size: 11px; min-width: 56px; }
+        .md-unit > i { font-style: normal; font-weight: 800; font-size: 11px; min-width: 48px; }
         .md-pick { display: inline-flex; align-items: center; gap: 2px; }
-        .md-pick b { min-width: 58px; text-align: center; font-size: 12px; }
+        .md-pick b { min-width: 46px; text-align: center; font-size: 12px; }
+        .md-unit .md-btn { padding-left: 7px; padding-right: 7px; }
+        .md-unit .md-btn.md-step { min-width: 20px; padding: 2px 4px; }
         .md-right { align-self: start; position: sticky; top: 0; }
-        .md-map { display: block; width: 100%; max-height: 56vh; aspect-ratio: 1; object-fit: contain; margin: 0 auto; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 4px; cursor: crosshair; }
+        .md-map { display: block; width: min(100%, 56vh); height: auto; aspect-ratio: 1; margin: 0 auto; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 4px; cursor: crosshair; box-sizing: content-box; }
         .md-hint { margin: 6px 0; font-size: 11.5px; color: #aab6cb; }
         .md-errors li { color: #ffb4bb; padding-left: 8px; border-left: 3px solid #ff4655; margin-bottom: 3px; }
         .md-ok { color: #00e5a3; }
@@ -4268,7 +4274,7 @@
         .md-code input { flex: 1; }
         .md-confirm { max-width: 560px; margin: 8vh auto 0; padding: 20px 24px; background: rgba(15, 23, 42, 0.96); border: 2px solid #ff4655; border-radius: 6px; }
         .md-confirm p { margin: 10px 0 6px; }
-        @media (max-width: 900px) { .md-cols { grid-template-columns: 1fr; } .md-right { position: static; } .md-map { max-height: 80vw; width: auto; height: auto; max-width: 100%; } }
+        @media (max-width: 900px) { .md-cols { grid-template-columns: 1fr; } .md-right { position: static; } .md-map { width: min(100%, 80vw); } }
         /* ===== END V3.0 CSS MODES ===== */
 
 
@@ -75086,6 +75092,7 @@
                 if (aimTrainer.active && (aimTrainer.state === 'pick' || aimTrainer.state === 'done')) return;
                 if (typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.careerModalOpen) return;
                 if (matchMode.phase === 'over' || replayDirector.clip) return;
+                if (V30.claim && V30.claim('menu.pauseOnUnlock')) return;   // V3.0 MODES: its result card lets go of the mouse on purpose
                 this.show('pause');
             },
 
@@ -103719,7 +103726,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     for (let j = i + 1; j < placed.length; j++) {
                         const a = placed[i], b = placed[j], d = Math.hypot(a.s.x - b.s.x, a.s.z - b.s.z);
                         if (d < 0.8) fail(`${a.n} and ${b.n} start on the same spot`);
-                        else if (a.t !== b.t && d < 4) fail(`${b.n} starts within 4 m of ${a.n}`);
+                        else if (a.t !== b.t && d < 4) fail(`${b.n} starts within 4 m of ${a.n === 'You' ? 'you' : a.n}`);
                     }
                 }
                 if (errors.length) return out();
@@ -103744,14 +103751,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         if (n >= 0 && !seen[n] && !navGrid.blocked[n]) { seen[n] = 1; queue.push(n); }
                     }
                 }
-                const check = (u, name) => {
+                const check = (u, whose) => {
                     if (u.spawn === 'default') return;
                     const c = navGrid._cell(u.spawn.x, u.spawn.z);
-                    if (navGrid.blocked[c]) errors.push(`${name} is inside a wall or a prop`);
-                    else if (!seen[c]) errors.push(`${name} is somewhere nobody can walk to`);
+                    if (navGrid.blocked[c]) errors.push(`${whose} spawn is inside a wall or a prop`);
+                    else if (!seen[c]) errors.push(`${whose} spawn is somewhere nobody can walk to`);
                 };
-                def.team.forEach((u, i) => check(u, i ? `Teammate ${i}` : 'You'));
-                def.enemies.forEach((u, i) => check(u, `Enemy ${i + 1}`));
+                def.team.forEach((u, i) => check(u, i ? `Teammate ${i}'s` : 'Your'));
+                def.enemies.forEach((u, i) => check(u, `Enemy ${i + 1}'s`));
                 return errors;
             }
 
@@ -104093,8 +104100,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const bots = [S.blue.filter((a) => a.kind === 'ally'), S.red];
                 [def.team.slice(1), def.enemies].forEach((list, t) => list.forEach((u, i) => {
                     const a = bots[t][i], p = t ? spots.enemies[i] : spots.team[i + 1];
-                    if (!a) return;
+                    if (!a || !S.active) return;
                     V25.ai.v30.revive(a, p.x, p.z, p.yaw + Math.PI);   // bots face the other way round from the camera
+                    a.v30Unit = u;   // what a respawn hands back
                     equipBot(a, u);
                 }));
                 packEnemyBatches();
@@ -104234,6 +104242,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (who) {
                     const p = respawnSpot(who.team === 'blue');
                     V25.ai.v30.revive(who, p.x, p.z, p.yaw + Math.PI);
+                    if (who.v30Unit) equipBot(who, who.v30Unit);
                     return;
                 }
                 replayDirector.stop();
@@ -104438,6 +104447,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (deviceInfo.touchEnabled || document.pointerLockElement) return;
                 try { const p = document.body.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
             };
+            V30.on('menu.pauseOnUnlock', () => resultOpen());   // Gun Game's card: no match phase keeps the pause menu off it
             V30.on('overlayRoot', (v) => (v || mainMenu.open || !resultOpen() ? undefined : result));
             V30.on('overlay.close', () => {
                 if (!resultOpen() || !inPlayLayer()) return false;
@@ -104742,8 +104752,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             function bindMap(cv) {
                 const at = (e) => {
-                    const r = cv.getBoundingClientRect();
-                    return { x: Math.round(((e.clientX - r.left) / r.width * 100 - 50) * 2) / 2, z: Math.round(((e.clientY - r.top) / r.height * 100 - 50) * 2) / 2 };
+                    const r = cv.getBoundingClientRect(), w = cv.clientWidth || r.width, h = cv.clientHeight || r.height;   // inside the border
+                    return { x: Math.round(((e.clientX - r.left - cv.clientLeft) / w * 100 - 50) * 2) / 2, z: Math.round(((e.clientY - r.top - cv.clientTop) / h * 100 - 50) * 2) / 2 };
                 };
                 cv.addEventListener('mousemove', (e) => { if (!ui.place) return; const p = at(e); ui.place.x = p.x; ui.place.z = p.z; drawMap(cv); });
                 cv.addEventListener('click', (e) => {
@@ -104932,6 +104942,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     modes.insertBefore(b, modes.querySelector('.mm-back'));
                     b.addEventListener('click', () => { ui.page = 'home'; ui.msg = ''; ui.confirm = null; ui.place = null; });
                 }
+                // Arrow keys focus without scrolling: keep the focused mode on screen
+                if (modes) modes.addEventListener('focusin', (e) => e.target.scrollIntoView({ block: 'nearest' }));
                 const el = view();
                 el.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.f === 'label' && ui.draft) ui.draft.label = e.target.value.replace(/[\u0000-\u001f]/g, '').slice(0, 48); });
                 el.addEventListener('keydown', (e) => {
