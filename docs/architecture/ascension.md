@@ -57,6 +57,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `kill` | any death | `{ victim, killer, head, weapon, now }` (V25 actors, or `{ kind: 'player' }`) |
 | `simStep`, `frame`, `preRender`, `postRender` | 60 Hz step; each frame | `{ dt, timeMs }`, `{ now, delta }`, `{ now }` |
 | `shiftTimes` | after a pause | milliseconds to add to stored deadlines |
+| `pad.connect`, `pad.disconnect`, `pad.active` | a controller is taken up or lost; the prompts change between pad and keyboard | `{ pad, gp }`, `{ pad }`, `true` / `false` |
 | `v25.matchStart`, `v25.roundStart`, `v25.assigned`, `v25.command` | squads | `{ S }`, `{ S, side, now }`, `{ list, side, p, team }`, `{ kind }` |
 | `menu.init`, `menu.render` | menu built, redrawn | `{ menu }` |
 | `matchStopped`, `dmStop` | the Match or Deathmatch engine has finished stopping | `{ mode }` |
@@ -150,6 +151,10 @@ Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptatio
 
 Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only when memory actually changed that round's plan, worded from the viewer's seat: theirs are about you, your squad's about the enemy (the opposition's reasons also appear in the kill feed as `[READ]`); `aimind.remembered` `{ opponentId, fixtureId }` after rival memory is saved.
 
+## Controller input
+
+`gamepadController` (outside the blocks) reads the pad and acts through `gamepadController.map`, an action to button index table (`GP_ACTIONS`; `null` = unbound). Read it instead of a button number: `pad.map.playbook`, not `15`. Menus keep fixed buttons (D-pad, A, B, LB/RB, Menu). A screen is reachable by pad when `overlayRoot` returns it and its controls are buttons, inputs or selects; add `overlay.close` for B. The D-pad walks a scrolled list to its end before leaving it, and the right stick scrolls what cannot be focused. Stick and look tuning is `userSettings.v30Pad`.
+
 ## Module services
 
 | Service | Provided by | Used for |
@@ -157,6 +162,8 @@ Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only 
 | `V30.store.list/load/save/remove/exportCode/importCode` | STORE | slots |
 | `V30.career.active/create/load/unload/commit/nextFixture/playFixture/liveFixture/lastResult/registerData/rosterFor` | CAREER | everything that asks about the career |
 | `V30.playbook.plays/call/go/fallback/current/log` | PLAYBOOK | orders and the debrief |
+| `V30.pad.actions/bindings/bind/plan/problems/resetBindings/capture/calibrate/screen/translate` | CONTROLLER | remapping, calibration, the screen the pad is on |
+| `gamepadController.map`, `.glyphFor(action)`, `.glyphAt(button)`, `.glyph(name)` | game + CONTROLLER | which button does an action, and what to call it |
 | `V30.comms.say/captions/styleOf/mute` | COMMS | any spoken or captioned line |
 | `V30.aimind.tendencies/tendenciesFor/describe/explanations/memory/stats` | AIMIND | debrief, scouting |
 

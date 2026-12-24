@@ -4202,6 +4202,34 @@
 
 
         /* ===== V3.0 CSS CONTROLLER ===== */
+        .v30-pad { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .v30-pad > .settings-pill-opt { align-self: flex-start; }
+        .v30-tabs-row { align-self: flex-start; }
+        .v30-note { font-size: 11px; color: #94a3b8; line-height: 1.45; }
+        .v30-sub { margin-top: 6px; font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #38f6ff; }
+        .v30-binds { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 12px; }
+        .v30-bind { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; border-bottom: 1px solid rgba(148, 163, 184, .12); }
+        .v30-bind > span:last-child { display: flex; gap: 6px; align-items: center; }
+        .settings-pill-opt.v30-glyph { min-width: 72px; font-weight: 800; }
+        .v30-conflict { border: 1px solid #ffd166; border-radius: 6px; padding: 8px 10px; font-size: 12px; color: #fde68a; display: flex; flex-direction: column; gap: 8px; }
+        .v30-conflict > div:last-child { display: flex; gap: 8px; }
+        .v30-live { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+        .v30-stickbox { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #cbd5e1; }
+        .v30-stick { position: relative; width: 112px; height: 112px; border: 2px solid #334155; border-radius: 50%; }
+        .v30-stick i { position: absolute; left: 50%; top: 50%; border-radius: 50%; transform: translate(-50%, -50%); }
+        .v30-stick .dz { border: 1px dashed #ff4655; width: 12%; height: 12%; }
+        .v30-stick .raw { width: 8px; height: 8px; background: #94a3b8; }
+        .v30-stick .out { width: 10px; height: 10px; background: #38f6ff; }
+        .v30-trigs { display: flex; flex-direction: column; gap: 8px; min-width: 160px; font-size: 11px; color: #cbd5e1; }
+        .v30-trig { display: flex; align-items: center; gap: 8px; }
+        .v30-trig > span { width: 26px; }
+        .v30-trig > div { flex: 1; height: 10px; background: #1e293b; border-radius: 3px; overflow: hidden; }
+        .v30-trig i { display: block; height: 100%; width: 0; background: #38f6ff; }
+        .v30-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+        .v30-chips span { font-size: 10px; padding: 3px 6px; border: 1px solid #334155; border-radius: 4px; color: #94a3b8; }
+        .v30-chips span.on { background: #38f6ff; border-color: #38f6ff; color: #04121a; font-weight: 800; }
+        body.v30-pad-active #controls-hint-box > div:not(.hint-agent-line), body.v30-pad-active #controls-hint-box .agent-switch-hint,
+        body.v30-pad-active #controls-hint-pill { display: none !important; }
         /* ===== END V3.0 CSS CONTROLLER ===== */
 
 
@@ -22336,8 +22364,43 @@
         //  0 A/Cross  1 B/Circle  2 X/Square  3 Y/Triangle  4 LB/L1  5 RB/R1
         //  6 LT/L2  7 RT/R2  8 View/Share  9 Menu/Options  10 L3  11 R3
         //  12-15 D-pad up/down/left/right  16 Home/PS  17 Touchpad (PlayStation)
+        // Indices from 18 up are extra buttons a few pads report (paddles, back buttons).
+        // V3.0: play actions are read through gamepadController.map; the CONTROLLER block
+        // owns remapping, the tuning settings and their page. Menus keep fixed buttons.
         const GP = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16, PAD: 17 };
+        const GP_NAMES = Object.keys(GP);   // index -> name
+        const GP_MAX_BUTTONS = 32;
         const GP_HOLD_MS = 450;
+        // type: 'press' acts when the button goes down, 'tap' on the release of a button that did no hold, 'hold'
+        // after GP_HOLD_MS. A button takes one press action, or one tap and one hold. essential: never left
+        // without a button. fixed: not rebindable. wheel: read only while the playbook wheel is open.
+        const GP_ACTIONS = [
+            { id: 'fire', label: 'Fire', def: GP.RT, type: 'press', essential: true },
+            { id: 'ads', label: 'Aim down sights', def: GP.LT, type: 'press', essential: true },
+            { id: 'jump', label: 'Jump', def: GP.A, type: 'press', essential: true },
+            { id: 'crouch', label: 'Crouch (toggle)', def: GP.B, type: 'press', essential: true },
+            { id: 'reload', label: 'Reload', def: GP.X, type: 'press', essential: true },
+            { id: 'weapon', label: 'Next weapon', def: GP.Y, type: 'tap', essential: true },
+            { id: 'buy', label: 'Buy menu', def: GP.Y, type: 'hold', essential: true },
+            { id: 'ability1', label: 'Ability 1 (C)', def: GP.LEFT, type: 'press', essential: true },
+            { id: 'ability2', label: 'Ability 2 (Q)', def: GP.LB, type: 'press', essential: true },
+            { id: 'ability3', label: 'Signature ability (E)', def: GP.RB, type: 'press', essential: true },
+            { id: 'ult', label: 'Ultimate (X)', def: GP.UP, type: 'press', essential: true },
+            { id: 'use', label: 'Plant / defuse / use (hold)', def: GP.DOWN, type: 'press', essential: true },
+            { id: 'playbook', label: 'Playbook wheel', def: GP.RIGHT, type: 'hold', essential: true },
+            { id: 'ping', label: 'Ping', def: GP.RIGHT, type: 'tap' },
+            { id: 'sprint', label: 'Sprint', def: GP.L3, type: 'press' },
+            { id: 'inspect', label: 'Inspect weapon', def: GP.R3, type: 'press' },
+            { id: 'score', label: 'Scoreboard', def: GP.VIEW, type: 'tap' },
+            { id: 'agents', label: 'Agent picker', def: GP.VIEW, type: 'hold' },
+            { id: 'spray', label: 'Spray', def: null, type: 'press' },
+            { id: 'variant', label: 'Next gun in the slot', def: null, type: 'press' },
+            { id: 'pause', label: 'Pause menu', def: GP.MENU, type: 'press', essential: true, fixed: true },
+            { id: 'wheelGo', label: 'Playbook: go', def: GP.Y, type: 'press', essential: true, wheel: true },
+            { id: 'wheelFallback', label: 'Playbook: fall back', def: GP.X, type: 'press', essential: true, wheel: true }
+        ];
+        // Points on an enemy the aim slowdown may act on: head, chest, legs (standing / crouching height, metres)
+        const GP_AIM_POINTS = [[1.62, 1.16, 0.6], [1.2, 0.85, 0.9], [0.6, 0.45, 0.6]];
         const _gpAimDir = new THREE.Vector3();
         const _gpToEnemy = new THREE.Vector3();
         const _gpEyeTarget = new THREE.Vector3();
@@ -22349,27 +22412,27 @@
             moveActive: false,   // left stick outside the deadzone this frame
             moveX: 0,            // analog strafe  (-1 left .. 1 right)
             moveZ: 0,            // analog forward (-1 forward .. 1 back), like WASD moveZ
-            prev: new Array(18).fill(false),
-            downAt: new Array(18).fill(0),
-            holdFired: new Array(18).fill(false),
+            map: GP_ACTIONS.reduce((m, a) => { m[a.id] = a.def; return m; }, {}),   // action -> button index or null
+            prev: new Array(GP_MAX_BUTTONS).fill(false),
+            downAt: new Array(GP_MAX_BUTTONS).fill(0),
+            holdFired: new Array(GP_MAX_BUTTONS).fill(false),
             ownedKeys: { w: false, a: false, s: false, d: false },
             lookHeldMs: 0,
             sprintLatched: false,
             navRepeatAt: 0,
             navFocus: null,
             assistActive: false,
+            suspended: false,    // the window lost focus: the pad is ignored until it is back
+            rearm: false,        // the next poll treats held buttons as already used
+            firing: false,       // the trigger pull (and the ADS, jump, use holds) the pad started
+            adsHeld: false,
+            jumpHeld: false,
+            useHeld: false,
             
             init: function() {
                 if (!navigator.getGamepads) return;
                 window.addEventListener('gamepadconnected', (e) => this.onConnect(e.gamepad));
-                window.addEventListener('gamepaddisconnected', (e) => {
-                    if (e.gamepad.index !== this.index) return;
-                    this.releaseAll();
-                    this.index = -1;
-                    this.setActive(false);
-                    showNotification('🎮 Controller disconnected', 1800);
-                    if (typeof settingsManager !== 'undefined' && settingsManager.syncControllerStatus) settingsManager.syncControllerStatus();
-                });
+                window.addEventListener('gamepaddisconnected', (e) => { if (e.gamepad.index === this.index) this.onDisconnect(); });
                 // Pads already connected before load only appear after a button press
                 const pads = navigator.getGamepads();
                 for (let i = 0; i < pads.length; i++) if (pads[i]) { this.onConnect(pads[i]); break; }
@@ -22377,6 +22440,18 @@
                 const toKeyboard = () => { if (this.active) this.setActive(false); };
                 document.addEventListener('keydown', toKeyboard, true);
                 document.addEventListener('mousedown', toKeyboard, true);
+                let moved = 0, movedAt = 0;   // a real mouse movement, not a twitch of a resting mouse
+                document.addEventListener('mousemove', (e) => {
+                    if (!this.active) return;
+                    const t = performance.now();
+                    if (t - movedAt > 400) moved = 0;
+                    movedAt = t;
+                    moved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
+                    if (moved > 80) { moved = 0; this.setActive(false); }
+                }, true);
+                window.addEventListener('blur', () => this.onBlur());
+                window.addEventListener('focus', () => this.onFocus());
+                document.addEventListener('visibilitychange', () => { if (document.hidden) this.onBlur(); else this.onFocus(); });
             },
             
             onConnect: function(pad) {
@@ -22388,9 +22463,45 @@
                 this.family = /xbox|xinput|045e/i.test(this.id) ? 'xbox'
                     : /054c|playstation|dualsense|dualshock|wireless controller|ps[345]/i.test(this.id) ? 'playstation' : 'xbox';
                 this.prev.fill(false);
+                this.rearm = true;   // a button held while connecting is not a new press: nothing fires by itself
                 const name = this.family === 'playstation' ? 'PlayStation' : 'Xbox';
                 showNotification(`🎮 ${name} controller connected — [${this.glyph('MENU')}] Settings & controller layout`, 2600);
                 if (typeof settingsManager !== 'undefined' && settingsManager.syncControllerStatus) settingsManager.syncControllerStatus();
+                V30.emit && V30.emit('pad.connect', { pad: this, gp: pad });
+            },
+            
+            onDisconnect: function() {
+                if (this.index === -1) return;
+                const playing = this.active && this.inPlay();
+                this.releaseAll();
+                this.index = -1;
+                this.setActive(false);
+                showNotification('🎮 Controller disconnected', 1800);
+                if (playing) mainMenu.show('pause');   // nobody is holding the controls: stop the match
+                if (typeof settingsManager !== 'undefined' && settingsManager.syncControllerStatus) settingsManager.syncControllerStatus();
+                V30.emit && V30.emit('pad.disconnect', { pad: this });
+                const pads = navigator.getGamepads();
+                for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { this.onConnect(pads[i]); break; }
+            },
+            
+            // Focus loss releases everything the pad holds and pauses a game the pad was playing
+            onBlur: function() {
+                if (this.index === -1 || this.suspended) return;
+                this.suspended = true;
+                const playing = this.active && this.inPlay();
+                this.releaseAll();
+                if (playing) mainMenu.show('pause');
+            },
+            
+            onFocus: function() {
+                if (!this.suspended) return;
+                this.suspended = false;
+                this.rearm = true;
+            },
+            
+            // Playing: no menu, photo mode or result is up
+            inPlay: function() {
+                return !this.menuOpen() && !(typeof photoMode !== 'undefined' && photoMode.active) && matchMode.phase !== 'over';
             },
             
             glyph: function(name) {
@@ -22399,33 +22510,82 @@
                     A: ps ? '✕' : 'A', B: ps ? '◯' : 'B', X: ps ? '□' : 'X', Y: ps ? '△' : 'Y',
                     LB: ps ? 'L1' : 'LB', RB: ps ? 'R1' : 'RB', LT: ps ? 'L2' : 'LT', RT: ps ? 'R2' : 'RT',
                     VIEW: ps ? 'Touchpad' : 'View', MENU: ps ? 'Options' : 'Menu', L3: 'L3', R3: 'R3',
-                    UP: 'D↑', DOWN: 'D↓', LEFT: 'D←', RIGHT: 'D→'
+                    UP: 'D↑', DOWN: 'D↓', LEFT: 'D←', RIGHT: 'D→', HOME: ps ? 'PS' : 'Guide', PAD: ps ? 'Touchpad' : 'Share'
                 };
                 return t[name] || name;
             },
             
+            glyphAt: function(i) {
+                if (i === null || i === undefined) return '—';
+                return i < GP_NAMES.length ? this.glyph(GP_NAMES[i]) : `Extra ${i - GP_NAMES.length + 1}`;
+            },
+            
+            glyphFor: function(action) {
+                return this.glyphAt(this.map[action]);
+            },
+            
             // Ability bar keycaps show controller glyphs while the controller is in use
             setActive: function(on) {
+                const changed = on !== this.active;
                 this.active = on;
-                const map = { c: 'LEFT', q: 'LB', e: 'RB', x: 'UP' };
+                const map = { c: 'ability1', q: 'ability2', e: 'ability3', x: 'ult' };
                 for (const slot in map) {
                     const el = abilitySlots[slot] && abilitySlots[slot].querySelector('.ability-key');
                     if (!el) continue;
                     if (el.dataset.kbLabel === undefined) el.dataset.kbLabel = el.textContent;
-                    el.textContent = on ? this.glyph(map[slot]) : el.dataset.kbLabel;
+                    el.textContent = on ? this.glyphFor(map[slot]) : el.dataset.kbLabel;
                 }
+                if (changed) V30.emit && V30.emit('pad.active', on);
             },
             
             cfg: function() {
                 return (game.userSettings) || {};
             },
             
-            // Radial deadzone with rescale, so output starts at 0 at the deadzone edge
-            stick: function(x, y, dz) {
+            // Stick, look and trigger tuning. The V3.0 page stores it in userSettings.v30Pad; without it these are
+            // the V1.7 values
+            tune: function() {
+                const c = this.cfg(), t = c.v30Pad || {};
+                const dz = Math.max(0.03, Math.min(0.4, (c.gpDeadzone || 12) / 100));
+                const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+                return {
+                    moveIn: num(t.moveIn, dz), moveOut: num(t.moveOut, 0), lookIn: num(t.lookIn, dz), lookOut: num(t.lookOut, 0),
+                    sensY: num(t.sensY, 1), invX: !!t.invX, curve: num(t.curve, 1.8), slow: num(t.slow, 0.5),
+                    adsOn: !!t.adsOn, adsSensX: num(t.adsSensX, 1), adsSensY: num(t.adsSensY, 1), adsCurve: num(t.adsCurve, 1.8),
+                    adsSlow: num(t.adsSlow, 0.5), swap: !!t.swap, fireAt: num(t.fireAt, 0.4), adsAt: num(t.adsAt, 0.4)
+                };
+            },
+            
+            // Radial deadzone with rescale: output starts at 0 at the inner edge and is full from 1 - outer
+            stick: function(x, y, inner, outer = 0) {
                 const mag = Math.hypot(x, y);
-                if (mag <= dz) return null;
-                const scaled = Math.min(1, (mag - dz) / (1 - dz));
+                if (mag <= inner) return null;
+                const scaled = Math.min(1, (mag - inner) / Math.max(0.05, 1 - inner - outer));
                 return { x: x / mag * scaled, y: y / mag * scaled, mag: scaled };
+            },
+            
+            // Raw axes with this pad's calibration (centre and reach of each axis) applied
+            calibrated: function(pad) {
+                const all = (this.cfg().v30Pad || {}).cal, c = all && Object.prototype.hasOwnProperty.call(all, pad.id) ? all[pad.id] : null;
+                const out = [0, 0, 0, 0];
+                for (let i = 0; i < 4; i++) {
+                    let v = pad.axes[i] || 0;
+                    if (c) {
+                        const d = v - c.c[i], reach = d < 0 ? c.c[i] - c.min[i] : c.max[i] - c.c[i];
+                        v = Math.max(-1, Math.min(1, d / Math.max(0.2, reach)));
+                    }
+                    out[i] = v;
+                }
+                return out;
+            },
+            
+            // Both physical sticks, calibrated and dead-zoned for the job each does (swap exchanges the jobs)
+            readSticks: function(pad, t = this.tune()) {
+                const a = this.calibrated(pad);
+                return {
+                    left: this.stick(a[0], a[1], t.swap ? t.lookIn : t.moveIn, t.swap ? t.lookOut : t.moveOut),
+                    right: this.stick(a[2], a[3], t.swap ? t.moveIn : t.lookIn, t.swap ? t.moveOut : t.lookOut)
+                };
             },
             
             rumble: function(strong, weak, ms) {
@@ -22442,18 +22602,22 @@
                     (typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.careerModalOpen) || !!(V30.overlayRoot && V30.overlayRoot());
             },
             
-            // Release everything the controller is holding (menus, disconnect)
+            // Release everything the controller is holding (menus, focus loss, disconnect)
             releaseAll: function() {
-                this.stopFire();
-                if (game.adsActive && game.rightMouseDown) { game.rightMouseDown = false; setAdsState(false); }
+                if (this.firing) this.stopFire();
+                if (this.adsHeld) {
+                    this.adsHeld = false;
+                    game.rightMouseDown = false;
+                    if (game.adsActive) setAdsState(false);
+                }
                 for (const k in this.ownedKeys) {
                     if (this.ownedKeys[k]) { game.keys[k] = false; this.ownedKeys[k] = false; }
                 }
                 this.moveActive = false;
                 this.moveX = 0; this.moveZ = 0;
                 if (this.sprintLatched) { this.sprintLatched = false; characterController.setSprinting(false); }
-                if (this.prev[GP.A]) game.keys.space = false;
-                if (this.prev[GP.DOWN]) game.keys.f = false;
+                if (this.jumpHeld) { this.jumpHeld = false; game.keys.space = false; }
+                if (this.useHeld) { this.useHeld = false; game.keys.f = false; }
             },
             
             fireOnce: function() {
@@ -22466,6 +22630,7 @@
             startFire: function() {
                 if (game.mouseDown) return;
                 game.mouseDown = true;
+                this.firing = true;
                 this.fireOnce();
                 const w = game.weapons[game.activeWeapon];
                 if (w && w.automatic && game.autoShootInterval === null) {
@@ -22473,8 +22638,9 @@
                 }
             },
             
+            // Ends the pad's own trigger pull; the interval goes even when something else already cleared mouseDown
             stopFire: function() {
-                if (!game.mouseDown) return;
+                this.firing = false;
                 game.mouseDown = false;
                 if (game.autoShootInterval !== null) {
                     clearInterval(game.autoShootInterval);
@@ -22491,29 +22657,40 @@
             poll: function(delta, now) {
                 if (this.index === -1) return;
                 const pad = navigator.getGamepads()[this.index];
-                if (!pad || !pad.connected) return;
-                const cfg = this.cfg();
-                const dz = Math.max(0.03, Math.min(0.4, (cfg.gpDeadzone || 12) / 100));
-                const btn = (i) => {
-                    const b = pad.buttons[i];
-                    if (!b) return false;
-                    return (i === GP.LT || i === GP.RT) ? b.value > 0.4 : b.pressed;
-                };
-                const cur = this._cur || (this._cur = new Array(18).fill(false));
+                // Unreadable for now: hold nothing, and take what is held when it returns as used. A real disconnect
+                // also sends gamepaddisconnected, which pauses the game (onDisconnect)
+                if (!pad || !pad.connected) { this.releaseAll(); this.rearm = true; return; }
+                if (this.suspended) return;
+                const t = this.tune();
+                const count = Math.min(GP_MAX_BUTTONS, pad.buttons.length);
+                const cur = this._cur || (this._cur = new Array(GP_MAX_BUTTONS).fill(false));
                 let anyInput = false;
-                for (let i = 0; i < 18; i++) {
-                    cur[i] = btn(i);
+                for (let i = 0; i < GP_MAX_BUTTONS; i++) {
+                    const b = i < count ? pad.buttons[i] : null;
+                    if (!b) cur[i] = false;
+                    else if (i === GP.LT || i === GP.RT) {
+                        // Press point with hysteresis: a finger resting on the point cannot chatter
+                        const at = i === GP.LT ? t.adsAt : t.fireAt;
+                        cur[i] = b.value > (this.prev[i] ? Math.max(0.02, at - 0.08) : at);
+                    } else cur[i] = !!b.pressed;
                     if (cur[i]) anyInput = true;
                 }
-                const ax = pad.axes;
-                const left = this.stick(ax[0] || 0, ax[1] || 0, dz);
-                const right = this.stick(ax[2] || 0, ax[3] || 0, dz);
-                if (left || right) anyInput = true;
+                // The touchpad click doubles for View until something is bound to it
+                if (count > GP.PAD && Object.values(this.map).indexOf(GP.PAD) < 0) {
+                    cur[GP.VIEW] = cur[GP.VIEW] || cur[GP.PAD];
+                    cur[GP.PAD] = false;
+                }
+                const sticks = this.readSticks(pad, t);
+                if (sticks.left || sticks.right) anyInput = true;
                 if (anyInput && !this.active) this.setActive(true);
+                if (this.rearm) {
+                    this.rearm = false;
+                    for (let i = 0; i < GP_MAX_BUTTONS; i++) { this.prev[i] = cur[i]; if (cur[i]) this.holdFired[i] = true; }
+                }
                 
                 const pressed = (i) => cur[i] && !this.prev[i];
                 const released = (i) => !cur[i] && this.prev[i];
-                for (let i = 0; i < 18; i++) {
+                for (let i = 0; i < GP_MAX_BUTTONS; i++) {
                     if (pressed(i)) { this.downAt[i] = now; this.holdFired[i] = false; }
                 }
                 const heldFor = (i) => cur[i] ? now - this.downAt[i] : 0;
@@ -22521,21 +22698,31 @@
                 if (this.menuOpen()) {
                     if (!this._wasMenu) this.releaseAll();
                     this._wasMenu = true;
-                    this.navigate(pad, cur, pressed, left, now, right);   // V2.3: H12.1 the right stick too (the showroom turns with it)
+                    this.navigate(pad, cur, pressed, sticks.left, now, sticks.right);   // V2.3: H12.1 the right stick too (the showroom turns with it)
                 } else {
                     if (this._wasMenu) {
                         this._wasMenu = false; this.clearNavFocus();
                         // A button the menu used and still held is spent: its release or hold does nothing in play
-                        for (let i = 0; i < 18; i++) if (this.prev[i]) this.holdFired[i] = true;
+                        for (let i = 0; i < GP_MAX_BUTTONS; i++) if (this.prev[i]) this.holdFired[i] = true;
                     }
-                    this.gameplay(cur, pressed, released, heldFor, left, right, delta, now);
+                    this.gameplay(cur, pressed, released, heldFor, t.swap ? sticks.right : sticks.left, t.swap ? sticks.left : sticks.right, delta, now);
                 }
-                for (let i = 0; i < 18; i++) this.prev[i] = cur[i];
+                for (let i = 0; i < GP_MAX_BUTTONS; i++) this.prev[i] = cur[i];
             },
             
+            // left = the movement stick, right = the look stick
             gameplay: function(cur, pressed, released, heldFor, left, right, delta, now) {
-                const cfg = this.cfg();
                 if (V30.has && V30.has('pad.gameplay') && V30.claim('pad.gameplay', { pad: this, cur, pressed, released, heldFor, left, right, delta, now })) return;
+                const m = this.map;
+                const down = (a) => m[a] != null && cur[m[a]];
+                const press = (a) => m[a] != null && pressed(m[a]);
+                const tap = (a) => m[a] != null && released(m[a]) && !this.holdFired[m[a]];
+                const hold = (a) => {
+                    const i = m[a];
+                    if (i == null || !cur[i] || this.holdFired[i] || heldFor(i) < GP_HOLD_MS) return false;
+                    this.holdFired[i] = true;
+                    return true;
+                };
                 // --- Movement (analog) + key flags for code that reads WASD state
                 this.moveActive = !!left;
                 this.moveX = left ? left.x : 0;
@@ -22545,8 +22732,8 @@
                     if (want[k] && !game.keys[k]) { game.keys[k] = true; this.ownedKeys[k] = true; }
                     else if (!want[k] && this.ownedKeys[k]) { game.keys[k] = false; this.ownedKeys[k] = false; }
                 }
-                // L3 latches sprint until the stick is released or L3 is pressed again
-                if (pressed(GP.L3)) {
+                // Sprint latches until the stick is released or the button is pressed again
+                if (press('sprint')) {
                     this.sprintLatched = !this.sprintLatched;
                     characterController.setSprinting(this.sprintLatched);
                 }
@@ -22559,109 +22746,131 @@
                 if (right) this.look(right, delta);
                 else this.lookHeldMs = 0;
                 
-                // --- Triggers
-                if (pressed(GP.RT)) this.startFire();
-                if (released(GP.RT)) this.stopFire();
-                if (pressed(GP.LT)) {
+                // --- Fire: only for as long as the button that started it stays down
+                if (press('fire')) this.startFire();
+                if (this.firing && !down('fire')) this.stopFire();
+                
+                // --- Aim down sights. Held through a reload, weapon swap or respawn it aims again as soon as it can
+                const sights = !(game.activeWeapon === 'knife' || (game.activeWeapon === 'pistol' && game.pistolBurstMode));
+                if (press('ads')) {
+                    this.adsHeld = true;
                     game.rightMouseDown = true;
                     if (game.activeWeapon === 'knife') meleeAttack(true);
                     else if (game.activeWeapon === 'pistol' && game.pistolBurstMode) shoot(true);
                     else setAdsState(true);
                 }
-                if (released(GP.LT)) {
+                if (this.adsHeld && !down('ads')) {
+                    this.adsHeld = false;
                     game.rightMouseDown = false;
-                    if (game.activeWeapon !== 'knife' && !(game.activeWeapon === 'pistol' && game.pistolBurstMode)) setAdsState(false);
-                }
+                    if (sights) setAdsState(false);
+                } else if (this.adsHeld && sights && !game.adsActive && !game.reloading && game.health > 0) setAdsState(true);
                 
-                // --- Face buttons
-                if (pressed(GP.A)) { game.keys.space = true; jumpQueued = true; }
-                if (released(GP.A)) game.keys.space = false;
-                if (pressed(GP.B)) characterController.setCrouching(!characterController.isCrouching);
-                if (pressed(GP.X) && !game.reloading) reload();
-                // Y: tap = next weapon, hold = buy menu
-                if (cur[GP.Y] && !this.holdFired[GP.Y] && heldFor(GP.Y) >= GP_HOLD_MS) {
-                    this.holdFired[GP.Y] = true;
-                    if (typeof tacticalDirector !== 'undefined') tacticalDirector.toggleBuyMenu(true);
-                }
-                if (released(GP.Y) && !this.holdFired[GP.Y]) this.nextWeapon();
+                // --- Jump, crouch, reload, weapon / buy
+                if (press('jump')) { this.jumpHeld = true; game.keys.space = true; jumpQueued = true; }
+                if (this.jumpHeld && !down('jump')) { this.jumpHeld = false; game.keys.space = false; }
+                if (press('crouch')) characterController.setCrouching(!characterController.isCrouching);
+                if (press('reload') && !game.reloading) reload();
+                if (hold('buy') && typeof tacticalDirector !== 'undefined') tacticalDirector.toggleBuyMenu(true);
+                if (tap('weapon')) this.nextWeapon();
+                if (press('variant')) cycleWeaponVariant();
                 
                 // --- Abilities
-                if (pressed(GP.LEFT)) agentSystem.castAbility('c');
-                if (pressed(GP.LB)) agentSystem.castAbility('q');
-                if (pressed(GP.RB)) agentSystem.castAbility('e');
-                if (pressed(GP.UP)) agentSystem.castAbility('x');
+                if (press('ability1')) agentSystem.castAbility('c');
+                if (press('ability2')) agentSystem.castAbility('q');
+                if (press('ability3')) agentSystem.castAbility('e');
+                if (press('ult')) agentSystem.castAbility('x');
                 
-                // --- Plant / defuse (hold), ping, inspect
-                if (pressed(GP.DOWN)) game.keys.f = true;
-                if (released(GP.DOWN)) game.keys.f = false;
-                if (pressed(GP.RIGHT) && typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.triggerCrosshairPing) {
+                // --- Plant / defuse (hold), ping, inspect, spray
+                if (press('use')) { this.useHeld = true; game.keys.f = true; }
+                if (this.useHeld && !down('use')) { this.useHeld = false; game.keys.f = false; }
+                if (tap('ping') && typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.triggerCrosshairPing) {
                     tacticalEnhancements.triggerCrosshairPing();
                 }
-                if (pressed(GP.R3)) inspectWeapon();
+                if (press('inspect')) inspectWeapon();
+                if (press('spray')) progression.doSpray(performance.now());
                 
-                // --- Menus. View/Touchpad: tap = scoreboard, hold = agent picker
-                // V1.7: Start opens the pause menu (Settings is in it)
+                // --- Menus: pause (V1.7: Settings is in it), agent picker (hold), scoreboard (tap)
                 if (pressed(GP.MENU)) mainMenu.show('pause');
-                const viewBtn = cur[GP.PAD] ? GP.PAD : GP.VIEW;
-                if (cur[viewBtn] && !this.holdFired[viewBtn] && heldFor(viewBtn) >= GP_HOLD_MS) {
-                    this.holdFired[viewBtn] = true;
-                    if (typeof tacticalDirector !== 'undefined' && tacticalDirector.toggleAgentPicker) tacticalDirector.toggleAgentPicker(true);
-                }
-                for (const vb of [GP.VIEW, GP.PAD]) {
-                    if (released(vb) && !this.holdFired[vb] && typeof tacticalEnhancements !== 'undefined') {
-                        tacticalEnhancements.toggleCareerModal(true, 'scoreboard');
-                    }
-                }
+                if (hold('agents') && typeof tacticalDirector !== 'undefined' && tacticalDirector.toggleAgentPicker) tacticalDirector.toggleAgentPicker(true);
+                if (tap('score') && typeof tacticalEnhancements !== 'undefined') tacticalEnhancements.toggleCareerModal(true, 'scoreboard');
             },
             
-            // Right stick: response curve, short full-tilt acceleration, ADS scaling
-            // identical to the mouse path, optional aim-assist slowdown.
+            // Look stick: response curve, short full-tilt acceleration, ADS scaling
+            // identical to the mouse path, optional ADS overrides and aim slowdown.
             look: function(right, delta) {
-                const cfg = this.cfg();
-                const sens = cfg.gpLookSens || 1.0;
-                const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.8);
+                const cfg = this.cfg(), t = this.tune();
+                const ads = t.adsOn && game.adsProgress > 0.5;
+                const sensX = ads ? t.adsSensX : (cfg.gpLookSens || 1.0);
+                const sensY = ads ? t.adsSensY : (cfg.gpLookSens || 1.0) * t.sensY;
+                const exp = ads ? t.adsCurve : t.curve;
+                const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), exp);
                 if (right.mag > 0.95) this.lookHeldMs += delta * 1000; else this.lookHeldMs = 0;
                 const accel = 1 + 0.6 * Math.min(1, Math.max(0, (this.lookHeldMs - 180) / 350));
                 const fovRatio = (camera && game.baseFov) ? (camera.fov / game.baseFov) : 1.0;
                 const userAdsMult = (game.adsProgress > 0.05) ? (cfg.adsSensitivityMult || 1.0) : 1.0;
                 const adsScale = (0.28 + 0.72 * fovRatio) * userAdsMult;
-                let k = sens * adsScale * accel * delta;
+                let k = adsScale * accel * delta;
                 this.assistActive = false;
-                if (cfg.gpAimAssist && this.aimAssistTarget()) {
-                    k *= 0.5; // slowdown only: never pulls the crosshair
+                const slow = cfg.gpAimAssist ? Math.max(0, Math.min(0.8, ads ? t.adsSlow : t.slow)) : 0;
+                if (slow > 0 && this.aimAssistTarget()) {
+                    k *= 1 - slow; // slowdown only: never pulls the crosshair
                     this.assistActive = true;
                 }
                 const yawRate = 3.4;   // rad/s at full tilt (~195 deg/s)
                 const pitchRate = 2.4;
-                const dYaw = -curve(right.x) * yawRate * k;
-                const dPitch = -curve(right.y) * pitchRate * k * (cfg.gpInvertY ? -1 : 1);
+                const dYaw = -curve(right.x) * yawRate * sensX * k * (t.invX ? -1 : 1);
+                const dPitch = -curve(right.y) * pitchRate * sensY * k * (cfg.gpInvertY ? -1 : 1);
                 camera.rotation.y += dYaw;
                 camera.rotation.x = Math.max(mouseLookController.maxLookDown, Math.min(mouseLookController.maxLookUp, camera.rotation.x + dPitch));
                 applyWeaponSway(dYaw * 500, dPitch * 500);
             },
             
-            // True when a visible, live enemy sits within a small cone of the crosshair
+            // True when the player can see this point right now: no wall, smoke or bot ability wall in between
+            canSeePoint: function(from, to, dist) {
+                if (agentSystem.isBlockedBySmoke(from, to)) return false;
+                const walls = V25.ai && V25.ai.v30 && V25.ai.v30.state && V25.ai.v30.state().aiWalls;
+                if (walls) {
+                    for (let i = 0; i < walls.length; i++) {
+                        const w = walls[i];
+                        if (!w.blocksSight) continue;
+                        const den = (to.x - from.x) * (w.z2 - w.z1) - (to.z - from.z) * (w.x2 - w.x1);
+                        if (Math.abs(den) < 1e-6) continue;
+                        const a = ((w.x1 - from.x) * (w.z2 - w.z1) - (w.z1 - from.z) * (w.x2 - w.x1)) / den;
+                        const b = ((w.x1 - from.x) * (to.z - from.z) - (w.z1 - from.z) * (to.x - from.x)) / den;
+                        if (a > 0.02 && a < 0.98 && b >= 0 && b <= 1) return false;
+                    }
+                }
+                return agentSystem.hasWallLineOfSight(from, to, dist);
+            },
+            
+            // The enemy the slowdown may act on: close to the crosshair and visible to the player right now. Head,
+            // chest and legs are tested apart, so a head over cover counts and a body behind it does not. Nothing
+            // while the player is blinded or down, and never a hidden or invisible enemy.
             aimAssistTarget: function() {
+                if (game.health <= 0 || (matchMode.active && matchMode.playerDead) || agentSystem.playerBlindUntil > gameNow()) return null;
                 camera.updateMatrixWorld();
                 _gpAimDir.set(0, 0, -1).transformDirection(camera.matrixWorld);
                 const origin = camera.position;
                 let best = null, bestDist = Infinity;
                 for (let i = 0; i < enemyObjects.length; i++) {
                     const e = enemyObjects[i];
-                    if (!e.isActive || e.hit) continue;
-                    _gpToEnemy.set(e.mesh.position.x - origin.x, e.mesh.position.y + 1.3 - origin.y, e.mesh.position.z - origin.z);
-                    const dist = _gpToEnemy.length();
-                    if (dist < 1 || dist > 60) continue;
-                    const along = _gpToEnemy.dot(_gpAimDir);
-                    if (along <= 0) continue;
-                    const off = Math.sqrt(Math.max(0, dist * dist - along * along)); // metres from the aim ray
-                    if (off > 0.9 + dist * 0.012) continue;                          // ~body width + a little
-                    if (dist < bestDist) { bestDist = dist; best = e; }
+                    if (!e.isActive || e.hit || !e.mesh.visible || e.renderActive === false) continue;
+                    if (e.v25 && e.v25.agentId === 'yoru' && e.v25.intangibleUntil > performance.now()) continue;   // Dimensional Drift
+                    const low = e.v25 && e.v25.crouch ? 1 : 0;
+                    for (let p = 0; p < GP_AIM_POINTS.length; p++) {
+                        _gpEyeTarget.set(e.mesh.position.x, e.mesh.position.y + GP_AIM_POINTS[p][low], e.mesh.position.z);
+                        _gpToEnemy.copy(_gpEyeTarget).sub(origin);
+                        const dist = _gpToEnemy.length();
+                        if (dist < 1 || dist > 60 || dist >= bestDist) continue;
+                        const along = _gpToEnemy.dot(_gpAimDir);
+                        if (along <= 0) continue;
+                        const off = Math.sqrt(Math.max(0, dist * dist - along * along));   // metres from the aim ray
+                        if (off > GP_AIM_POINTS[p][2] + dist * 0.012) continue;            // ~body width + a little
+                        if (!this.canSeePoint(origin, _gpEyeTarget, dist)) continue;
+                        best = e; bestDist = dist;
+                        break;
+                    }
                 }
-                if (!best) return null;
-                _gpEyeTarget.set(best.mesh.position.x, best.mesh.position.y + 1.3, best.mesh.position.z);
-                if (agentSystem.isBlockedBySmoke(origin, _gpEyeTarget)) return null;
-                if (!agentSystem.hasWallLineOfSight(origin, _gpEyeTarget, bestDist)) return null;
                 return best;
             },
             
@@ -22677,7 +22886,7 @@
             },
             
             focusables: function(root) {
-                const list = root.querySelectorAll('button, input[type=range], select, .buy-card, .agent-picker-card, .skin-card-btn, [data-tab]');
+                const list = root.querySelectorAll('button, input[type=range], input[type=number], input[type=checkbox], select, .buy-card, .agent-picker-card, .skin-card-btn, [data-tab], [data-v26-profile]');
                 const out = [];
                 for (let i = 0; i < list.length; i++) {
                     const el = list[i];
@@ -22705,7 +22914,23 @@
                 this.navFocus = null;
             },
             
-            // Move to the nearest focusable in the pressed direction
+            // The scrolling box an element sits in (within root), or null
+            scrollBox: function(el, root, known) {
+                for (let p = el.parentElement; p; p = p.parentElement) {
+                    let scrolls = known.get(p);
+                    if (scrolls === undefined) {
+                        scrolls = p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1;
+                        if (scrolls) { const cs = getComputedStyle(p); scrolls = /auto|scroll/.test(cs.overflowX + cs.overflowY); }
+                        known.set(p, scrolls);
+                    }
+                    if (scrolls) return p;
+                    if (p === root) break;
+                }
+                return null;
+            },
+
+            // Move to the nearest focusable in the pressed direction. A scrolled list is walked to its end before
+            // the focus leaves it, and from outside only the rows that show can be reached
             moveFocus: function(root, dx, dy) {
                 const items = this.focusables(root);
                 if (!items.length) return;
@@ -22715,18 +22940,54 @@
                 }
                 const a = this.navFocus.getBoundingClientRect();
                 const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-                let best = null, bestScore = Infinity;
+                // The scrolling boxes around the focus, innermost first. A target inside a nearer one always wins
+                const known = new Map(), around = [];
+                for (let box = this.scrollBox(this.navFocus, root, known); box; box = box === root ? null : this.scrollBox(box, root, known)) around.push(box);
+                let best = null, bestScore = Infinity, bestLevel = Infinity;
                 for (const el of items) {
                     if (el === this.navFocus) continue;
-                    const b = el.getBoundingClientRect();
-                    const vx = b.left + b.width / 2 - ax, vy = b.top + b.height / 2 - ay;
+                    let level = 0;
+                    while (level < around.length && !around[level].contains(el)) level++;
+                    if (level > bestLevel) continue;
+                    const b = el.getBoundingClientRect(), box = this.scrollBox(el, root, known);
+                    const cx = b.left + b.width / 2;
+                    let cy = b.top + b.height / 2, extra = 0;
+                    if (box && !box.contains(this.navFocus)) {
+                        // A row scrolled out of view shows at no place. Entering its box from above or below, the
+                        // rows beyond that edge count as lying on it, the nearest first
+                        const r = box.getBoundingClientRect();
+                        if (cx < r.left || cx > r.right) continue;
+                        if (cy > r.bottom && dy > 0) { extra = (cy - r.bottom) * 0.01; cy = r.bottom; }
+                        else if (cy < r.top && dy < 0) { extra = (r.top - cy) * 0.01; cy = r.top; }
+                        else if (cy < r.top || cy > r.bottom) continue;
+                    }
+                    const vx = cx - ax, vy = cy - ay;
                     const along = vx * dx + vy * dy;
                     if (along <= 4) continue;
+                    if (dx && (b.bottom <= a.top + 1 || b.top >= a.bottom - 1)) extra += 10000;   // left / right keeps to its row
                     const across = Math.abs(vx * dy - vy * dx);
-                    const score = along + across * 2.5;
-                    if (score < bestScore) { bestScore = score; best = el; }
+                    const score = along + across * 2.5 + extra;
+                    if (level < bestLevel || score < bestScore) { bestScore = score; best = el; bestLevel = level; }
                 }
                 if (best) this.setNavFocus(best);
+            },
+            
+            // Right stick: scroll what the focus cannot step through (tables, reports). The box around the focus,
+            // else the one with the most to show
+            scrollMenu: function(root, y, now) {
+                const dt = Math.min(0.1, Math.max(0, (now - (this.scrollAt || now)) / 1000));
+                this.scrollAt = y ? now : 0;
+                if (!y || !dt) return;
+                let box = this.navFocus && root.contains(this.navFocus) ? this.scrollBox(this.navFocus, root, new Map()) : null;
+                if (!box) {
+                    let most = 1;
+                    const all = root.querySelectorAll('*');
+                    for (let i = -1; i < all.length; i++) {
+                        const el = i < 0 ? root : all[i], over = el.scrollHeight - el.clientHeight;
+                        if (over > most && /auto|scroll/.test(getComputedStyle(el).overflowY)) { most = over; box = el; }
+                    }
+                }
+                if (box) box.scrollTop += y * 900 * dt;
             },
             
             closeMenus: function() {
@@ -22743,6 +23004,8 @@
                 if (V30.claim && V30.claim('pad.navigate', { pad: this, gp: pad, cur, pressed, left, right, now })) return;
                 const root = this.menuRoot();
                 if (!root) return;
+                // (in the agent picker the right stick turns the figure)
+                if (!game.agentPickerOpen) this.scrollMenu(root, right && Math.abs(right.y) > 0.3 ? right.y : 0, now);
                 let dx = 0, dy = 0;
                 if (cur[GP.UP]) dy = -1; else if (cur[GP.DOWN]) dy = 1;
                 else if (cur[GP.LEFT]) dx = -1; else if (cur[GP.RIGHT]) dx = 1;
@@ -22753,11 +23016,16 @@
                 if ((dx || dy) && (dirPressed || now >= this.navRepeatAt)) {
                     this.navRepeatAt = now + (dirPressed ? 380 : 140);
                     const f = this.navFocus;
-                    if (dx && f && f.matches && f.matches('input[type=range]') && root.contains(f)) {
-                        const step = parseFloat(f.step) || 1;
-                        const v = Math.max(parseFloat(f.min), Math.min(parseFloat(f.max), parseFloat(f.value) + dx * step));
+                    if (dx && f && f.matches && f.matches('input[type=range], input[type=number]') && root.contains(f)) {
+                        const step = parseFloat(f.step) || 1, lo = parseFloat(f.min), hi = parseFloat(f.max);
+                        let v = (parseFloat(f.value) || 0) + dx * step;
+                        if (!isNaN(lo)) v = Math.max(lo, v);
+                        if (!isNaN(hi)) v = Math.min(hi, v);
                         f.value = String(v);
                         f.dispatchEvent(new Event('input', { bubbles: true }));
+                        f.dispatchEvent(new Event('change', { bubbles: true }));
+                    } else if (dx && f && f.tagName === 'SELECT' && root.contains(f)) {   // a native list cannot open from a pad
+                        f.selectedIndex = Math.max(0, Math.min(f.options.length - 1, f.selectedIndex + dx));
                         f.dispatchEvent(new Event('change', { bubbles: true }));
                     } else {
                         this.moveFocus(root, dx, dy);
@@ -102477,7 +102745,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const keys = siteKeys(), site = keys[wheel.site % keys.length], pad = gamepadController.active;
                 const rows = wheel.items.map((it, i) => `<button type="button" class="v30-item${i === wheel.sel ? ' sel' : ''}${it.off ? ' off' : ''}" data-i="${i}">`
                     + `<kbd>${pad ? '' : i + 1}</kbd><b>${V30.esc(it.label)}</b><small>${V30.esc(it.sub)}</small></button>`).join('');
-                const hint = pad ? `${glyph('A')} call · ${glyph('B')} close · D↔ site · ${glyph('LB')}/${glyph('RB')} tab · ${glyph('Y')} go · ${glyph('X')} fall back`
+                const hint = pad ? `${glyph('A')} call · ${glyph('B')} close · D↔ site · ${glyph('LB')}/${glyph('RB')} tab · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back`
                     : 'Enter or 1–9 call · Esc close · ←→ site · [ ] tab · G go · F fall back';
                 const html = `<div class="v30-head"><span>PLAYBOOK · ${matchMode.side === 'attack' ? 'ATTACK' : 'DEFENCE'}</span><span class="v30-site">◀ SITE ${site} ▶</span></div>`
                     + `<div class="v30-tabs">${TABS.map((t, i) => `<span class="${i === wheel.tab ? 'on' : ''}" data-tab="${i}">${t}</span>`).join('')}</div>`
@@ -102565,32 +102833,32 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 else if (!e.repeat && e.code === 'KeyF') { orderFromWheel(fallback()); drawWheel(); }
                 return true;
             });
-            // Controller: hold D-pad right for the wheel, tap it to ping as before
+            // Controller: hold the playbook button (D-pad right unless rebound) for the wheel; a tap stays whatever else
+            // that button does (the ping by default), which the gameplay controls fire on the release
             V30.on('pad.gameplay', ({ pad, cur, now }) => {
                 if (!matchMode.active || game.gameMode !== 'match' || !S().active || S().spectator) return false;
-                const st = padState, RIGHT = 15;
+                const st = padState, b = pad.map.playbook;
+                if (b === null || b === undefined) return false;
                 // Back from a menu (no play polls in between): a button still held is not a new press
-                if (frameIndex - st.frame > 2) { st.down = !!cur[RIGHT]; st.used = st.down; }
+                if (frameIndex - st.frame > 2) { st.down = !!cur[b]; st.used = st.down; }
                 st.frame = frameIndex;
-                if (cur[RIGHT]) {
-                    if (!st.down) { st.down = true; st.at = now; st.used = false; st.polls = 0; }
-                    pad.prev[RIGHT] = true;   // the ping waits for the release
+                if (cur[b]) {
+                    if (!st.down) { st.down = true; st.at = now; st.used = !!pad.holdFired[b]; st.polls = 0; }
                     // A hold is time and frames both, so one long hitch cannot turn a tap into a hold
                     if (++st.polls > 2 && !st.used && now - st.at >= HOLD_MS) {
-                        st.used = true; pad.holdFired[RIGHT] = true;
+                        st.used = true; pad.holdFired[b] = true;
                         if (openWheel('pad')) return true;
                     }
-                } else if (st.down) {
-                    st.down = false;
-                    if (!st.used && typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.triggerCrosshairPing) tacticalEnhancements.triggerCrosshairPing();
-                }
+                } else st.down = false;
                 return false;
             });
             V30.on('pad.navigate', ({ pad, cur, pressed, left, now }) => {
                 if (!wheel.open || mainMenu.open || game.settingsOpen) return false;
-                if (!cur[15]) wheel.armRight = true;   // the hold that opened the wheel does not turn the site
+                const opener = pad.map.playbook;
+                if (!cur[opener]) wheel.armRight = true;   // the hold that opened the wheel does not move in it
+                const d = (i) => cur[i] && (i !== opener || wheel.armRight);
                 let dx = 0, dy = 0;
-                if (cur[12]) dy = -1; else if (cur[13]) dy = 1; else if (cur[14]) dx = -1; else if (cur[15] && wheel.armRight) dx = 1;
+                if (d(12)) dy = -1; else if (d(13)) dy = 1; else if (d(14)) dx = -1; else if (d(15)) dx = 1;
                 else if (left && left.mag > 0.6) { if (Math.abs(left.x) > Math.abs(left.y)) dx = Math.sign(left.x); else dy = Math.sign(left.y); }
                 // One step a push; only up and down repeat (held for both time and frames, as a hitch is not a hold)
                 const dir = dy ? 'y' + dy : dx ? 'x' + dx : '';
@@ -102602,8 +102870,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 else if (pressed(1)) closeWheel();
                 else if (pressed(4)) setTab(wheel.tab - 1);
                 else if (pressed(5)) setTab(wheel.tab + 1);
-                else if (pressed(3)) { pad.holdFired[3] = true; orderFromWheel(go('player')); drawWheel(); }
-                else if (pressed(2)) { orderFromWheel(fallback()); drawWheel(); }
+                else if (pressed(pad.map.wheelGo)) { pad.holdFired[pad.map.wheelGo] = true; orderFromWheel(go('player')); drawWheel(); }
+                else if (pressed(pad.map.wheelFallback)) { pad.holdFired[pad.map.wheelFallback] = true; orderFromWheel(fallback()); drawWheel(); }
                 else if (pressed(9)) { closeWheel(); mainMenu.show('pause'); }
                 return true;
             });
@@ -102617,7 +102885,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!show) { const el = document.getElementById('v30-play'); if (el && hudKey !== 'off') { el.classList.remove('on'); el.textContent = ''; } hudKey = 'off'; return; }
                 let html;
                 if (!play) html = now < summaryUntil ? `<div class="v30-head">${V30.esc(summaryText)}</div>`
-                    : `<div class="v30-hint v30-only">${gamepadController.active ? 'hold D→' : '[`]'} · playbook</div>`;
+                    : `<div class="v30-hint v30-only">${gamepadController.active ? 'hold ' + gamepadController.glyphFor('playbook') : '[`]'} · playbook</div>`;
                 else {
                     const c = current(), pad = gamepadController.active;
                     const state = c.armed && matchMode.phase === 'buy' ? 'GO AT BARRIERS' : c.state === 'setup' && c.ready ? 'IN POSITION' : matchMode.phase === 'buy' ? 'CALLED' : STATE[c.state];
@@ -102628,7 +102896,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             : u.status === 'refused' ? `<i class="no">${u.want}: ${V30.esc(SHORT[u.code] || u.code)}</i>` : '').join('');
                         html += `<div class="v30-mate v30-m-${m.status}"><b>${V30.esc(m.name)}</b><span>${V30.esc(m.stageName)}</span><em>${MARK[m.status] || ''}</em>${uts ? `<div>${uts}</div>` : ''}</div>`;
                     }
-                    if (c.state === 'setup') html += `<div class="v30-hint">${pad ? `hold D→ · ${glyph('Y')} go · ${glyph('X')} fall back` : '[5] go · [6] fall back · [`] playbook'}</div>`;
+                    if (c.state === 'setup') html += `<div class="v30-hint">${pad ? `hold ${gamepadController.glyphFor('playbook')} · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back` : '[5] go · [6] fall back · [`] playbook'}</div>`;
                 }
                 if (html !== hudKey) {
                     hudKey = html;
@@ -102655,7 +102923,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!list) return;
                 const line = document.createElement('div');
                 line.className = 'v30-controls';
-                line.textContent = 'Playbook (in a match): ` (backtick) opens it, 5 go, 6 fall back • controller: hold D-pad right (a tap still pings)';
+                line.textContent = 'Playbook (in a match): ` (backtick) opens it, 5 go, 6 fall back • controller: hold D-pad right, or the button you bind to it below';
                 list.parentNode.insertBefore(line, list);
             });
 
@@ -103556,6 +103824,526 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK CONTROLLER =====
+        // V3.0 Ascension: controller 3.0. Remapping with conflict detection, per-stick deadzones, response curves,
+        // aim-down-sights overrides, stick calibration, a live input display, controller navigation for the screens that
+        // had none, and pad glyphs in the keyboard prompts. gamepadController still reads the pad; this block sets its
+        // button map and tuning, owns the settings page and saves it all as userSettings.v30Pad.
+        (function () {
+            const gp = gamepadController;
+            const CAL_MAX = 4, CAL_REACH = 0.5, CENTRE_FRAMES = 24, CAPTURE_MS = 8000;
+            const DEFAULTS = {
+                bind: {},                 // only the actions moved off their default button; null = unbound
+                moveIn: null, moveOut: 0, lookIn: null, lookOut: 0,   // null = follow the Stick Deadzone slider
+                sensY: 1, invX: false, curve: 1.8, slow: 0.5, adsOn: false, adsSensX: 1, adsSensY: 1, adsCurve: 1.8, adsSlow: 0.5,
+                swap: false, fireAt: 0.4, adsAt: 0.4,
+                cal: {}                   // pad id -> { c, min, max } per axis
+            };
+            const RANGES = [['moveOut', 0, 0.3], ['lookOut', 0, 0.3], ['sensY', 0.3, 2], ['curve', 1, 3], ['slow', 0, 0.8],
+                ['adsSensX', 0.2, 2], ['adsSensY', 0.2, 2], ['adsCurve', 1, 3], ['adsSlow', 0, 0.8], ['fireAt', 0.1, 0.9], ['adsAt', 0.1, 0.9]];
+            const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+            const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+            // ---- Bindings -------------------------------------------------------------------------------------------
+            const RESERVED = [GP.MENU, GP.HOME];   // pause stays on Menu/Options; Guide / PS belongs to the system
+            const WHEEL_RESERVED = [GP.A, GP.B, GP.LB, GP.RB, GP.UP, GP.DOWN, GP.LEFT, GP.RIGHT, GP.MENU, GP.HOME];   // the wheel's own
+            const action = (id) => GP_ACTIONS.find((a) => a.id === id);
+            const okButton = (i) => Number.isInteger(i) && i >= 0 && i < GP_MAX_BUTTONS;
+            const allowed = (a, i) => okButton(i) && (a.wheel ? WHEEL_RESERVED : RESERVED).indexOf(i) < 0;
+            const defaults = () => GP_ACTIONS.reduce((m, a) => { m[a.id] = a.def; return m; }, {});
+            const effective = (over) => { const m = defaults(); for (const a of GP_ACTIONS) if (!a.fixed && own(over, a.id)) m[a.id] = over[a.id]; return m; };
+            const overridesOf = (m) => GP_ACTIONS.reduce((o, a) => { if (!a.fixed && m[a.id] !== a.def) o[a.id] = m[a.id]; return o; }, {});
+            // Two actions cannot share a button: in the same context, one of them a press, or both of one kind
+            const clash = (a, b) => !!a.wheel === !!b.wheel && (a.type === 'press' || b.type === 'press' || a.type === b.type);
+            function problems(m) {
+                const out = [];
+                for (let i = 0; i < GP_ACTIONS.length; i++) {
+                    const a = GP_ACTIONS[i], b = m[a.id];
+                    if (b === null || b === undefined) { if (a.essential) out.push({ type: 'unbound', a: a.id }); continue; }
+                    if (!a.fixed && !allowed(a, b)) out.push({ type: 'reserved', a: a.id });
+                    for (let j = i + 1; j < GP_ACTIONS.length; j++) {
+                        const c = GP_ACTIONS[j];
+                        if (m[c.id] === b && clash(a, c)) out.push({ type: 'clash', a: a.id, b: c.id });
+                    }
+                }
+                return out;
+            }
+            // What binding `id` to `button` would do to map m. mode: undefined only reports a conflict, 'swap' gives the
+            // conflicting actions the old button, 'replace' leaves them unbound. Nothing strands an essential action
+            function plan(m, id, button, mode) {
+                const a = action(id);
+                if (!a || a.fixed) return { ok: false, reason: 'fixed' };
+                if (button === null) {
+                    if (a.essential) return { ok: false, reason: 'essential' };
+                    return { ok: true, map: Object.assign({}, m, { [id]: null }), moved: [] };
+                }
+                if (!allowed(a, button)) return { ok: false, reason: 'reserved' };
+                const next = Object.assign({}, m, { [id]: button });
+                const conflicts = GP_ACTIONS.filter((c) => c.id !== id && m[c.id] === button && clash(a, c)).map((c) => c.id);
+                if (!conflicts.length) return problems(next).length ? { ok: false, reason: 'invalid' } : { ok: true, map: next, moved: [] };
+                const moved = (to) => { const n = Object.assign({}, next); for (const c of conflicts) n[c] = to; return problems(n).length ? null : n; };
+                const swapped = m[id] === button || m[id] === null ? null : moved(m[id]), replaced = moved(null);
+                const picked = mode === 'swap' ? swapped : mode === 'replace' ? replaced : null;
+                if (picked) return { ok: true, map: picked, moved: conflicts };
+                return { ok: false, reason: 'conflict', conflicts, canSwap: !!swapped, canReplace: !!replaced };
+            }
+
+            // ---- Settings -------------------------------------------------------------------------------------------
+            const settings = () => game.userSettings.v30Pad;
+            const save = () => { if (typeof settingsManager !== 'undefined' && settingsManager.saveToStorage) settingsManager.saveToStorage(); };
+            const rawPad = () => (gp.index >= 0 && navigator.getGamepads ? navigator.getGamepads()[gp.index] : null) || null;
+            let missing = [];   // actions bound to buttons the connected pad does not have
+            function apply() {
+                const s = settings();
+                let m = effective(s.bind);
+                if (problems(m).length) { s.bind = {}; m = defaults(); }
+                const pad = rawPad(), count = pad ? Math.max(18, pad.buttons.length) : GP_MAX_BUTTONS;
+                missing = GP_ACTIONS.filter((a) => m[a.id] !== null && m[a.id] >= count).map((a) => a.id);
+                if (missing.length) {
+                    // Saved bindings stay; this pad plays with the standard buttons for them
+                    m = defaults();
+                    showNotification(`This controller lacks a bound extra button: default buttons in use (Settings ▸ Controls)`, 3200);
+                }
+                gp.map = m;
+                gp.setActive(gp.active);   // refresh the ability keycaps
+            }
+            function goodCal(c) {
+                const four = (v) => Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === 'number' && isFinite(n) && Math.abs(n) <= 1.2);
+                if (!c || !four(c.c) || !four(c.min) || !four(c.max)) return null;
+                for (let i = 0; i < 4; i++) if (Math.abs(c.c[i]) > 0.35 || c.c[i] - c.min[i] < CAL_REACH || c.max[i] - c.c[i] < CAL_REACH) return null;
+                return { c: c.c.slice(), min: c.min.slice(), max: c.max.slice() };
+            }
+            V30.defineSettings({ v30Pad: DEFAULTS }, (u) => {
+                const s = u.v30Pad && typeof u.v30Pad === 'object' && !Array.isArray(u.v30Pad) ? u.v30Pad : {};
+                const out = JSON.parse(JSON.stringify(DEFAULTS));
+                for (const [k, lo, hi] of RANGES) if (typeof s[k] === 'number' && isFinite(s[k])) out[k] = clamp(s[k], lo, hi);
+                for (const k of ['moveIn', 'lookIn']) if (typeof s[k] === 'number' && isFinite(s[k])) out[k] = clamp(s[k], 0.02, 0.4);
+                out.invX = !!s.invX; out.adsOn = !!s.adsOn; out.swap = !!s.swap;
+                if (s.bind && typeof s.bind === 'object') {
+                    for (const a of GP_ACTIONS) if (!a.fixed && own(s.bind, a.id) && (s.bind[a.id] === null || okButton(s.bind[a.id]))) out.bind[a.id] = s.bind[a.id];
+                }
+                if (problems(effective(out.bind)).length) out.bind = {};
+                if (s.cal && typeof s.cal === 'object') {
+                    for (const id of Object.keys(s.cal).filter((k) => k !== '__proto__').slice(-CAL_MAX)) { const c = goodCal(s.cal[id]); if (c) out.cal[id] = c; }
+                }
+                u.v30Pad = out;
+                apply();
+            });
+            function bind(id, button, mode) {
+                const r = plan(effective(settings().bind), id, button, mode);
+                if (r.ok) { settings().bind = overridesOf(r.map); apply(); save(); }
+                return r;
+            }
+            function resetBindings() { settings().bind = {}; pending = null; capture = null; note = 'Buttons reset to the standard layout'; apply(); save(); redraw(); }
+
+            // ---- Capture: the next new button press becomes the binding -----------------------------------------------
+            let capture = null, pending = null, note = '', spent = -1;
+            const label = (id) => action(id).label;
+            const reasonText = (id, r, button) => r.reason === 'reserved'
+                ? `${gp.glyphAt(button)} cannot be used for ${label(id)}${action(id).wheel ? ': the wheel needs it' : ''}`
+                : r.reason === 'essential' ? `${label(id)} must keep a button` : `${label(id)} cannot be changed`;
+            function startCapture(id) {
+                if (!action(id) || action(id).fixed) return false;
+                pending = null;
+                capture = { id, armed: false, until: performance.now() + CAPTURE_MS };
+                note = gp.index < 0 ? 'Connect a controller and press any of its buttons' : `Press a button for ${label(id)} · ${gp.glyph('MENU')} or Esc cancels`;
+                redraw();
+                return true;
+            }
+            function endCapture(text) { capture = null; note = text || ''; redraw(); }
+            function captured(button) {
+                const id = capture.id;
+                const r = bind(id, button);
+                if (r.ok) return endCapture(`${label(id)}: ${gp.glyphAt(button)}`);
+                if (r.reason !== 'conflict') return endCapture(reasonText(id, r, button));
+                pending = { id, button, conflicts: r.conflicts, canSwap: r.canSwap, canReplace: r.canReplace };
+                endCapture('');
+                const first = panel && panel.querySelector(r.canSwap ? '[data-v30k="swap"]' : '[data-v30k="cancel"]');
+                if (first && gp.active) { gp.clearNavFocus(); gp.setNavFocus(first); }
+            }
+            function captureStep(pad) {
+                const held = [];
+                for (let i = 0; i < Math.min(GP_MAX_BUTTONS, pad.buttons.length); i++) {
+                    const b = pad.buttons[i];
+                    if (b && (b.pressed || ((i === GP.LT || i === GP.RT) && b.value > 0.5))) held.push(i);
+                }
+                if (!capture.armed) { if (!held.length) capture.armed = true; return; }   // the press that asked is let go first
+                if (!held.length) return;
+                if (held[0] === GP.HOME) return;
+                spent = held[0];
+                if (spent === GP.MENU) endCapture('Cancelled');
+                else captured(spent);
+            }
+            function resolve(mode) {
+                if (!pending) return;
+                const p = pending;
+                pending = null;
+                if (mode) {
+                    const r = bind(p.id, p.button, mode);
+                    note = r.ok ? `${label(p.id)}: ${gp.glyphAt(p.button)}` : reasonText(p.id, r, p.button);
+                } else note = 'Nothing changed';
+                redraw();
+                const back = panel && panel.querySelector(`[data-v30k="bind-${p.id}"]`);
+                if (back && gp.active) { gp.clearNavFocus(); gp.setNavFocus(back); }
+            }
+
+            // ---- Calibration: rest position first, then how far each stick reaches ----------------------------------
+            let calib = null;
+            const freshCentre = (message) => ({ step: 'centre', n: 0, sum: [0, 0, 0, 0], lo: [9, 9, 9, 9], hi: [-9, -9, -9, -9], message });
+            function startCalibration() {
+                if (!rawPad()) { note = 'Connect a controller first'; redraw(); return false; }
+                capture = null; pending = null;
+                calib = freshCentre('Let go of both sticks…');
+                redraw();
+                return true;
+            }
+            function calibrationSample(pad) {
+                const ax = [0, 1, 2, 3].map((i) => pad.axes[i] || 0);
+                if (calib.step === 'centre') {
+                    for (let i = 0; i < 4; i++) { calib.sum[i] += ax[i]; calib.lo[i] = Math.min(calib.lo[i], ax[i]); calib.hi[i] = Math.max(calib.hi[i], ax[i]); }
+                    if (++calib.n < CENTRE_FRAMES) return;
+                    const c = calib.sum.map((v) => v / calib.n);
+                    if (c.some((v, i) => Math.abs(v) > 0.35 || calib.hi[i] - calib.lo[i] > 0.12)) calib = freshCentre('The sticks moved. Let go of both and keep them still…');
+                    else calib = { step: 'range', c, min: c.slice(), max: c.slice(), message: `Roll both sticks around their edges, then press ${gp.glyph('A')} to save · ${gp.glyph('B')} cancels` };
+                    redraw();
+                } else {
+                    for (let i = 0; i < 4; i++) { calib.min[i] = Math.min(calib.min[i], ax[i]); calib.max[i] = Math.max(calib.max[i], ax[i]); }
+                }
+            }
+            function finishCalibration() {
+                if (!calib || calib.step !== 'range') return false;
+                const c = goodCal(calib), pad = rawPad();
+                if (!c || !pad) {
+                    calib.message = `Not far enough: push each stick all the way round, then ${gp.glyph('A')} (${gp.glyph('B')} cancels)`;
+                    redraw();
+                    return false;
+                }
+                const cal = settings().cal;
+                delete cal[pad.id];   // newest last, the oldest pad drops off
+                const keep = Object.keys(cal).slice(-(CAL_MAX - 1));
+                for (const k of Object.keys(cal)) if (keep.indexOf(k) < 0) delete cal[k];
+                cal[pad.id] = c;
+                calib = null; note = 'Calibration saved for this controller';
+                save(); redraw();
+                return true;
+            }
+            function cancelCalibration(text) { if (!calib) return; calib = null; note = text || 'Calibration cancelled'; redraw(); }
+            function clearCalibration() { const pad = rawPad(); if (pad) delete settings().cal[pad.id]; note = 'Calibration removed'; save(); redraw(); }
+
+            // ---- The settings page (inside Settings ▸ Controls, so the pad navigates it like the rest) --------------
+            let panel = null, tab = 'binds';
+            const TABS = [['binds', 'BUTTONS'], ['sticks', 'STICKS & AIM'], ['test', 'TEST & CALIBRATE']];
+            const esc = V30.esc;
+            const row = (name, small, control) => `<div class="settings-control-row"><div class="settings-control-label"><strong>${esc(name)}</strong>${small ? `<small>${esc(small)}</small>` : ''}</div><div class="settings-control-right">${control}</div></div>`;
+            const btn = (k, text, attr, cls) => `<button type="button" class="settings-pill-opt${cls ? ' ' + cls : ''}" data-v30k="${k}" ${attr}>${esc(text)}</button>`;
+            function bindRow(a) {
+                const held = a.type === 'hold' ? ' (hold)' : a.type === 'tap' ? ' (tap)' : '';
+                const waiting = capture && capture.id === a.id;
+                const control = a.fixed ? `<b class="v30-glyph">${esc(gp.glyphFor(a.id))}</b><small>fixed</small>`
+                    : btn('bind-' + a.id, waiting ? 'PRESS…' : gp.glyphFor(a.id), `data-v30bind="${a.id}"`, 'v30-glyph' + (waiting ? ' active' : ''))
+                        + (!a.essential && gp.map[a.id] !== null ? btn('un-' + a.id, 'UNBIND', `data-v30un="${a.id}"`) : '');
+                return `<div class="v30-bind"><span>${esc(a.label)}${held}</span><span>${control}</span></div>`;
+            }
+            function bindsHtml() {
+                let html = `<div class="v30-note">${esc(note || `Choose an action, then press the new button. Menus always use D-pad, ${gp.glyph('A')}, ${gp.glyph('B')} and ${gp.glyph('LB')}/${gp.glyph('RB')}.`)}</div>`;
+                if (pending) {
+                    const others = pending.conflicts.map(label).join(' and ');
+                    html += `<div class="v30-conflict"><div>${esc(gp.glyphAt(pending.button))} is already used by <b>${esc(others)}</b>.`
+                        + `${pending.canSwap ? ` Swap puts ${esc(others)} on ${esc(gp.glyphFor(pending.id))}.` : ''}${!pending.canSwap && !pending.canReplace ? ' Move that first: it cannot swap places and must keep a button.' : ''}</div>`
+                        + `<div>${pending.canSwap ? btn('swap', 'SWAP', 'data-v30act="swap"') : ''}${pending.canReplace ? btn('replace', 'REPLACE', 'data-v30act="replace"') : ''}${btn('cancel', 'CANCEL', 'data-v30act="keep"')}</div></div>`;
+                }
+                if (missing.length) html += `<div class="v30-conflict">This controller has no button for: ${esc(missing.map(label).join(', '))}. The standard layout is in use.</div>`;
+                html += `<div class="v30-binds">${GP_ACTIONS.filter((a) => !a.wheel).map(bindRow).join('')}</div>`
+                    + `<div class="v30-sub">WHILE THE PLAYBOOK WHEEL IS OPEN</div><div class="v30-binds">${GP_ACTIONS.filter((a) => a.wheel).map(bindRow).join('')}</div>`
+                    + btn('reset-binds', 'RESET BUTTONS', 'data-v30act="reset-binds"')
+                    + `<div class="v30-note">Back buttons and paddles: most controllers send them as ordinary buttons, set up on the controller or in its maker's app. A browser shows extra buttons only when the pad reports them, and they can then be bound here as Extra 1, 2… The ${esc(gp.glyph('HOME'))} button, gyro, touchpad gestures and adaptive triggers are not available to a web game, and vibration depends on the browser.</div>`;
+                return html;
+            }
+            const pct = (v) => Math.round(v * 100) + '%';
+            const times = (v) => Number(v).toFixed(2) + 'x';
+            const SLIDERS = {
+                moveIn: ['Move stick: inner deadzone', 'Tilt ignored around the centre', 0.02, 0.4, 0.01, pct],
+                moveOut: ['Move stick: outer deadzone', 'Full speed this far before the edge', 0, 0.3, 0.01, pct],
+                lookIn: ['Look stick: inner deadzone', '', 0.02, 0.4, 0.01, pct],
+                lookOut: ['Look stick: outer deadzone', 'Full turn speed this far before the edge', 0, 0.3, 0.01, pct],
+                sensY: ['Vertical look speed', 'Relative to horizontal (the Look Sensitivity above)', 0.3, 2, 0.05, times],
+                curve: ['Response curve', '1.0 linear · 1.8 standard · higher is finer near the centre', 1, 3, 0.1, (v) => Number(v).toFixed(1)],
+                slow: ['Aim slowdown strength', 'Only on an enemy you can see. Aim Assist above switches it off', 0, 0.8, 0.05, pct],
+                fireAt: ['Fire trigger press point', '', 0.1, 0.9, 0.05, pct],
+                adsAt: ['Aim trigger press point', '', 0.1, 0.9, 0.05, pct],
+                adsSensX: ['ADS horizontal speed', 'Replaces Look Sensitivity while aiming', 0.2, 2, 0.05, times],
+                adsSensY: ['ADS vertical speed', '', 0.2, 2, 0.05, times],
+                adsCurve: ['ADS response curve', '', 1, 3, 0.1, (v) => Number(v).toFixed(1)],
+                adsSlow: ['ADS slowdown strength', '', 0, 0.8, 0.05, pct]
+            };
+            function slider(key) {
+                const [name, small, min, max, step, fmt] = SLIDERS[key], v = gp.tune()[key];
+                return row(name, small, `<input type="range" class="settings-slider" data-v30k="s-${key}" data-v30key="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><span class="settings-val-badge">${fmt(v)}</span>`);
+            }
+            const toggle = (key, name, small) => row(name, small, btn('t-' + key, settings()[key] ? 'ON' : 'OFF', `data-v30toggle="${key}"`, settings()[key] ? 'active' : ''));
+            function sticksHtml() {
+                return `<div class="v30-note">${esc(note || 'D-pad left and right move a slider.')}</div>`
+                    + ['moveIn', 'moveOut', 'lookIn', 'lookOut', 'sensY'].map(slider).join('')
+                    + toggle('invX', 'Invert look (X)', 'Push left to look right')
+                    + ['curve', 'slow', 'fireAt', 'adsAt'].map(slider).join('')
+                    + toggle('swap', 'Swap sticks', 'Move with the right stick, look with the left')
+                    + toggle('adsOn', 'Separate aim-down-sights settings', 'Speed, curve and slowdown of their own while aiming')
+                    + (settings().adsOn ? ['adsSensX', 'adsSensY', 'adsCurve', 'adsSlow'].map(slider).join('') : '')
+                    + btn('reset-sticks', 'RESET STICKS & AIM', 'data-v30act="reset-sticks"');
+            }
+            function testHtml() {
+                const stick = (i, name) => `<div class="v30-stickbox"><div class="v30-stick" data-stick="${i}"><i class="dz"></i><i class="raw"></i><i class="out"></i></div><span>${name}</span><small data-read="${i}"></small></div>`;
+                const trig = (i) => `<div class="v30-trig"><span>${esc(gp.glyphAt(i))}</span><div><i data-trig="${i}"></i></div></div>`;
+                const pad = rawPad(), has = pad && own(settings().cal, pad.id);
+                return `<div class="v30-live">${stick(0, 'Left stick')}${stick(1, 'Right stick')}<div class="v30-trigs">${trig(GP.LT)}${trig(GP.RT)}</div></div>`
+                    + `<div class="v30-chips" data-live="chips"></div><div class="v30-note" data-live="info"></div>`
+                    + `<div class="v30-sub">STICK CALIBRATION</div><div class="v30-note">${esc(calib ? calib.message : note || (has ? 'This controller is calibrated.' : 'Not calibrated. Calibrate if a stick drifts or cannot reach full tilt.'))}</div>`
+                    + (calib ? (calib.step === 'range' ? btn('cal-save', 'SAVE', 'data-v30act="cal-save"') : '') + btn('cal-cancel', 'CANCEL', 'data-v30act="cal-cancel"')
+                        : btn('cal-start', 'CALIBRATE STICKS', 'data-v30act="cal-start"') + (has ? btn('cal-clear', 'REMOVE CALIBRATION', 'data-v30act="cal-clear"') : ''));
+            }
+            // Raw dots are what the pad reports; the bright dot is what the game gets after calibration and deadzones
+            function liveUpdate() {
+                if (!panel || tab !== 'test') return;
+                const pad = rawPad(), info = panel.querySelector('[data-live="info"]'), chips = panel.querySelector('[data-live="chips"]');
+                if (!info || !chips) return;
+                if (!pad) { info.textContent = 'No controller: press any button on it.'; chips.textContent = ''; return; }
+                const t = gp.tune(), s = gp.readSticks(pad, t);
+                const put = (el, x, y) => { el.style.left = (50 + clamp(x, -1, 1) * 46) + '%'; el.style.top = (50 + clamp(y, -1, 1) * 46) + '%'; };
+                for (let i = 0; i < 2; i++) {
+                    const box = panel.querySelector(`[data-stick="${i}"]`), x = pad.axes[i * 2] || 0, y = pad.axes[i * 2 + 1] || 0, o = i ? s.right : s.left;
+                    put(box.querySelector('.raw'), x, y);
+                    put(box.querySelector('.out'), o ? o.x : 0, o ? o.y : 0);
+                    const inner = (i === 0) !== t.swap ? t.moveIn : t.lookIn;
+                    box.querySelector('.dz').style.width = box.querySelector('.dz').style.height = (inner * 92) + '%';
+                    panel.querySelector(`[data-read="${i}"]`).textContent = `raw ${x.toFixed(2)}, ${y.toFixed(2)} → ${o ? o.x.toFixed(2) : '0.00'}, ${o ? o.y.toFixed(2) : '0.00'}`;
+                }
+                for (const i of [GP.LT, GP.RT]) panel.querySelector(`[data-trig="${i}"]`).style.width = pct(pad.buttons[i] ? pad.buttons[i].value : 0);
+                const count = Math.min(GP_MAX_BUTTONS, pad.buttons.length);
+                const html = Array.from({ length: count }, (_, i) => `<span class="${pad.buttons[i].pressed ? 'on' : ''}">${esc(gp.glyphAt(i))}</span>`).join('');
+                if (chips._html !== html) chips.innerHTML = chips._html = html;
+                const text = `${pad.id || 'controller'} · ${pad.mapping === 'standard' ? 'standard mapping' : 'NON-STANDARD mapping: buttons may be in other places'} · ${count} buttons, ${pad.axes.length} axes`;
+                if (info.textContent !== text) info.textContent = text;
+            }
+            function redraw() {
+                if (!panel) return;
+                const f = gp.navFocus, key = f && panel.contains(f) ? f.dataset.v30k : null;
+                panel.innerHTML = `<div class="settings-pill-group v30-tabs-row">${TABS.map((t) => btn('tab-' + t[0], t[1], `data-v30tab="${t[0]}"`, tab === t[0] ? 'active' : '')).join('')}</div>`
+                    + (tab === 'binds' ? bindsHtml() : tab === 'sticks' ? sticksHtml() : testHtml());
+                liveUpdate();
+                if (key) { const n = panel.querySelector(`[data-v30k="${key}"]`); if (n) { gp.navFocus = null; gp.setNavFocus(n); } }
+            }
+            function onClick(e) {
+                const b = e.target.closest('button');
+                if (!b || !panel.contains(b)) return;
+                e.stopPropagation();
+                const d = b.dataset;
+                if (d.v30tab) { tab = d.v30tab; note = ''; capture = null; pending = null; cancelCalibration(''); redraw(); }
+                else if (d.v30bind) startCapture(d.v30bind);
+                else if (d.v30un) { const r = bind(d.v30un, null); note = r.ok ? `${label(d.v30un)} unbound` : reasonText(d.v30un, r); redraw(); }
+                else if (d.v30toggle) { settings()[d.v30toggle] = !settings()[d.v30toggle]; save(); redraw(); }
+                else if (d.v30act === 'swap' || d.v30act === 'replace') resolve(d.v30act);
+                else if (d.v30act === 'keep') resolve('');
+                else if (d.v30act === 'reset-binds') resetBindings();
+                else if (d.v30act === 'reset-sticks') {
+                    const s = settings();
+                    for (const k in DEFAULTS) if (k !== 'bind' && k !== 'cal') s[k] = DEFAULTS[k];
+                    note = 'Sticks and aim reset'; save(); redraw();
+                }
+                else if (d.v30act === 'cal-start') startCalibration();
+                else if (d.v30act === 'cal-save') finishCalibration();
+                else if (d.v30act === 'cal-cancel') cancelCalibration();
+                else if (d.v30act === 'cal-clear') clearCalibration();
+            }
+            function onInput(e) {
+                const el = e.target, key = el.dataset && el.dataset.v30key;
+                if (!key) return;
+                e.stopPropagation();
+                settings()[key] = Number(el.value);
+                el.nextElementSibling.textContent = SLIDERS[key][5](Number(el.value));
+                if (e.type === 'change') save();
+            }
+            (function build() {
+                const layout = document.getElementById('setting-gp-layout');
+                if (!layout) return;
+                panel = document.createElement('div');
+                panel.id = 'v30-pad';
+                panel.className = 'v30-pad';
+                layout.replaceWith(panel);   // the fixed V1.7 layout list gives way to the live one
+                panel.addEventListener('click', onClick);
+                panel.addEventListener('input', onInput);
+                panel.addEventListener('change', onInput);
+                redraw();
+            })();
+            const panelShown = () => !!panel && game.settingsOpen && panel.offsetParent !== null;
+
+            // ---- Capture and calibration take the pad's input while they run ----------------------------------------
+            V30.on('pad.navigate', ({ gp: raw, pressed }) => {
+                if (calib) { if (pressed(GP.B)) cancelCalibration(); else if (pressed(GP.A)) finishCalibration(); return true; }
+                if (capture) { captureStep(raw); return true; }
+                // The button just captured does nothing more until it is let go (a held D-pad would move the focus)
+                if (spent >= 0) { if (raw.buttons[spent] && raw.buttons[spent].pressed) return true; spent = -1; }
+                return false;
+            });
+            V30.on('key', (e) => {
+                if (e.code !== 'Escape' || !(capture || calib || pending)) return false;
+                if (calib) cancelCalibration(); else if (pending) resolve(''); else endCapture('Cancelled');
+                return true;
+            });
+            let shown = false;
+            V30.on('frame', ({ now }) => {
+                const open = panelShown();
+                if (!open) {
+                    if (capture) { capture = null; note = ''; }
+                    if (calib) { calib = null; note = ''; }
+                    pending = null;
+                    if (shown) { shown = false; note = ''; }
+                } else {
+                    if (!shown) { shown = true; redraw(); }
+                    if (capture && now > capture.until) endCapture('No button pressed: cancelled');
+                    if (calib) { const pad = rawPad(); if (pad) calibrationSample(pad); else cancelCalibration('The controller disconnected'); }
+                    liveUpdate();
+                }
+                watchPrompts(now);
+            });
+            V30.on('pad.connect', () => { apply(); redraw(); });
+            V30.on('pad.disconnect', () => { missing = []; capture = null; if (calib) cancelCalibration('The controller disconnected'); redraw(); });
+
+            // ---- Screens the pad could not reach: results, range card, aim trainer, competitive windows -------------
+            function topScreen() {
+                const windows = document.querySelectorAll('.v26-modal.open');
+                if (windows.length) return windows[windows.length - 1];
+                for (const id of ['match-result', 'dm-result', 'range-scorecard']) {
+                    const el = document.getElementById(id);
+                    if (el && el.classList.contains('visible')) return el;
+                }
+                const at = document.getElementById('aim-trainer');
+                return at && at.classList.contains('visible') && !at.classList.contains('running') ? at : null;
+            }
+            V30.on('overlayRoot', (v) => (v ? undefined : topScreen() || undefined));
+            // B closes a window the way its own close button does; a result waits for a choice
+            V30.on('overlay.close', () => {
+                if (game.agentPickerOpen || game.buyMenuOpen || tacticalEnhancements.careerModalOpen) return false;
+                const el = topScreen();
+                if (!el) return false;
+                const close = el.querySelector('#v26-hub-close, #v26-prof-close, #v26-lobby-cancel, #v26-surr-cancel')
+                    || (el.id === 'aim-trainer' && el.querySelector(el.classList.contains('done') ? '[data-aim="pick"]' : '[data-aim="leave"]'));
+                if (close) close.click();
+                return true;
+            });
+
+            // ---- In play: photo mode, spectating, the pre-match banner ----------------------------------------------
+            const photoKeys = {};
+            const photoKey = (k, want) => {
+                if (want && !photoMode.keys[k]) { photoMode.keys[k] = true; photoKeys[k] = true; }
+                else if (!want && photoKeys[k]) { photoMode.keys[k] = false; photoKeys[k] = false; }
+            };
+            V30.on('pad.gameplay', ({ pad, cur, pressed, left, right, delta }) => {
+                if (photoMode.active) {
+                    if (pad.firing || pad.adsHeld || pad.moveActive) pad.releaseAll();
+                    if (pressed(GP.B) || pressed(GP.MENU)) { for (const k in photoKeys) photoKey(k, false); photoMode.exit(); return true; }
+                    if (pressed(GP.A)) photoMode.takePhoto();
+                    if (pressed(GP.Y)) { photoMode.panelHidden = !photoMode.panelHidden; photoMode.render(); }
+                    photoKey('KeyW', !!left && left.y < -0.35); photoKey('KeyS', !!left && left.y > 0.35);
+                    photoKey('KeyA', !!left && left.x < -0.35); photoKey('KeyD', !!left && left.x > 0.35);
+                    photoKey('KeyE', cur[GP.RT]); photoKey('KeyQ', cur[GP.LT]);
+                    if (right) photoMode.look(right.x * 700 * delta, right.y * 700 * delta);
+                    return true;
+                }
+                const banner = document.getElementById('v26-banner');
+                if (banner && banner.classList.contains('open') && pressed(GP.A)) {
+                    const skip = banner.querySelector('#v26-banner-skip');
+                    if (skip) { skip.click(); pad.prev[GP.A] = true; }   // the press is the skip, not a jump
+                }
+                // Down or watching the bots: the signature button moves to the next player, weapon changes the camera
+                const S = V25.ai && V25.ai.v30 && V25.ai.v30.state();
+                if (S && matchMode.active && (S.spectator || (matchMode.playerDead && S.spec))) {
+                    const next = pad.map.ability3, cam = pad.map.weapon;
+                    if (next !== null && pressed(next)) { V25.ai.onKey({ code: 'KeyL' }); pad.prev[next] = true; }
+                    if (cam !== null && pressed(cam)) { V25.ai.onKey({ code: 'KeyV' }); pad.prev[cam] = true; pad.holdFired[cam] = true; }
+                }
+                return false;
+            });
+
+            // ---- Prompts: the keyboard keys written on screen become the pad's buttons while the pad is in use ------
+            const PROMPTS = ['#round-substatus', '#spike-plant-label', '#notification', '#agent-picker-lock-btn', '#agent-picker-close-btn',
+                '#open-buy-btn', '#open-agents-btn', '#open-settings-btn', '#open-career-btn', '#buy-close-btn', '#settings-close-btn',
+                '#career-modal-close-btn', '#settings-footer-resume-btn', '#range-scorecard', '#match-result', '#v25-spec', '#v26-hub',
+                '#v26-banner', '#mm-v26-hub-btn', '.mm-foot'];
+            // One pass over the text: a pad glyph just written (an Xbox "[B]") must never be read as a key again
+            const TOKENS = /Enter \/ Ⓐ select • Esc \/ Ⓑ back|\[L\] NEXT • \[V\] CAM|✕ ESC \/ \[K\]|✕ (?=RESUME \[)|\[[GBPO] \/ ESC\]|\[ENTER(?: \/ DBL-CLICK)?\]|\[SPACE \/ CLICK\]|\[(?:HOLD|Hold) F\]|\[T\/MID-CLICK\]|\[K\/N\]|\[F\d{1,2}\] ?|\[[FBGPKCQEXY]\]|\bPress [XR]\b|\bLeft-Click\b|\[[OJ]\]/g;
+            function translate(text) {
+                const g = (a) => gp.glyphFor(a), b = (n) => gp.glyph(n);
+                return text.replace(TOKENS, (t) => {
+                    if (t[0] === 'E') return `${b('A')} select • ${b('B')} back`;
+                    if (t[0] === '✕') return t.length > 2 ? `CLOSE [${b('B')}]` : '';   // a close cross reads as PlayStation's Cross
+                    if (t[0] === 'P') return `Press ${g(t.endsWith('X') ? 'ult' : 'reload')}`;
+                    if (t === 'Left-Click') return g('fire');
+                    if (t === '[O]' || t === '[J]') return '';   // shortcuts to buttons that are on screen anyway
+                    if (t.startsWith('[L]')) return `[${g('ability3')}] NEXT • [${g('weapon')}] CAM`;
+                    if (t.endsWith('/ ESC]')) return `[${b('B')}]`;
+                    if (t.startsWith('[ENTER')) return `[${b('Y')} / ${b('MENU')}]`;
+                    if (t.startsWith('[SPACE')) return `[${b('A')}]`;
+                    if (t.startsWith('[T/')) return `[${g('ping')}]`;
+                    if (t === '[K/N]') return `[${g('score')}]`;
+                    if (/^\[F\d/.test(t)) return '';   // function keys have no pad button: the button itself is pressed
+                    if (t.length > 3) return `[HOLD ${g('use')}]`;
+                    if (t === '[B]') return `[${g('buy')} hold]`;
+                    if (t === '[G]') return `[${g('agents')} hold]`;
+                    if (t === '[P]') return `[${b('MENU')}]`;
+                    return `[${g({ F: 'use', K: 'score', C: 'ability1', Q: 'ability2', E: 'ability3', X: 'ult', Y: 'inspect' }[t[1]])}]`;
+                });
+            }
+            const texts = new WeakMap(), watched = new Map();   // element -> observer
+            function rewrite(node) {
+                if (node.nodeType !== 3) { for (let c = node.firstChild; c; c = c.nextSibling) rewrite(c); return; }
+                const rec = texts.get(node), cur = node.data;
+                const src = rec && rec.out === cur ? rec.src : cur;   // changed by the game since: that is the new original
+                const out = gp.active ? translate(src) : src;
+                if (out !== src || rec) texts.set(node, { src, out });
+                if (out !== cur) node.data = out;
+            }
+            const observe = (ms) => { for (const m of ms) { if (m.type === 'characterData') rewrite(m.target); else m.addedNodes.forEach(rewrite); } };
+            let watchAt = 0;
+            function watchPrompts(now) {   // some of these windows are built the first time they open
+                if (now < watchAt || watched.size === PROMPTS.length || (gp.index < 0 && !gp.active)) return;
+                watchAt = now + 500;
+                for (const sel of PROMPTS) {
+                    if (watched.has(sel)) continue;
+                    const el = document.querySelector(sel);
+                    if (!el) continue;
+                    const o = new MutationObserver(observe);
+                    o.observe(el, { subtree: true, childList: true, characterData: true });
+                    watched.set(sel, el);
+                    rewrite(el);
+                }
+            }
+            function refreshPrompts() { for (const el of watched.values()) rewrite(el); controlsLine(); }
+            function controlsLine() {
+                const el = mainMenu.el && mainMenu.el.querySelector('.mm-controls-pad');
+                if (!el) return;
+                const g = (a) => esc(gp.glyphFor(a));
+                el.innerHTML = `<b>Controller:</b> sticks move and aim • ${g('fire')} shoot • ${g('ads')} aim • ${g('jump')} jump • ${g('crouch')} crouch • ${g('reload')} reload • `
+                    + `${g('ability1')} / ${g('ability2')} / ${g('ability3')} / ${g('ult')} abilities • ${g('buy')} hold: buy • ${g('playbook')} hold: playbook • ${g('pause')}: pause • ${g('agents')} hold: agents`;
+            }
+            V30.on('pad.active', (on) => {
+                document.body.classList.toggle('v30-pad-active', !!on);   // hides the keyboard key list
+                watchAt = 0; watchPrompts(performance.now()); refreshPrompts();
+            });
+            V30.on('menu.init', controlsLine);
+            V30.on('menu.render', controlsLine);
+
+            V30.pad = {
+                actions: () => GP_ACTIONS.map((a) => Object.assign({}, a)),
+                bindings: () => Object.assign({}, gp.map),
+                bind, plan, problems, resetBindings,
+                capture: startCapture,
+                capturing: () => capture && capture.id,
+                pending: () => pending && Object.assign({}, pending),
+                calibrate: startCalibration, finishCalibration, cancelCalibration, clearCalibration,
+                calibrating: () => calib && calib.step,
+                screen: topScreen,
+                translate
+            };
+        })();
         // ===== END V3.0 BLOCK CONTROLLER =====
 
 

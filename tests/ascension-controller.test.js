@@ -1,0 +1,757 @@
+// V3.0 Ascension: controller 3.0, driven through scripted DualSense and Xbox pads. Input goes through the real poll:
+// menus are steered with the D-pad and Cross / A, never the mouse. State is set directly only to skip waiting (the buy
+// phase, the last round of a match), to put an enemy or an obstacle somewhere, or to turn saving on.
+'use strict';
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { boot, closeBrowser } = require('./harness');
+
+after(closeBrowser);
+
+const GAME = 'game/valorant-fps.html';   // controller 3.0 exists only in the active build
+const SHOTS = process.env.SHOT_DIR || '';
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name) }); };
+const DUALSENSE = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
+const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)';
+const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, EXTRA1: 18 };
+
+// Stands in for navigator.getGamepads(): standard mapping; `buttons` above 18 plays a pad that reports back buttons
+function fakePad(o) {
+    const pad = {
+        id: o.id, index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: o.buttons || 18 }, () => ({ pressed: false, value: 0 })),
+        vibrationActuator: { playEffect: () => Promise.resolve('complete') }
+    };
+    window.__pad = pad;
+    window.__press = (i, on) => { pad.buttons[i].pressed = on; pad.buttons[i].value = on ? 1 : 0; };
+    window.__plug = (on) => {
+        pad.connected = on;
+        const e = new Event(on ? 'gamepadconnected' : 'gamepaddisconnected');
+        e.gamepad = pad;
+        window.dispatchEvent(e);
+    };
+    // One press seen by exactly one rendered frame, then released: no auto-repeat however slow the frames are
+    window.__tap = (i) => new Promise((done) => {
+        const after = (f, then) => requestAnimationFrame(() => (frameIndex > f ? then() : after(f, then)));
+        const f0 = frameIndex;
+        window.__press(i, true);
+        after(f0, () => { window.__press(i, false); after(frameIndex, done); });
+    });
+    navigator.getGamepads = () => [pad, null, null, null];
+}
+
+// In the page: walks the game's own focus rule over the screen, to plan D-pad presses (the presses themselves go
+// through the real poll). The picker's figure preview on focus is left out while planning: it rebuilds the figure
+function installRoute() {
+    const DIRS = [[0, -1, 12], [0, 1, 13], [-1, 0, 14], [1, 0, 15]];
+    window.__graph = (walk) => {
+        const gp = gamepadController, root = gp.menuRoot();
+        const items = gp.focusables(root), keep = gp.navFocus;
+        const stage = V23.stage, onFocus = stage && stage.onFocus;
+        if (stage) stage.onFocus = () => null;
+        const known = new Map();
+        const next = (el) => {
+            if (known.has(el)) return known.get(el);
+            const out = [];
+            for (const [dx, dy, b] of DIRS) {
+                if (dx && el.matches('input[type=range], input[type=number], select')) continue;   // left / right changes it
+                gp.clearNavFocus(); gp.setNavFocus(el);
+                gp.moveFocus(root, dx, dy);
+                if (gp.navFocus !== el) out.push([b, gp.navFocus]);
+            }
+            known.set(el, out);
+            return out;
+        };
+        try {
+            return walk(items, next, keep && items.includes(keep) ? keep : null);
+        } finally {
+            gp.clearNavFocus(); if (keep && root.contains(keep)) gp.setNavFocus(keep);
+            if (stage) stage.onFocus = onFocus;
+        }
+    };
+    window.__route = (selector) => window.__graph((items, next, from) => {
+        const goal = items.find((el) => el.matches(selector));
+        if (!goal) return null;
+        if (!from) return 13;
+        if (from === goal) return 'here';
+        const seen = new Set([from]), queue = [[from, null]];
+        while (queue.length) {
+            const [el, first] = queue.shift();
+            for (const [b, to] of next(el)) {
+                if (seen.has(to)) continue;
+                seen.add(to);
+                if (to === goal) return first === null ? b : first;
+                queue.push([to, first === null ? b : first]);
+            }
+        }
+        return null;
+    });
+    // Everything on the screen a pad can focus but cannot get to
+    window.__unreachable = () => window.__graph((items, next) => {
+        const seen = new Set([items[0]]), queue = [items[0]];
+        while (queue.length) for (const [, to] of next(queue.shift())) if (!seen.has(to)) { seen.add(to); queue.push(to); }
+        return items.filter((el) => !seen.has(el)).map((el) => el.id || el.textContent.trim().slice(0, 40));
+    });
+}
+
+async function open(id, options = {}) {
+    const ctx = await boot(Object.assign({ file: GAME, viewport: { width: 960, height: 540 }, quality: 'low', initScript: fakePad, initArg: { id, buttons: options.buttons } }, options));
+    const { page, evaluate, frames } = ctx;
+    await evaluate(installRoute);
+    const tap = (i) => page.evaluate((i) => __tap(i), i);
+    const hold = async (i, ms) => {
+        await evaluate((i) => __press(i, true), i);
+        await frames(2);
+        await page.waitForTimeout(ms);
+        await frames(2);
+        await evaluate((i) => __press(i, false), i);
+        await frames(2);
+    };
+    // Steer the focus to an element with the D-pad alone
+    const go = async (selector) => {
+        for (let i = 0; i < 80; i++) {
+            const step = await page.evaluate((s) => __route(s), selector);
+            if (step === 'here') return;
+            assert.notEqual(step, null, `the pad can reach ${selector}`);
+            await tap(step);
+        }
+        assert.fail(`the pad did not arrive at ${selector}`);
+    };
+    const choose = async (selector) => { await go(selector); await tap(BTN.A); await frames(1); };
+    const focused = () => evaluate(() => { const f = gamepadController.navFocus; return f ? f.dataset.v30k || f.dataset.act || f.id : null; });
+    const bindings = () => evaluate(() => V30.pad.bindings());
+    return Object.assign(ctx, { tap, hold, go, choose, focused, bindings });
+}
+
+const goLive = async (t) => {
+    await t.evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
+    await t.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
+    await t.frames(2);
+};
+// Settings from the pause or start menu, on the Controls tab, by pad alone
+const openControls = async (t) => {
+    await t.choose('[data-act="settings"]');
+    assert.equal(await t.evaluate(() => game.settingsOpen), true);
+    for (let i = 0; i < 8; i++) {
+        if (await t.evaluate(() => document.querySelector('.settings-tab-btn.active').dataset.tab === 'controls')) break;
+        await t.tap(BTN.RB);
+    }
+    assert.equal(await t.evaluate(() => document.querySelector('.settings-tab-btn.active').dataset.tab), 'controls');
+};
+
+test('deadzones, response curves, ADS overrides, calibration and the binding rules', { timeout: 600000 }, async () => {
+    const t = await open(XBOX);
+    const { evaluate, errors } = t;
+
+    const dz = await evaluate(() => {
+        const gp = gamepadController;
+        return {
+            inside: gp.stick(0.1, 0, 0.12),
+            half: gp.stick(0.56, 0, 0.12).mag,
+            outer: gp.stick(0.9, 0, 0.12, 0.1).mag,
+            midOuter: gp.stick(0.51, 0, 0.12, 0.1).mag,
+            diagonal: gp.stick(1, 1, 0.12),
+            // per stick: a wide look deadzone leaves the move stick alone
+            sticks: (() => {
+                game.userSettings.v30Pad.lookIn = 0.3;
+                const r = gp.readSticks({ id: 'x', axes: [0.25, 0, 0.25, 0] });
+                game.userSettings.v30Pad.lookIn = null;
+                return [!!r.left, !!r.right];
+            })()
+        };
+    });
+    assert.equal(dz.inside, null);
+    assert.ok(Math.abs(dz.half - 0.5) < 1e-9, String(dz.half));
+    assert.equal(dz.outer, 1, 'the outer deadzone reaches full before the edge');
+    assert.ok(Math.abs(dz.midOuter - 0.5) < 1e-9, String(dz.midOuter));
+    assert.ok(Math.abs(Math.hypot(dz.diagonal.x, dz.diagonal.y) - 1) < 1e-9, 'a diagonal is not faster than straight');
+    assert.deepEqual(dz.sticks, [true, false]);
+
+    // One fixed look step: the turn and pitch it makes
+    const look = await evaluate(() => {
+        const s = game.userSettings.v30Pad;
+        game.userSettings.gpAimAssist = false;
+        const step = (x, y, change, adsProgress = 0) => {
+            const keep = JSON.stringify(s), inv = game.userSettings.gpInvertY;
+            Object.assign(s, change);
+            camera.rotation.set(0, 0, 0);
+            game.adsProgress = adsProgress;
+            gamepadController.lookHeldMs = 0;
+            gamepadController.look({ x, y, mag: Math.hypot(x, y) }, 1 / 60);
+            const out = [camera.rotation.y, camera.rotation.x];
+            game.adsProgress = 0;
+            Object.assign(s, JSON.parse(keep));
+            game.userSettings.gpInvertY = inv;
+            return out;
+        };
+        const full = step(0.9, 0.9, { curve: 1 });
+        return {
+            full,
+            linear: step(0.45, 0, { curve: 1 })[0] / full[0],
+            standard: step(0.45, 0, {})[0] / step(0.9, 0, {})[0],
+            precise: step(0.45, 0, { curve: 2.4 })[0] / step(0.9, 0, { curve: 2.4 })[0],
+            vertical: step(0.9, 0.9, { curve: 1, sensY: 0.5 })[1] / full[1],
+            invertX: step(0.9, 0.9, { curve: 1, invX: true })[0] / full[0],
+            // ADS override: its own speed while aiming, nothing when not aiming
+            adsHip: step(0.9, 0, { curve: 1, adsOn: true, adsSensX: 0.5 })[0] / step(0.9, 0, { curve: 1 })[0],
+            adsAiming: step(0.9, 0, { curve: 1, adsOn: true, adsSensX: 0.5, adsCurve: 1 }, 1)[0] / step(0.9, 0, { curve: 1 }, 1)[0],
+            // ...and its own response curve
+            adsCurve: step(0.45, 0, { curve: 1, adsOn: true, adsCurve: 2.2 }, 1)[0] / step(0.9, 0, { curve: 1, adsOn: true, adsCurve: 2.2 }, 1)[0]
+        };
+    });
+    assert.ok(look.full[0] < 0 && look.full[1] < 0, 'right and down on the stick turns right and down');
+    assert.ok(Math.abs(look.linear - 0.5) < 1e-6, String(look.linear));
+    assert.ok(Math.abs(look.standard - Math.pow(0.5, 1.8)) < 1e-6, String(look.standard));
+    assert.ok(Math.abs(look.precise - Math.pow(0.5, 2.4)) < 1e-6, String(look.precise));
+    assert.ok(Math.abs(look.vertical - 0.5) < 1e-6, String(look.vertical));
+    assert.ok(Math.abs(look.invertX + 1) < 1e-6, String(look.invertX));
+    assert.ok(Math.abs(look.adsHip - 1) < 1e-6, String(look.adsHip));
+    assert.ok(Math.abs(look.adsAiming - 0.5) < 1e-6, String(look.adsAiming));
+    assert.ok(Math.abs(look.adsCurve - Math.pow(0.5, 2.2)) < 1e-6, String(look.adsCurve));
+
+    const cal = await evaluate(() => {
+        game.userSettings.v30Pad.cal['drifty'] = { c: [0.1, -0.05, 0, 0], min: [-0.8, -0.9, -1, -1], max: [0.9, 0.95, 1, 1] };
+        const at = (a, id = 'drifty') => gamepadController.calibrated({ id, axes: a });
+        const out = { rest: at([0.1, -0.05, 0, 0]), high: at([0.9, 0.95, 1, 1]), low: at([-0.8, -0.9, -1, -1]), mid: at([0.5, -0.05, 0, 0]), other: at([0.1, -0.05, 0, 0], 'another pad') };
+        delete game.userSettings.v30Pad.cal['drifty'];
+        return out;
+    });
+    assert.deepEqual(cal.rest, [0, 0, 0, 0]);
+    assert.deepEqual(cal.high, [1, 1, 1, 1]);
+    assert.deepEqual(cal.low, [-1, -1, -1, -1]);
+    assert.ok(Math.abs(cal.mid[0] - 0.5) < 1e-9, String(cal.mid[0]));
+    assert.equal(cal.other[0], 0.1, 'a calibration belongs to one pad');
+
+    const rules = await evaluate(() => {
+        const P = V30.pad, m = P.bindings(), plan = (id, b, mode) => P.plan(m, id, b, mode);
+        return {
+            clean: P.problems(m),
+            reload: plan('reload', 3),                     // Y already holds a tap and a hold
+            reloadSwap: plan('reload', 3, 'swap'),
+            menu: plan('fire', 9).reason,
+            home: plan('fire', 16).reason,
+            fixed: plan('pause', 2).reason,
+            unbind: plan('jump', null).reason,
+            optional: plan('ping', null).ok,
+            wheelA: plan('wheelGo', 0).reason,
+            // Sprint onto D-pad left: ability 1 swaps to L3
+            swap: plan('sprint', 14, 'swap'),
+            // Inspect onto the fire trigger: swap moves fire to R3
+            inspectFire: plan('inspect', 7),
+            // Spray has no button to give back: taking crouch would leave it without one
+            spray: plan('spray', 1),
+            // Playbook onto R3 next to a press action: that action can be dropped, not moved next to the ping tap
+            playbookR3: plan('playbook', 11),
+            // Replace leaves an optional action without a button
+            share: plan('ping', 10, 'replace')
+        };
+    });
+    assert.deepEqual(rules.clean, []);
+    assert.equal(rules.reload.ok, false);
+    assert.deepEqual([rules.reload.reason, rules.reload.conflicts], ['conflict', ['weapon', 'buy']]);
+    assert.equal(rules.reload.canReplace, false, 'weapon and buy are essential');
+    assert.equal(rules.reload.canSwap, true);
+    assert.deepEqual([rules.reloadSwap.map.reload, rules.reloadSwap.map.weapon, rules.reloadSwap.map.buy], [3, 2, 2]);
+    assert.deepEqual([rules.menu, rules.home, rules.fixed, rules.unbind, rules.wheelA], ['reserved', 'reserved', 'fixed', 'essential', 'reserved']);
+    assert.equal(rules.optional, true);
+    assert.deepEqual([rules.swap.ok, rules.swap.map.sprint, rules.swap.map.ability1], [true, 14, 10]);
+    assert.deepEqual([rules.inspectFire.conflicts, rules.inspectFire.canSwap, rules.inspectFire.canReplace], [['fire'], true, false]);
+    assert.deepEqual([rules.spray.conflicts, rules.spray.canSwap, rules.spray.canReplace], [['crouch'], false, false]);
+    assert.deepEqual([rules.playbookR3.conflicts, rules.playbookR3.canSwap, rules.playbookR3.canReplace], [['inspect'], false, true]);
+    assert.equal(rules.share.ok, true);
+
+    // A damaged or hostile stored value is repaired, never used
+    const repaired = await evaluate(() => {
+        game.userSettings.v30Pad = { bind: { jump: 9, fire: 'x' }, curve: 99, slow: -3, fireAt: 'no', cal: { p: { c: [0, 0, 0, 0], min: [0, 0, 0, 0], max: [1, 1, 1, 1] } } };
+        V30.emit('settingsLoaded');
+        const s = game.userSettings.v30Pad;
+        return { bind: s.bind, curve: s.curve, slow: s.slow, fireAt: s.fireAt, cal: Object.keys(s.cal), jump: gamepadController.map.jump };
+    });
+    assert.deepEqual(repaired, { bind: {}, curve: 3, slow: 0, fireAt: 0.4, cal: [], jump: 0 });
+    assert.deepEqual(errors, []);
+});
+
+test('DualSense: remap with conflicts on the settings page, saved, then played, playbook included', { timeout: 1500000 }, async () => {
+    const t = await open(DUALSENSE, { menu: true, buttons: 20 });
+    const { page, evaluate, frames, tap, hold, go, choose, errors, bindings } = t;
+    assert.equal(await evaluate(() => gamepadController.family), 'playstation');
+    await evaluate(() => { game.userSettings.localStorageEnabled = true; });
+    await openControls(t);
+
+    // Jump to Circle, which crouches: offered a swap
+    await choose('[data-v30k="bind-jump"]');
+    assert.equal(await evaluate(() => V30.pad.capturing()), 'jump');
+    await frames(2);
+    await tap(BTN.B);
+    assert.equal(await evaluate(() => game.settingsOpen), true, 'the captured Circle did not also close settings');
+    assert.deepEqual(await evaluate(() => V30.pad.pending()), { id: 'jump', button: 1, conflicts: ['crouch'], canSwap: true, canReplace: false });
+    assert.match(await evaluate(() => document.querySelector('#v30-pad .v30-conflict').textContent), /◯ is already used by Crouch/);
+    await shot(page, 'controller-conflict.png');
+    await choose('[data-v30k="swap"]');
+    assert.deepEqual(await bindings().then((b) => [b.jump, b.crouch]), [1, 0]);
+
+    // A conflict refused leaves everything as it was; Options cancels a capture and can never be bound
+    await choose('[data-v30k="bind-reload"]');
+    await frames(2);
+    await tap(BTN.RT);
+    await choose('[data-v30k="cancel"]');
+    assert.deepEqual(await bindings().then((b) => [b.reload, b.fire]), [2, 7]);
+    await choose('[data-v30k="bind-reload"]');
+    await frames(2);
+    await tap(BTN.MENU);
+    assert.deepEqual(await evaluate(() => [V30.pad.capturing(), game.settingsOpen, V30.pad.bindings().reload]), [null, true, 2]);
+
+    // Essential actions offer no unbind; the ping does
+    assert.deepEqual(await evaluate(() => ['jump', 'playbook', 'fire', 'ping'].map((id) => !!document.querySelector(`[data-v30un="${id}"]`))), [false, false, false, true]);
+
+    // The playbook onto a back button and its go onto R3 (the pad reports 20 buttons)
+    await choose('[data-v30k="bind-playbook"]');
+    await frames(2);
+    await tap(BTN.EXTRA1);
+    await choose('[data-v30k="bind-wheelGo"]');
+    await frames(2);
+    await tap(BTN.R3);
+    assert.deepEqual(await bindings().then((b) => [b.playbook, b.wheelGo, b.ping]), [18, 11, 15]);
+    assert.equal(await evaluate(() => gamepadController.glyphFor('playbook')), 'Extra 1');
+    await shot(page, 'controller-bindings.png');
+    assert.deepEqual(await evaluate(() => __unreachable()), [], 'every control on the settings page is reachable by D-pad');
+
+    // Saved with the other settings: a reload keeps it
+    await tap(BTN.B);
+    await page.reload();
+    await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0, null, { timeout: 180000 });
+    await evaluate(installRoute);
+    await evaluate(() => setQualitySettings('low'));
+    await frames(6);
+    assert.deepEqual(await bindings().then((b) => [b.jump, b.crouch, b.playbook, b.wheelGo]), [1, 0, 18, 11]);
+
+    // A match from the start menu, still no mouse
+    await choose('[data-act="modes"]');
+    await choose('[data-mode="match"]');
+    await choose('[data-act="play"]');
+    await page.waitForFunction(() => game.agentPickerOpen, null, { timeout: 60000 });
+    await frames(3);
+    await tap(BTN.Y);   // lock in
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active && !mainMenu.open, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
+    await frames(3);
+
+    // The remapped buttons act; the old jobs moved with the swap
+    await evaluate(() => __press(1, true));
+    await frames(2);
+    assert.equal(await evaluate(() => game.keys.space), true, 'Circle now jumps');
+    await evaluate(() => __press(1, false));
+    await frames(2);
+    assert.equal(await evaluate(() => game.keys.space), false);
+    const crouched = await evaluate(() => characterController.isCrouching);
+    await tap(BTN.A);
+    assert.equal(await evaluate(() => characterController.isCrouching), !crouched, 'Cross now crouches');
+    await tap(BTN.A);
+
+    // The back button holds the wheel open, a D-pad right tap still pings, R3 gives the go
+    await evaluate(() => { window.__pings = 0; const p = tacticalEnhancements.triggerCrosshairPing.bind(tacticalEnhancements); tacticalEnhancements.triggerCrosshairPing = () => { window.__pings++; return p(); }; });
+    await tap(BTN.RIGHT);
+    await frames(2);
+    assert.equal(await evaluate(() => window.__pings), 1);
+    await hold(BTN.RIGHT, 700);
+    assert.equal(await evaluate(() => V30.playbook.isOpen()), false, 'D-pad right no longer opens the wheel');
+    await hold(BTN.EXTRA1, 700);
+    assert.equal(await evaluate(() => V30.playbook.isOpen()), true, 'the bound back button does');
+    assert.match(await evaluate(() => document.querySelector('#v30-wheel .v30-hint').textContent), /R3 go/);
+    await tap(BTN.A);   // call the highlighted play
+    await frames(3);
+    assert.ok(await evaluate(() => !!V30.playbook.current()), 'a play was called from the wheel');
+    assert.equal(await evaluate(() => V30.playbook.isOpen()), false, 'calling closes the wheel');
+    await hold(BTN.EXTRA1, 700);
+    await tap(BTN.R3);
+    await frames(3);
+    assert.ok(await evaluate(() => { const c = V30.playbook.current(); return !!c && (c.armed || c.state === 'go'); }), 'R3 gave the go');
+    assert.equal(await evaluate(() => V30.playbook.isOpen()), false);
+    assert.deepEqual(errors, []);
+});
+
+test('aim slowdown: only on an enemy the player can see, adjustable, off when off, and it never fires', { timeout: 600000 }, async () => {
+    const t = await open(XBOX);
+    const { evaluate, frames, errors } = t;
+    const r = await evaluate(() => {
+        const e = enemyObjects.find((x) => x.isActive && !x.hit);
+        for (const o of enemyObjects) if (o !== e) o.mesh.position.set(60, 0, 60);
+        const eye = new THREE.Vector3(8, 1.7, 12.5);
+        const aim = (ex, ez) => {
+            characterController.position.copy(eye);
+            camera.position.copy(eye);
+            e.mesh.position.set(ex, 0, ez);
+            e.mesh.updateMatrixWorld();
+            camera.lookAt(ex, 1.2, ez);
+            camera.rotation.reorder('YXZ');
+            camera.updateMatrixWorld();
+            return gamepadController.aimAssistTarget() === e;
+        };
+        const out = {};
+        out.open = aim(8, 2.5);   // the mid courtyard, nothing in between
+
+        const smoke = agentSystem.smokes[0];
+        const keep = [smoke.inUse, smoke.position.clone(), smoke.radius];
+        smoke.inUse = true; smoke.position.set(8, 1.4, 7.5); smoke.radius = 2.5;
+        out.smoke = aim(8, 2.5);
+        smoke.inUse = keep[0]; smoke.position.copy(keep[1]); smoke.radius = keep[2];
+
+        const walls = V25.ai.v30.state().aiWalls;
+        walls.push({ blocksSight: true, x1: 2, z1: 7.5, x2: 14, z2: 7.5 });
+        out.botWall = aim(8, 2.5);
+        walls.pop();
+
+        agentSystem.playerBlindUntil = gameNow() + 5000;
+        out.blind = aim(8, 2.5);
+        agentSystem.playerBlindUntil = 0;
+
+        e.mesh.visible = false;
+        out.hidden = aim(8, 2.5);
+        e.mesh.visible = true;
+
+        // Behind the map's own walls: every point of the body hidden, yet inside the cone
+        const v = new THREE.Vector3();
+        search: for (let d = 6; d <= 40; d += 1) {
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 36) {
+                const x = eye.x + Math.sin(a) * d, z = eye.z + Math.cos(a) * d;
+                if ([1.62, 1.2, 0.6].every((h) => !agentSystem.hasWallLineOfSight(eye, v.set(x, h, z), eye.distanceTo(v)))) { out.wallAt = [x, z]; break search; }
+            }
+        }
+        out.wall = out.wallAt ? aim(out.wallAt[0], out.wallAt[1]) : 'no wall found';
+        out.again = aim(8, 2.5);
+
+        // Strength and off: the same stick step, turned less by exactly the strength
+        const turn = () => { aim(8, 2.5); const y0 = camera.rotation.y; gamepadController.lookHeldMs = 0; gamepadController.look({ x: 0.3, y: 0, mag: 0.3 }, 1 / 60); return Math.abs(camera.rotation.y - y0); };
+        game.userSettings.gpAimAssist = false;
+        const off = turn();
+        game.userSettings.gpAimAssist = true;
+        const half = turn() / off;
+        game.userSettings.v30Pad.slow = 0.25;
+        const quarter = turn() / off;
+        game.userSettings.v30Pad.slow = 0;
+        const none = turn() / off;
+        game.userSettings.v30Pad.slow = 0.5;
+        out.ratios = [half, quarter, none];
+        return out;
+    });
+    assert.equal(r.open, true, 'an enemy in the open is a target');
+    assert.equal(r.smoke, false, 'not through smoke');
+    assert.equal(r.botWall, false, 'not through a bot\'s ability wall');
+    assert.equal(r.blind, false, 'not while flashed');
+    assert.equal(r.hidden, false, 'not an enemy that is not drawn');
+    assert.equal(r.wall, false, `not through cover (${r.wallAt})`);
+    assert.equal(r.again, true);
+    for (const [got, want] of [[r.ratios[0], 0.5], [r.ratios[1], 0.75], [r.ratios[2], 1]]) assert.ok(Math.abs(got - want) < 1e-6, JSON.stringify(r.ratios));
+
+    // Looking around with the slowdown on never pulls a trigger
+    const before = await evaluate(() => [game.weapons[game.activeWeapon].ammo, game.lastShot]);
+    await evaluate(() => { game.userSettings.gpAimAssist = true; __pad.axes[2] = 0.4; });
+    await frames(12);
+    await evaluate(() => { __pad.axes[2] = 0; });
+    await frames(2);
+    assert.deepEqual(await evaluate(() => [game.weapons[game.activeWeapon].ammo, game.lastShot]), before);
+    assert.equal(await evaluate(() => game.mouseDown || game.autoShootInterval !== null), false);
+    assert.deepEqual(errors, []);
+});
+
+test('DualSense: disconnect, reconnect, focus loss, keyboard and pad switching, held aim after a reload', { timeout: 900000 }, async () => {
+    const t = await open(DUALSENSE);
+    const { page, evaluate, frames, tap, errors } = t;
+    const caps = () => evaluate(() => Array.from(document.querySelectorAll('#ability-bar .ability-key')).map((e) => e.textContent));
+    const firing = () => evaluate(() => game.mouseDown || game.autoShootInterval !== null);
+    await evaluate(() => { window.updateEnemies = () => {}; switchWeapon('rifle'); game.userSettings.infiniteAmmo = true; });
+    await frames(3);
+
+    // Prompts follow the last device used
+    await tap(BTN.L3);
+    assert.deepEqual(await caps(), ['D←', 'L1', 'R1', 'D↑']);
+    await evaluate(() => showNotification('ULTIMATE READY! Press X for Blade Storm', 60000));
+    await frames(1);
+    assert.equal(await evaluate(() => document.getElementById('notification').textContent), 'ULTIMATE READY! Press D↑ for Blade Storm');
+    await page.keyboard.press('KeyW');
+    await frames(1);
+    assert.deepEqual(await caps(), ['C', 'Q', 'E', 'X']);
+    assert.equal(await evaluate(() => document.getElementById('notification').textContent), 'ULTIMATE READY! Press X for Blade Storm');
+    await tap(BTN.L3);
+    assert.deepEqual(await caps(), ['D←', 'L1', 'R1', 'D↑']);
+    await page.mouse.move(100, 100);
+    await page.mouse.move(400, 300, { steps: 5 });
+    await frames(1);
+    assert.deepEqual(await caps(), ['C', 'Q', 'E', 'X'], 'a real mouse movement hands the prompts back');
+    const texts = await evaluate(() => {
+        gamepadController.setActive(true);
+        const out = ['HOLD [F] TO DEFUSE', '[HOLD F]', '[B] BUY', 'LOCK IN SAGE [ENTER / DBL-CLICK]', 'CLOSE [G / ESC]', '✕ ESC / [K]'].map((s) => V30.pad.translate(s));
+        gamepadController.setActive(false);
+        return out;
+    });
+    assert.deepEqual(texts, ['HOLD [D↓] TO DEFUSE', '[HOLD D↓]', '[△ hold] BUY', 'LOCK IN SAGE [△ / Options]', 'CLOSE [◯]', 'CLOSE [◯]']);
+
+    // Unplugged mid-burst: the fire stops and the game pauses
+    await evaluate(() => __press(7, true));
+    await frames(3);
+    assert.equal(await firing(), true);
+    await evaluate(() => __plug(false));
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [game.mouseDown, game.autoShootInterval, mainMenu.open, mainMenu.kind, gamepadController.index]), [false, null, true, 'pause', -1]);
+    assert.deepEqual(await caps(), ['C', 'Q', 'E', 'X']);
+
+    // Plugged back in with the trigger still held: nothing fires by itself, neither now nor after resuming
+    await evaluate(() => __plug(true));
+    await frames(3);
+    assert.equal(await evaluate(() => gamepadController.index), 0);
+    await tap(BTN.MENU);
+    await frames(3);
+    assert.equal(await evaluate(() => mainMenu.open), false, 'Options resumes');
+    await frames(3);
+    assert.equal(await firing(), false, 'the held trigger is spent');
+    await evaluate(() => __press(7, false));
+    await frames(2);
+    await evaluate(() => __press(7, true));
+    await frames(3);
+    assert.equal(await firing(), true, 'a new pull fires');
+
+    // Focus lost while firing and running: released, paused, and the pad ignored until focus is back
+    await evaluate(() => { __pad.axes[1] = -1; });
+    await frames(3);
+    assert.equal(await evaluate(() => game.keys.w), true);
+    await evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [game.mouseDown, game.autoShootInterval, game.keys.w, mainMenu.open, mainMenu.kind]), [false, null, false, true, 'pause']);
+    await evaluate(() => { __pad.axes[1] = 0; __press(7, false); });
+    await tap(BTN.MENU);
+    await frames(2);
+    assert.equal(await evaluate(() => mainMenu.open), true, 'no input while the window is not focused');
+    await evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
+    await frames(2);
+    await tap(BTN.MENU);
+    await frames(2);
+    assert.equal(await evaluate(() => mainMenu.open), false);
+    assert.equal(await firing(), false);
+
+    // L2 held through a reload aims as soon as the reload is done
+    await evaluate(() => { game.userSettings.infiniteAmmo = false; game.weapons.rifle.ammo = 3; reload(); });
+    await evaluate(() => __press(6, true));
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [game.reloading, game.adsActive]), [true, false]);
+    await page.waitForFunction(() => !game.reloading, null, { timeout: 120000, polling: 50 });
+    await frames(3);
+    assert.equal(await evaluate(() => game.adsActive), true);
+    await evaluate(() => __press(6, false));
+    await frames(3);
+    assert.equal(await evaluate(() => game.adsActive), false);
+    assert.deepEqual(errors, []);
+});
+
+test('Xbox: the input test and stick calibration on the settings page', { timeout: 900000 }, async () => {
+    const t = await open(XBOX, { menu: true });
+    const { page, evaluate, frames, tap, go, choose, errors } = t;
+    await openControls(t);
+    await choose('[data-v30k="tab-test"]');
+
+    // The live display shows what the pad reports and what the game gets
+    await evaluate(() => { __pad.axes[0] = 0.56; __pad.buttons[7].value = 0.5; __pad.buttons[2].pressed = true; });
+    await frames(3);
+    const live = await evaluate(() => ({
+        read: document.querySelector('[data-read="0"]').textContent,
+        dot: document.querySelector('[data-stick="0"] .out').style.left,
+        trig: document.querySelector('[data-trig="7"]').style.width,
+        lit: Array.from(document.querySelectorAll('[data-live="chips"] .on')).map((e) => e.textContent),
+        info: document.querySelector('[data-live="info"]').textContent
+    }));
+    assert.match(live.read, /raw 0\.56, 0\.00 → 0\.50, 0\.00/);
+    assert.equal(live.dot, '73%');
+    assert.equal(live.trig, '50%');
+    assert.deepEqual(live.lit, ['X']);
+    assert.match(live.info, /Xbox Wireless Controller.*standard mapping · 18 buttons, 4 axes/);
+    await evaluate(() => document.querySelector('[data-live="info"]').scrollIntoView({ block: 'center' }));
+    await shot(page, 'controller-test.png');
+    await evaluate(() => { __pad.axes[0] = 0; __pad.buttons[7].value = 0; __pad.buttons[2].pressed = false; });
+    await frames(2);
+
+    // A drifting stick: centred first, then rolled around, saved with A
+    await evaluate(() => { __pad.axes[0] = 0.18; });
+    await frames(2);
+    await choose('[data-v30k="cal-start"]');
+    await page.waitForFunction(() => V30.pad.calibrating() === 'range', null, { timeout: 120000 });
+    await tap(BTN.A);
+    assert.equal(await evaluate(() => V30.pad.calibrating()), 'range', 'sticks that were not moved are refused');
+    for (const [a, v] of [[0, 0.95], [0, -0.9], [1, 0.97], [1, -0.96], [2, 1], [2, -1], [3, 1], [3, -1]]) {
+        await evaluate(([a, v]) => { __pad.axes[a] = v; }, [a, v]);
+        await frames(2);
+    }
+    assert.equal(await evaluate(() => game.settingsOpen && !!V30.pad.calibrating()), true, 'the moving sticks did not steer the menu away');
+    await evaluate(() => { __pad.axes.splice(0, 4, 0.18, 0, 0, 0); });
+    await frames(2);
+    await tap(BTN.A);
+    await frames(2);
+    assert.deepEqual(await evaluate(() => [V30.pad.calibrating(), Object.keys(game.userSettings.v30Pad.cal).length]), [null, 1]);
+    const rest = await evaluate(() => gamepadController.calibrated(__pad));
+    assert.ok(rest.every((v) => Math.abs(v) < 1e-9), `the rest position now reads as centre: ${rest}`);
+    assert.equal(await evaluate(() => gamepadController.readSticks(__pad).left), null, 'no more drift');
+    await go('[data-v30k="cal-clear"]');
+    await tap(BTN.A);
+    await frames(2);
+    assert.equal(await evaluate(() => Object.keys(game.userSettings.v30Pad.cal).length), 0);
+
+    // Sticks and aim page: a slider moved with the D-pad is stored
+    await choose('[data-v30k="tab-sticks"]');
+    await go('[data-v30k="s-curve"]');
+    await tap(BTN.RIGHT);
+    await tap(BTN.RIGHT);
+    assert.ok(Math.abs((await evaluate(() => game.userSettings.v30Pad.curve)) - 2) < 1e-9);
+    await choose('[data-v30k="t-swap"]');
+    assert.equal(await evaluate(() => game.userSettings.v30Pad.swap), true);
+    assert.deepEqual(await evaluate(() => __unreachable()), []);
+    await choose('[data-v30k="reset-sticks"]');
+    assert.deepEqual(await evaluate(() => [game.userSettings.v30Pad.curve, game.userSettings.v30Pad.swap]), [1.8, false]);
+    await tap(BTN.B);
+    assert.equal(await evaluate(() => game.settingsOpen), false);
+    assert.deepEqual(errors, []);
+});
+
+test('Xbox: start menu, agent select, buy, play, pause, results and the other screens without a mouse', { timeout: 1500000 }, async () => {
+    const t = await open(XBOX, { menu: true });
+    const { page, evaluate, frames, tap, hold, go, choose, errors } = t;
+    assert.deepEqual(await evaluate(() => __unreachable()), [], 'start menu');
+
+    // Play from the start screen goes through agent select
+    await choose('[data-act="play"]');
+    await page.waitForFunction(() => game.agentPickerOpen, null, { timeout: 60000 });
+    await frames(3);
+    const before = await evaluate(() => game.activeAgent);
+    await choose(`.agent-picker-card:not([data-agent-id="${before}"])`);
+    await tap(BTN.Y);   // lock in (V2.3 picker controls)
+    await page.waitForFunction(() => !game.agentPickerOpen && !mainMenu.open, null, { timeout: 60000 });
+    await frames(3);
+    assert.notEqual(await evaluate(() => game.activeAgent), before, 'another agent was locked in');
+    await tap(BTN.MENU);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, mainMenu.kind]), [true, 'pause']);
+    assert.deepEqual(await evaluate(() => __unreachable()), [], 'pause menu');
+
+    // A match
+    await choose('[data-act="modes"]');
+    await choose('[data-mode="match"]');
+    await choose('[data-act="play"]');
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && !mainMenu.open, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
+    await frames(3);
+
+    // Buy: hold Y, buy with A, close with B
+    await evaluate(() => { game.creds = 9000; });
+    await hold(BTN.Y, 700);
+    assert.equal(await evaluate(() => game.buyMenuOpen), true);
+    assert.deepEqual(await evaluate(() => __unreachable()), [], 'buy menu');
+    await choose('.buy-card[data-buy="gun:vandal"]');
+    await frames(2);
+    assert.ok(await evaluate(() => game.creds < 9000), 'the rifle was bought');
+    await tap(BTN.B);
+    assert.equal(await evaluate(() => game.buyMenuOpen), false);
+
+    // Play: move, fire, reload
+    await goLive(t);
+    const at = await evaluate(() => [characterController.position.x, characterController.position.z]);
+    await evaluate(() => { __pad.axes[1] = -1; });
+    await frames(10);
+    await evaluate(() => { __pad.axes[1] = 0; });
+    await frames(3);
+    assert.ok(await evaluate((p) => Math.hypot(characterController.position.x - p[0], characterController.position.z - p[1]) > 0.3, at), 'the left stick moves');
+    const gun = await evaluate(() => game.activeWeapon);
+    const ammo = await evaluate((g) => game.weapons[g].ammo, gun);
+    await evaluate(() => __press(7, true));
+    await page.waitForFunction(([g, a]) => game.weapons[g].ammo < a, [gun, ammo], { timeout: 60000, polling: 10 });
+    await evaluate(() => __press(7, false));
+    await frames(2);
+    await tap(BTN.X);
+    await page.waitForFunction(() => game.reloading, null, { timeout: 60000 });
+
+    // Pause, settings, back and resume
+    await tap(BTN.MENU);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, mainMenu.kind]), [true, 'pause']);
+    await choose('[data-act="settings"]');
+    assert.equal(await evaluate(() => game.settingsOpen), true);
+    for (let i = 0; i < 8; i++) {
+        assert.deepEqual(await evaluate(() => __unreachable()), [], `settings tab ${i}`);
+        await tap(BTN.RB);
+    }
+    await tap(BTN.B);
+    assert.equal(await evaluate(() => game.settingsOpen), false);
+    await tap(BTN.B);
+    assert.equal(await evaluate(() => mainMenu.open), false);
+
+    // Results: the last round is handed to the player's team; the result waits for a choice made with the pad
+    await evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; matchMode.endRound(true, 'TEST', performance.now()); });
+    await page.waitForFunction(() => { const el = document.getElementById('match-result'); return el && el.classList.contains('visible'); }, null, { timeout: 180000 });
+    await frames(3);
+    await tap(BTN.B);
+    await frames(2);
+    assert.equal(await evaluate(() => document.getElementById('match-result').classList.contains('visible')), true, 'B does not dismiss a result by accident');
+    assert.deepEqual(await evaluate(() => __unreachable()), [], 'match results');
+    // A player in the scoreboard: the profile opens and B closes it
+    await choose('#match-result [data-v26-profile]');
+    await frames(3);
+    assert.equal(await evaluate(() => document.getElementById('v26-profile-modal').classList.contains('open')), true);
+    await tap(BTN.B);
+    await frames(3);
+    assert.equal(await evaluate(() => document.getElementById('v26-profile-modal').classList.contains('open')), false);
+    await shot(page, 'controller-results.png');
+    await choose('#match-exit-btn');
+    await frames(4);
+    assert.equal(await evaluate(() => document.getElementById('match-result').classList.contains('visible')), false);
+
+    // The scoreboard (View) is a window on screen, and B closes it
+    if (await evaluate(() => mainMenu.open)) await tap(BTN.B);
+    await tap(BTN.VIEW);
+    await frames(3);
+    assert.equal(await evaluate(() => getComputedStyle(document.getElementById('career-modal-overlay')).display), 'flex');
+    assert.deepEqual(await evaluate(() => __unreachable()), [], 'scoreboard');
+    await tap(BTN.B);
+    await frames(3);
+    assert.equal(await evaluate(() => tacticalEnhancements.careerModalOpen), false);
+
+    // The competitive hub window: browsed and closed by pad
+    if (!(await evaluate(() => mainMenu.open))) await tap(BTN.MENU);
+    await choose('#mm-v26-hub-btn');
+    await page.waitForFunction(() => document.getElementById('v26-hub').classList.contains('open'), null, { timeout: 60000 });
+    await choose('#v26-hub [data-htab="leaderboard"]');
+    await frames(2);
+    assert.match(await evaluate(() => document.querySelector('#v26-hub .v26-tab.active').textContent), /LEADER/i);
+    // Its tables hold nothing to focus: the right stick scrolls them
+    const scrolled = () => evaluate(() => Math.max(...Array.from(document.querySelectorAll('#v26-hub, #v26-hub *')).map((e) => e.scrollTop)));
+    assert.equal(await scrolled(), 0);
+    await evaluate(() => { __pad.axes[3] = 1; });
+    await frames(5);
+    await evaluate(() => { __pad.axes[3] = 0; });
+    await frames(2);
+    assert.ok(await scrolled() > 0, 'the right stick scrolled the leaderboard');
+    await tap(BTN.B);
+    await frames(2);
+    assert.equal(await evaluate(() => document.getElementById('v26-hub').classList.contains('open')), false);
+
+    // Aim trainer: the drill picker is a screen for the pad, and B leaves it
+    if (!(await evaluate(() => mainMenu.open))) await tap(BTN.MENU);
+    await choose('[data-act="modes"]');
+    await choose('[data-mode="aim"]');
+    await choose('[data-act="play"]');
+    await page.waitForFunction(() => aimTrainer.active && aimTrainer.state === 'pick', null, { timeout: 60000 });
+    await frames(3);
+    assert.deepEqual(await evaluate(() => __unreachable()), [], 'aim trainer drills');
+    await tap(BTN.B);
+    await frames(3);
+    assert.equal(await evaluate(() => aimTrainer.active), false);
+
+    // Photo mode can be left again
+    if (!(await evaluate(() => mainMenu.open))) await tap(BTN.MENU);
+    await choose('[data-act="photo"]');
+    await frames(3);
+    assert.equal(await evaluate(() => photoMode.active), true);
+    const eye = await evaluate(() => camera.position.toArray());
+    await evaluate(() => { __pad.axes[1] = -1; });
+    await frames(6);
+    await evaluate(() => { __pad.axes[1] = 0; });
+    assert.ok(await evaluate((p) => Math.hypot(camera.position.x - p[0], camera.position.y - p[1], camera.position.z - p[2]) > 0.05, eye), 'the left stick flies the photo camera');
+    await tap(BTN.B);
+    await frames(3);
+    assert.equal(await evaluate(() => photoMode.active), false);
+    assert.deepEqual(errors, []);
+});
