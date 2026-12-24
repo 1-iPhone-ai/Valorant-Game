@@ -72,12 +72,16 @@ export class NavGrid {
         return links;
     }
 
-    /** Nearest walkable cell to a position, searching rings outwards. */
-    nearest(x, z, maxRings = 8) {
+    /**
+     * Nearest walkable cell to a position, searching rings outwards. Given a height, only cells
+     * within a step or two of it (not the top of a crate beside a corner).
+     */
+    nearest(x, z, maxRings = 8, y = null) {
         const start = this.index(
             Math.min(this.minX + this.cols * this.cell - 1e-6, Math.max(this.minX, x)),
             Math.min(this.minZ + this.rows * this.cell - 1e-6, Math.max(this.minZ, z)));
-        if (start >= 0 && this.walkable[start]) return start;
+        const level = (i) => this.walkable[i] && (y === null || Math.abs(this.heights[i] - y) <= 0.7);
+        if (start >= 0 && level(start)) return start;
         const c0 = start % this.cols, r0 = Math.floor(start / this.cols);
         for (let ring = 1; ring <= maxRings; ring++) {
             let best = -1, bestDist = Infinity;
@@ -86,7 +90,7 @@ export class NavGrid {
                     if (r < 0 || c < 0 || r >= this.rows || c >= this.cols) continue;
                     if (Math.max(Math.abs(r - r0), Math.abs(c - c0)) !== ring) continue;
                     const i = r * this.cols + c;
-                    if (!this.walkable[i]) continue;
+                    if (!level(i)) continue;
                     const p = this.center(i);
                     const d = (p.x - x) ** 2 + (p.z - z) ** 2;
                     if (d < bestDist) { bestDist = d; best = i; }
@@ -114,9 +118,17 @@ export class NavGrid {
         return true;
     }
 
-    /** Smoothed list of waypoints from `from` to `to`, or null when unreachable. */
-    findPath(from, to) {
-        const start = this.nearest(from.x, from.z), goal = this.nearest(to.x, to.z);
+    /**
+     * Smoothed list of waypoints from `from` to `to`, or null when unreachable. With `reach`, a
+     * goal that cannot be reached gives the way to the reachable cell nearest it, and both ends
+     * keep to their own height.
+     */
+    findPath(from, to, { reach = false } = {}) {
+        const cellFor = (p) => {
+            const at = reach && p.y !== undefined ? this.nearest(p.x, p.z, 8, p.y) : -1;
+            return at >= 0 ? at : this.nearest(p.x, p.z);
+        };
+        const start = cellFor(from), goal = cellFor(to);
         if (start < 0 || goal < 0) return null;
         const n = this.walkable.length;
         const g = new Float64Array(n).fill(Infinity);
@@ -130,11 +142,13 @@ export class NavGrid {
         const heap = new MinHeap();
         g[start] = 0;
         heap.push(start, heuristic(start));
+        let closest = start;
         while (heap.size) {
             const i = heap.pop();
             if (i === goal) break;
             if (closed[i]) continue;
             closed[i] = 1;
+            if (heuristic(i) < heuristic(closest)) closest = i;
             const links = this.links[i];
             for (let k = 0; k < links.length; k += 2) {
                 const j = links[k];
@@ -142,9 +156,9 @@ export class NavGrid {
                 if (cost < g[j]) { g[j] = cost; parent[j] = i; heap.push(j, cost + heuristic(j)); }
             }
         }
-        if (g[goal] === Infinity) return null;
+        if (g[goal] === Infinity && !reach) return null;
         const cells = [];
-        for (let i = goal; i !== -1; i = parent[i]) cells.push(this.center(i));
+        for (let i = g[goal] === Infinity ? closest : goal; i !== -1; i = parent[i]) cells.push(this.center(i));
         cells.reverse();
         // string pulling: keep only the corners
         const path = [cells[0]];

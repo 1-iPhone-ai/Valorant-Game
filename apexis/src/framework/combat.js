@@ -14,7 +14,7 @@ import { quantize } from '../core/hash.js';
 import { BIT } from '../core/input.js';
 import { CharacterController } from '../physics/character.js';
 import { createWeaponState, stepWeapon } from './weapon.js';
-import { nearMiss } from './humanoid.js';
+import { nearMiss, anyPartVisible } from './humanoid.js';
 
 export const PHASES = ['playing', 'won', 'lost'];
 const SHOT_LOG_LIMIT = 64;
@@ -188,11 +188,11 @@ export class CombatSim {
         return best;
     }
 
-    /** The living unit a ray passed closest to: {unit, miss} or null. */
+    /** The living unit in view that a ray passed closest to: {unit, miss} or null. */
     closestUnit(origin, dir, maxT) {
         let best = null;
         for (const unit of this.units) {
-            if (!unit.alive) continue;
+            if (!unit.alive || !anyPartVisible(this.world, origin, unit.parts)) continue;
             const miss = nearMiss(unit.parts, origin, dir, maxT);
             if (miss && (!best || miss.gap < best.miss.gap)) best = { unit, miss };
         }
@@ -250,6 +250,7 @@ export class CombatSim {
                 record.blocked = { by: record.first.name, at: maxT, zone: beyond.part.zone, targetAt: beyond.t };
                 record.unit = beyond.unit;
             } else {
+                // along the whole range: cover in front of a unit in view is for the inspector to say
                 const near = this.closestUnit(eye, dir, def.range);
                 if (near) { record.nearMiss = near.miss; record.unit = near.unit; }
             }

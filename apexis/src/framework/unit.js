@@ -9,7 +9,7 @@
 import { vec3, clamp, approach, wrapAngle, DEG, anglesFromDirection, directionFromAngles } from '../core/math.js';
 import { CharacterController } from '../physics/character.js';
 import { rayCapsule } from '../physics/shapes.js';
-import { humanoidParts, rayHumanoid } from './humanoid.js';
+import { humanoidParts, rayHumanoid, layDown } from './humanoid.js';
 
 const STRIDE = 3.4; // walk cycle radians per metre
 
@@ -17,10 +17,11 @@ export class Unit {
     /** `footIk`: place the feet on the ground under them (stairs, ramps, edges). */
     constructor({ world, config, rng, cover = world, footIk = false }) {
         this.world = world;
-        this.groundAt = footIk ? (x, z) => {
-            const ground = world.groundAt(x, z, 0.06, this.body.y + this.body.params.stepHeight);
+        this.groundAt = footIk ? (x, z, rise = this.body.params.stepHeight) => {
+            const ground = world.groundAt(x, z, 0.06, this.body.y + rise);
             return ground && ground.y;
         } : null;
+        this.solidAt = footIk ? (x, y, z) => world.overlaps(x, z, 0.02, y, 1e-3, 0).length > 0 : null;
         this.cover = cover;
         this.config = config;
         this.rng = rng;
@@ -44,6 +45,7 @@ export class Unit {
         this.flinch = 0;
         this.death = 0;
         this.deathTilt = 0;
+        this.lie = null; // how the body comes to rest, once it falls
         this.visible = false;
     }
 
@@ -94,11 +96,11 @@ export class Unit {
         } else this.strafe = approach(this.strafe, 0, dt * 6);
     }
 
-    /** Fires one bullet at the player; returns the oppShot event. */
-    shootAt(player, aimHead) {
+    /** Fires one bullet at the player (or at point `at` on it); returns the oppShot event. */
+    shootAt(player, aimHead, at = null) {
         const cfg = this.config;
         const eye = this.eye();
-        const ty = player.y + (aimHead ? player.height - 0.18 : player.height * 0.62);
+        const ty = at ? at.y : player.y + (aimHead ? player.height - 0.18 : player.height * 0.62);
         const angles = anglesFromDirection({ x: player.x - eye.x, y: ty - eye.y, z: player.z - eye.z });
         const spread = (this.walkBlend > 0.25 ? cfg.movingSpread : cfg.spread) * DEG;
         const r = Math.sqrt(this.rng.next()) * spread, t = this.rng.next() * Math.PI * 2;
@@ -134,7 +136,7 @@ export class Unit {
             yaw: this.yaw, aimPitch: this.aimPitch, crouch: this.body.crouch,
             walkPhase: this.walkPhase, walkBlend: this.walkBlend, strafe: this.strafe,
             flinch: this.flinch, death: this.death, deathTilt: this.deathTilt,
-            lookYaw: this.headYaw, groundAt: this.groundAt,
+            lookYaw: this.headYaw, groundAt: this.groundAt, solidAt: this.solidAt, lie: this.lie,
         });
     }
 
@@ -156,6 +158,7 @@ export class Unit {
         this.timer = respawnDelay;
         this.death = 0;
         this.deathTilt = this.rng.range(-1, 1);
+        this.lie = null;
         this.visible = false;
         return true;
     }
@@ -165,6 +168,12 @@ export class Unit {
 
     /** The fall after being taken down. */
     collapse(dt) {
+        if (!this.lie && this.groundAt) {
+            this.lie = layDown({
+                x: this.body.x, y: this.body.y, z: this.body.z, yaw: this.yaw, crouch: this.body.crouch,
+                deathTilt: this.deathTilt, groundAt: this.groundAt, solidAt: this.solidAt,
+            });
+        }
         this.death = Math.min(1, this.death + dt / 0.55);
         this.updateParts();
     }

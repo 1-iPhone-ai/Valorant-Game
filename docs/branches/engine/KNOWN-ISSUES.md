@@ -21,6 +21,9 @@
 - Night Yard's sight, hearing, light and timings have not been tuned by a person playing it.
 - Lamps cast no shadows, so a lamp lights through walls, in the picture and for the sentries.
 - Drums slide but do not tip over or stack, and are the only loose objects. Sentries do not take cover or flank.
+- Drums pushed into a corner can box the player in until they jump out or push a free one aside.
+- In a fall backward, an elbow can be flattened into the floor (both arenas).
+- In very small windows parts of the HUD overlap: a message can cover the reload prompt below about 420 px tall, and the health and ammo plates meet below about 360 px wide.
 - Only the sentries place their feet on steps; the Cover Fire opponent keeps its earlier pose.
 - A press older than 200 ms when it is simulated is dropped, so below about 5 frames per second some presses are lost.
 - The opponent cannot see a few places from which its head can be shot: about 2% of them from the decks and 6% behind the north barrier.

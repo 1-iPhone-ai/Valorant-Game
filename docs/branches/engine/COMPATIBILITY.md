@@ -14,7 +14,7 @@ Nothing has been migrated yet. The reference game still runs entirely on Three.j
 | Rendering | Three.js r128, several pipelines and tiers | own renderer: WebGL 2 by default, WebGPU by choice; shadows on or off, resolution scale | own version |
 | Audio | synthesized, HRTF, reverb | synthesized, HRTF, occlusion, room echo | own version |
 | Controller | pad, rebinding, aim assist | pad, rebinding, aim assist, stale-input guards | own version |
-| Settings and saves | many keys, IndexedDB career | two versioned records | not migrated; keys do not collide |
+| Settings and saves | many keys, IndexedDB career | versioned records for settings, the arena choice and a best score per arena | not migrated; keys do not collide |
 | Replay and shot inspector | none | yes | new |
 | Touch controls | yes | no | not migrated |
 | HUD, menus, career, shop, photo mode | yes | drill HUD and menus only | not migrated |

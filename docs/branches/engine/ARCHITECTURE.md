@@ -35,7 +35,7 @@ Per rendered frame (`games/drill/app.js`):
 
 1. Poll gamepads. Resize if needed.
 2. `FixedClock.advance` returns the ticks that are due: 60 Hz, at most 4 per frame, older time dropped and counted.
-3. Per tick: aim assist, `InputPipeline.command`, `DrillSim.step`, record for replay, presentation events.
+3. Per tick: aim assist, `InputPipeline.command`, the arena simulation's `step`, record for replay, presentation events.
 4. With a frame rate limit, stop here unless a drawn frame is due (`FrameLimiter`). The limit never delays input or ticks.
 5. Draw with positions interpolated between the last two ticks. View angles include input not yet simulated (`peekView`), so looking is not delayed by the tick.
 6. Record the frame's costs in the frame log.
@@ -84,7 +84,7 @@ Passes: sun shadow map → scene (instanced static and actor boxes, sky, sprites
 
 ## Physics and hit tests
 
-Colliders are yawed boxes and ramps in a uniform grid; stairs expand to boxes. Drums are upright cylinders that slide, bounce, push each other, fall off ledges and sleep; bullets and sight stop at them and shove them. Sentries' feet are placed on the ground under each (two-bone IK), so hit zones follow steps. The character controller sweeps in substeps, slides, steps up, follows ramps and recovers from being inside geometry or out of the world. Shots, sight and aim assist query the same colliders; drawn-only `decor` never blocks. Hit zones are the capsules and boxes of the animated humanoid, the same ones that are drawn. The player and the opponent are pushed apart, so neither can stand inside the other.
+Colliders are yawed boxes and ramps in a uniform grid; stairs expand to boxes. Drums are upright cylinders that slide, bounce, push each other, fall off ledges and sleep; a drum rests across a gap too narrow for it. Walkers and bullets shove them, and bullets and sight stop at them. A walker is kept out of a drum that cannot give way a little each tick and never pushed into a wall. Sentries' feet are placed on the ground under each (two-bone IK), so hit zones follow steps. A figure that is taken down falls as one rigid body, about its feet, the way that leaves the fewest parts in anything solid. The character controller sweeps in substeps, slides, steps up, follows ramps and recovers from being inside geometry or out of the world. Shots, sight and aim assist query the same colliders; drawn-only `decor` never blocks. Hit zones are the capsules and boxes of the animated humanoid, the same ones that are drawn. The player and the opponent are pushed apart, so neither can stand inside the other.
 
 **Drill rules that depend on geometry.** Cover the opponent hides behind is 1.45 m tall, above the 1.41 m top of its crouched head. It only appears at a cover point whose whole hiding pose is out of the player's sight. On the decks it steps out past the raised cover, so it can see the places that can see it. All three are tested against the arena data.
 

@@ -34,9 +34,21 @@ Night Yard and world systems (milestone 1.6):
 
 - A second original arena, Night Yard, chosen on the title screen or with `#arena=night`: take down three sentries within four minutes.
 - Sentries patrol, look around with their heads, see in a cone that reaches further into light, hear shots, steps and knocked drums, call each other and fight. Low and still in the dark keeps them unaware; the HUD shows how lit you are and whether you are noticed.
-- Drums slide when shot or bumped, stop bullets and sight, and raise dust and noise when they land. Feet find steps and edges with two-bone IK, enclosed rooms echo, and each arena keeps its own best score.
+- Drums slide when shot or bumped, stop bullets and sight, and raise dust and noise when they land. Feet find steps and edges with two-bone IK, the warehouse shed echoes, and each arena keeps its own best score.
 - Engine: senses and awareness (`ai/perception`), a budgeted scheduler (`ai/scheduler`), upright rigid bodies (`physics/rigid`), and a shared combat simulation and unit body (`framework/combat`, `framework/unit`) used by both arenas. Cover Fire plays as before.
 - Tests: `apexis-world.test.js`, `apexis-night.test.js`, `apexis-night-play.test.js`.
+
+Fixed after a review of Night Yard and a second review of those fixes:
+
+- Sentries that lose the player search and go back to their rounds. Before, two or more could shout at each other about thirty times a second for the rest of the mission. A sentry calls out at most once every four seconds.
+- A sentry that loses interest after becoming suspicious no longer stands still for good.
+- A wounded sentry that survives now counts as having seen you, and a sentry taken down before it can call out pays the silent bonus, which could hardly be earned before.
+- A sentry fires at whatever it can see, even a head alone over cover.
+- Sentries no longer stand inside one another or push each other off the dock, give up on a way they cannot walk, and go to the ground under a noise, or as near as they can to a place they cannot reach.
+- Drums can no longer be pushed or jumped through walls, fences or stairs, or squeeze the player into a narrow gap. A drum rests across a gap too narrow for it, one that does get wedged can still be pushed free, and it drops off a ledge without snapping sideways. A pinned drum is heard once instead of alerting the yard with every step, and whether a knocked drum is heard no longer depends on its place in the list.
+- Sentries keep their footing at ledges, and fallen ones lie in one piece, clear of walls, crates and steps.
+- The shot inspector no longer measures a miss against a sentry that was behind you or completely hidden, the shed's echo stops when a mission is left, and the stealth readout covers neither the health plate nor the messages in small windows.
+- Tests cover what the reviews showed could break unnoticed: the senses, noise, reactions, shouting, patrols and fire, the drums, the fallen sentries and switching arenas.
 
 Fixed after a review of the drill, before release:
 

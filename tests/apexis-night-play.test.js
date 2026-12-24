@@ -224,3 +224,83 @@ test('WebGPU and WebGL 2 draw the Night Yard, with its five lamps, the same way'
     assert.ok(sum / count / 3 < 0.3, `mean difference ${(sum / count / 3).toFixed(3)} of 255`);
     assert.ok(off < count * 0.005, `${(100 * off / count).toFixed(2)}% of pixels differ by more than 24`);
 });
+
+test('after switching on the title screen, the Night Yard is what is played: walls, sky, lamps, HUD, echo, best score', async () => {
+    const game = await boot(); // opens on Cover Fire
+    const { page } = game;
+    try {
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowRight'); // Night Yard
+        await page.keyboard.press('ArrowDown');
+        await startWithKeyboard(game);
+        const played = await page.evaluate(() => {
+            const a = window.apexisTest;
+            return {
+                wall: a.world.colliders.some((c) => c.id === 'shed-roof'),
+                sun: a.renderer.environment.sunIntensity,
+                lamp: a.renderer.lights[0].position,
+                stealthShown: !document.querySelector('#hud .stealth').hidden,
+                best: a.bestStore.key,
+            };
+        });
+        assert.deepEqual(played, { wall: true, sun: 0.16, lamp: [0, 3.2, -12], stealthShown: true, best: 'apexis.nightyard.best' });
+
+        // the shed rings while the listener is in it, and stops when the mission is left
+        const room = () => page.evaluate(() => window.apexisTest.audio.room);
+        await page.evaluate(() => window.apexisTest.sim.player.reset({ x: 0, y: 0, z: -12 })); // test hook
+        await game.ticks(6);
+        assert.equal(await room(), 0.45);
+        await page.keyboard.press('Escape');
+        await game.until(() => window.apexisTest.state === 'paused');
+        await page.evaluate(() => window.apexisTest.quit()); // test hook: the pause menu's quit
+        await game.frames(5);
+        assert.equal(await room(), 0);
+        assert.deepEqual(game.errors, []);
+    } finally {
+        await game.close();
+    }
+});
+
+test('the stealth readout covers no other part of the HUD, down to a small window', async () => {
+    const game = await boot({ hash: NIGHT });
+    const { page } = game;
+    try {
+        await startWithKeyboard(game);
+        const sizes = [[1280, 720], [860, 900], [800, 600], [844, 390], [640, 360], [480, 640], [480, 270], [360, 360]];
+        for (const [width, height] of sizes) {
+            await page.setViewportSize({ width, height });
+            await game.frames(2);
+            const over = await page.evaluate(() => {
+                const a = window.apexisTest;
+                a.hud.showBanner('Stay in the dark', 60);
+                const box = (s) => document.querySelector(s).getBoundingClientRect();
+                const found = [];
+                // a short message, and about the longest there is
+                for (const toast of ['Spotted', 'Controller connected: Sony Interactive Entertainment Wireless Contro']) {
+                    a.hud.showToast(toast, 60);
+                    const mine = box('#hud .stealth');
+                    const cross = [...document.querySelectorAll('#hud .crosshair i')].map((e) => e.getBoundingClientRect());
+                    const others = ['#hud .health', '#hud .ammo', '#hud .top', '#hud .banner', '.toast'].map((s) => [s, box(s)]);
+                    for (const r of cross) others.push(['crosshair', r]);
+                    for (const [name, r] of others) {
+                        if (Math.min(r.right, mine.right) - Math.max(r.left, mine.left) > 0.5
+                            && Math.min(r.bottom, mine.bottom) - Math.max(r.top, mine.top) > 0.5) found.push(name);
+                    }
+                }
+                return [...new Set(found)];
+            });
+            assert.deepEqual(over, [], `${width}x${height}`);
+        }
+        // Cover Fire has no readout, so its messages stay where they always were
+        await page.setViewportSize({ width: 800, height: 600 });
+        const messageBottom = () => page.evaluate(() => getComputedStyle(document.querySelector('.toast')).bottom);
+        assert.equal(await messageBottom(), '146px');
+        await page.evaluate(() => { const a = window.apexisTest; a.quit(); a.selectScenario('cover'); a.startDrill({ fromClick: false }); });
+        await game.frames(3);
+        assert.equal(await page.evaluate(() => window.apexisTest.hud.stealth.hidden), true);
+        assert.equal(await messageBottom(), '100px');
+        assert.deepEqual(game.errors, []);
+    } finally {
+        await game.close();
+    }
+});

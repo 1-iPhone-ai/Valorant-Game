@@ -17,11 +17,23 @@ const AXIS_X = { x: 1, y: 0, z: 0 }, AXIS_Y = { x: 0, y: 1, z: 0 }, AXIS_Z = { x
  * pose: {x, y, z, yaw, aimPitch, crouch (0..1), walkPhase, walkBlend (0..1),
  *        strafe (-1..1), flinch (0..1), death (0..1), deathTilt (-1..1),
  *        lookYaw (how far the head is turned from the body),
- *        groundAt (x, z) => surface height or null: the feet stand on it (stairs, ramps, edges)}
+ *        groundAt (x, z, rise) => surface height or null: the feet stand on it (stairs, ramps,
+ *        edges) and a fallen body lies by it,
+ *        solidAt (x, y, z) => whether that point is inside something: a body falls clear of it,
+ *        lie (from layDown(); worked out from the pose when missing)}
  */
 export function humanoidParts(pose) {
-    const crouch = clamp(pose.crouch || 0, 0, 1);
     const death = smoothstep(0, 1, clamp(pose.death || 0, 0, 1));
+    const lie = death > 0 && pose.groundAt ? pose.lie || layDown(pose) : FLAT;
+    return toWorld(localParts(pose, death, lie.way < 0 ? death : 0), pose, death, lie);
+}
+
+/**
+ * The standing figure's parts in its own space, before any fall, turn or move. `flung` (0..1)
+ * raises the arms and gun past the head, for a fall forward: held in front they would go under it.
+ */
+function localParts(pose, death, flung = 0) {
+    const crouch = clamp(pose.crouch || 0, 0, 1);
     const flinch = clamp(pose.flinch || 0, 0, 1);
     const walk = clamp(pose.walkBlend || 0, 0, 1) * (1 - death);
     const phase = pose.walkPhase || 0;
@@ -76,12 +88,13 @@ export function humanoidParts(pose) {
     parts.push({ name: 'visor', zone: 'head', material: 'visor', shape: 'box', c: at(headC.x - 0.115 * Math.sin(look), headC.y + 0.01, headC.z - 0.115 * Math.cos(look)), half: at(0.1, 0.028, 0.03), q: headQ });
 
     // --- weapon held in front of the chest
-    const gunC = aimed(0.09, hipY + 0.39, -0.36);
-    const gunQ = quatMultiply(quat(), torsoQ, quatFromAxisAngle(quat(), AXIS_X, pitch));
+    const fling = (p, x, y) => (flung > 0 ? at(lerp(p.x, x, flung), lerp(p.y, y, flung), lerp(p.z, 0.02, flung)) : p);
+    const gunC = fling(aimed(0.09, hipY + 0.39, -0.36), 0.42, hipY + 0.6);
+    const gunQ = quatMultiply(quat(), torsoQ, quatFromAxisAngle(quat(), AXIS_X, pitch + flung * Math.PI / 2));
     parts.push({ name: 'rifle', zone: null, material: 'gun-body', shape: 'box', c: gunC, half: at(0.028, 0.06, 0.3), q: gunQ });
-    parts.push({ name: 'rifle-sight', zone: null, material: 'gun-accent', shape: 'box', c: aimed(0.09, hipY + 0.47, -0.34), half: at(0.012, 0.018, 0.04), q: gunQ });
-    const grip = aimed(0.1, hipY + 0.33, -0.18);
-    const fore = aimed(0.07, hipY + 0.35, -0.52);
+    parts.push({ name: 'rifle-sight', zone: null, material: 'gun-accent', shape: 'box', c: fling(aimed(0.09, hipY + 0.47, -0.34), 0.42, hipY + 0.62), half: at(0.012, 0.018, 0.04), q: gunQ });
+    const grip = fling(aimed(0.1, hipY + 0.33, -0.18), 0.38, hipY + 0.92);
+    const fore = fling(aimed(0.07, hipY + 0.35, -0.52), -0.38, hipY + 0.92);
 
     // --- arms
     for (const side of [1, -1]) {
@@ -104,7 +117,7 @@ export function humanoidParts(pose) {
         parts.push({ name: side > 0 ? 'footR' : 'footL', zone: 'limb', material: 'armor', shape: 'box', c: at(ankle.x, ankle.y - 0.035, ankle.z - 0.05), half: at(0.065, 0.045, 0.12), q: quat() });
     }
 
-    return toWorld(parts, pose, death);
+    return parts;
 }
 
 const FOOT_REACH = 0.4;
@@ -114,12 +127,51 @@ function footing(pose, x, z) {
     if (!pose.groundAt) return 0;
     const c = Math.cos(pose.yaw || 0), s = Math.sin(pose.yaw || 0);
     const y = pose.groundAt(pose.x + x * c + z * s, pose.z - x * s + z * c);
-    return y === null ? 0 : clamp(y - pose.y, -FOOT_REACH, FOOT_REACH);
+    if (y === null || y - pose.y < -FOOT_REACH) return 0; // a drop: the foot does not reach down it
+    return Math.min(y - pose.y, FOOT_REACH);
+}
+
+const FALL_RISE = 1.5; // how far above its feet a falling body looks for ground
+
+/** 1 to fall backward, -1 forward: whichever way the ground is nearer the height of the feet. */
+function fallDirection(pose) {
+    const c = Math.cos(pose.yaw || 0), s = Math.sin(pose.yaw || 0);
+    const gap = (z) => {
+        const y = pose.groundAt(pose.x + z * s, pose.z + z * c, FALL_RISE);
+        return y === null ? Infinity : Math.abs(y - pose.y);
+    };
+    return gap(-1) < gap(1) - 0.05 ? -1 : 1;
+}
+
+const FLAT = Object.freeze({ way: 1, amount: 1 }); // the whole way over, backward
+
+/**
+ * How a body comes to rest: {way, amount}, backward (1) or forward (-1) and how much of a whole
+ * fall, leaving the fewest parts inside walls, crates or steps. Judged once on the finished pose,
+ * so the figure turns about its feet as one and is never pulled apart.
+ */
+export function layDown(pose) {
+    const first = fallDirection(pose);
+    if (!pose.solidAt) return { way: first, amount: 1 };
+    const still = { ...pose, death: 1, flinch: 0, walkBlend: 0 };
+    const figures = { 1: localParts(still, 1), '-1': localParts(still, 1, 1) };
+    // (not the feet and shins: on stairs one is often inside the next step while standing)
+    const buried = (part) => !/^(foot|shin)/.test(part.name)
+        && (part.shape === 'capsule' ? [part.a, part.b] : [part.c]).some((p) => pose.solidAt(p.x, p.y + 0.05, p.z));
+    let best = null;
+    for (const way of [first, -first]) {
+        for (let k = 0; k <= 3; k++) { // never less than 0.7 of a fall: it must look dead
+            const lie = { way, amount: 1 - k / 10 };
+            const inside = toWorld(figures[way].map((p) => ({ ...p })), still, 1, lie).filter(buried).length;
+            if (!best || inside < best.inside || (inside === best.inside && lie.amount > best.lie.amount)) best = { lie, inside };
+        }
+    }
+    return best.lie;
 }
 
 /** Applies the death fall (about the feet), then yaw and position. */
-function toWorld(parts, pose, death) {
-    const fall = death * (Math.PI / 2 - 0.08);
+function toWorld(parts, pose, death, lie) {
+    const fall = lie.way * lie.amount * death * (Math.PI / 2 - 0.08);
     const roll = death * (pose.deathTilt || 0) * 0.5;
     const cy = Math.cos(pose.yaw || 0), sy = Math.sin(pose.yaw || 0);
     const cf = Math.cos(fall), sf = Math.sin(fall);
@@ -213,7 +265,7 @@ export function nearMiss(parts, o, d, maxT) {
         const b = part.shape === 'capsule' ? part.b : part.c;
         const r = part.shape === 'box' ? Math.min(part.half.x, part.half.y, part.half.z) : part.r;
         const c = closestRaySegment(o.x, o.y, o.z, d.x, d.y, d.z, a, b);
-        if (c.t > maxT) continue;
+        if (c.t <= 0 || c.t > maxT) continue; // not behind the shooter
         const gap = Math.max(0, c.distance - r);
         if (!best || gap < best.gap) best = { gap, t: c.t, part: part.name, zone: part.zone };
     }

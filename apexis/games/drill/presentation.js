@@ -1,6 +1,7 @@
 // Turns simulation state and events into what the player sees and hears: the camera, the posed
 // units and props, the weapon in hand, effects, sound, rumble and the HUD. Reads the simulation only.
 
+import { DRUM } from '../../src/physics/rigid.js';
 import { vec3, lerp, clamp, smoothstep, directionFromAngles, wrapAngle, DEG, mat4, mat4Compose, mat4TransformPoint, quat, quatFromYawPitchRoll, quatSlerp } from '../../src/core/math.js';
 import { spreadDegrees } from '../../src/framework/weapon.js';
 import { createViewmodelState, updateViewmodel, viewmodelParts, viewmodelShot, viewmodelLand } from './viewmodel.js';
@@ -14,13 +15,14 @@ export function verticalFov(horizontalAt16By9) {
 
 const lerpVec = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) });
 
-/** A steel drum standing at {x, y, z}. */
+/** A steel drum standing at {x, y, z}, as tall as the body that stops shots (physics/rigid.js). */
 export function drumParts({ x, y, z }) {
-    const ring = (dy) => ({ shape: 'cylinder', material: 'metal-dark', c: { x, y: y + dy, z }, r: 0.372, h: 0.05 });
+    const ring = (dy) => ({ shape: 'cylinder', material: 'metal-dark', c: { x, y: y + dy, z }, r: DRUM.radius + 0.012, h: 0.05 });
+    const top = DRUM.height - 0.02;
     return [
-        { shape: 'cylinder', material: 'container-orange', c: { x, y: y + 0.45, z }, r: 0.355, h: 0.9 },
-        ring(0.03), ring(0.46), ring(0.885),
-        { shape: 'disc', material: 'metal', c: { x, y: y + 0.9, z }, r: 0.35, h: 0.025 },
+        { shape: 'cylinder', material: 'container-orange', c: { x, y: y + top / 2, z }, r: DRUM.radius - 0.005, h: top },
+        ring(0.03), ring(top / 2), ring(top - 0.015),
+        { shape: 'disc', material: 'metal', c: { x, y: y + top, z }, r: DRUM.radius - 0.01, h: 0.025 },
     ];
 }
 
@@ -56,6 +58,7 @@ export class Presentation {
         this.viewmodel = createViewmodelState();
         this.effects.clear();
         this.hud.reset();
+        if (this.audio.setRoom) this.audio.setRoom(0); // no room's echo follows out of it
         this.current = sim ? this.snapshot(sim) : null;
         this.previous = this.current;
         this.pending = [];

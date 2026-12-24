@@ -39,6 +39,10 @@ export function lightAt(point, lights, ambient = 0) {
     return clamp(total, 0, 1);
 }
 
+/** The points of a target {x, y, z, height} that sight looks for: its head and its chest. */
+export const headPoint = (target) => vec3(target.x, target.y + target.height - 0.15, target.z);
+export const chestPoint = (target) => vec3(target.x, target.y + target.height * 0.62, target.z);
+
 /**
  * How clearly the target is seen, from 0 (not at all) to 1. `target` is {x, y, z, height} with y
  * at the feet; `light` is lightAt() where it stands.
@@ -52,9 +56,7 @@ export function sight(senses, eye, yaw, target, world, light = 1) {
         const off = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - yaw));
         if (off > senses.fov / 2) return 0;
     }
-    const head = vec3(target.x, target.y + target.height - 0.15, target.z);
-    const chest = vec3(target.x, target.y + target.height * 0.62, target.z);
-    const shown = (world.lineOfSight(eye, head) ? 0.5 : 0) + (world.lineOfSight(eye, chest) ? 0.5 : 0);
+    const shown = (world.lineOfSight(eye, headPoint(target)) ? 0.5 : 0) + (world.lineOfSight(eye, chestPoint(target)) ? 0.5 : 0);
     // near things are plainer than far ones, and lit ones plainer than dark ones
     return shown * (1 - 0.65 * distance / reach) * (0.35 + 0.65 * clamp(light, 0, 1));
 }

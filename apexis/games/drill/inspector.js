@@ -2,7 +2,7 @@
 // the hit boxes as they were at that moment.
 
 import { vec3, directionFromAngles, lerp, smoothstep, DEG } from '../../src/core/math.js';
-import { rayHumanoid, nearMiss } from '../../src/framework/humanoid.js';
+import { rayHumanoid, nearMiss, anyPartVisible } from '../../src/framework/humanoid.js';
 
 const deg = (radians) => `${(radians / DEG).toFixed(2)}°`;
 const metres = (m) => `${m.toFixed(1)} m`;
@@ -39,8 +39,9 @@ export function explainMiss(record, { world, range, cameraFraction, noun = 'oppo
     if (crosshair.wall && rayHumanoid(record.parts, record.origin, crosshair.dir, range)) {
         return `The crosshair was on ${crosshair.wall.collider.id}, in front of the ${noun}.`;
     }
-    const near = nearMiss(record.parts, record.origin, crosshair.dir, range);
-    if (near && near.gap < 3) return `The crosshair was ${Math.round(near.gap * 100)} cm from the ${near.zone === 'limb' ? 'limbs' : near.zone} when the shot left.`;
+    // no distance to a figure that could not be seen at all
+    const near = anyPartVisible(world, record.origin, record.parts) ? nearMiss(record.parts, record.origin, crosshair.dir, range) : null;
+    if (near && near.gap < 3) return `The crosshair was ${Math.max(1, Math.round(near.gap * 100))} cm from the ${near.zone === 'limb' ? 'limbs' : near.zone} when the shot left.`;
     return `The crosshair was not on the ${noun}.`;
 }
 

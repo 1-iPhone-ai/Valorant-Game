@@ -4,17 +4,25 @@
 //
 // Positions are the centre of a body's base (metres), velocities metres per second.
 
+import { clamp } from '../core/math.js';
+
+/** A steel drum: a crouched head (1.05 m) shows just over it. */
+export const DRUM = Object.freeze({ radius: 0.36, height: 0.92 });
 
 const GRAVITY = 18;          // as characters fall (physics/character.js)
 const STEP = 0.05;           // a ledge this low is slid over
 const SLEEP_SPEED = 0.05;
 const SLEEP_AFTER = 0.5;     // seconds at rest before a body is left alone
+const SUPPORT = 0.05;        // a body stands while ground is this close under its centre
+const EASE = 0.05;           // metres a tick a falling body is moved clear of the ledge it leaves
+const HUSH = 0.3;            // a body knocking again within this long makes no new sound
 const FALL_LIMIT = -20;      // below this a body has left the world and returns to its start
 
-export function makeBody({ id, x, y, z, radius = 0.36, height = 0.92, mass = 30, restitution = 0.3, friction = 7 }) {
+export function makeBody({ id, x, y, z, radius = DRUM.radius, height = DRUM.height, mass = 30, restitution = 0.3, friction = 7 }) {
     return {
         id, x, y, z, vx: 0, vy: 0, vz: 0, radius, height, mass, restitution, friction,
         home: { x, y, z }, grounded: true, still: 0, asleep: true,
+        hush: 0, // seconds until it can be heard knocking again
         tag: null, // who last moved it, for the game to read
     };
 }
@@ -40,13 +48,20 @@ export class BodySet {
         this.wake(body);
     }
 
+    /** A hard knock. One that goes on knocking (leant on, or wedged) is heard once. */
+    knock(body, speed) {
+        if (body.hush <= 0) this.events.push({ type: 'thud', body, speed });
+        body.hush = HUSH;
+    }
+
     /**
      * One tick. `pushers` are walking characters {x, y, z, radius, height, vx, vz}: they are not
-     * slowed, but their push() afterwards keeps them out of bodies that cannot give way.
+     * slowed, but their pushOut() afterwards keeps them out of bodies that cannot give way.
      * Returns events {type: 'thud', body, speed} for hard knocks.
      */
     step(dt, pushers = []) {
         this.events = [];
+        for (const b of this.bodies) b.hush = Math.max(0, b.hush - dt);
         for (const b of this.bodies) if (!b.asleep) this.integrate(b, dt);
         for (const p of pushers) this.shove(p);
         this.separate();
@@ -71,7 +86,7 @@ export class BodySet {
             if (into < 0) {
                 b.vx -= (1 + b.restitution) * into * hit.nx;
                 b.vz -= (1 + b.restitution) * into * hit.nz;
-                if (into < -1.5) this.events.push({ type: 'thud', body: b, speed: -into });
+                if (into < -1.5) this.knock(b, -into);
             }
             dx = b.vx * dt * (1 - t);
             dz = b.vz * dt * (1 - t);
@@ -79,11 +94,15 @@ export class BodySet {
         this.settle(b);
 
         b.vy -= GRAVITY * dt;
-        const ground = this.world.groundAt(b.x, b.z, b.radius * 0.7, b.y + STEP);
+        let ground = this.world.groundAt(b.x, b.z, SUPPORT, b.y + STEP);
+        // no room to drop into (a gap narrower than itself): it stays resting across the ledge
+        if (ground && ground.y < b.y - STEP && !this.fits(b, ground.y)) {
+            ground = this.world.groundAt(b.x, b.z, b.radius, b.y + STEP);
+        }
         const floor = ground ? ground.y : -Infinity;
         const next = b.y + b.vy * dt;
         if (next <= floor) {
-            if (b.vy < -3) this.events.push({ type: 'thud', body: b, speed: -b.vy });
+            if (b.vy < -3) this.knock(b, -b.vy);
             b.y = floor;
             b.vy = b.vy < -2 ? -b.vy * b.restitution : 0;
             b.grounded = true;
@@ -103,12 +122,27 @@ export class BodySet {
         }
     }
 
-    /** Pushes a body out of any static geometry it overlaps. */
+    /**
+     * Pushes a body out of static geometry it overlaps, deepest first. A falling one is eased out
+     * a little each tick, so leaving a ledge does not snap it sideways.
+     */
     settle(b) {
-        for (const o of this.world.overlaps(b.x, b.z, b.radius, b.y, b.height, STEP)) {
-            b.x += o.nx * o.depth;
-            b.z += o.nz * o.depth;
+        for (let i = 0; i < 4; i++) {
+            const found = this.world.overlaps(b.x, b.z, b.radius, b.y, b.height, STEP);
+            if (!found.length) return;
+            const worst = found.reduce((a, o) => (o.depth > a.depth ? o : a));
+            const move = b.grounded ? worst.depth + 1e-4 : Math.min(worst.depth + 1e-4, EASE);
+            b.x += worst.nx * move;
+            b.z += worst.nz * move;
+            if (!b.grounded) return;
         }
+    }
+
+    /** Whether the body has room at height y, here or pushed just clear of what it overlaps. */
+    fits(b, y) {
+        const probe = { x: b.x, y, z: b.z, radius: b.radius, height: b.height, grounded: true };
+        this.settle(probe);
+        return !this.world.overlaps(probe.x, probe.z, b.radius, y, b.height, STEP).length;
     }
 
     shove(p) {
@@ -116,17 +150,23 @@ export class BodySet {
             const contact = touch(p, b);
             if (!contact) continue;
             const { nx, nz, depth } = contact;
-            b.x += nx * depth;
-            b.z += nz * depth;
+            const x = b.x, z = b.z;
+            // one already inside something (wedged) is pushed freely, so it can be worked loose
+            if (this.world.overlaps(b.x, b.z, b.radius, b.y, b.height, STEP).length) {
+                b.x += nx * depth;
+                b.z += nz * depth;
+            } else slideCircle(this.world, b, nx * depth, nz * depth, STEP);
             this.settle(b);
-            // the body leaves at least as fast as the character walks into it
-            const closing = (p.vx || 0) * nx + (p.vz || 0) * nz;
+            // the body leaves at least as fast as the character walks into it, as far as it can
+            // go at all: a pinned one takes no speed from whoever leans on it
+            const given = clamp(((b.x - x) * nx + (b.z - z) * nz) / depth, 0, 1);
+            const closing = ((p.vx || 0) * nx + (p.vz || 0) * nz) * given;
             const own = b.vx * nx + b.vz * nz;
             if (closing > own) {
                 b.vx += (closing - own) * nx;
                 b.vz += (closing - own) * nz;
             }
-            if (p.tag) b.tag = p.tag;
+            if (p.tag && given > 0.1) b.tag = p.tag;
             this.wake(b);
         }
     }
@@ -141,20 +181,27 @@ export class BodySet {
                 if (!contact) continue;
                 const { nx, nz, depth } = contact;
                 const total = a.mass + b.mass;
-                a.x -= nx * depth * (b.mass / total);
-                a.z -= nz * depth * (b.mass / total);
-                b.x += nx * depth * (a.mass / total);
-                b.z += nz * depth * (a.mass / total);
+                slideCircle(this.world, a, -nx * depth * (b.mass / total), -nz * depth * (b.mass / total), STEP);
+                slideCircle(this.world, b, nx * depth * (a.mass / total), nz * depth * (a.mass / total), STEP);
+                // whatever one could not give way, the other does
+                for (const [still, moving] of [[a, b], [b, a]]) {
+                    const rest = touch(still, moving);
+                    if (rest) slideCircle(this.world, moving, rest.nx * rest.depth, rest.nz * rest.depth, STEP);
+                }
                 this.settle(a);
                 this.settle(b);
                 const approach = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
                 if (approach < 0) {
+                    // the one knocked into was set moving by whoever moved the other
+                    const mover = Math.hypot(a.vx, a.vz) >= Math.hypot(b.vx, b.vz) ? a : b;
+                    const knocked = mover === a ? b : a;
+                    knocked.tag = mover.tag;
                     const j2 = -(1 + Math.min(a.restitution, b.restitution)) * approach / (1 / a.mass + 1 / b.mass);
                     a.vx -= j2 * nx / a.mass;
                     a.vz -= j2 * nz / a.mass;
                     b.vx += j2 * nx / b.mass;
                     b.vz += j2 * nz / b.mass;
-                    if (approach < -1.5) this.events.push({ type: 'thud', body: b, speed: -approach });
+                    if (approach < -1.5) this.knock(knocked, -approach);
                 }
                 this.wake(a);
                 this.wake(b);
@@ -165,11 +212,16 @@ export class BodySet {
     /** Where a character overlapping bodies has to go: the sum of the pushes out, or null. */
     pushOut(p) {
         let x = 0, z = 0;
+        const touching = [];
         for (const b of this.bodies) {
             const contact = touch(b, p);
-            if (contact) { x += contact.nx * contact.depth; z += contact.nz * contact.depth; }
+            if (contact) { x += contact.nx * contact.depth; z += contact.nz * contact.depth; touching.push(b); }
         }
-        return x || z ? { x, z } : null;
+        if (!x && !z) return null;
+        const depth = Math.hypot(x, z);
+        // how fast the bodies are already giving way: a walker may keep up with that
+        const giving = Math.max(0, ...touching.map((b) => -(b.vx * x + b.vz * z) / depth));
+        return { x, z, giving };
     }
 
     /** First body a ray hits, as the upright cylinder it is drawn as: {t, nx, ny, nz, body} or null. */
@@ -184,7 +236,25 @@ export class BodySet {
 
     /** Numbers that must match for two runs to have moved the props alike. */
     state() {
-        return this.bodies.flatMap((b) => [b.x, b.y, b.z, b.vx, b.vy, b.vz, b.asleep ? 1 : 0]);
+        return this.bodies.flatMap((b) => [b.x, b.y, b.z, b.vx, b.vy, b.vz, b.asleep ? 1 : 0, b.hush]);
+    }
+}
+
+/**
+ * Moves a standing circle {x, y, z, radius, height} by (dx, dz) as far as the static world lets
+ * it, sliding along what it meets: a push never carries anything into a wall or a narrower gap.
+ */
+export function slideCircle(world, c, dx, dz, step) {
+    for (let i = 0; i < 3 && Math.abs(dx) + Math.abs(dz) > 1e-7; i++) {
+        const hit = world.sweepCircle(c.x, c.z, dx, dz, c.radius, c.y, c.height, step);
+        if (!hit) { c.x += dx; c.z += dz; return; }
+        const t = Math.max(0, hit.t - 1e-3);
+        c.x += dx * t;
+        c.z += dz * t;
+        const rx = dx * (1 - t), rz = dz * (1 - t);
+        const into = rx * hit.nx + rz * hit.nz;
+        dx = rx - into * hit.nx;
+        dz = rz - into * hit.nz;
     }
 }
 
