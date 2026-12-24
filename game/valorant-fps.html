@@ -4706,6 +4706,214 @@
         /* ===== END V3.0 CSS COSMETICS ===== */
 
 
+        /* ===== V3.0 CSS UI ===== */
+        /* Owner: UI and UX. The Ascension design system, laid over the older screens by CSS alone, so their markup,
+           navigation and tests are unchanged. Each colour says one thing: gold is the next step (and the brand), cyan is
+           where you are (focus), red is the enemy or danger, green is good news. This block is last in the sheet, so equal
+           specificity wins here; the rules V25 and V26 add at run time in their own <style> elements need #ui-root and
+           !important. Layout changes start at 761 x 481: the small-screen layouts above are left as they were. */
+        :root {
+            --asc-panel: rgba(11, 17, 29, 0.96);
+            --asc-raised: rgba(30, 41, 62, 0.88);
+            --asc-line: rgba(148, 163, 184, 0.26);
+            --asc-line-2: rgba(148, 163, 184, 0.46);
+            --asc-text: #eef2f8;
+            --asc-mute: #98a5bd;
+            --asc-gold: #f5b942;
+            --asc-gold-2: #ffd98a;
+            --asc-gold-ink: #1b1204;
+            --asc-gold-fill: linear-gradient(100deg, #ffd071, #f0ae2f);
+            --asc-gold-wash: rgba(245, 185, 66, 0.2);
+            --asc-focus: #38f6ff;
+            --asc-danger: #ff4655;
+            --asc-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            --asc-t1: 11px;
+            --asc-t2: 13.5px;
+            --asc-t3: 22px;
+            --asc-s1: 4px;
+            --asc-s2: 8px;
+            --asc-s3: 12px;
+            --asc-s4: 16px;
+            --asc-r: 4px;
+            --asc-motion: 0.14s cubic-bezier(0.2, 0.7, 0.2, 1);
+        }
+
+        /* Type, motion and the one focus ring (keyboard and controller) */
+        .mm-btn, .buy-close-btn, .agent-role-tab, .agent-picker-lock-btn, .settings-tab-btn, .settings-pill-opt, .settings-footer-btn,
+        .match-result-actions button, .v26-btn { font-family: var(--asc-font); }
+        .mm-btn, .settings-tab-btn, .settings-pill-opt, .settings-footer-btn, .agent-role-tab, .buy-close-btn {
+            transition: background var(--asc-motion), border-color var(--asc-motion), filter var(--asc-motion); }
+        button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible,
+        .gp-focus { outline: 2px solid var(--asc-focus) !important; outline-offset: 2px; }
+        /* The menu column and the roster scroll: their ring is drawn inside the control, or the edge would cut it off */
+        .main-menu .mm-btn:focus-visible, .main-menu .mm-btn.gp-focus, .agent-picker-grid .agent-picker-card:focus-visible,
+        .agent-picker-grid .agent-picker-card.gp-focus { outline-offset: -3px !important; }
+        .main-menu.visible .mm-view.active { animation: ascIn 0.16s ease-out; }
+        @keyframes ascIn { from { opacity: 0.35; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .main-menu.visible .mm-view.active { animation: none; } }
+
+        /* One panel: hairline all round, a gold rule on top; a close button is quiet, the next step is gold */
+        .buy-menu-panel.armory, .settings-modal-card, #v26-scoreboard .v26-box, .v26-banner-card { border: 1px solid var(--asc-line-2); border-top: 3px solid var(--asc-gold); }
+        .buy-menu-title span, .settings-modal-title span, .agent-picker-title span { color: var(--asc-gold); }
+        .buy-close-btn { background: var(--asc-raised); border: 1px solid var(--asc-line-2); color: var(--asc-text); }
+        .buy-close-btn:hover { border-color: var(--asc-focus); }
+        .settings-tab-btn.active, .agent-role-tab.active { background: var(--asc-gold-wash); border-color: var(--asc-gold); color: #fff; box-shadow: none; }
+        .settings-pill-opt.active { background: var(--asc-gold-wash); border-color: var(--asc-gold); box-shadow: none; }
+        #settings-panel .settings-footer-btn.primary-resume, .match-result-actions button:first-child, .match-result-actions button#v30-career-continue,
+        #v26-banner .v26-btn.red, #v30-bc-intro .v30-bc-go { background: var(--asc-gold-fill); border-color: var(--asc-gold-2); color: var(--asc-gold-ink); }
+        .match-result-actions button:first-child:hover, #v26-banner .v26-btn.red:hover { filter: brightness(1.1); }
+
+        /* Main and pause menu */
+        .mm-sub { font-size: 10px; letter-spacing: 1.5px; line-height: 1.5; color: var(--asc-mute); }
+        @media (min-width: 761px) and (min-height: 481px) {
+            .main-menu:not(.hq):not(.md-wide) .mm-logo::before { content: '\25B2  ASCENSION'; display: block; margin-bottom: 7px; font: 900 var(--asc-t1)/1 var(--asc-font); letter-spacing: 0.44em; white-space: pre; color: var(--asc-gold); }
+            .main-menu.pause:not(.hq):not(.md-wide) .mm-logo::before { content: '\25B2  ASCENSION  \2022  PAUSED'; }
+            .mm-sub { margin: 5px 0 16px; }
+            /* The two obvious actions: play now, or go on with the career */
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"],
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"] {
+                flex: none; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: center; gap: 0; min-height: 62px;
+                padding: 9px 18px; font-size: var(--asc-t3); letter-spacing: 0.14em; border-width: 1px 1px 1px 5px; border-style: solid; }
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"] { color: #fff; background: linear-gradient(100deg, #c92f43, #7e1b30); border-color: #e8606e #e8606e #e8606e #ffb3ba; }
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"] { color: var(--asc-gold-ink); background: var(--asc-gold-fill); border-color: var(--asc-gold-2) var(--asc-gold-2) var(--asc-gold-2) #fff3d1; margin-bottom: var(--asc-s2); }
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"]:hover, .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"]:focus, .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"].gp-focus,
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"]:hover, .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"]:focus, .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"].gp-focus { filter: brightness(1.12); padding-left: 24px; }
+            .main-menu .mm-view[data-view="main"] .mm-btn[data-act="hq"] .mm-val { color: #3b2804; font-size: var(--asc-t1); letter-spacing: 0.1em; margin-top: 2px; }
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-sub]::after { content: attr(data-sub); margin-top: 2px; font-size: var(--asc-t1); line-height: 1.35; letter-spacing: 0.08em; font-weight: 700; text-transform: uppercase; }
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn:not([data-act="play"]):not([data-act="hq"]) { font-size: 14px; letter-spacing: 0.18em; padding-top: 6px; padding-bottom: 6px; }
+            .main-menu:not(.hq) .mm-view[data-view="main"] { gap: 5px; }
+            /* The mode list: name and what it is on one line, so the whole list is in view */
+            .main-menu .mm-side:has(> .mm-view[data-view="modes"].active) { width: min(640px, 92vw); }
+            .main-menu .mm-side:has(> .mm-view[data-view="modes"].active) .mm-sub { display: none; }
+            .main-menu .mm-side:has(> .mm-view[data-view="modes"].active) .mm-logo { margin-bottom: 12px; }
+            .main-menu .mm-view[data-view="modes"] { max-height: calc(94vh - 90px); gap: 4px; }
+            .main-menu .mm-view[data-view="modes"] > .mm-btn:not(.mm-back) { display: grid; grid-template-columns: 12em minmax(0, 1fr); column-gap: 10px; align-items: center; min-height: 29px; padding-top: 2px; padding-bottom: 2px; font-size: 13px; letter-spacing: 0.1em; }
+            .main-menu .mm-view[data-view="modes"] > .mm-btn:not(.mm-back) small { margin-top: 0; line-height: 1.25; }
+            .main-menu .mm-view[data-view="modes"] > .mm-back { padding-top: 6px; padding-bottom: 6px; box-shadow: 0 -12px 12px -3px rgba(6, 10, 18, 0.92); }
+        }
+        /* A tall screen gives the two main actions more weight still */
+        @media (min-width: 761px) and (min-height: 900px) {
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"], .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"] { min-height: 78px; font-size: 26px; }
+        }
+        /* A short screen keeps the whole main menu in view, the pause menu's two extra rows included */
+        @media (min-width: 761px) and (min-height: 481px) and (max-height: 780px) {
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"], .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"] { min-height: 54px; padding-top: 6px; padding-bottom: 6px; }
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn:not([data-act="play"]):not([data-act="hq"]) { padding-top: 4px; padding-bottom: 4px; }
+            .main-menu.pause:not(.hq) .mm-view[data-view="main"] { gap: 4px; }
+            .main-menu.pause:not(.hq) .mm-sub { margin: 4px 0 8px; }
+            .main-menu.pause:not(.hq) .mm-foot { display: none; }
+        }
+        .mm-career small { font-size: 10.5px; }
+        .v30-hq .hq-btn.path small { font-size: var(--asc-t1); }
+
+        /* Agent select: the card says who; the inspector beside it says the rest (the cut-off passive lines go) */
+        @media (min-width: 761px) and (min-height: 481px) {
+            .agent-picker-grid .agent-card-passive { display: none; }
+            .agent-picker-grid .agent-card-num, .agent-picker-grid .agent-card-role, .agent-picker-grid .agent-card-locked-badge { font-size: 10px; }
+            .agent-picker-grid .agent-card-name { font-size: 15px; }
+        }
+
+        /* Buy menu: name and price on one line, the figures under them in full */
+        .buy-card.gun-card .buy-card-desc { font-size: 10px; }
+        @media (min-width: 901px) {
+            .armory-grid .buy-card.gun-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: center; column-gap: 6px; row-gap: 1px; }
+            .armory-grid .buy-card.gun-card .buy-card-info { display: contents; }
+            .armory-grid .buy-card.gun-card .buy-card-name { grid-column: 1; grid-row: 1; }
+            .armory-grid .buy-card.gun-card .buy-card-cost { grid-column: 2; grid-row: 1; }
+            .armory-grid .buy-card.gun-card .buy-card-desc { grid-column: 1 / -1; grid-row: 2; white-space: normal; overflow: visible; }
+        }
+        @media (min-width: 901px) and (max-height: 820px) {
+            .buy-menu-panel.armory { padding: 8px 14px; gap: 5px; }
+            .buy-menu-panel.armory .buy-menu-header { padding-bottom: 5px; }
+            .buy-menu-panel.armory .buy-card { padding-top: 3px; padding-bottom: 3px; }
+            .buy-menu-panel.armory .armory-col, .buy-menu-panel.armory .buy-col { gap: 4px; }
+            .buy-menu-panel.armory #v26-buy-econ { margin: 0; padding: 4px 8px; }
+        }
+
+        /* HUD: whole labels at a readable size; the mode switcher leaves while a match is live (V3.0 BLOCK UI) */
+        .minimap-footer { font-size: 10px; }
+        .minimap-footer > * { white-space: nowrap; }
+        /* (a touch screen keeps the switcher: it has no menu key to leave a match by) */
+        body.v30-ui-fight:not(.touch-ui) #tactical-top-bar .mode-pill-btn:not(#open-settings-btn) { display: none; }
+        body.v30-ui-fight:not(.touch-ui) #tactical-top-bar .round-clock-box { border-left: none; }
+        body.v30-ui-fight #tactical-top-bar .round-title-label { font-size: 13px; max-width: 460px; }
+        body.v30-ui-fight #tactical-top-bar .round-timer-val { font-size: 20px; }
+        #v30-md-tag { top: calc(var(--topbar-bottom, 88px) + 46px); max-width: 80vw; }
+        /* between the radar and the kill feed: a long scenario name wraps instead of running under them */
+        @media (min-width: 1121px) { #v30-md-tag { width: max-content; max-width: min(780px, calc(100vw - 16px - var(--hud-scale, 1) * 648px)); flex-wrap: wrap; justify-content: center; white-space: normal; text-align: center; } }
+        @media (min-width: 1121px) {
+            /* One column under the top bar: squad strip, scenario banner, announcement. The announcement is zoomed with
+               HUD Size, so its top is divided by it */
+            body:has(#v30-md-tag.visible) #notification { top: calc((var(--topbar-bottom, 88px) + 132px) / var(--hud-scale, 1)); }
+            /* two rows between the radar and the kill feed, never text stacked a word to a line */
+            #tactical-top-bar { width: max-content; max-width: calc(100vw - 460px); }
+            .round-title-label { max-width: 320px; text-align: center; }
+            #tactical-top-bar .round-substatus-bar { max-width: 100%; text-align: center; }
+            #tactical-top-bar .tactical-mode-strip { flex-wrap: wrap; justify-content: center; row-gap: 4px; column-gap: 4px; }
+            #tactical-top-bar .mode-pill-btn { white-space: nowrap; letter-spacing: 0.3px; padding-left: 7px; padding-right: 7px; }
+            #ui-root #v25-hud { top: calc(var(--topbar-bottom, 90px) + 6px) !important; }
+            #ui-root #v25-hud .v25-chip { max-width: 80px; font-size: 10.5px !important; }
+            #ui-root #v25-hud .v25-chip small { font-size: 10px !important; letter-spacing: 0; }
+        }
+
+        /* Results: score, what changed and the way back first; the HUD is put away behind it */
+        body:has(#match-result.visible) :is(#kill-feed, #v25-hud, #tactical-top-bar, #v30-md-tag, #v30-play, #minimap-container,
+            #fps-display, #quality-toggle, #fps-sparkline-widget, #controls-hint-pill, #controls-hint-box, #ui-root > .hud, #weapon-selector) { visibility: hidden !important; }
+        .match-result div:has(> button.v26-btn[style*="float"]) { display: flow-root; }
+        @media (min-width: 900px) and (min-height: 481px) {
+            .match-result .match-result-card { box-sizing: border-box; width: 760px; min-width: 0; }
+            .match-result .match-result-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+        }
+        @media (min-width: 900px) and (max-width: 1400px) and (min-height: 481px) { .match-result > .mvp-pose { width: 168px; height: 260px; margin-right: 14px; } }
+        @media (min-width: 900px) and (min-height: 481px) and (max-height: 860px) {
+            .match-result .match-result-card { padding-top: 10px; }
+            .match-result .match-result-title { font-size: 30px; }
+            .match-result .match-result-score { font-size: 22px; margin: 0 0 8px; }
+            .match-result .match-result-grid { margin-bottom: 8px; }
+            .match-result .match-result-grid div { padding: 4px; }
+            .match-result .match-result-grid b { font-size: 16px; }
+        }
+
+        /* Settings: the sections down the side, the title, search and close on one line */
+        @media (min-width: 1100px) and (min-height: 560px) {
+            #settings-panel .settings-modal-card { width: min(1200px, 94vw); height: min(90vh, 880px); max-height: 90vh; display: grid; grid-template-columns: 230px minmax(0, 1fr) 300px auto; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+            #settings-panel .settings-modal-header { display: contents; }
+            #settings-panel .settings-modal-card::before { content: ''; grid-column: 1 / -1; grid-row: 1; background: rgba(15, 25, 38, 0.95); border-bottom: 1px solid var(--asc-line); }
+            #settings-panel .settings-modal-title { grid-column: 1 / 3; grid-row: 1; align-self: center; position: relative; padding: 14px 18px; }
+            #settings-panel .v30a-find { grid-column: 3; grid-row: 1; align-self: center; position: relative; max-width: none; }
+            #settings-panel #settings-close-btn { grid-column: 4; grid-row: 1; align-self: center; position: relative; margin: 0 16px 0 10px; }
+            #settings-panel #settings-tabs-bar { grid-column: 1; grid-row: 2 / 4; flex-direction: column; flex-wrap: nowrap; gap: var(--asc-s1); min-height: 0; overflow-y: auto; padding: var(--asc-s3) 10px; border-right: 1px solid var(--asc-line); background: rgba(8, 13, 22, 0.6); }
+            #settings-panel #settings-tabs-bar .settings-tab-btn { flex: none; text-align: left; padding: 10px 12px; letter-spacing: 0.06em; }
+            #settings-panel #v30a-results { grid-column: 2 / -1; grid-row: 2; }
+            #settings-panel .settings-modal-body { grid-column: 2 / -1; grid-row: 3; min-height: 0; }
+            #settings-panel .settings-modal-footer { grid-column: 1 / -1; grid-row: 4; }
+        }
+        #settings-tab-crosshair .ch-share-row { flex-wrap: wrap; justify-content: center; width: 100%; }
+        #settings-tab-crosshair .ch-share-row input { flex: 1 1 100%; min-width: 0; }
+        #settings-panel .agpe-src { font-size: 10px; }
+
+        /* Scoreboard and debrief: the same panel, whole loadout lines */
+        @media (min-width: 1600px) { #v26-scoreboard .v26-box { width: min(1120px, 70vw); } #v26-scoreboard .v26-tbl { font-size: 13px; } }
+        #v30-db .db-roster button small { white-space: normal; overflow: visible; text-overflow: clip; }
+        /* World markers (teammate nameplates, pings) sit under the HUD's panels and under the menu, not over them */
+        #wingman-hud-layer, #tactical-pings-layer { z-index: 39; }
+        @media (min-width: 1600px) { #ui-root #v25-hud .v25-chip { max-width: 96px; } }
+        /* Smallest text a player is asked to read is 10px: telemetry labels, the AI chip on the match card and, with the
+           names on, the ability bar (fitAbilityNames still steps a long name down and onto two lines) */
+        .agpe-stat span, .agpe-graph-t, .agpe-dg b, #settings-panel .agpe-dim, #settings-tab-system .agpe-tbl th, #settings-tab-system .agpe-tbl .settings-pill-opt,
+        #settings-tab-system .agpe-warn-t, #agpe-lab-hud .agpe-lab-hud-t span, .v25-board small { font-size: 10px; }
+        body .v26-badge { font-size: 10px; }
+        .ability-bar.show-names .ability-name { align-self: stretch; margin-left: -2px; margin-right: -2px; max-width: none; }
+        .v30-bc-team li u { font-size: 10px; }
+        .ability-bar.show-names .ability-key { font-size: 10px; }
+        .ability-bar.show-names .ability-name { font-size: 10px; line-height: 11px; letter-spacing: 0.1px; }
+        .ability-bar.show-names .ability-slot.long-name .ability-name { font-size: 9px; letter-spacing: 0; }
+        .ability-bar.show-names .ability-slot.two-line .ability-name { font-size: 9px; line-height: 9px; }
+        .ability-bar.show-names .ability-slot.two-line .ability-icon { width: 14px; height: 14px; }
+        .ability-bar.show-names .ability-slot.two-line .ability-icon svg { width: 13px; height: 13px; }
+        /* ===== END V3.0 CSS UI ===== */
+
+
     </style>
 </head>
 <body>
@@ -87893,8 +88101,8 @@
                     const showHp = team === 'blue' || S.spectator;
                     const hp = showHp ? `<i style="width:${Math.max(0, Math.round(hpOf(a)))}%"></i>` : '';
                     const ultReady = a.kit && a.ultPoints >= a.kit.x.ultCost ? '★' : '';
-                    const sub = `<small>${a.agentDisplayName.slice(0, 5)}${ultReady}</small>`;
-                    const cleanTag = a.kind === 'player' ? 'YOU' : a.name.replace(/\s*\[AI\]$/i, '').slice(0, 8);
+                    const sub = `<small>${a.agentDisplayName.slice(0, 9)}${ultReady}</small>`;   // V3.0 UI: whole names (was 5 and 8 letters)
+                    const cleanTag = a.kind === 'player' ? 'YOU' : a.name.replace(/\s*\[AI\]$/i, '').slice(0, 12);
                     return `<div class="v25-chip ${team}${alive ? '' : ' dead'}${a.kind === 'player' ? ' you' : ''}">${cleanTag}${sub}${hp}</div>`;
                 }).join('');
                 const b = row('blue'), r = row('red');
@@ -111617,6 +111825,64 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             });
         })();
         // ===== END V3.0 BLOCK COSMETICS =====
+
+
+        // ===== V3.0 BLOCK UI =====
+        // V3.0 Ascension: the little the design system (V3.0 CSS UI) cannot do by itself. The two main menu tiles say what
+        // they will do (data-sub, drawn by CSS, so the buttons' own text is as it was); body.v30-ui-fight marks a live match
+        // or deathmatch, where the HUD keeps the mode switcher out of the way; and the top bar is fitted again when its
+        // width changes, so the panels hung under it stay clear of it. It reads the game and the career, and changes neither.
+        (function () {
+            const mapName = (id) => (typeof MAP_PRESETS !== 'undefined' && MAP_PRESETS[id] && MAP_PRESETS[id].name) || String(id || '').toUpperCase();
+            const quickLine = (menu) => {
+                const m = MENU_MODES.find((x) => x[0] === menu.mode);
+                const where = `${m ? m[1] : String(menu.mode || '')} · ${mapName(game.mapPreset)}`;
+                return menu.kind === 'pause' ? where : `${where} · choose your agent`;
+            };
+            // The career's next step in one line, case by case as headquarters' own next card has them
+            const careerLine = () => {
+                const cr = V30.career;
+                if (!cr || !cr.active()) return '';
+                const s = cr.summary(), live = cr.liveFixture(), fx = cr.nextFixture();
+                const vs = fx ? `vs ${fx.opponent.name} · ${mapName(fx.map)}` : '';
+                if (live && live.inMatch) return `Match in progress ${vs}`;
+                if (s.status === 'retired') return 'Career complete: see the record';
+                if (s.status === 'unsigned') return 'Next: choose a team to trial with';
+                if (s.status === 'deciding') return 'Next: choose your contract';
+                if (s.status === 'offseason') return `Next: season ${s.season} review`;
+                if (!fx) return 'Next: no match for you this week';
+                return `Next: ${vs}${fx.playing ? '' : ' · you are on the bench'}`;
+            };
+            const say = (el, line) => {
+                if (!el) return;
+                if (!line) el.removeAttribute('data-sub');
+                else if (el.getAttribute('data-sub') !== line) el.setAttribute('data-sub', line);
+            };
+            V30.on('menu.render', ({ menu }) => {
+                const main = menu.el.querySelector('.mm-view[data-view="main"]');
+                say(main.querySelector('[data-act="play"]'), quickLine(menu));
+                say(main.querySelector('[data-act="hq"]'), careerLine());
+            });
+
+            let fight = false;
+            V30.on('frame', () => {
+                const now = !!(matchMode.active || dmMode.active);
+                if (now === fight) return;
+                fight = now;
+                document.body.classList.toggle('v30-ui-fight', fight);
+            });
+
+            const bar = document.getElementById('tactical-top-bar');
+            if (bar && typeof ResizeObserver === 'function') {
+                let width = 0, queued = false;
+                new ResizeObserver(() => {
+                    if (queued || bar.offsetWidth === width) return;
+                    queued = true;
+                    requestAnimationFrame(() => { queued = false; width = bar.offsetWidth; hudScale.fitTopBar(); });
+                }).observe(bar);
+            }
+        })();
+        // ===== END V3.0 BLOCK UI =====
 
 
 

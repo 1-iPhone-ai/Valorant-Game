@@ -4,6 +4,13 @@ Mainline releases, newest first. Graphics and Engine keep their own changelogs i
 
 Up to V2.8.1 every build was a separate file; those are frozen in [`archive/versions/`](archive/versions/) under their original names, which is what the entries below refer to. From now on the active build is `game/valorant-fps.html` and releases are Git tags.
 
+## Unreleased (development, not shipped): interface and visual identity
+
+- **Start menu:** QUICK PLAY (it says the mode and map) and CONTINUE CAREER (it names the next opponent and map, or what the career is waiting for) are the two large actions; the pause menu says it is paused. The mode list shows all modes at once on a 720p screen.
+- **One look:** the same panels, buttons, type and focus ring (keyboard and controller) across the menus, agent select, buy menu, scoreboard, results, settings and career screens; Settings has its sections down the side on wide screens.
+- **In a match:** the top bar keeps the score, the clock and Settings; the squad strip sits under it with whole names, teammate nameplates pass behind HUD panels, and the custom scenario banner no longer overlaps the strip.
+- **Readability:** clipped and very small labels enlarged or wrapped (ability names, buy cards, telemetry, results, crosshair import); the result screen puts the HUD away behind it.
+
 ## Unreleased (development, not shipped): achievements and cosmetics
 
 - **Collection** (Profile, Collection): 30 achievements in teamwork, mastery, career, competitive and training, each with its progress and what it unlocks. Rewards are player cards, banners, emblems, titles, sprays and two workshop finishes (Anodised, Pearl). Cosmetic only.

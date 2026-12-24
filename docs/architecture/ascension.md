@@ -26,6 +26,7 @@ The game stays one standalone file, `game/valorant-fps.html`. Ascension adds mar
 | BROADCAST | Spectator director, replay cuts, commentary |
 | ACCESS | Onboarding, settings search, HUD and crosshair profiles, accessibility |
 | COSMETICS | Achievements, banners, titles, cards, sprays |
+| UI | The design system (CSS), the two main actions' captions on the start and pause menu, the match HUD's quiet top bar |
 
 Code inside a block may call any global. Code outside the blocks uses V3.0 only through the hooks below, each guarded (`V30.emit && ...`), so a missing block changes nothing.
 
@@ -223,6 +224,19 @@ Training history is `valorant_v30_training` in `localStorage` (at most 300 runs,
 | `V30.access.option(name, value?)/volume(cat, value?)/voiceVolume/onboarding/search/hud/crosshair/resumeInfo/resumeNote` | ACCESS | comfort options, sound levels, the tour, HUD and crosshair profiles, the resume wording |
 
 Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.
+
+## UI and design system (UI)
+
+The V3.0 CSS UI block is last in the sheet. It restyles the older screens by CSS alone, so their markup, controller navigation and tests are unchanged.
+
+- Tokens are `--asc-*` on `:root`. Gold is the next step and the brand, cyan (`--asc-focus`) is focus, red is the enemy or danger. New screens use them.
+- Focus: one ring for `:focus-visible` and `.gp-focus`. Do not remove an outline without another ring; inside a scrolling column draw it inward (negative `outline-offset`).
+- Text a player is asked to read is at least 10px; the one exception is a long ability name (9px).
+- Rules added at run time by V25 and V26 `<style>` elements come after the sheet: override them with `#ui-root` and `!important`.
+- World markers (`#wingman-hud-layer`, `#tactical-pings-layer`) are at z-index 39, under HUD panels (40 and up) and the menu.
+- `body.v30-ui-fight` is set while a match or deathmatch is on: the top bar keeps the score, the clock and Settings; the F-keys and the pause menu still switch modes. A touch screen keeps the mode buttons.
+- V3.0 BLOCK UI only reads: `data-sub` on the menu's `play` and `hq` buttons (drawn by `::after`, so `textContent` is unchanged), the fight class, and a refit of the top bar when its width changes.
+- `tests/ascension-ui.test.js` checks the main screens at 1280x720, 1920x1080 and 2560x1080.
 
 ## Accessibility hooks (ACCESS)
 
