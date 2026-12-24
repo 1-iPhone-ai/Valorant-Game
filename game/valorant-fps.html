@@ -106607,7 +106607,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (game.weapons[h.weapon]) switchWeapon(h.weapon);
             }
             V30.on('aim.stop', unequip);
-            V30.on('aim.begin', ({ hub }) => { if (hub) equip(); else unequip(); });   // AGAIN re-equips too
+            V30.on('aim.begin', ({ drill, seed, hub }) => {
+                if (hub) equip(); else unequip();   // AGAIN re-equips too
+                // The line under the mode's title names the run being played
+                if (roundSubstatusEl && own(DRILLS, drill)) roundSubstatusEl.textContent = `${DRILLS[drill].name} • SEED ${seed}`;
+            });
             V30.on('aim.seed', (v, ctx) => seedOf(ctx.drill));
             V30.on('shiftTimes', (ms) => {
                 if (!aimTrainer.active) return;
@@ -106781,6 +106785,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 });
             }
             V30.on('aim.picker', bindAim);
+            V30.on('aim.picker', () => { if (roundSubstatusEl) roundSubstatusEl.textContent = 'GRIDSHOT • FLICK • TRACKING'; });
             V30.on('aim.finish', bindAim);
             // Keyboard on the drill picker and result card (the controller reaches them already)
             const aimCard = () => aimTrainer.active && (aimTrainer.state === 'pick' || aimTrainer.state === 'done') && !mainMenu.open && !game.settingsOpen && !game.agentPickerOpen && !game.buyMenuOpen && !photoMode.active;

@@ -313,6 +313,7 @@ test('Training: the aim trainer picker takes the seed and the keyboard, and stil
     await hitAll(g, 1);
     await timeUp(g);
     assert.equal((await lastRun(g)).s, 2);
+    assert.match(await evaluate(() => document.getElementById('round-substatus').textContent), /^\w+ • SEED 2$/, 'the line under the title names the run');
     // Back at the picker, its own button opens the other drills and the plan
     await page.click('#aim-trainer [data-aim="pick"]');
     await page.click('#aim-trainer .aim-panel [data-tr="hub"]');
