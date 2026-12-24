@@ -813,3 +813,24 @@ test('Losing the pad or the window pauses with the buy menu, scoreboard, picker 
     }
     assert.deepEqual(errors, []);
 });
+
+test('N sprays without putting the combat report over a live match; K opens it', { timeout: 600000 }, async () => {
+    const t = await open(XBOX);
+    const { page, evaluate, frames, errors } = t;
+    const report = () => evaluate(() => [tacticalEnhancements.careerModalOpen, tacticalEnhancements.careerModalOpen ? tacticalEnhancements.activeCareerTab : null]);
+    await evaluate(() => { progression.lastSprayAt = -1e9; camera.rotation.x = -1; });
+    await page.keyboard.press('KeyN');
+    await frames(2);
+    assert.ok(await evaluate(() => progression.lastSprayAt > 0), 'N sprayed');
+    assert.deepEqual(await report(), [false, null]);
+    await page.keyboard.press('KeyK');
+    await frames(2);
+    assert.deepEqual(await report(), [true, 'overview']);
+    await page.keyboard.press('KeyN');
+    await frames(2);
+    assert.deepEqual(await report(), [true, 'scoreboard'], 'inside the window N still picks the combat report');
+    await page.keyboard.press('KeyN');
+    await frames(2);
+    assert.deepEqual(await report(), [false, null]);
+    assert.deepEqual(errors, []);
+});

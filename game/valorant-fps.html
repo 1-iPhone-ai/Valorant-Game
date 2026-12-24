@@ -4401,11 +4401,11 @@
                 <button class="mode-pill-btn" id="map-preset-btn" title="Cycle 6 Valorant Arena Map Presets: Ascent, Bind, Haven, Icebox, Lotus (Doors), Split (Ziplines) [F4]">[F4] MAP: ASCENT</button>
                 <button class="mode-pill-btn active" id="bot-ai-btn" title="Toggle Enemy Bot Ability AI (Rusher Dash/Flash, Sniper Recon/TP, Juggernaut Mortar) [F5]">[F5] BOT AI: ON</button>
                 <button class="mode-pill-btn active" id="wingman-ai-btn" title="Toggle 2 Friendly AI Teammate Wingman Bots for 3v5 Spike & Retake Support [F6]" style="border-color:#2bf0a5; color:#2bf0a5;">[F6] WINGMAN: ON</button>
-                <button class="mode-pill-btn" id="open-career-btn" title="Open Competitive Rank, RR Progression & Hit-Zone Combat Report [K / N]" style="border-color:#c084fc; color:#e879f9;">🏆 GOLD I • 50 RR [K]</button>
+                <button class="mode-pill-btn" id="open-career-btn" title="Open Competitive Rank, RR Progression & Hit-Zone Combat Report [K]" style="border-color:#c084fc; color:#e879f9;">🏆 GOLD I • 50 RR [K]</button>
                 <button class="mode-pill-btn" id="open-agents-btn" title="Open Interactive 29-Agent Role & Grid Picker [G]" style="border-color:#38f6ff; color:#38f6ff;">[G] 29 AGENTS</button>
                 <button class="mode-pill-btn" id="open-settings-btn" title="Open Tactical Settings, Quality, FPS & Crosshair Studio [P]" style="border-color:#ffd166; color:#ffd166;">⚙ SETTINGS [P]</button>
             </div>
-            <div class="round-substatus-bar" id="round-substatus">HOLD [F] TO PLANT/DEFUSE • [T/MID-CLICK] 3D PING • [F4] 6 MAPS (LOTUS DOORS / SPLIT ZIPLINES) • [F6] WINGMAN BOTS • [K/N] RANK &amp; COMBAT REPORT</div>
+            <div class="round-substatus-bar" id="round-substatus">HOLD [F] TO PLANT/DEFUSE • [T/MID-CLICK] 3D PING • [F4] 6 MAPS (LOTUS DOORS / SPLIT ZIPLINES) • [F6] WINGMAN BOTS • [K] RANK &amp; COMBAT REPORT</div>
             <div class="range-challenge-hud" id="range-challenge-hud">
                 <div class="range-stat-item">BOTS: <b id="range-bots-val">0/30</b></div>
                 <div class="range-stat-item">TIME: <b id="range-time-val">0.0s</b></div>
@@ -6372,7 +6372,7 @@
             <!-- V1.9: the agent's passive and the [G]/[TAB] hint, moved here from the agent strip -->
             <div class="hint-agent-line"><span class="agent-passive-tag" id="agent-passive-tag">DRIFT: HOLD SPACE</span><span class="agent-switch-hint">[G] PICKER • [TAB] NEXT AGENT</span></div>
             <div><b>[1-4]</b> Arsenal &nbsp;|&nbsp; <b>[V]</b> Next gun in the slot (18 guns) &nbsp;|&nbsp; <b>[B]</b> Armory &nbsp;|&nbsp; <b>[Y]</b> Inspect</div>
-            <div><b>[P]</b> Settings &amp; FPS &nbsp;|&nbsp; <b>[K/N]</b> Rank &amp; Combat Report &nbsp;|&nbsp; <b>[G]</b> 29 Agents &nbsp;|&nbsp; <b>[B]</b> Buy &nbsp;|&nbsp; <b>[F4]</b> 7 Maps &nbsp;|&nbsp; <b>[F5/F6]</b> Bot &amp; Wingman AI</div>
+            <div><b>[P]</b> Settings &amp; FPS &nbsp;|&nbsp; <b>[K]</b> Rank &amp; Combat Report &nbsp;|&nbsp; <b>[G]</b> 29 Agents &nbsp;|&nbsp; <b>[B]</b> Buy &nbsp;|&nbsp; <b>[F4]</b> 7 Maps &nbsp;|&nbsp; <b>[F5/F6]</b> Bot &amp; Wingman AI</div>
             <div><b>[F]</b> Plant/Defuse Spike, Orbs, Lotus Stone Doors &amp; Split Ziplines &nbsp;|&nbsp; <b>[T / Mid-Click]</b> 3D Ping &nbsp;|&nbsp; <b>[Click Radar]</b> Sky-Smoke / Ping</div>
             <div><b>[C] [Q] [E] [X]</b> Abilities &nbsp;|&nbsp; <b>[F2/F3]</b> Range / Retake &nbsp;|&nbsp; <b>[Ctrl/Z]</b> Crouch &nbsp;|&nbsp; <b>[TAB]</b> Cycle 29 Agents &nbsp;|&nbsp; <b>[I]</b> Hide this help</div>
         </div>
@@ -78826,7 +78826,7 @@
                         } else {
                             this.toggleCareerModal(true, 'overview');
                         }
-                    } else if (k === 'n') {
+                    } else if (k === 'n' && this.careerModalOpen) {   // in play N is the spray: it never opens the window
                         e.preventDefault();
                         if (this.careerModalOpen && this.activeCareerTab === 'scoreboard') {
                             this.toggleCareerModal(false);
@@ -83278,9 +83278,9 @@
             
             // Show welcome message
             if (deviceInfo.touchEnabled) {
-                showNotification("Welcome to V2.8.1! [P] Settings & System Center, [K/N] Rank & Combat Report, [F4] 7 Maps, [F6] Wingman AI!", 5000);
+                showNotification("Welcome to V2.8.1! [P] Settings & System Center, [K] Rank & Combat Report, [F4] 7 Maps, [F6] Wingman AI!", 5000);
             } else {
-                showNotification("Valorant V2.8.1 Ready! [K/N] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings & Benchmark", 5500);
+                showNotification("Valorant V2.8.1 Ready! [K] Career Rank & Hit Matrix • [F4] 7 Maps (Ascent–Skyline) • [F6] Wingman AI • [P] Settings & Benchmark", 5500);
                 setTimeout(() => {
                     showNotification("NEW: Click the Minimap Radar to drop Sky-Smokes/Pings • Press [O] for Competitive Hub • [F11] Animation Lab", 5400);
                 }, 5800);
@@ -104288,7 +104288,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 '#career-modal-close-btn', '#settings-footer-resume-btn', '#range-scorecard', '#match-result', '#v25-spec', '#v26-hub',
                 '#v26-banner', '#mm-v26-hub-btn', '.mm-foot'];
             // One pass over the text: a pad glyph just written (an Xbox "[B]") must never be read as a key again
-            const TOKENS = /Enter \/ Ⓐ select • Esc \/ Ⓑ back|\[L\] NEXT • \[V\] CAM|✕ ESC \/ \[K\]|✕ (?=RESUME \[)|\[[GBPO] \/ ESC\]|\[ENTER(?: \/ DBL-CLICK)?\]|\[SPACE \/ CLICK\]|\[(?:HOLD|Hold) F\]|\[T\/MID-CLICK\]|\[K\/N\]|\[F\d{1,2}\] ?|\[[FBGPKCQEXY]\]|\bPress [XR]\b|\bLeft-Click\b|\[[OJ]\]/g;
+            const TOKENS = /Enter \/ Ⓐ select • Esc \/ Ⓑ back|\[L\] NEXT • \[V\] CAM|✕ ESC \/ \[K\]|✕ (?=RESUME \[)|\[[GBPO] \/ ESC\]|\[ENTER(?: \/ DBL-CLICK)?\]|\[SPACE \/ CLICK\]|\[(?:HOLD|Hold) F\]|\[T\/MID-CLICK\]|\[F\d{1,2}\] ?|\[[FBGPKCQEXY]\]|\bPress [XR]\b|\bLeft-Click\b|\[[OJ]\]/g;
             function translate(text) {
                 const g = (a) => gp.glyphFor(a), b = (n) => gp.glyph(n);
                 return text.replace(TOKENS, (t) => {
@@ -104302,7 +104302,6 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (t.startsWith('[ENTER')) return `[${b('Y')} / ${b('MENU')}]`;
                     if (t.startsWith('[SPACE')) return `[${b('A')}]`;
                     if (t.startsWith('[T/')) return `[${g('ping')}]`;
-                    if (t === '[K/N]') return `[${g('score')}]`;
                     if (/^\[F\d/.test(t)) return '';   // function keys have no pad button: the button itself is pressed
                     if (t.length > 3) return `[HOLD ${g('use')}]`;
                     if (t === '[B]') return `[${g('buy')} hold]`;
