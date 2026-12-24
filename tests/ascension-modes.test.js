@@ -27,9 +27,13 @@ const killEnemies = (g) => g.evaluate(() => {
 // Into the live part of the round that is about to start or is in its pause
 async function live(g) {
     for (let i = 0; i < 40; i++) {
-        const phase = await g.evaluate(() => matchMode.phase);
+        // Looked at and skipped in one call: a phase that ends between two calls would have its successor, a live round, timed out
+        const phase = await g.evaluate(() => {
+            const p = matchMode.phase;
+            if (p !== 'live' && p !== 'over') { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); }
+            return p;
+        });
         if (phase === 'live' || phase === 'over') return;
-        await skipPhase(g);
         await g.frames(2);
     }
     assert.fail('no live round');
@@ -601,17 +605,23 @@ test('Modes: team deathmatch and gun game are played to a result', { timeout: 90
     await pickMode(g, 'tdm');
     assert.deepEqual(await evaluate(() => [currentModeId(), matchMode.variant, V25.ai.v30.state().blue.length, V25.ai.v30.state().red.length]), ['tdm', 'custom', 5, 5]);
     await live(g);
+    assert.equal(await evaluate(() => matchMode.cfg.roundMs), 300000, 'a 5 minute clock');
+    // The clock runs on real time, respawns (3 s) on game time, which a few frames a second only moves 0.1 s a frame:
+    // waiting in frames, a slow machine got five waves in before the clock ran out. The wait is run as sim steps
+    const respawnWait = () => evaluate(() => V25.ai.dev.fast(3200));
     let waves = 0, deathsSeen = false;
     for (let i = 0; i < 1500 && !(await result(g)); i++) {
         const n = await evaluate(() => matchMode.botsAlive());
-        if (n === 5 || (n > 0 && i % 40 === 39)) {
+        if (n === 5 || (n > 0 && i % 8 === 7)) {
             if (!deathsSeen) {   // the player goes down once and comes back
                 await evaluate(() => takeDamage(9999));
                 await until(g, () => matchMode.playerDead === true);
+                await respawnWait();
                 await until(g, () => matchMode.playerDead === false && game.health === 100);
                 deathsSeen = true;
             }
             await killEnemies(g);
+            await respawnWait();
             waves++;
         }
         await frames(4);
