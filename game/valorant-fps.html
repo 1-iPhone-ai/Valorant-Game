@@ -4307,6 +4307,15 @@
 
 
 
+        /* ===== V3.0 CSS GUNPLAY ===== */
+        /* The hit feedback settings are classes on <body>: the hit marker's and damage flash's own code is unchanged */
+        body.v30-no-hitmarker #hitmarker { display: none; }
+        body.v30-dmgflash-off #damage-indicator { display: none; }
+        body.v30-dmgflash-soft #damage-indicator { background: radial-gradient(circle, transparent 78%, rgba(255, 0, 0, 0.15) 100%); }
+        /* ===== END V3.0 CSS GUNPLAY ===== */
+
+
+
         /* ===== V3.0 CSS BROADCAST ===== */
         /* ===== END V3.0 CSS BROADCAST ===== */
 
@@ -58541,6 +58550,8 @@
             const shotStart = performance.now();
             try {
                 if (game.reloading) return;
+                // As shoot(): nothing while down or in a Match buy phase (the heavy stab's right click comes straight here)
+                if (game.health <= 0 || matchMode.blocksPlayer()) return;
                 const weapon = game.weapons.knife;
                 if (!weapon) return;
 
@@ -59610,7 +59621,10 @@
                 showNotification("Tactical Knife Inspect Flourish", 1000);
                 // V1.7: the knuckle flip runs on the viewmodel animator
                 vmAnim.play('inspect', 560);
-                setTimeout(() => { game.reloading = false; }, 560);
+                // A switch cancels the flourish (cancelReload moves reloadSeq on): its timer must not end a reload
+                // started since. The counter is only read here: moving it would clear the dropped magazines
+                const flourishSeq = game.reloadSeq || 0;
+                setTimeout(() => { if (flourishSeq === (game.reloadSeq || 0)) game.reloading = false; }, 560);
                 return;
             }
             
@@ -59687,6 +59701,14 @@
             if (typeof tacticalDirector !== 'undefined') tacticalDirector.updateVitalsHUD();
         }
         
+        let _damageFlashTimer = null, _shieldFlashTimer = null;
+        function flashShield(ms) {
+            if (!fxShield) return;
+            fxShield.classList.add('active');
+            clearTimeout(_shieldFlashTimer);
+            _shieldFlashTimer = setTimeout(() => { fxShield.classList.remove('active'); }, ms);
+        }
+
         function takeDamage(amount, sourcePos = null, source = null) {
             const now = performance.now();
             const abilityNow = gameNow();   // V2.2: the ability timers here (Dismiss, Iso's shield, Run It Back) run on game time
@@ -59708,10 +59730,7 @@
                 abilityLook.tag = 'iso.e';   // V2.2: the Double Tap shield breaking (High Fidelity)
                 agentSystem.spawnFlashBurst(characterController.position.x, characterController.position.y - 0.3, characterController.position.z, 0x8b5cf6, 3.4, 280, abilityNow);
                 abilityLook.tag = null;
-                if (fxShield) {
-                    fxShield.classList.add('active');
-                    setTimeout(() => { fxShield.classList.remove('active'); }, 260);
-                }
+                flashShield(260);
                 showNotification("DOUBLE TAP PRISMATIC SHIELD ABSORBED 100% HIT DAMAGE!", 1700);
                 agentSystem.syncHud(abilityNow, true);
                 return;
@@ -59727,10 +59746,7 @@
             if (shieldAbsorb > 0) {
                 game.shield = Math.max(0, game.shield - shieldAbsorb);
                 soundFX.shieldHit();
-                if (fxShield) {
-                    fxShield.classList.add('active');
-                    setTimeout(() => { fxShield.classList.remove('active'); }, 220);
-                }
+                flashShield(220);
             }
 
             game.health = Math.max(0, game.health - healthDamage);
@@ -59744,9 +59760,10 @@
                 tacticalDirector.updateVitalsHUD();
             }
             
-            // Show damage indicator
+            // Show damage indicator (a new hit restarts its 300 ms: an earlier hit's timer must not cut it short)
             damageIndicator.style.opacity = shieldAbsorb > 0 ? "0.5" : "0.8";
-            setTimeout(() => {
+            clearTimeout(_damageFlashTimer);
+            _damageFlashTimer = setTimeout(() => {
                 damageIndicator.style.opacity = "0";
             }, 300);
             
@@ -60302,7 +60319,10 @@
                 let target = 0;
                 if (cc.slideTimer > 0 && cc.grounded) {
                     const steer = (game.keys.d ? 1 : 0) - (game.keys.a ? 1 : 0);
-                    target = steer ? -0.09 * steer : 0.06;
+                    // Camera Motion and Reduced Motion turn the tilt down (never above the V1.7 angle)
+                    const m = typeof V27 !== 'undefined' && V27.animation ? V27.animation.cfg : null;
+                    const scale = m ? Math.max(0, Math.min(1, m.cameraMotion / 100)) * (m.reducedMotion ? 0.2 : 1) : 1;
+                    target = (steer ? -0.09 * steer : 0.06) * scale;
                 }
                 this.roll += (target - this.roll) * (1 - Math.exp(-10 * dt));
                 if (!target && Math.abs(this.roll) < 1e-4) this.roll = 0;
@@ -95570,7 +95590,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             <input type="range" id="v27-sway-sl" min="0" max="150" step="5" value="100" style="width:100%">
                             <label style="display:flex;justify-content:space-between;margin-top:4px"><span>Viewmodel Bob</span><b id="v27-bob-val">100%</b></label>
                             <input type="range" id="v27-bob-sl" min="0" max="150" step="5" value="100" style="width:100%">
-                            <label style="display:flex;justify-content:space-between;margin-top:4px"><span>Camera Motion (Land/Stairs)</span><b id="v27-cam-val">100%</b></label>
+                            <label style="display:flex;justify-content:space-between;margin-top:4px"><span>Camera Motion (Land/Stairs/Slide)</span><b id="v27-cam-val">100%</b></label>
                             <input type="range" id="v27-cam-sl" min="0" max="150" step="5" value="100" style="width:100%">
                         </div>
                     </div>`;
@@ -105866,6 +105886,67 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
 
+        // ===== V3.0 BLOCK GUNPLAY =====
+        // V3.0 Ascension, gunplay: the two pieces of hit feedback that had no setting (camera shake, view bob, weapon
+        // sway, camera motion and damage numbers already have theirs). Audit and measurements:
+        // docs/branches/main/BENCHMARKS.md ("Gunplay drills"); drills: tests/ascension-gunplay.test.js.
+        //   game.userSettings.v30HitMarker    'on' (default) | 'off'               the centre hit marker
+        //   game.userSettings.v30DamageFlash  'full' (default) | 'soft' | 'off'    the red screen edge on being hit
+        //   V30.gunplay.set(key, value) -> true when the value is one of that setting's choices (applied and saved)
+        V30.gunplay = (function () {
+            const ROWS = [
+                { key: 'v30HitMarker', id: 'setting-v30-hitmarker-pills', attr: 'data-hitmarker', choices: ['on', 'off'], labels: ['SHOW', 'HIDE'],
+                    title: 'Hit Marker', note: 'The cross at the centre when a shot connects (the hit sounds are kept)' },
+                { key: 'v30DamageFlash', id: 'setting-v30-dmgflash-pills', attr: 'data-dmgflash', choices: ['full', 'soft', 'off'], labels: ['FULL', 'SOFT', 'OFF'],
+                    title: 'Damage Screen Flash', note: 'The red screen edge when you are hit (the direction arcs are kept)' }
+            ];
+            function apply() {
+                const u = game.userSettings, body = document.body.classList;
+                body.toggle('v30-no-hitmarker', u.v30HitMarker === 'off');
+                body.toggle('v30-dmgflash-soft', u.v30DamageFlash === 'soft');
+                body.toggle('v30-dmgflash-off', u.v30DamageFlash === 'off');
+                for (const r of ROWS) {
+                    document.querySelectorAll('#' + r.id + ' .settings-pill-opt').forEach((b) => b.classList.toggle('active', b.getAttribute(r.attr) === u[r.key]));
+                }
+            }
+            function set(key, value) {
+                const row = ROWS.find((r) => r.key === key);
+                if (!row || row.choices.indexOf(value) < 0) return false;
+                game.userSettings[key] = value;
+                apply();
+                settingsManager.saveToStorage();
+                return true;
+            }
+            V30.defineSettings({ v30HitMarker: 'on', v30DamageFlash: 'full' }, (u) => {
+                for (const r of ROWS) if (r.choices.indexOf(u[r.key]) < 0) u[r.key] = r.choices[0];
+            });
+            // Two rows under the damage numbers (Settings > Audio & HUD)
+            (function build() {
+                const pills = document.getElementById('setting-hud-dmg-pills');
+                let after = pills && pills.closest('.settings-control-row');
+                if (!after) return;
+                for (const r of ROWS) {
+                    const el = document.createElement('div');
+                    el.className = 'settings-control-row';
+                    el.innerHTML = `<div class="settings-control-label"><strong>${r.title}</strong><small>${r.note}</small></div><div class="settings-pill-group" id="${r.id}">${r.choices.map((v, i) => `<button type="button" class="settings-pill-opt" ${r.attr}="${v}">${r.labels[i]}</button>`).join('')}</div>`;
+                    el.addEventListener('click', (e) => {
+                        const b = e.target.closest('.settings-pill-opt');
+                        if (!b) return;
+                        e.stopPropagation();
+                        set(r.key, b.getAttribute(r.attr));
+                    });
+                    after.parentNode.insertBefore(el, after.nextSibling);
+                    after = el;
+                }
+            })();
+            V30.on('settingsLoaded', apply);
+            apply();
+            return { set };
+        })();
+        // ===== END V3.0 BLOCK GUNPLAY =====
+
+
+
         // ===== V3.0 BLOCK BROADCAST =====
         // ===== END V3.0 BLOCK BROADCAST =====
 
@@ -105987,6 +106068,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 gameClock += SIM_DT * 1000;   // V2.2: game time moves with the steps
                 gameTime = gameClock;
                 stepSimulation(SIM_DT, simClock);
+                // Footsteps fall every so many metres: measured once per 60 Hz step, their cadence does not depend
+                // on the display rate (per frame, the distance past a stride was lost)
+                footsteps.update();
+                enemyAudio.update();
                 simAccumulator -= SIM_DT;
                 simStepsThisFrame++;
             }
@@ -106029,11 +106114,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             dmMode.update(Math.min(0.1, delta), now);
             spikeRush.update(Math.min(0.05, delta), now);
             if (_profOn) _pt = performance.now();
-            footsteps.update();
             acoustics.update(now);
-            // V1.7: 3D audio listener follows the camera; enemy footsteps; low-health cue
+            // V1.7: 3D audio listener follows the camera; low-health cue
             soundFX.updateListener();
-            enemyAudio.update();
             lowHealthFx.update(now);
             if (_profOn) V27.profiler.addPhase('audio', performance.now() - _pt);
             
