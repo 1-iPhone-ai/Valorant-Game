@@ -4858,7 +4858,8 @@
 
         /* Results: score, what changed and the way back first; the HUD is put away behind it */
         body:has(#match-result.visible) :is(#kill-feed, #v25-hud, #tactical-top-bar, #v30-md-tag, #v30-play, #minimap-container,
-            #fps-display, #quality-toggle, #fps-sparkline-widget, #controls-hint-pill, #controls-hint-box, #ui-root > .hud, #weapon-selector) { visibility: hidden !important; }
+            #fps-display, #quality-toggle, #fps-sparkline-widget, #controls-hint-pill, #controls-hint-box, #ui-root > .hud, #weapon-selector,
+            #wingman-hud-layer, #tactical-pings-layer) { visibility: hidden !important; }
         .match-result div:has(> button.v26-btn[style*="float"]) { display: flow-root; }
         @media (min-width: 900px) and (min-height: 481px) {
             .match-result .match-result-card { box-sizing: border-box; width: 760px; min-width: 0; }
@@ -4895,9 +4896,18 @@
         /* Scoreboard and debrief: the same panel, whole loadout lines */
         @media (min-width: 1600px) { #v26-scoreboard .v26-box { width: min(1120px, 70vw); } #v26-scoreboard .v26-tbl { font-size: 13px; } }
         #v30-db .db-roster button small { white-space: normal; overflow: visible; text-overflow: clip; }
-        /* The squad's radio lines start under the [I] Controls pill in the left column (the pill is zoomed with HUD Size) */
+        /* The radio lines (COMMS captions; V25's own feed when that block is absent) start under the [I] Controls pill in the
+           left column (the pill is zoomed with HUD Size). On a short window COMMS puts its captions above the ability bar */
         body #v25-calls { top: max(38%, calc((var(--help-top, 256px) + 34px) * var(--hud-scale, 1))); }
+        @media (min-height: 561px) {
+            body #v30-captions { top: max(38%, calc((var(--help-top, 256px) + 34px) * var(--hud-scale, 1))); }
+            /* a HUD layout that enlarges them grows them downward, not up over the pill */
+            body.v30a-m-captions #v30-captions { transform-origin: left top; }
+        }
         #ui-root #v25-hud .v25-chip { letter-spacing: 0; }
+        /* Reduced motion leaves every element a 1 ms transition. The boxes the HUD is fitted by (hudScale.fitTopBar) must move
+           at once, or they are measured where they were (the three ids outweigh that rule's own) */
+        body.v30a-still :is(#tactical-top-bar, #v25-hud, #kill-feed):not(#_):not(#__):not(#___) { transition: none !important; }
         /* World markers (teammate nameplates, pings) sit under the HUD's panels and under the menu, not over them */
         #wingman-hud-layer, #tactical-pings-layer { z-index: 39; }
         @media (min-width: 1600px) { #ui-root #v25-hud .v25-chip { max-width: 96px; } }
@@ -110014,12 +110024,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             // ---- The HUD's movable parts ---------------------------------------------------------------------------
             // ax / ay: the corner that stays put when the part is resized; box: where it sits before it has content
+            const cssPx = (name, or) => parseFloat(document.documentElement.style.getPropertyValue(name)) || or;
             const HUD = [
                 { id: 'radar', label: 'Radar', sel: '#minimap-container', ax: 0, ay: 0, setting: 'showMinimap', box: () => [14, 14, 186, 202] },
                 { id: 'modebar', label: 'Mode bar', sel: '#tactical-top-bar', ax: 0.5, ay: 0, box: (w) => [w / 2 - 400, 10, 800, 75] },
-                { id: 'squad', label: 'Squad strip', sel: '#v25-hud', ax: 0.5, ay: 0, box: (w) => [w / 2 - 277, 96, 554, 31] },
+                { id: 'squad', label: 'Squad strip', sel: '#v25-hud', ax: 0.5, ay: 0, box: (w) => [w / 2 - 277, w > 1120 ? cssPx('--topbar-bottom', 90) + 6 : 96, 554, 31] },
                 { id: 'feed', label: 'Kill feed', sel: '#kill-feed', ax: 1, ay: 0, box: (w) => [w - 320, 96, 300, 110] },
-                { id: 'captions', label: 'Radio captions', sel: '#v30-captions', ax: 0, ay: 0.5, box: (w, h) => [16, h * 0.38, 290, 90] },
+                { id: 'captions', label: 'Radio captions', sel: '#v30-captions', ax: 0, ay: 0, box: (w, h) => [16, h > 560 ? Math.max(h * 0.38, (cssPx('--help-top', 256) + 34) * hudScale.value()) : h * 0.38, 290, 90] },
                 { id: 'sounds', label: 'Sound captions', sel: '#v30a-sounds', ax: 0.5, ay: 1, box: (w, h) => [w / 2 - 110, h - 164, 220, 60] },
                 { id: 'vitals', label: 'Health', sel: '#ui-root .hud .vitals-panel', ax: 0, ay: 1, box: (w, h) => [20, h - 117, 235, 103] },
                 { id: 'abilities', label: 'Abilities', sel: '#ability-bar', ax: 0.5, ay: 1, box: (w, h) => [w / 2 - 238, h - 88, 344, 74] },
@@ -111867,8 +111878,25 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 say(main.querySelector('[data-act="hq"]'), careerLine());
             });
 
-            let fight = false;
+            // The kill feed starts under the squad strip where the two would share space (a narrow window, a large HUD Size).
+            // A feed the player has moved in the HUD layout editor stays where they put it
+            const fit = hudScale.fitTopBar;
+            hudScale.fitTopBar = function () {
+                fit.call(this);
+                const feed = document.getElementById('kill-feed'), squad = document.getElementById('v25-hud');
+                const moved = (id) => { const r = game.userSettings.v30Hud && game.userSettings.v30Hud[id]; return !!r && (r[0] !== 0 || r[1] !== 0); };
+                if (!feed || !squad || !squad.offsetHeight || moved('feed') || moved('squad')) return;
+                const s = squad.getBoundingClientRect(), k = feed.getBoundingClientRect();
+                if (k.right > s.left && k.left < s.right + 8 && k.top < s.bottom + 8) feed.style.top = Math.ceil((s.bottom + 8) / this.value()) + 'px';
+            };
+
+            let fight = false, watch = null, squadSeen = false;
             V30.on('frame', () => {
+                // the squad strip is made on first use: watch it from then on
+                if (watch && !squadSeen) {
+                    const squad = document.getElementById('v25-hud');
+                    if (squad) { squadSeen = true; watch.observe(squad); }
+                }
                 const now = !!(matchMode.active || dmMode.active);
                 if (now === fight) return;
                 fight = now;
@@ -111877,12 +111905,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             const bar = document.getElementById('tactical-top-bar');
             if (bar && typeof ResizeObserver === 'function') {
-                let width = 0, queued = false;
-                new ResizeObserver(() => {
-                    if (queued || bar.offsetWidth === width) return;
+                // height too: a status line that wraps moves the bar's bottom edge, which the squad strip hangs from
+                const size = () => [bar, document.getElementById('v25-hud')].map((el) => (el ? `${el.offsetWidth}x${el.offsetHeight}` : '')).join();
+                let seen = '', queued = false;
+                watch = new ResizeObserver(() => {
+                    if (queued || size() === seen) return;
                     queued = true;
-                    requestAnimationFrame(() => { queued = false; width = bar.offsetWidth; hudScale.fitTopBar(); });
-                }).observe(bar);
+                    requestAnimationFrame(() => { queued = false; seen = size(); hudScale.fitTopBar(); });
+                });
+                watch.observe(bar);
             }
         })();
         // ===== END V3.0 BLOCK UI =====
