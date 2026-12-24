@@ -318,6 +318,63 @@ test('in the game, the shot index hits the same with engine code as with Three.j
             return { three: sees(false), engine: sees(true) };
         });
         assert.deepEqual(zap, { three: true, engine: true });
+        // a target standing flush in a wall: both are met at one distance, and Three.js's order must hold
+        const flush = await page.evaluate(() => {
+            rebuildMapPreset('ascent');
+            const target = targetObjects.find((t) => t.type === 'box');
+            const walls = mapPieces.filter((p) => !p.disabled && p.proxy.geometry === unitBoxGeometry && p.bounds.max.x - p.bounds.min.x >= 2.5
+                && p.bounds.min.y <= 0.2 && p.bounds.max.y >= 2.5).slice(0, 6);
+            let seed = 5;
+            const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+            const off = () => (random() < 0.5 ? -1 : 1) * (0.3 + random() * 0.6); // past the cross on the target's face
+            let tied = 0, differ = 0;
+            for (const wall of walls) {
+                const face = wall.bounds.max.z, middle = (wall.bounds.min.x + wall.bounds.max.x) / 2;
+                activateTarget(target, middle, 1.3, face - Math.fround(0.05), null); // its face in the wall's face
+                target.mesh.rotation.set(0, 0, 0);
+                for (let i = 0; i < 4000; i++) {
+                    const point = new THREE.Vector3(middle + off(), 1.3 + off(), face);
+                    const origin = new THREE.Vector3(point.x + (random() - 0.5) * 6, point.y + (random() - 0.5) * 2, face + 1 + random() * 9);
+                    if (i % 2) { // and nearly along the face, where the distances differ most
+                        const away = (random() < 0.5 ? -1 : 1) * (1 + random() * 30);
+                        origin.set(point.x + away, point.y + (random() - 0.5) * 0.2, face + Math.abs(away) * 10 ** (-6 + random() * 3));
+                    }
+                    const met = (engine) => {
+                        window.APEXIS_HITS = engine;
+                        raycaster.near = 0;
+                        raycaster.far = WEAPON_RANGE;
+                        raycaster.ray.origin.copy(origin);
+                        raycaster.ray.direction.copy(point).sub(origin).normalize();
+                        const hits = collectShotIntersections().slice(0, 2).map((h) => shootableOwners.get(h.object).kind);
+                        window.APEXIS_HITS = undefined;
+                        return hits.join();
+                    };
+                    const three = met(false), engine = met(undefined);
+                    if (three.includes('env') && three.includes('target')) tied++;
+                    if (three !== engine) differ++;
+                }
+            }
+            // one ray found 2.5 millionths of a radian off such a face: the engine's wall distance there is
+            // a billionth short of the target's, where Three.js's is just past it
+            rebuildMapPreset('bind');
+            activateTarget(target, -48.25, 1.3, -10 - Math.fround(0.05), null);
+            target.mesh.rotation.set(0, 0, 0);
+            const nearly = (engine) => {
+                window.APEXIS_HITS = engine;
+                raycaster.near = 0;
+                raycaster.far = WEAPON_RANGE;
+                raycaster.ray.origin.set(-30.946933759865352, 0.9516458362806588, -9.999956987683545);
+                raycaster.ray.direction.set(-0.999997422318248, -0.002270539683943945, -0.0000025304290735610135);
+                const hits = collectShotIntersections().slice(0, 2).map((h) => shootableOwners.get(h.object).kind);
+                window.APEXIS_HITS = undefined;
+                return hits.join();
+            };
+            return { walls: walls.length, tied, differ, nearly: [nearly(false), nearly(undefined)] };
+        });
+        console.log(`a target flush in ${flush.walls} walls: ${flush.tied} rays met both first, ${flush.differ} in another order`);
+        assert.ok(flush.tied > 2000, 'the rays met too few ties');
+        assert.equal(flush.differ, 0, 'a wall and a target at one distance came out in another order');
+        assert.deepEqual(flush.nearly, ['target,env', 'target,env'], 'along a face, a wall and a target came out in another order');
         assert.deepEqual(errors, []);
     } finally {
         await closeBrowser();

@@ -13,7 +13,7 @@ Shots, melee, beams, ability placement, camera and sight checks all ask the game
 | Before | Three.js `Mesh.raycast` on each piece's box or 8-, 16- or 32-sided cylinder proxy, then a box-entry fallback for rays that slip between a face's two triangles |
 | After | `apexis/src/physics/unitrays.js`, slab and prism tests without triangles, copied into the game by `node apexis/embed.js` |
 | Behaviour | none intended. Hits, their order and normals match on the rays tested |
-| Still answered by Three.js | rays that rounding decides (grazes, edges, face diagonals, cap spokes, starting on or running along or nearly along a surface), ties between pieces that share a face, rays whose direction is not of length one (some ability and bot sight checks), and pieces outside the map list with their own geometry (Lotus doors, breakable wall, ice wall) |
+| Still answered by Three.js | rays that rounding decides (grazes, edges, face diagonals, cap spokes, starting on or running along or nearly along a surface), hits within 0.001 of another hit (pieces that share a face, or an enemy or target standing in one), rays whose direction is not of length one (some ability and bot sight checks), and pieces outside the map list with their own geometry (Lotus doors, breakable wall, ice wall) |
 | Switch | on by default; `window.APEXIS_HITS = false` in the browser console goes back to Three.js |
 | Rollback | switch it off, or revert the commit that turned it on (leaving it in the game, off) |
 

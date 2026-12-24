@@ -27894,11 +27894,13 @@
         }
         
         // Where pieces share a face a ray hits them at one distance, and Three.js's rounding has always
-        // decided which comes first, so which surface a shot meets: ask it again for those hits.
+        // decided which comes first, so which surface a shot meets: ask it again for those hits. A ray
+        // nearly along a face gets distances much further apart than that, so hits this close count.
+        const APEXIS_TIE = 1e-3;
         function apexisSettleTies(from) {
             for (let i = _shotHits.length - 1; i >= from; i--) {
                 const hit = _shotHits[i];
-                if (!hit.apexis || !_shotHits.some((other, j) => j !== i && Math.abs(other.distance - hit.distance) < 1e-9)) continue;
+                if (!hit.apexis || !_shotHits.some((other, j) => j !== i && Math.abs(other.distance - hit.distance) < APEXIS_TIE)) continue;
                 const end = _shotHits.length;
                 raycastLeaf(hit.object);
                 const own = _shotHits.splice(end);
@@ -28226,6 +28228,8 @@
                 }
             }
             
+            // a map hit as far off as an enemy or target: Three.js's rounding decides that order too
+            if (window.APEXIS_HITS !== false) apexisSettleTies(0);
             _shotHits.sort(compareHitDistance);
             return _shotHits;
         }
