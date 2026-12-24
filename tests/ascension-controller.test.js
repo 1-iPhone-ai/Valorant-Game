@@ -529,12 +529,19 @@ test('DualSense: disconnect, reconnect, focus loss, keyboard and pad switching, 
     assert.equal(await evaluate(() => mainMenu.open), false);
     assert.equal(await firing(), false);
 
-    // L2 held through a reload aims as soon as the reload is done
-    await evaluate(() => { game.userSettings.infiniteAmmo = false; game.weapons.rifle.ammo = 3; reload(); });
+    // L2 held through a reload aims as soon as the reload is done. The reload ends on a wall-clock timer, which three
+    // frames of a slow machine can outlast: the game's own completion is held here and run once the aim has been checked
+    await evaluate(() => {
+        game.userSettings.infiniteAmmo = false; game.weapons.rifle.ammo = 3;
+        const real = window.setTimeout, ms = game.weapons.rifle.reloadTime * 1000;
+        window.setTimeout = (fn, delay, ...rest) => (delay === ms ? ((window.__finishReload = fn), 0) : real(fn, delay, ...rest));
+        try { reload(); } finally { window.setTimeout = real; }
+    });
     await evaluate(() => __press(6, true));
     await frames(3);
     assert.deepEqual(await evaluate(() => [game.reloading, game.adsActive]), [true, false]);
-    await page.waitForFunction(() => !game.reloading, null, { timeout: 120000, polling: 50 });
+    await evaluate(() => window.__finishReload());
+    assert.deepEqual(await evaluate(() => [game.reloading, game.weapons.rifle.ammo === game.weapons.rifle.maxAmmo]), [false, true]);
     await frames(3);
     assert.equal(await evaluate(() => game.adsActive), true);
     await evaluate(() => __press(6, false));
@@ -774,7 +781,10 @@ test('Screens under the pause menu: Options still pauses from them, and the menu
     // The same over a match result, with the pause menu opened from the keyboard or by Options
     await evaluate(() => { window.__v26SkipBanners = true; aimTrainer.stop(); tacticalDirector.setGameMode('match'); });
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy', null, { timeout: 180000 });
+    // A round can only end once it is live (endRound does nothing in the buy phase: the squads then had to decide it)
+    await goLive(t);
     await evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; matchMode.endRound(true, 'TEST', performance.now()); });
+    assert.equal(await evaluate(() => matchMode.phase), 'post', 'the deciding round has ended');
     await page.waitForFunction(() => { const el = document.getElementById('match-result'); return el && el.classList.contains('visible'); }, null, { timeout: 180000 });
     await frames(3);
     await tap(BTN.MENU);
