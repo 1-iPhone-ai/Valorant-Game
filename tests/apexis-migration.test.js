@@ -270,6 +270,29 @@ test('in the game, the shot index hits the same with engine code as with Three.j
     const { boot, closeBrowser } = require('./harness.js');
     try {
         const { page, errors } = await boot({ file: 'game/valorant-fps.html' });
+        // the engine code is in use unless it is switched off
+        const byDefault = await page.evaluate(() => {
+            rebuildMapPreset('ascent');
+            const real = window.apexisRaycastLeaf;
+            const count = () => {
+                let answered = 0;
+                window.apexisRaycastLeaf = (proxy) => { const done = real(proxy); if (done) answered++; return done; };
+                raycaster.near = 0;
+                raycaster.far = WEAPON_RANGE;
+                raycaster.ray.origin.set(0, 1.7, 0);
+                raycaster.ray.direction.set(0.6, 0, 0.8);
+                _shotHits.length = 0;
+                envShotIndex.raycast(raycaster.ray, WEAPON_RANGE);
+                window.apexisRaycastLeaf = real;
+                return answered;
+            };
+            delete window.APEXIS_HITS;
+            const unset = count();
+            window.APEXIS_HITS = false;
+            return { unset, off: count() };
+        });
+        assert.ok(byDefault.unset > 0, 'the engine code is not used by default');
+        assert.equal(byDefault.off, 0, 'window.APEXIS_HITS = false does not switch the engine code off');
         for (const map of MAPS) {
             const result = await page.evaluate(compareShotIndex, { map, rays: 6000 });
             console.log(`${map}: ${result.pieces} pieces, ${result.seams} shared faces, ${result.compared} rays, ${result.struck} hit something, `

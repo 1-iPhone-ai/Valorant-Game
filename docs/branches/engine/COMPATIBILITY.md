@@ -1,6 +1,6 @@
 # Feature compatibility: reference game and APEXIS
 
-One system of the reference game has moved onto APEXIS code: its hit tests against the map (milestone 1.9, behind a switch). Everything else still runs on Three.js, and the APEXIS drill is a separate, original game. "Own version" means APEXIS has the capability but it does not reproduce the reference's behaviour or numbers.
+One system of the reference game has moved onto APEXIS code: its hit tests against the map (milestone 1.9). Everything else still runs on Three.js, and the APEXIS drill is a separate, original game. "Own version" means APEXIS has the capability but it does not reproduce the reference's behaviour or numbers.
 
 ## Moved onto APEXIS code
 
@@ -14,8 +14,8 @@ Shots, melee, beams, ability placement, camera and sight checks all ask the game
 | After | `apexis/src/physics/unitrays.js`, slab and prism tests without triangles, copied into the game by `node apexis/embed.js` |
 | Behaviour | none intended. Hits, their order and normals match on the rays tested |
 | Still answered by Three.js | rays that rounding decides (grazes, edges, face diagonals, cap spokes, starting on or running along or nearly along a surface), ties between pieces that share a face, rays whose direction is not of length one (some ability and bot sight checks), and pieces outside the map list with their own geometry (Lotus doors, breakable wall, ice wall) |
-| Switch | off by default; `window.APEXIS_HITS = true` in the browser console turns it on |
-| Rollback | leave it off, or revert the commit that added it |
+| Switch | on by default; `window.APEXIS_HITS = false` in the browser console goes back to Three.js |
+| Rollback | switch it off, or revert the commit that turned it on (leaving it in the game, off) |
 
 Evidence:
 
@@ -29,7 +29,7 @@ Evidence:
 | Offline from one file | needs Three.js from a CDN | yes | — |
 | Simulation | 60 Hz movement; shots, reloads and some timers outside the tick | 60 Hz; everything in the tick | own version |
 | Movement | hand-written, units about 10× human scale, mantle, slide, abilities | walk, run, crouch, jump, stairs, ramps | own version; no mantle, slide or abilities |
-| Hit tests against the map | Three.js triangle tests in the shot index | grid colliders in the drill; unit box and prism tests in the reference game | **moved, behind a switch** (above) |
+| Hit tests against the map | Three.js triangle tests in the shot index | grid colliders in the drill; unit box and prism tests in the reference game | **moved**, with a switch back (above) |
 | Weapons | 18 guns, knife, ultimates, wall penetration | one rifle, no penetration | not migrated |
 | Hit zones | head, torso, legs boxes | head, chest, hips, limbs that follow the animation | own version |
 | Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour; patrolling sentries with sight and hearing | not migrated |

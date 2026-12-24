@@ -27863,7 +27863,7 @@
         })();
         // ==== APEXIS apexis/src/physics/unitrays.js: end ====
         // Engine branch, milestone 1.9: the map's box and cylinder hit proxies can be tested with the engine
-        // code above instead of Three.js's triangle tests. Same faces, same hits; off unless APEXIS_HITS is set.
+        // code above instead of Three.js's triangle tests. Same faces, same hits; on unless APEXIS_HITS is false.
         const _apexisHit = { t: 0, nx: 0, ny: 0, nz: 0 };
         function apexisRaycastLeaf(proxy) {
             const geometry = proxy.geometry;
@@ -27950,7 +27950,7 @@
                     piece.shotStamp = this.stamp;
                     if (!rayHitsAabb(ray, piece.bounds, range)) continue;
                     const before = _shotHits.length;
-                    if (!(window.APEXIS_HITS && apexisRaycastLeaf(piece.proxy))) raycastLeaf(piece.proxy);
+                    if (!(window.APEXIS_HITS !== false && apexisRaycastLeaf(piece.proxy))) raycastLeaf(piece.proxy);
                     // V2.1: a ray that meets a box face exactly on the diagonal between its two triangles can
                     // slip through the triangle test (a floating-point crack), and see or shoot through a
                     // solid wall: a map box the ray plainly enters from outside counts its entry face
@@ -27996,7 +27996,7 @@
                         (stepZ > 0 && cz > this.maxCZ) || (stepZ < 0 && cz < this.minCZ)) break;
                     this.visitCell(cx, cz, ray, range);
                 }
-                if (window.APEXIS_HITS) apexisSettleTies(from);
+                if (window.APEXIS_HITS !== false) apexisSettleTies(from);
             }
         };
         

@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Work branch | `work/engine/apexis`, from `engine` at `0efb8d5`; not merged |
-| Milestones | 1.1–1.8 done with simulated input and software GPUs; 1.9 started (map hit tests, behind a switch); [roadmap](ROADMAP.md) |
+| Milestones | 1.1–1.8 done with simulated input and software GPUs; 1.9 started (map hit tests moved, on by default); [roadmap](ROADMAP.md) |
 | Runnable files | `tests/out/apexis/arena.html` (Cover Fire and Night Yard) and `tests/out/apexis/studio.html` (APEXIS Studio), both generated and not in Git |
-| Still on the legacy runtime | the reference game `game/valorant-fps.html` (Three.js r128). APEXIS's own arenas, Studio and exported games use none of it |
+| Still on the legacy runtime | the reference game `game/valorant-fps.html` (Three.js r128, except its map hit tests). APEXIS's own arenas, Studio and exported games use none of it |
 
 ## Build and play
 
@@ -49,7 +49,7 @@ Both need the packages in `tests/` (`npm ci`) and a Chromium that Playwright can
 - The settings-survive-a-restart test has timed out under load waiting for Chromium to write its profile; it passes alone.
 - Keyboard and mouse and a simulated DualSense each played movement, aiming, firing, a blocked shot, damage both ways, reload, pause, completion and restart. In those runs a test hook places the player and aims; the shots and buttons go through the real input path.
 - Renderers reported: WebGL 2 and WebGPU, both on SwiftShader (software).
-- The reference game's 39 suites that touch shooting, sight, bots and abilities, with the engine hit tests switched on: 175 tests pass and 37 fail, and the same 37 fail on the untouched game ([known issues](KNOWN-ISSUES.md)).
+- The reference game's 39 suites that touch shooting, sight, bots and abilities, with the engine hit tests on: 175 tests pass and 37 fail, and the same 37 fail on the untouched game ([known issues](KNOWN-ISSUES.md)).
 - Map hit-test queries take 27–38% less time than with Three.js in software-VM JavaScript ([benchmarks](BENCHMARKS.md)).
 
 ## Not verified
