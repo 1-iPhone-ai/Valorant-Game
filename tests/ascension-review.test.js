@@ -219,3 +219,20 @@ test('A fixture resumed after a reload gives the player the gun, armour and ult 
     await g.page.close();
 });
 
+test('A play that browser storage refused inside a career is not reported as saved', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        V30.career.create({ slot: 1, path: 'player', seed: 5, name: 'Sender' });
+        const play = () => Object.assign(V30.playbook.draftFrom('split:A'), { name: 'KEPT' });
+        const fine = V30.playbook.save(0, play()).warnings;
+        const real = Storage.prototype.setItem;
+        Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+        let full;
+        try { full = V30.playbook.save(1, play()).warnings; } finally { Storage.prototype.setItem = real; }
+        return { fine, full };
+    });
+    const unsaved = (list) => list.some((w) => /this session only/.test(w));
+    assert.equal(unsaved(r.fine), false, JSON.stringify(r.fine));
+    assert.equal(unsaved(r.full), true, JSON.stringify(r.full));
+    await g.page.close();
+});

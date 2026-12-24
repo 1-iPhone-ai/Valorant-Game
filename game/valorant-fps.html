@@ -102206,7 +102206,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (typeof V27 !== 'undefined' && V27.bench && V27.bench.active) return false;
                 const c = careerNow();
                 // mutate, not commit: it first adopts a newer copy saved by another tab, then changes only the plays
-                if (c) { const next = JSON.parse(JSON.stringify(store)); return V30.career.mutate((d) => { d.ext.playbook = next; }, 'playbook').ok; }
+                if (c) { const next = JSON.parse(JSON.stringify(store)); const r = V30.career.mutate((d) => { d.ext.playbook = next; }, 'playbook'); return r.ok && r.saved; }
                 try {
                     if (typeof settingsManager === 'undefined' || !settingsManager.lsEnabled) return false;
                     localStorage.setItem(KEY, JSON.stringify(store));
@@ -102249,7 +102249,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const v = validate(p);
                 if (!v.ok) return v;
                 loadStore().slots[slot] = clean(p);
-                if (!writeStore()) v.warnings.push('Saved for this session only: browser storage is off');
+                if (!writeStore()) v.warnings.push('Saved for this session only: browser storage is off or full');
                 return v;
             }
             function remove(slot) { if (slot >= 0 && slot < SLOTS && loadStore().slots[slot]) { store.slots[slot] = null; writeStore(); } }
