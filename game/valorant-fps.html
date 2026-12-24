@@ -23982,6 +23982,9 @@
                         this.surf.snow = W && W.snow ? 1 : 0;
                         this.surf.sand = W && W.sand ? 1 : 0;
                     }
+                    // (a fog the quality profile set since the last frame is taken up first: _watch has not seen it, and
+                    // _apply would put the old base back over it for good)
+                    if (this._last && scene.fog.density !== this._last.dens) this._base.dens = scene.fog.density;
                     this._apply();
                     refreshSceneLighting();
                 }
