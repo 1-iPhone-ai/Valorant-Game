@@ -106807,8 +106807,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('aim.picker', bindAim);
             V30.on('aim.picker', () => { if (roundSubstatusEl) roundSubstatusEl.textContent = 'GRIDSHOT • FLICK • TRACKING'; });
             V30.on('aim.finish', bindAim);
-            // Keyboard on the drill picker and result card (the controller reaches them already)
-            const aimCard = () => aimTrainer.active && (aimTrainer.state === 'pick' || aimTrainer.state === 'done') && !mainMenu.open && !game.settingsOpen && !game.agentPickerOpen && !game.buyMenuOpen && !photoMode.active;
+            // Keyboard on the drill picker and result card (the controller reaches them already). Only while nothing is
+            // open above them: the Competitive Hub and the career report keep their own Enter and arrows
+            const aimCard = () => {
+                if (!aimTrainer.active || (aimTrainer.state !== 'pick' && aimTrainer.state !== 'done') || mainMenu.open || game.settingsOpen || game.agentPickerOpen || game.buyMenuOpen || photoMode.active) return false;
+                const over = V30.overlayRoot();
+                return !tacticalEnhancements.careerModalOpen && !document.querySelector('.v26-modal.open') && (!over || over === aimTrainer.el);
+            };
             V30.on('key', (e) => {
                 if (e.ctrlKey || e.altKey || e.metaKey || !aimCard()) return false;
                 if (ARROWS[e.code]) { spatial(aimTrainer.el, ARROWS[e.code]); return true; }

@@ -306,6 +306,14 @@ test('Training: the aim trainer picker takes the seed and the keyboard, and stil
     const pickText = () => evaluate(() => document.getElementById('v30-tr-pickseed').textContent);
     // Until a seed is chosen the aim trainer is as it was: new targets every run
     assert.equal(await pickText(), 'RANDOM');
+    // A window open over the picker keeps its own keyboard
+    await page.keyboard.press('KeyO');
+    await page.focus('#v26-hub-close');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await evaluate(() => document.activeElement.id), 'v26-hub-close', 'the arrows stay in the hub');
+    await page.keyboard.press('Enter');
+    await frames(2);
+    assert.equal(await evaluate(() => document.querySelectorAll('.v26-modal.open').length), 0, 'Enter presses the hub button');
     const randomRun = async () => {
         await page.click('#aim-trainer [data-aim="drill:gridshot"]');
         await goLive(g);
