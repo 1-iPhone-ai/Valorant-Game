@@ -341,7 +341,23 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         settle();
         out.ends = ends;
         // ---- the sway holds while a V2.3 clip runs (a draw, an inspect); under 'classic' it sways as V2.2 does ----------
+        // (V2.7.3: the mouse sway is V27's per-frame offset on top of any clip, and applyWeaponSway stands down for it)
+        const v27fp = typeof V27 !== 'undefined' && V27.animation && V27.animation.fp;
+        const offsetSway = () => {
+            const keep = [camera.rotation.x, camera.rotation.y], now = performance.now();
+            let o;
+            v27fp.swayX = v27fp.swayY = v27fp.swayRoll = v27fp.swayInertiaZ = 0; v27fp.camInit = false;
+            for (let i = 0; i < 11; i++) {
+                o = { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0 };
+                v27fp.applyViewmodelPolish(null, o, now, 1 / 60, 1);
+                camera.rotation.y += 0.2; camera.rotation.x += 0.1;
+            }
+            camera.rotation.x = keep[0]; camera.rotation.y = keep[1]; v27fp.camInit = false;
+            v27fp.swayX = v27fp.swayY = v27fp.swayRoll = v27fp.swayInertiaZ = 0;
+            return [+o.rx.toFixed(4), +o.ry.toFixed(4)];
+        };
         const sway = {};
+        const offsets = {};
         for (const mode of ['classic', 'v23']) {
             game.userSettings.weaponAnims = mode;
             const m = game.weapons.rifle.model;
@@ -354,6 +370,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             };
             take('classic');
             applyGunDef('vandal'); switchWeapon('rifle'); vmAnim.clip.start = T; __vm(T, T + 100); T += 116;
+            if (v27fp) offsets[mode] = offsetSway();
             const r = { draw: sw() };
             settle();
             game.reloading = false; inspectWeapon(); vmAnim.clip.start = T; __vm(T, T + 300); T += 316;
@@ -363,6 +380,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         }
         game.userSettings.weaponAnims = 'v23';
         out.sway = sway;
+        out.offsets = v27fp ? offsets : null;
         // ---- the slide locked back after the last shot, until a refill (shoot reloads on the next pull, not this one) ---
         const lock = {};
         for (const mode of ['v23', 'classic']) {
@@ -455,10 +473,14 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         reload();
         vmAnim.clip.start = T;
         __vm(T, T + 0.1 * 2200); T += 0.1 * 2200 + 16;
+        // V2.7.1 on, switching to another weapon interrupts the reload (the same slot keeps it); before, it was refused
+        out.interrupts = typeof V27 !== 'undefined' && !!V27.animation;
+        if (out.interrupts) { switchWeapon('rifle'); out.sameSlot = game.reloading; }
         switchWeapon('pistol');
         out.cancel = { refused: game.activeWeapon === 'rifle', reloading: game.reloading };
         cancelReload();
         __vm(T, T + 2400); T += 2416;
+        if (out.interrupts) { switchWeapon('rifle'); settle(); }
         out.cancel.dropped = V23.vm.state.stats.drops - drops0;
         out.cancel.ammo = wv.ammo;
         out.cancel.mag = wv.magazine.visible && Math.abs(wv.magazine.position.y - wv.magRestY) < 1e-9;
@@ -788,8 +810,10 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     // the sway hold
     for (const k of ['draw', 'inspect']) {
         assert.deepEqual(r.sway.v23[k], [0, 0, k], `v23 ${k}: applyWeaponSway leaves the gun's pitch and roll alone (${JSON.stringify(r.sway.v23[k])})`);
-        assert.ok(Math.abs(r.sway.classic[k][0]) > 0.1 && Math.abs(r.sway.classic[k][1]) > 0.1 && r.sway.classic[k][2] === k, `classic ${k}: the sway turns the gun as in V2.2 (${JSON.stringify(r.sway.classic[k])})`);
+        if (r.offsets) assert.deepEqual(r.sway.classic[k], [0, 0, k], `classic ${k}: no second sway on top of V2.7's (${JSON.stringify(r.sway.classic[k])})`);
+        else assert.ok(Math.abs(r.sway.classic[k][0]) > 0.1 && Math.abs(r.sway.classic[k][1]) > 0.1 && r.sway.classic[k][2] === k, `classic ${k}: the sway turns the gun as in V2.2 (${JSON.stringify(r.sway.classic[k])})`);
     }
+    if (r.offsets) for (const mode of ['classic', 'v23']) assert.ok(Math.abs(r.offsets[mode][0]) > 0.02 && Math.abs(r.offsets[mode][1]) > 0.02, `${mode}: the mouse still sways the gun (${JSON.stringify(r.offsets[mode])})`);
     // the slide lock: [ammo after the shot, reloading, locked, locked after a refill]
     for (const gun of ['classic', 'frenzy', 'ghost', 'bandit']) assert.deepEqual(r.lock['v23.' + gun], [0, false, true, false], `${gun}: the slide locked back after the last shot, released by a refill`);
     assert.deepEqual(r.lock['v23.sheriff'], [0, false, false, false], 'the Sheriff has no slide lock');
@@ -811,7 +835,8 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     assert.equal(new Set(drawPaths).size, 7, 'draws are class-shaped');
     for (const [cls, d] of Object.entries(r.draw.byClass)) assert.ok(d.rest < 1e-6, `${cls} draw: back at rest`);
     // cancel and switch
-    assert.deepEqual(r.cancel, { refused: true, reloading: true, dropped: 0, ammo: 0, mag: true, off: null, hand: false }, 'a cancelled reload never refills, drops nothing and puts the parts back');
+    if (r.interrupts) assert.equal(r.sameSlot, true, 'the same weapon key keeps reloading');
+    assert.deepEqual(r.cancel, { refused: !r.interrupts, reloading: !r.interrupts, dropped: 0, ammo: 0, mag: true, off: null, hand: false }, 'a cancelled reload never refills, drops nothing and puts the parts back');
     assert.deepEqual(r.cancelPast, { alive: 1, drawn: 1, magHidden: true, after: { alive: 0, cleared: 1, ammo: 0, reloading: false, mag: true, drawn: [0, false] } },
         'a reload cancelled past its drop: the floor pool cleared, the magazine back in the gun, no refill');
     assert.deepEqual(r.runOut, { alive: 1, clip: null }, 'a reload that runs out leaves its magazine on the floor');
@@ -980,13 +1005,15 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 w.ammo = 0; game.reloading = false; reload();
                 const c = vmAnim.clip; c.start = T;
                 __vm(T, T + 0.32 * c.dur); T += 0.32 * c.dur + 16;
+                const dropped = VS.alive;   // (read before the switch: from V2.7.1 the switch itself cancels and clears the floor)
                 switchWeapon(slot === 'rifle' ? 'pistol' : 'rifle');
-                o.cancel = { refused: game.activeWeapon === slot && game.reloading, alive: VS.alive };
+                o.cancel = { refused: game.activeWeapon === slot && game.reloading, alive: dropped };
                 cancelReload();
                 o.cancel.after = { reloading: game.reloading, ammo: w.ammo, alive: VS.alive, rest: atRest(w), off: tag(VS.offModel), parts: moved() };
                 __vm(T, T + 32); T += 48;
                 Object.assign(o.cancel.after, { drawn: drawn(), hand: castFX.group.visible });
                 settle();
+                if (game.activeWeapon !== slot) { switchWeapon(slot); settle(); }   // (V2.7.1: that switch took; take the gun back)
                 // V2.3 (M2): where the spent shells leave the gun (the floor pool is empty here: the cancel cleared it): the
                 // Outlaw's from its breech, where its barrels drop open, the Sheriff's from the action's side. The step that
                 // spawns them runs with dt 0 (magFX has not moved them yet); each shell record's spawn point is taken back
@@ -1238,9 +1265,9 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
                 assert.ok(m.high.max > 4 && m.high.max <= 8, `${gun}: High holds up to 8 (${m.high.max})`);
                 assert.ok(m.high.backToMedium <= 4, `${gun}: back on Medium, at most 4 (${m.high.backToMedium})`);
             }
-            assert.deepEqual(o.cancel, { refused: true, alive: NO_DROP.includes(gun) ? 0 : o.cancel.alive,
+            assert.deepEqual(o.cancel, { refused: !r.interrupts, alive: NO_DROP.includes(gun) ? 0 : o.cancel.alive,
                 after: { reloading: false, ammo: 0, alive: 0, rest: true, off: null, parts: 0, drawn: 0, hand: false } },
-            `${gun}: a reload cancelled past its drop: switching was refused, no refill, the floor cleared, everything at rest`);
+            `${gun}: a reload cancelled past its drop: switching refused (V2.7.1: taken, and it cancels), no refill, the floor cleared, everything at rest`);
             if (!NO_DROP.includes(gun)) assert.ok(o.cancel.alive >= 1, `${gun}: it had dropped (${o.cancel.alive})`);
             assert.deepEqual(o.ads, [0, 0, 0, 0, 0], `${gun}: at full ADS exactly at its slot's ADS position (${o.ads})`);
         }
