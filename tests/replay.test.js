@@ -77,11 +77,18 @@ test('kill cam: replays the death from the killer, leaves the live world untouch
 
 test('Match: round MVP card, the round highlight replay holds the next round until it ends, round strip and best play on the result screen', { timeout: 400000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'low' });
+    // V2.5 and later: your AI teammates fight too. The kills, the card and the highlight under test are yours, so they see
+    // nothing (a new round gives them their eyes back: again at each one).
+    const blindAllies = () => evaluate(() => {
+        const squads = typeof V25 !== 'undefined' && V25.ai && V25.ai._actors();
+        for (const a of squads || []) if (a.team === 'blue' && a.kind === 'ally') a.blindUntil = performance.now() + 600000;
+    });
     await evaluate(() => {
         tacticalDirector.setGameMode('match');
         window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30);
         matchMode.phaseEndsAt = performance.now();
     });
+    await blindAllies();
     await frames(3);
     assert.equal(await evaluate(() => matchMode.phase), 'live');
     await page.waitForTimeout(2500);
@@ -117,14 +124,15 @@ test('Match: round MVP card, the round highlight replay holds the next round unt
     assert.equal(await evaluate(() => matchMode.round), 2);
 
     // Result screen: round strip, K/D, MVPs and the best play
+    await blindAllies();
     const res = await evaluate(() => {
-        matchMode.us = 6;
+        matchMode.us = matchMode.cfg.winTarget - 1;   // the next round won is the match (first to 7 in V2.4, 13 in V2.6)
         matchMode.phaseEndsAt = performance.now();
         return true;
     });
     assert.ok(res);
     await frames(3);
-    await evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Vandal', 'torso'); replayDirector.stop(); matchMode.phaseEndsAt = performance.now(); });
+    const enemies = await evaluate(() => { const up = enemyObjects.filter((e) => e.isActive && !e.hit); for (const e of up) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Vandal', 'torso'); replayDirector.stop(); matchMode.phaseEndsAt = performance.now(); return up.length; });
     await page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 20000 });
     const scr = await evaluate(() => {
         const el = document.getElementById('match-result');
@@ -134,7 +142,7 @@ test('Match: round MVP card, the round highlight replay holds the next round unt
     assert.ok(scr.mvps >= 1);
     assert.match(scr.text, /K\/D/);
     assert.match(scr.text, /ROUND MVPS/);
-    assert.match(scr.text, /Best play: .*KILL/);
+    assert.match(scr.text, enemies >= 5 ? /Best play: ACE/ : /Best play: .*KILL/, `all ${enemies} of them were yours`);   // the squads are five a side
     await evaluate(() => clearInterval(__god));
     const [programs, watermark] = await programState(page);
     assert.equal(programs, watermark);

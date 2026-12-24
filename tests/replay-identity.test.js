@@ -654,6 +654,9 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     const reset = await evaluate(() => {
         const r0 = V23.replay._stats.ringResets;
         window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30);
+        // Squad AI off (V2.5 and later turn it on): round 2 below is lost the moment you die, to the bot that shot you; with
+        // the squads your team would play on (match.test.js covers that round and the card it ends with)
+        game.userSettings.aiSquad = 'off';
         tacticalDirector.setGameMode('match');
         // V2.3 (EP-B): the layout reads (getBoundingClientRect, getClientRects, getComputedStyle, elementFromPoint) made
         // between a round's end (or the match's finish) and the end of the task or animation frame it ran in: the pose is
@@ -778,7 +781,7 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.deepEqual([c4.mvp.who, c4.cls, c4.cell, await evaluate(() => __poses.length)], ['you', false, false, 1], 'identity off: no pose');
     await evaluate(() => document.querySelector('#setting-agent-identity-pills [data-agentidentity="on"]').click());
     // round 5 ends the match: the match MVP (most round MVPs) beside #match-result
-    await evaluate(() => { matchMode.us = 6; });
+    await evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; });   // first to 7 in V2.4, 13 in V2.6
     await toLive(5);
     await page.setViewportSize({ width: 1280, height: 720 });
     await frames(3);

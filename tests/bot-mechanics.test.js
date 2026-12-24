@@ -12,6 +12,8 @@ after(closeBrowser);
 // Each scenario runs in one evaluate: the bots' own update and the map mechanics at 60 Hz of simulated
 // time, with the clocks and random numbers fixed for the run (so it plays the same every time), and the
 // game's frames held off for its length.
+// The setting is about the bots that updateEnemies drives, so the Match rounds here run with Squad AI off (V2.5 and
+// later turn it on). The squads use the maps' devices by their own rule whatever the setting: the last test.
 const HELPERS = () => {
     // (t0: where the clock starts, the same in two builds compared against each other; it never runs
     // backwards from one run to the next)
@@ -35,7 +37,14 @@ const HELPERS = () => {
         let el = 0, seed = 20221;
         performance.now = () => T0 + el;
         Date.now = () => 1.7e12 + T0 + el;
-        Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+        // (Three.js draws a uuid for every object it makes, so how many a build happens to allocate moved every later
+        // number: V2.7.3 makes 20 fewer on a map change than V2.7.2 and its bots "moved differently". Those draws are not
+        // the game's and come from the real source)
+        const next = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+        Math.random = () => {
+            const at = new Error().stack.split('\n');   // [2]: who drew, [3]: who called that
+            return /three(\.min)?\.js/.test(at[2] || '') && /^\s*at new /.test(at[3] || '') ? realRandom() : next();
+        };
         const sim = (secs, done, every, match) => {
             for (let k = 0; k < secs * 60; k++) {
                 game.health = 100; game.shield = 50; game.isDead = false;
@@ -70,9 +79,10 @@ const HELPERS = () => {
     window.__match = (map, bots, key) => {
         tacticalEnhancements.toggleWingmanAI(false);
         if (game.mapPreset !== map) rebuildMapPreset(map);
+        game.userSettings.aiSquad = 'off';
         tacticalDirector.setGameMode('match');
         game.botAbilityAI = false;
-        matchMode.round = bots === 'attack' ? 6 : 0;
+        matchMode.round = bots === 'attack' ? matchMode.cfg.halfRounds : 0;   // the bots attack in the second half
         matchMode.startRound(performance.now());
         if (key) matchMode.plantSiteKey = key;
         matchMode.phase = 'live';
@@ -514,4 +524,124 @@ test('OFF: bots move exactly as in V2.1 (same seeded rounds of Wave and Match on
     }
     assert.deepEqual(out.v21.errors, []);
     assert.deepEqual(out.v22.errors, []);
+});
+
+test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens a shut Lotus door and goes through, shoots the Lotus wall open and goes through, and climbs the Icebox and Split ropes', { timeout: 600000 }, async () => {
+    const { errors, evaluate } = await boot({ file: 'game/valorant-fps.html', quality: 'low' });
+    await evaluate(HELPERS);
+    await evaluate(() => {
+        const S = { bot: null, goal: null };
+        window.__squadTest = S;
+        // The bot under test walks to the goal the test gives it; every other bot sees nothing, so nothing interrupts it
+        V30.on('v25.planGoal', ({ a }) => {
+            if (a !== S.bot || !S.goal) return false;
+            V25.ai.v30.setGoal(a, S.goal.x, S.goal.z, 'run', 'test');
+            return true;
+        });
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            for (const a of V25.ai._actors()) if (a.kind !== 'player' && a !== S.bot) a.blindUntil = performance.now() + 1000;
+        });
+        // A round with the opposing squad attacking, live; one of its bots put at start with the goal
+        window.__squadBot = (map, start, goal) => {
+            game.userSettings.aiSquad = 'on';
+            V25.ai.dev.setSeed(5);
+            tacticalDirector.setGameMode('wave');
+            if (game.mapPreset !== map) rebuildMapPreset(map);
+            tacticalDirector.setGameMode('match');
+            matchMode.round = matchMode.cfg.halfRounds;
+            matchMode.startRound(performance.now());
+            matchMode.phaseEndsAt = performance.now();
+            V25.ai.dev.fast(50);
+            const L = mapLayout();
+            __put(L.spawns.defend.x, L.spawns.defend.z);
+            const carrier = V25.ai.v30.state().spike.carrier;   // (its plant orders come before any goal given here)
+            S.bot = V25.ai._actors().find((a) => a.team === 'red' && a !== carrier);
+            S.goal = goal;
+            V25.ai.dev.place(S.bot.id, start[0], start[1]);
+            S.bot.goal = null; S.bot.mechCoolAt = 0; S.bot.tpReadyAt = 0; S.bot.blindUntil = 0;
+            // Nobody to fight on the way: its opponents are put down (you, far off at your spawn, stay up, so the round
+            // goes on). Blinded ones still shot back often enough to stop or kill it
+            for (let n = 0; n < 3; n++) for (const a of V25.ai._actors()) if (a.team === 'blue' && a.kind !== 'player' && a.alive) V25.ai.dev.hit(S.bot.id, a.id, 1e6);
+            return S.bot;
+        };
+        // Up to secs of the round in 100 ms slices, until done(position)
+        window.__squadRun = (secs, done) => {
+            for (let i = 0; i < secs * 10 && matchMode.phase === 'live'; i++) {
+                V25.ai.dev.fast(100);
+                tacticalEnhancements.updateMapMechanics(0.1, performance.now());   // (a door turns with the frames, held off here)
+                const p = V25.ai.v30.posOf(S.bot);
+                if (done(p, i / 10)) return i / 10;
+            }
+            return -1;
+        };
+    });
+
+    for (const pad of [0, 1]) {
+        const r = await evaluate((pad) => {
+            tacticalDirector.setGameMode('wave');
+            rebuildMapPreset('bind');
+            const tp = mapLayout().teleporters[pad];
+            const start = pad === 0 ? [-24.5, -42] : [-22.5, 42];
+            __squadBot('bind', start, { x: tp.from.x, z: tp.from.z });
+            const secs = __squadRun(20, (p) => Math.hypot(p.x - tp.to.x, p.z - tp.to.z) < 1.5);
+            return { secs, to: [tp.to.x, tp.to.z] };
+        }, pad);
+        assert.ok(r.secs >= 0, `Bind pad ${pad}: out at its exit ${r.to}`);
+    }
+
+    for (const di of [0, 1]) {
+        const r = await evaluate((di) => {
+            tacticalDirector.setGameMode('wave');
+            rebuildMapPreset('lotus');
+            tacticalDirector.setGameMode('match');
+            const te = tacticalEnhancements, d = te.lotusDoors[di];
+            const alongZ = d.cfg.axis === 'z';
+            const at = (u) => (alongZ ? [d.x, d.z + u] : [d.x + u, d.z]);
+            const bot = __squadBot('lotus', at(-3), { x: at(5)[0], z: at(5)[1] });
+            const shut = __shut(d);
+            const L = mapLayout();
+            __put(L.spawns.defend.x, L.spawns.defend.z);
+            let openedAt = null;
+            const secs = __squadRun(30, (p, t) => {
+                if (openedAt === null && d.isOpen && !d.turning) openedAt = t;
+                return (alongZ ? p.z - d.z : p.x - d.x) > 1.5;
+            });
+            return { shut, secs, openedAt, open: d.isOpen, task: bot.task };
+        }, di);
+        assert.equal(r.shut, true, `Lotus door ${di}: shut first`);
+        assert.ok(r.openedAt !== null && r.open, `Lotus door ${di}: the squad bot turns it (${JSON.stringify(r)})`);
+        assert.ok(r.secs >= r.openedAt, `Lotus door ${di}: through it once open (${JSON.stringify(r)})`);
+    }
+
+    // A squad bot's route goes round a standing wall (the walk grid has it solid) and it shoots only while next to it:
+    // so it is held by the wall until it is open, then sent to the far side
+    const w = await evaluate(() => {
+        const bot = __squadBot('lotus', [20, -31], { x: 20, z: -27.5 });
+        const wall = tacticalEnhancements.breakWall, whole = !wall.broken;
+        const open = __squadRun(15, () => wall.broken);
+        __squadTest.goal = { x: 20, z: -20 };
+        bot.goal = null;
+        const through = __squadRun(6, (p) => p.z > -24 && p.x > 17.5 && p.x < 22.5);
+        return { whole, open, through, task: bot.task };
+    });
+    assert.ok(w.whole, 'the wall stands at first');
+    assert.ok(w.open >= 0, `the squad bot shoots the wall open (${JSON.stringify(w)})`);
+    assert.ok(w.through >= 0, `and goes through the gap (${JSON.stringify(w)})`);
+
+    for (const map of ['icebox', 'split']) {
+        const n = await evaluate((map) => { tacticalDirector.setGameMode('wave'); rebuildMapPreset(map); return mapLayout().ropes.length; }, map);
+        for (let i = 0; i < n; i++) {
+            const r = await evaluate(([map, i]) => {
+                const rope = mapLayout().ropes[i], foot = botMechanics._foot(mapLayout(), i);
+                __squadBot(map, [foot.x, foot.z], { x: rope.exit.x, z: rope.exit.z });
+                let top = 0;
+                const secs = __squadRun(20, (p) => { top = Math.max(top, p.y); return p.y >= rope.topY - 0.3 && Math.hypot(p.x - rope.exit.x, p.z - rope.exit.z) < 1.5; });
+                return { name: rope.name, secs, top, deck: rope.topY };
+            }, [map, i]);
+            assert.ok(r.secs >= 0, `${map} ${r.name}: the squad bot climbs to its deck (${JSON.stringify(r)})`);
+        }
+    }
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    assert.deepEqual(errors, []);
 });

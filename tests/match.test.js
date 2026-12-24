@@ -5,6 +5,26 @@ const { boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
 
+// The three round tests first written for V2.4 keep a lone player against the V2.4 bots: Squad AI off (V2.5 and later
+// turn it on by default; V2.4 has no such setting). The 'with Squad AI' tests below check the same rules with the squads,
+// on the active build.
+const ACTIVE = 'game/valorant-fps.html';
+const squadOff = (evaluate) => evaluate(() => { game.userSettings.aiSquad = 'off'; });
+// The match format: V2.4 plays first to 7 with 6-round halves, V2.6 and later first to 13 with 12-round halves
+const format = async (evaluate) => {
+    const f = await evaluate(() => ({ half: matchMode.cfg.halfRounds, win: matchMode.cfg.winTarget, v26: typeof V26 !== 'undefined' && !!V26.competitive }));
+    assert.deepEqual([f.half, f.win], f.v26 ? [12, 13] : [6, 7], 'the default match format');
+    return f;
+};
+// Squad AI: the bots of a team (both when none is named) see nothing, so they shoot nobody
+const blindSquad = (evaluate, team) => evaluate((team) => {
+    for (const a of V25.ai._actors()) if (a.kind !== 'player' && (!team || a.team === team)) a.blindUntil = performance.now() + 600000;
+}, team || null);
+const killAllies = (evaluate) => evaluate(() => {
+    const actors = V25.ai._actors(), src = actors.find((a) => a.team === 'red');
+    for (const a of actors) if (a.team === 'blue' && a.kind === 'ally') V25.ai.dev.hit(src.id, a.id, 9999, false);
+});
+
 // Skipping a phase also skips any round-highlight replay (the post-round pause waits for it)
 const skipPhase = (evaluate) => evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
 const killAll = (evaluate) => evaluate(() => {
@@ -13,6 +33,7 @@ const killAll = (evaluate) => evaluate(() => {
 
 test('Match: buy phase locks the player; rounds, economy, death with no respawn, death recap', { timeout: 300000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'low' });
+    await squadOff(evaluate);
     await evaluate(() => document.getElementById('mode-match-btn').click());
     const start = await evaluate(() => ({
         mode: game.gameMode, phase: matchMode.phase, round: matchMode.round, side: matchMode.side,
@@ -72,6 +93,7 @@ test('Match: buy phase locks the player; rounds, economy, death with no respawn,
 
 test('Match: attack plant and detonation; halftime swap; bots plant and the player defuses; victory screen', { timeout: 400000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'low' });
+    await squadOff(evaluate);
     await evaluate(() => {
         tacticalDirector.setGameMode('match');
         window.__god = setInterval(() => { if (game.health > 0) { game.health = 100; game.shield = 50; } }, 30);
@@ -92,11 +114,12 @@ test('Match: attack plant and detonation; halftime swap; bots plant and the play
     assert.deepEqual(await evaluate(() => [matchMode.us, matchMode.them, matchMode.stats.plants]), [1, 0, 1]);
 
     // Jump to the end of the first half
-    await evaluate(() => { matchMode.round = 6; matchMode.us = 5; matchMode.them = 1; game.creds = 7000; });
+    const cfg = await format(evaluate);
+    await evaluate(({ half, win }) => { matchMode.round = half; matchMode.us = win - 2; matchMode.them = 1; game.creds = 7000; }, cfg);
     await skipPhase(evaluate);
     await frames(3);
     const half = await evaluate(() => ({ round: matchMode.round, side: matchMode.side, creds: game.creds, x: Math.round(characterController.position.x) }));
-    assert.deepEqual(half, { round: 7, side: 'defend', creds: 800, x: 42 }, 'sides swap and money resets at half');
+    assert.deepEqual(half, { round: cfg.half + 1, side: 'defend', creds: 800, x: 42 }, 'sides swap and money resets at half');
 
     // Bots carry the spike to the target site and plant it
     await skipPhase(evaluate);
@@ -114,7 +137,7 @@ test('Match: attack plant and detonation; halftime swap; bots plant and the play
     assert.equal(plant.state, 'planted');
     assert.equal(plant.at, plant.key);
 
-    // The player defuses it: round won, which is the 7th
+    // The player defuses it: round won, one short of the match
     await evaluate(() => {
         for (const e of enemyObjects) if (e.isActive && !e.hit) e.blindedUntil = performance.now() + 60000;
         const p = tacticalDirector.activeSpikeSitePos;
@@ -122,9 +145,8 @@ test('Match: attack plant and detonation; halftime swap; bots plant and the play
     });
     await page.waitForFunction(() => matchMode.phase === 'post', null, { timeout: 60000 });
     await evaluate(() => { clearInterval(__hold); game.keys.f = false; });
-    assert.deepEqual(await evaluate(() => [matchMode.us, matchMode.stats.defuses]), [6, 1]);
+    assert.deepEqual(await evaluate(() => [matchMode.us, matchMode.stats.defuses]), [cfg.win - 1, 1]);
 
-    await evaluate(() => { matchMode.us = 6; });
     await skipPhase(evaluate);
     await frames(3);
     await skipPhase(evaluate);
@@ -138,8 +160,8 @@ test('Match: attack plant and detonation; halftime swap; bots plant and the play
         return { phase: matchMode.phase, us: matchMode.us, visible: el && el.classList.contains('visible'), text: el ? el.textContent : '' };
     });
     assert.equal(end.phase, 'over');
-    assert.equal(end.us, 7);
-    assert.ok(end.visible && /VICTORY/.test(end.text) && /7 : /.test(end.text), 'victory screen with the score');
+    assert.equal(end.us, cfg.win);
+    assert.ok(end.visible && /VICTORY/.test(end.text) && end.text.includes(`${cfg.win} : `), 'victory screen with the score');
 
     // Back to Wave mode from the result screen
     await evaluate(() => document.getElementById('match-exit-btn').click());
@@ -173,10 +195,11 @@ test('death recap in Wave mode: shown on death, gone after the respawn', { timeo
 
 test('defence round: the bots route round the map to the site and plant on their own', { timeout: 560000 }, async () => {
     const { page, errors, evaluate } = await boot({ quality: 'low' });
+    await squadOff(evaluate);
     const route = await evaluate(() => {
         tacticalDirector.setGameMode('match');
         window.__god = setInterval(() => { game.health = 100; }, 30);
-        matchMode.round = 6;
+        matchMode.round = matchMode.cfg.halfRounds;
         matchMode.startRound(performance.now());
         matchMode.phaseEndsAt = performance.now();
         // The round clock is wall time (performance.now) while the bots walk in game time. The plant comes about 22 s of
@@ -197,5 +220,91 @@ test('defence round: the bots route round the map to the site and plant on their
     await page.waitForFunction(() => tacticalDirector.spikeState === 'planted', null, { timeout: 420000, polling: 250 });
     assert.equal(await evaluate(() => tacticalDirector.activeSpikeSiteKey === matchMode.plantSiteKey), true);
     await evaluate(() => { clearInterval(__god); clearInterval(__clock); });
+    assert.deepEqual(errors, []);
+});
+
+test('Match with Squad AI: your death leaves the round to your team, with no respawn; it is lost when the team is gone', { timeout: 400000 }, async () => {
+    const { page, errors, frames, evaluate } = await boot({ file: ACTIVE, quality: 'low' });
+    await evaluate(() => tacticalDirector.setGameMode('match'));
+    await skipPhase(evaluate);
+    await frames(3);
+    await blindSquad(evaluate);
+    const death = await evaluate(() => {
+        const e = enemyObjects.find((x) => x.isActive && !x.hit);
+        game.shield = 0;
+        for (let i = 0; i < 6; i++) takeDamage(25, e.mesh.position, { enemy: e });
+        const el = document.getElementById('death-recap');
+        return {
+            phase: matchMode.phase, them: matchMode.them, dead: matchMode.playerDead, health: game.health,
+            allies: V25.ai._actors().filter((a) => a.team === 'blue' && a.kind === 'ally' && a.alive).length,
+            visible: el.classList.contains('visible'), text: el.textContent, name: ENEMY_ARCHETYPES[e.archetype].shortName
+        };
+    });
+    assert.deepEqual([death.phase, death.them, death.dead, death.health, death.allies], ['live', 0, true, 0, 4], 'your team plays on');
+    assert.ok(death.visible && death.text.includes(death.name), 'recap names the killer');
+    assert.match(death.text, /took 100/, 'recap shows the damage taken');
+    await page.waitForTimeout(3600);
+    assert.deepEqual(await evaluate(() => [game.health, matchMode.phase]), [0, 'live'], 'no respawn mid-round in a match');
+
+    await killAllies(evaluate);
+    await page.waitForFunction(() => matchMode.phase === 'post', null, { timeout: 60000 });
+    assert.deepEqual(await evaluate(() => [matchMode.us, matchMode.them, matchMode.roundLog[0].reason]), [0, 1, 'YOUR TEAM WAS ELIMINATED']);
+    const card = await evaluate(() => document.getElementById('round-mvp').textContent);
+    assert.ok(card.includes(death.name) && /took you down/.test(card), `the round card still names your killer: ${card}`);
+    await skipPhase(evaluate);
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [game.health, matchMode.playerDead, document.getElementById('death-recap').classList.contains('visible')]), [100, false, false]);
+    assert.deepEqual(errors, []);
+});
+
+test('Match with Squad AI: sides swap at half; the squad plants on its own, you defuse, and the last round wins the match', { timeout: 560000 }, async () => {
+    const { errors, frames, evaluate } = await boot({ file: ACTIVE, quality: 'low' });
+    await evaluate(() => {
+        tacticalDirector.setGameMode('match');
+        V30.on('simStep', () => { if (game.health > 0) { game.health = 100; game.shield = 50; } });
+    });
+    const cfg = await format(evaluate);
+    await evaluate(({ half, win }) => { matchMode.round = half; matchMode.us = win - 2; matchMode.them = 1; game.creds = 7000; matchMode.startRound(performance.now()); matchMode.phaseEndsAt = performance.now(); }, cfg);
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [matchMode.phase, matchMode.round, matchMode.side, game.creds]), ['live', cfg.half + 1, 'defend', 800], 'sides swap and money resets at half');
+
+    // The attacking squad walks to the site it chose and plants: your teammates see nothing, so the round is theirs to take
+    await blindSquad(evaluate, 'blue');
+    const plant = await evaluate(() => {
+        const goal = matchMode.botGoal(), site = tacticalDirector.spikeSites[matchMode.plantSiteKey].pos;
+        for (let i = 0; i < 100 && tacticalDirector.spikeState !== 'planted' && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+        return { goalIsSite: goal === site, state: tacticalDirector.spikeState, at: tacticalDirector.activeSpikeSiteKey, key: matchMode.plantSiteKey };
+    });
+    assert.ok(plant.goalIsSite, 'attacking bots head for the target site');
+    assert.equal(plant.state, 'planted');
+    assert.equal(plant.at, plant.key);
+
+    // You defuse it alone (both squads out of the way): round won
+    await blindSquad(evaluate);
+    await killAllies(evaluate);
+    await evaluate(() => {
+        const p = tacticalDirector.activeSpikeSitePos;
+        characterController.position.set(p.x, characterController.standHeight, p.z);
+        characterController.prevSimPosition.copy(characterController.position);
+        game.keys.f = true;
+        for (let i = 0; i < 20 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+        game.keys.f = false;
+    });
+    assert.deepEqual(await evaluate(() => [matchMode.phase, matchMode.us, matchMode.stats.defuses]), ['post', cfg.win - 1, 1]);
+
+    await skipPhase(evaluate);
+    await frames(3);
+    await skipPhase(evaluate);
+    await frames(3);
+    await killAll(evaluate);
+    await frames(3);
+    await skipPhase(evaluate);
+    await frames(3);
+    const end = await evaluate(() => {
+        const el = document.getElementById('match-result');
+        return { phase: matchMode.phase, us: matchMode.us, visible: el && el.classList.contains('visible'), text: el ? el.textContent : '' };
+    });
+    assert.deepEqual([end.phase, end.us], ['over', cfg.win]);
+    assert.ok(end.visible && /VICTORY/.test(end.text) && end.text.includes(`${cfg.win} : `), 'victory screen with the score');
     assert.deepEqual(errors, []);
 });
