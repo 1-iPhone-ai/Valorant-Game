@@ -22437,6 +22437,8 @@
         let _cKeyCrouchedByHold = false;
 
         // Key event handlers (with Click-to-Bind Keybind Remapper support)
+        // A text box that has the keyboard (not a slider, tick box or button, where letters are still commands)
+        const typingInto = (el) => !!(el && el.matches && el.matches('textarea, input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=color])'));
         document.addEventListener('keydown', (event) => {
             if (game.settingsOpen && typeof settingsManager !== 'undefined' && settingsManager.listeningForKeybind) {
                 event.preventDefault();
@@ -22459,6 +22461,7 @@
                 photoMode.onKey(event, true);
                 return;
             }
+            if (event.code !== 'Escape' && typingInto(event.target)) return;   // a letter typed in a box is text, not a command
             if (V25.ai && V25.ai.onKey(event)) { event.preventDefault(); return; }   // V2.5: squad orders [L] (or the next teammate while you are down)
             if (event.code === 'KeyJ' && !event.repeat && photoMode.canEnter()) {
                 photoMode.enter();
@@ -76276,7 +76279,8 @@
                     }
                 } else {
                     document.body.style.cursor = 'none';
-                    if (!deviceInfo.touchEnabled && !game.buyMenuOpen && !game.agentPickerOpen && !document.pointerLockElement) {
+                    // (a controller plays without pointer lock, and asking for it from a pad press is refused anyway)
+                    if (!deviceInfo.touchEnabled && !gamepadController.active && !game.buyMenuOpen && !game.agentPickerOpen && !document.pointerLockElement) {
                         try { (() => { try { const _pl = document.body.requestPointerLock(); if (_pl && _pl.catch) _pl.catch(() => {}); } catch (_e) {} })(); } catch (err) {}
                     }
                 }
@@ -79547,6 +79551,7 @@
                         this.toggleCareerModal(false);
                         return;
                     }
+                    if (typingInto(e.target)) return;
                     if (k === 'k') {
                         e.preventDefault();
                         if (this.careerModalOpen && this.activeCareerTab === 'overview') {
@@ -91048,6 +91053,11 @@
                 else if (UI.hubTab === 'tournaments') bodyHtml = renderHubTournaments(c, e);
                 else bodyHtml = renderHubSave(c, e);
 
+                // A choice from a list draws the Hub again: the keyboard and the controller stay on that list
+                const onControl = (el) => !!(el && el.id && UI.els.hub.contains(el));
+                const padOn = typeof gamepadController !== 'undefined' && onControl(gamepadController.navFocus) ? gamepadController.navFocus.id : null;
+                const keysOn = onControl(document.activeElement) ? document.activeElement.id : null;
+
                 UI.els.hub.innerHTML = `<div class="v26-box">
                     <div class="v26-hdr">
                         <h2><span>VALORANT V2.7</span> // COMPETITIVE ECOSYSTEM HUB <span class="v26-badge ai">SIMULATED LOCAL ECOSYSTEM</span></h2>
@@ -91063,6 +91073,10 @@
                 UI.els.hub.querySelector('#v26-hub-close').onclick = closeHub;
                 UI.els.hub.querySelectorAll('[data-htab]').forEach((b) => { b.onclick = () => { UI.hubTab = b.dataset.htab; renderHub(); }; });
                 wireHubBodyHandlers();
+                const again = (id) => (id ? document.getElementById(id) : null);
+                const box = again(keysOn);
+                if (box) { box.focus({ preventScroll: true }); if (box.type === 'text') box.setSelectionRange(box.value.length, box.value.length); }
+                if (again(padOn)) { gamepadController.clearNavFocus(); gamepadController.setNavFocus(again(padOn)); }
             }
 
             function renderHubOverview(c, e, H) {
@@ -106639,6 +106653,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return at && at.classList.contains('visible') && !at.classList.contains('running') ? at : null;
             }
             V30.on('overlayRoot', (v) => (v ? undefined : topScreen() || undefined));
+            // A match result takes no A for its first 700 ms (the other result cards give the focus that late): a jump
+            // still being pressed as the match ends cannot go on to PLAY AGAIN
+            let resultShown = null, resultAt = 0;
+            const seeResult = () => {
+                const el = [matchMode.overlay, dmMode.overlay].find((x) => x && x.classList.contains('visible')) || null;
+                if (el !== resultShown) { resultShown = el; resultAt = performance.now(); }
+                return el;
+            };
+            V30.on('frame', seeResult);
+            V30.on('pad.navigate', ({ pressed }) => !mainMenu.open && !game.settingsOpen && !!seeResult() && pressed(GP.A) && performance.now() - resultAt < 700);
             // Menu / Options still opens the pause menu from these screens (the career result has its own handler)
             V30.on('pad.navigate', ({ pressed }) => {
                 if (!pressed(GP.MENU) || mainMenu.open || game.settingsOpen || game.agentPickerOpen || game.buyMenuOpen || tacticalEnhancements.careerModalOpen) return false;

@@ -877,3 +877,75 @@ test('The pad settings page follows a factory reset; the right stick scrolls a h
     assert.ok(moved.by > 0 && moved.by <= 20, `scrolled once, not twice: ${moved.by}`);
     assert.deepEqual(errors, []);
 });
+
+test('A result waits before it takes A; the Hub keeps the focus on its list; typed letters stay text; settings closed by pad ask for no pointer lock', { timeout: 900000 }, async () => {
+    const t = await open(DUALSENSE);
+    const { page, evaluate, frames, tap, go, errors } = t;
+    await tap(BTN.L3);   // the pad is the device in use
+
+    // Settings closed with the pad: no pointer lock is asked for (there is no click to grant it)
+    await evaluate(() => {
+        window.__locks = 0;
+        for (const el of [document.body, renderer.domElement]) el.requestPointerLock = () => { window.__locks++; return Promise.resolve(); };
+        settingsManager.toggleSettings(true);
+    });
+    await frames(3);
+    await tap(BTN.B);
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [game.settingsOpen, window.__locks]), [false, 0]);
+
+    // A match result: A pressed as it appears does nothing; a moment later it does what it says
+    await evaluate(() => { window.__v26SkipBanners = true; tacticalDirector.setGameMode('match'); });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy', null, { timeout: 180000 });
+    await goLive(t);
+    await evaluate(() => {
+        const watch = new MutationObserver(() => {
+            const o = document.getElementById('match-result');
+            if (!o || !o.classList.contains('visible')) return;
+            watch.disconnect();   // (this runs before the next frame: nothing has seen the result yet)
+            window.__clicks = 0;
+            const again = document.getElementById('match-again-btn');
+            again.addEventListener('click', (e) => { window.__clicks++; e.stopImmediatePropagation(); }, true);
+            gamepadController.setNavFocus(again);
+            window.__pressA = () => gamepadController.navigate(__pad, [], (b) => b === 0, null, performance.now(), { x: 0, y: 0, mag: 0 });
+            window.__pressA();
+            window.__pressA();
+            window.__early = window.__clicks;
+        });
+        watch.observe(document.getElementById('ui-root'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+        matchMode.us = matchMode.cfg.winTarget - 1;
+        matchMode.endRound(true, 'TEST', performance.now());
+    });
+    await page.waitForFunction(() => window.__early !== undefined, null, { timeout: 180000 });
+    assert.equal(await evaluate(() => window.__early), 0);
+    await page.waitForTimeout(800);
+    assert.equal(await evaluate(() => { gamepadController.setNavFocus(document.getElementById('match-again-btn')); window.__pressA(); return window.__clicks; }), 1);
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    await frames(3);
+
+    // The Competitive Hub draws itself again after a choice from a list: the pad stays on the list
+    await evaluate(() => V26.ui.openHub());
+    await evaluate(() => document.querySelector('#v26-hub [data-htab="leaderboard"]').click());
+    await frames(2);
+    await go('#v26-lb-rank');
+    const before = await evaluate(() => document.getElementById('v26-lb-rank').value);
+    await tap(BTN.RIGHT);
+    await frames(2);
+    assert.notEqual(await evaluate(() => document.getElementById('v26-lb-rank').value), before);
+    assert.deepEqual(await evaluate(() => { const f = gamepadController.navFocus; return f ? [f.id, f.isConnected] : null; }), ['v26-lb-rank', true]);
+    // ...and so does the keyboard
+    await page.focus('#v26-lb-rank');
+    await evaluate(() => { const s = document.getElementById('v26-lb-rank'); s.selectedIndex = 0; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    assert.equal(await evaluate(() => document.activeElement.id), 'v26-lb-rank');
+
+    // Letters typed into its search box are a name, not commands
+    await page.focus('#v26-lb-search');
+    await page.keyboard.type('kbpg');
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [document.getElementById('v26-lb-search').value, tacticalEnhancements.careerModalOpen, game.buyMenuOpen, game.agentPickerOpen, game.settingsOpen]),
+        ['kbpg', false, false, false, false]);
+    await page.keyboard.press('Enter');
+    await frames(2);
+    assert.deepEqual(await evaluate(() => [document.activeElement.id, document.activeElement.selectionStart]), ['v26-lb-search', 4], 'the box keeps the keyboard, at the end of the text');
+    assert.deepEqual(errors, []);
+});
