@@ -22,6 +22,7 @@ The game stays one standalone file, `game/valorant-fps.html`. Ascension adds mar
 | CONTROLLER | Controller 3.0: remapping, deadzones, curves, calibration, input display |
 | TRAINING | Drills, seeds, trends, recommendations |
 | MODES | Extra modes, custom rules, scenario editor, share codes |
+| GUNPLAY | Hit marker and damage flash settings (tuning fixes live in the game code itself) |
 | BROADCAST | Spectator director, replay cuts, commentary |
 | ACCESS | Onboarding, settings search, HUD and crosshair profiles, accessibility |
 | COSMETICS | Achievements, banners, titles, cards, sprays |
