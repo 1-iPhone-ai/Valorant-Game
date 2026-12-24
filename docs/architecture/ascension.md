@@ -225,7 +225,8 @@ Events the services emit: `career.loaded`, `career.changed`, `career.result` (af
 
 ## Accessibility hooks (ACCESS)
 
+- A CSS transition that carries game timing (a flash fading, a progress bar filling) needs the class `v30a-keep`, or reduced motion cuts it to nothing.
 - Settings: `v30Onboarding`, `v30AbilityHints`, `v30Cues`, `v30Palette` (`default`/`safe`), `v30SoundCaptions`, `v30Vol`, `v30Hud`, `v30HudSlots`, `v30XhSlots`, `reducedMotion` (also mirrored into `V27.animation.cfg`). A module that animates should check `userSettings.reducedMotion` or live under `body.v30a-still`.
 - A new movable HUD part needs a row in the block's `HUD` table and a `body.v30a-m-<id>` / `body.v30a-o-<id>` CSS rule.
 - A new synthesised `soundFX` method is levelled as "abilities" unless listed in the block's `CATEGORY` table.
-- The game's own code calls `V30.access.radarBlip`, `radarMarks`, `voiceVolume` and (HQ) `resumeNote`, each only if the block is present.
+- The game's own code calls `V30.access.radarBlip(ctx, x, z, r, blinded)`, `radarMarks`, `voiceVolume` and (HQ) `resumeNote`, each only if the block is present.

@@ -91,3 +91,31 @@ test('Sound captions and levels say only what is played: silent cues, the mortar
     assert.deepEqual(errors, []);
 });
 
+test('Team marks: a blinded radar enemy stays yellow, a free-for-all bot in the ally colour is an enemy, code colours are text', { timeout: 600000 }, async () => {
+    const { errors, frames, evaluate } = await openMatch();
+    assert.deepEqual(await evaluate(() => {
+        V30.access.option('palette', 'safe');
+        const ctx = document.createElement('canvas').getContext('2d');
+        return [true, false].map((blinded) => { ctx.fillStyle = '#ffd166'; V30.access.radarBlip(ctx, 0, 0, 3, blinded); return ctx.fillStyle; });
+    }), ['#ffd166', '#ff9e1b']);
+    // A crosshair code whose colour is a list that merely prints like a colour is refused
+    assert.equal(await evaluate(() => {
+        const b = btoa(JSON.stringify({ c: ['#ffffff'], d: true, o: true, z: 6, l: 10, t: 2, g: 13, b: 'dynamic' })).replace(/=+$/, '');
+        return V30.access.crosshair.import(`V30XH1.${b}.${V30.hash('V30XH1.' + b).toString(16).padStart(8, '0')}`).ok;
+    }), false);
+
+    await evaluate(() => { V30.access.option('cues', 'on'); tacticalDirector.setGameMode('deathmatch'); });
+    await frames(3);
+    const feed = await evaluate(async () => {
+        const live = enemyObjects.filter((e) => e.isActive && !e.hit);
+        live[0].archetype = 'armored';   // the type whose colour is the ally cyan
+        dmMode.scores.delete(live[0]);
+        document.getElementById('kill-feed').textContent = '';
+        dmMode.botKillsBot(live[0], live[1]);
+        await new Promise((r) => setTimeout(r, 100));
+        return Array.from(document.querySelectorAll('#kill-feed span[style]')).map((s) => [s.className, getComputedStyle(s).color]);
+    });
+    assert.deepEqual(feed, [['v30a-enemy', 'rgb(255, 158, 27)'], ['v30a-enemy', 'rgb(255, 158, 27)']]);
+    assert.deepEqual(errors, []);
+});
+
