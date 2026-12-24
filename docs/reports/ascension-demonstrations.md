@@ -15,7 +15,8 @@ node --test --test-concurrency=1 ascension-debrief.test.js    # demonstration 4
 
 Add `--test-name-pattern="Demonstration 1"` to run one. `DEMO_SHOTS=<folder>` saves screenshots as `demo-*.png`.
 Each test prints its measured numbers on lines beginning `# demo N`. The numbers below are from those lines.
-Match seeds come from the clock, so round-by-round details differ between runs.
+Match seeds come from the clock, so round-by-round details differ between runs. Demonstrations 1, 2, 3 and 5 passed
+together in one run of the committed files (26 minutes on this machine).
 
 ## What is true of every demonstration
 
@@ -44,7 +45,9 @@ nobody can be hurt until the spike is down, and the spike is then planted with t
 whether the opponents ever saw an A hit depended on how the fight went: in earlier runs one first fixture was lost
 0-4, and in others too few A hits were remembered for the return fixture's read.
 
-The run reported here: the opponent was HYPERION SQUAD (week 1 on Icebox, week 6 on Bind).
+The run reported here: the opponent was HYPERION SQUAD (week 1 on Icebox, week 6 on Bind). A second passing run
+(KRAKEN FORCE, Lotus both times) gave the same read, the same memory and the same scores, with two of their defenders at A
+in round 1 of the first fixture and three in the return.
 
 | | First fixture (week 1) | Return fixture (week 6) |
 |---|---|---|
@@ -150,8 +153,8 @@ competitive and career records did not change. Its five-round recording took 115
 
 ## 5. Every mode, the old quick play, AI off, spectating, controller reconnect, keyboard fallback
 
-From the start menu with a scripted pad, at 1280×720. Numbers that differed between the two passing runs are given as
-both.
+From the start menu with a scripted pad, at 1280×720. Where a number differed between the three passing runs,
+each value is given.
 
 | Part | What happened |
 |---|---|
@@ -161,11 +164,11 @@ both.
 | Pad plugged back in, trigger still held | nothing fired until the trigger was pressed again |
 | MODES list | 16 entries, one D-pad press each, top to bottom |
 | Team Deathmatch, Elimination, Team Retakes, 1v1 Duel | started from MODES; every bot moved (5 of 5, 5 of 5, 3 of 3, 1 of 1) |
-| Gun Game | started; bots that moved more than a metre in 6 s: 2 of 6 in one run, 5 of 6 in the other |
+| Gun Game | started; bots that moved more than a metre in 6 s: 2 of 6, 5 of 6 and 2 of 5 |
 | 1v1 Duel to the end | VICTORY 5 : 0 card, which says nothing counts toward ranked, career or profile |
 | A custom game (1 v 3 Clutch) and a Training drill (Flick) | started from their screens; the drill ran to its result |
 | Spectating: Broadcast Desk, and Squad AI set to Spectate | both watched; 5 of 5 bots moved (4 of 5 once, with Squad AI on Spectate) |
-| Squad AI off | match played with the plain bots: no squad AI, adaptive AI inactive, you can walk; 5 of 5 and 3 of 5 bots moved |
+| Squad AI off | match played with the plain bots: no squad AI, adaptive AI inactive, you can walk; bots that moved in 5 s: 5, 3 and 1 of 5 |
 | Whole run | no page errors; 40 shader programs before and after, so nothing compiled after warm-up |
 
 Each mode was chosen, started and played with the pad, or with the keyboard where the table says so. The test itself
@@ -173,7 +176,7 @@ did the housekeeping between parts: the Squad AI setting (mouse), leaving the cu
 opening the menu. It also cut the drill's three-second count-in and its remaining time.
 
 In one earlier run, which failed further on, the duel's result card counted 6 kills for five rounds
-won. A probe of five rounds counted one kill a round, and both passing runs showed 5; the cause of the 6 is not known.
+won. A probe of five rounds counted one kill a round, and every passing run showed 5; the cause of the 6 is not known.
 
 The screenshots (`demo-5-*.png`) were looked at. Every mode drew its own HUD. Two things in them are
 not right and were left as they are, because layout belongs to other work: in the added 5v5 and duel modes the team
