@@ -487,3 +487,50 @@ test('Career: the pause menu and the start screen say exactly which round and sc
     assert.deepEqual(resumed, [true, 2, 2, 1, 0]);
     assert.deepEqual(errors, []);
 });
+
+test('Search finds calibration; HUD presets leave your radar and hint choice; overlays leave the browser its keys; Reduce flashes softens the damage flash', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { errors, frames, evaluate } = g;
+
+    assert.ok((await evaluate(() => V30.access.search('calibrate'))).some((h) => h.tab === 'controls'), '"calibrate" finds the controller page');
+
+    // What you turned off stays off under Large and Focus; what a preset hid comes back; Default shows everything
+    const shown = () => evaluate(() => [game.userSettings.showMinimap, game.userSettings.showHints]);
+    const preset = async (name) => { await evaluate((n) => V30.access.hud.preset(n), name); await frames(1); return shown(); };
+    await evaluate(() => V30.access.hud.set('radar', { on: false }));
+    assert.deepEqual(await preset('large'), [false, true]);
+    assert.deepEqual(await preset('focus'), [false, false]);
+    assert.deepEqual(await preset('large'), [false, true], 'the hint a preset hid is back, the radar you hid is not');
+    await evaluate(() => V30.access.hud.set('hints', { on: false }));
+    assert.deepEqual(await preset('large'), [false, false]);
+    assert.deepEqual(await preset('focus'), [false, false]);
+    assert.deepEqual(await preset('default'), [true, true]);
+
+    // Under an overlay, reload and the browser's shortcuts are not swallowed, and the game does not act on them
+    await evaluate(() => { settingsManager.toggleSettings(true); settingsManager.switchTab('access'); });
+    await g.page.click('[data-v30a="hud"]');
+    await frames(2);
+    assert.equal(await evaluate(() => V30.holdSim()), true);
+    const taken = (init) => evaluate((init) => {
+        const e = new KeyboardEvent('keydown', Object.assign({ bubbles: true, cancelable: true }, init));
+        const ai = game.botAbilityAI;
+        document.body.dispatchEvent(e);
+        return [e.defaultPrevented, game.botAbilityAI === ai];
+    }, init);
+    assert.deepEqual(await taken({ code: 'F5', key: 'F5' }), [false, true]);
+    assert.deepEqual(await taken({ code: 'KeyR', key: 'r', ctrlKey: true }), [false, true]);
+    await evaluate(() => { document.querySelector('#v30a-hud [data-k="done"]')?.click(); });
+    await evaluate(() => settingsManager.toggleSettings(false));
+
+    // Reduce flashes turns the full damage flash into the soft one, whichever is switched first
+    const soft = () => evaluate(() => document.body.classList.contains('v30-dmgflash-soft'));
+    assert.equal(await soft(), false);
+    await evaluate(() => { game.userSettings.reduceFlashes = true; settingsManager.applyAccessibility(); });
+    assert.equal(await soft(), true);
+    await evaluate(() => { game.userSettings.reduceFlashes = false; settingsManager.applyAccessibility(); });
+    assert.equal(await soft(), false);
+
+    // The Tendencies switch says when it really applies
+    assert.match(await evaluate(() => document.getElementById('setting-ai-mind-pills').closest('.settings-control-row').textContent), /OFF: the squad AI without them, at once\. ON applies from the next match/);
+    assert.deepEqual(errors, []);
+});
