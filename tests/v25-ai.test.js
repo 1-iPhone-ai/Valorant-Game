@@ -9,6 +9,8 @@ after(closeBrowser);
 
 const FILE = process.env.GAME_FILE ? undefined : 'archive/versions/(V2.5) valorant-fps.html';
 const skipPhase = (evaluate) => evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+// The teammates' models: V2.5's own figures, and from V2.7.1 the articulated rigs
+const FIGURES = () => scene.children.filter((o) => /^(v25-ally-|v271-rig-)/.test(o.name)).length;
 
 test('5v5 set-up: teams, figures, fair health, the buy by the rules, plans, HUD; Squad AI off is the V2.4.1 round', { timeout: 300000 }, async () => {
     const { errors, frames, evaluate } = await boot({ quality: 'low', file: FILE });
@@ -20,7 +22,14 @@ test('5v5 set-up: teams, figures, fair health, the buy by the rules, plans, HUD;
         return {
             info: V25.ai.info(), blue: st.actors.filter((a) => a.team === 'blue').map((a) => a.kind), red: st.actors.filter((a) => a.team === 'red').length,
             redHp: st.actors.filter((a) => a.team === 'red').map((a) => a.hp), bots: st.actors.filter((a) => a.kind !== 'player'),
-            figures: scene.children.filter((o) => /^v25-ally-/.test(o.name)).length, plan: st.plan, hud: document.getElementById('v25-hud').classList.contains('on'),
+            // V2.5.1 and later buy real guns and agent ability charges: what each bot's holdings cost (null on V2.5,
+            // which counts utility instead). The signature charge is free and has no price.
+            spent: V25.ai._actors ? V25.ai._actors().filter((a) => a.kind !== 'player').map((a) => ({
+                name: a.name, credits: a.credits, held: [a.primary && a.primary.id, a.sidearm.id, a.armor, ...['c', 'q', 'e'].map((k) => a.kit[k].charges)],
+                total: [a.primary, a.sidearm].reduce((sum, g) => sum + ((g && GUN_DEFS[g.id] && GUN_DEFS[g.id].price) || 0), 0) + (a.armor === 50 ? 1000 : a.armor === 25 ? 400 : 0)
+                    + ['c', 'q', 'e'].reduce((sum, k) => sum + a.kit[k].charges * a.kit[k].cost, 0)
+            })) : null,
+            plan: st.plan, hud: document.getElementById('v25-hud').classList.contains('on'),
             chips: document.querySelectorAll('#v25-hud .v25-chip').length, diag: getComputedStyle(document.getElementById('v25-diag')).display, phase: matchMode.phase
         };
     });
@@ -28,13 +37,15 @@ test('5v5 set-up: teams, figures, fair health, the buy by the rules, plans, HUD;
     assert.deepEqual(s.blue, ['player', 'ally', 'ally', 'ally', 'ally']);
     assert.equal(s.red, 5);
     assert.deepEqual(s.redHp, [100, 100, 100, 100, 100], 'the opponents have 100 health, as you');
-    assert.equal(s.figures, 4);
+    assert.equal(await evaluate(FIGURES), 4);
     assert.ok(s.hud && s.chips === 10, 'team strip');
     assert.equal(s.diag, 'none', 'diagnostics are off by default');
     assert.ok(s.plan.blue && s.plan.red, 'both squads plan');
     // the pistol round: each bot spent at most its 800 and holds only what it paid for
     const COST = { classic: 0, ghost: 500, sheriff: 800, spectre: 1600, bulldog: 2050, phantom: 2900, vandal: 2900, operator: 4700 };
-    for (const b of s.bots) {
+    for (const b of s.spent || []) assert.equal(b.total + b.credits, 800, `${b.name}: ${JSON.stringify(b.held)} cost ${b.total} with ${b.credits} left = 800`);
+    if (s.spent) assert.equal(s.spent.length, 9);
+    for (const b of s.spent ? [] : s.bots) {
         const armor = b.armor === 50 ? 1000 : (b.armor === 25 ? 400 : 0);
         const util = (b.util.smoke || 0) * 150 + (b.util.flash || 0) * 250 + (b.util.recon || 0) * 300 + (b.util.sensor || 0) * 200;
         assert.ok(COST[b.gun] + armor + util + b.credits === 800, `${b.name}: ${b.gun} ${armor} ${util} + ${b.credits} left = 800`);
@@ -42,7 +53,8 @@ test('5v5 set-up: teams, figures, fair health, the buy by the rules, plans, HUD;
     // Squad AI off: the V2.4.1 round (no teammates, the bots drive themselves)
     await evaluate(() => { game.userSettings.aiSquad = 'off'; tacticalDirector.setGameMode('wave'); tacticalDirector.setGameMode('match'); });
     await frames(4);
-    assert.deepEqual(await evaluate(() => [V25.ai.info().active, scene.children.filter((o) => /^v25-ally-/.test(o.name)).length, enemyObjects.some((e) => e.v25)]), [false, 0, false]);
+    assert.deepEqual(await evaluate(() => [V25.ai.info().active, enemyObjects.some((e) => e.v25)]), [false, false]);
+    assert.equal(await evaluate(FIGURES), 0);
     // other modes never start it
     await evaluate(() => { game.userSettings.aiSquad = 'on'; tacticalDirector.setGameMode('deathmatch'); });
     await frames(4);
@@ -51,7 +63,7 @@ test('5v5 set-up: teams, figures, fair health, the buy by the rules, plans, HUD;
 });
 
 test('fairness: sight needs eyes, a field of view, no walls and no smoke; sounds have an error; callouts take time and stay in the team', { timeout: 300000 }, async () => {
-    const { errors, frames, evaluate } = await boot({ quality: 'low', file: FILE });
+    const { page, errors, frames, evaluate } = await boot({ quality: 'low', file: FILE });
     await evaluate(() => { V25.ai.dev.setSeed(7); document.getElementById('mode-match-btn').click(); });
     await frames(3);
     const r = await evaluate(() => {
@@ -80,9 +92,11 @@ test('fairness: sight needs eyes, a field of view, no walls and no smoke; sounds
         // a smoke between them blocks it
         A.setYaw(ally, yawTo);
         agentSystem.spawnSmokeSphere((a.x + f.x) / 2, 1.4, (a.z + f.z) / 2, 0x888888, 3, 8000, gameNow(), false);
-        const smoked = A.canSee(ally, foe);
-        return { facing, behind, side, smoked };
+        return { facing, behind, side };
     }, r);
+    // V2.5.1 keeps a line of sight for 100 ms: look again once that has passed
+    await page.waitForTimeout(150);
+    sight.smoked = await evaluate(({ ally, foe }) => V25.ai.dev.canSee(ally, foe), r);
     assert.equal(sight.facing, 2, 'seen when faced in the open');
     assert.equal(sight.behind, 0, 'not seen behind its back');
     assert.equal(sight.side, 1, 'peripheral');
@@ -95,7 +109,8 @@ test('fairness: sight needs eyes, a field of view, no walls and no smoke; sounds
         const m = A.memory(ally).find((x) => x.id === foe);
         return m ? { err: m.err, off: Math.hypot(m.x - f.x, m.z - f.z), src: m.src, conf: m.conf } : null;
     }, r);
-    assert.ok(heard && heard.src === 'hear' && heard.err >= 3 && heard.conf < 1, 'heard, with an error radius and less than full confidence');
+    // (V2.5.1 and later note what was heard: 'hear_shot')
+    assert.ok(heard && ['hear', 'hear_shot'].includes(heard.src) && heard.err >= 3 && heard.conf < 1, `heard, with an error radius and less than full confidence (${JSON.stringify(heard)})`);
     // callouts: the team's board gets a sighting only after the caller's delay; the other team's never does
     const calls = await evaluate(({ ally, foe }) => {
         const A = V25.ai.dev;
@@ -187,10 +202,154 @@ test('AI against AI (spectate): a seeded match plays out on the fast simulation;
     const t = await evaluate(() => Object.assign(V25.ai.dev.telemetry(), { us: matchMode.us, them: matchMode.them, phase: matchMode.phase, roundNo: matchMode.round }));
     console.log('AI v AI:', JSON.stringify({ us: t.us, them: t.them, roundNo: t.roundNo, tel: t.tel, rounds: t.rounds.map((r) => [r.winner, r.reason, r.planted]) }));
     assert.equal(t.phase, 'over', 'the match finished');
-    assert.ok(Math.max(t.us, t.them) === 7, 'first to 7');
+    const fmt = await evaluate(() => ({ win: matchMode.cfg.winTarget, byTwo: !!matchMode.cfg.winByTwo, def: typeof V26 !== 'undefined' && V26.competitive ? 13 : 7 }));
+    assert.equal(fmt.win, fmt.def, 'the default format: first to 7 in V2.5, to 13 from V2.6');
+    // the match ends at the target: past it only when it must be won by two rounds, then by exactly two
+    const top = Math.max(t.us, t.them), lead = Math.abs(t.us - t.them);
+    assert.ok(fmt.byTwo ? top >= fmt.win && lead >= 2 && (top === fmt.win || lead === 2) : top === fmt.win, `first to ${fmt.win} (${t.us} : ${t.them})`);
     assert.ok(t.tel.kills.blue > 0 && t.tel.kills.red > 0, 'both sides kill');
     assert.ok(t.tel.shots > 0 && t.tel.hits > 0 && t.tel.hits < t.tel.shots, 'aim misses as well as hits');
     assert.ok(t.rounds.some((r) => r.planted), 'a spike planted at least once');
     assert.ok(t.tel.utils > 0, 'utility used');
+    assert.deepEqual(errors, []);
+});
+
+// The squad bot that is planting or defusing stands still ('hold'). Moved off the spot by a flash or a crowd of teammates
+// it used to hold where it stood, out of reach, until the round ran out. (The active build: the fix is not in V2.5.)
+test('a planter or defuser moved off its spot walks back and finishes', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    await evaluate(() => {
+        const S = { blind: null, force: null };
+        window.__s = S;
+        V30.on('v25.plan', (p, ctx) => (S.force && ctx.team === 'red' ? Object.assign({}, p, { site: S.force, alt: S.force }) : undefined));
+        // The other squad sees nothing, and this squad cannot die (the other's mollies and ults still land)
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            for (const a of V25.ai._actors()) {
+                if (a.kind === 'player') continue;
+                if (a.team === S.blind) a.blindUntil = performance.now() + 1000;
+                else if (S.blind && a.alive) { if (a.kind === 'enemy') a.ref.health = 1e4; else a.hp = 1e4; }
+            }
+        });
+        // A live round with the opposing squad attacking site A
+        window.__round = (blind) => {
+            S.blind = blind; S.force = 'A';
+            V25.ai.dev.setSeed(21);
+            tacticalDirector.setGameMode('wave');
+            tacticalDirector.setGameMode('match');
+            matchMode.round = matchMode.cfg.halfRounds;
+            matchMode.startRound(performance.now());
+            matchMode.phaseEndsAt = performance.now();
+            V25.ai.dev.fast(50);
+        };
+        // Runs until a bot of the team has the flag, then puts it `far` metres from the spot (on open floor).
+        // alone: its squad mates die there and then, so nobody else can finish the job for it
+        window.__move = (team, flag, spot, far, alone) => {
+            let bot = null;
+            for (let i = 0; i < 900 && !bot && matchMode.phase === 'live'; i++) {
+                V25.ai.dev.fast(100);
+                bot = V25.ai._actors().find((a) => a.team === team && a.kind !== 'player' && a.alive && a[flag]);
+            }
+            if (!bot) return { found: false };
+            const s = spot();
+            for (let k = 0; k < 16; k++) {
+                const q = V25.ai.v30.openNear(s.x + Math.cos(k * Math.PI / 8) * far, s.z + Math.sin(k * Math.PI / 8) * far, 0.2);
+                const d = Math.hypot(q.x - s.x, q.z - s.z);
+                if (d > far - 0.4 && d < far + 0.4 && navGrid.routeLength(q.x, q.z, s.x, s.z) >= 0 && navGrid.routeLength(q.x, q.z, s.x, s.z) < far + 2) {
+                    V25.ai.dev.place(bot.id, q.x, q.z);
+                    if (alone) {
+                        const foe = V25.ai._actors().find((a) => a.team !== team);
+                        for (const a of V25.ai._actors()) {
+                            for (let n = 0; n < 3 && a.team === team && a.kind !== 'player' && a !== bot && a.alive; n++) V25.ai.dev.hit(foe.id, a.id, 1e6);
+                        }
+                    }
+                    return { found: true, moved: true, from: d };
+                }
+            }
+            return { found: true, moved: false };
+        };
+    });
+    const plant = await evaluate(() => {
+        __round('blue');
+        const out = __move('red', 'planting', () => tacticalDirector.spikeSites.A.pos, 3.8);
+        for (let i = 0; i < 20 && tacticalDirector.spikeState !== 'planted' && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+        out.state = tacticalDirector.spikeState;
+        return out;
+    });
+    assert.ok(plant.found && plant.moved, `a planter was moved off its spot (${JSON.stringify(plant)})`);
+    assert.equal(plant.state, 'planted', 'it walks back and plants');
+
+    const defuse = await evaluate(() => {
+        __round('red');
+        tacticalDirector.matchBotPlant('A', performance.now());
+        let reason = null;
+        const end = matchMode.endRound;
+        matchMode.endRound = function (won, why) { if (this.phase === 'live') reason = why; return end.apply(this, arguments); };
+        const out = __move('blue', 'defusing', () => tacticalDirector.activeSpikeSitePos, 3, true);
+        for (let i = 0; i < 20 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+        matchMode.endRound = end;
+        out.reason = reason;
+        return out;
+    });
+    assert.ok(defuse.found && defuse.moved, `a defuser was moved off the spike (${JSON.stringify(defuse)})`);
+    assert.match(String(defuse.reason), /^SPIKE DEFUSED BY /, 'it walks back and defuses');
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    assert.deepEqual(errors, []);
+});
+
+// The box practice targets hang over the lanes with their undersides at head height, and the walk grid does not have
+// them: a squad bot sent down such a lane pressed into one until the round ran out
+test('a squad bot walks on under a practice target that hangs in its lane', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let bot = null;
+        const goal = { x: 13, z: 4 };
+        V30.on('v25.planGoal', ({ a }) => {
+            if (a !== bot) return false;
+            V25.ai.v30.setGoal(a, goal.x, goal.z, 'run', 'test');
+            return true;
+        });
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            for (const a of V25.ai._actors()) if (a.kind !== 'player' && a !== bot) a.blindUntil = performance.now() + 1000;
+        });
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('lotus');   // its Torch Passage: a 4 m lane along z = 4
+        tacticalDirector.setGameMode('match');
+        matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        // A box target at that lane's low spot (where respawns and map changes put one)
+        const target = targetObjects.find((t) => t.collider);
+        activateTarget(target, 9, 3, 4, null);
+        target.health = 1e9;   // (a stray round or a grenade must not take it out of the lane during the walk)
+        const underside = target.collider.minY;
+        const carrier = V25.ai.v30.state().spike.carrier;
+        bot = V25.ai._actors().find((a) => a.team === 'red' && a !== carrier);
+        V25.ai.dev.place(bot.id, 5, 4);
+        bot.goal = null; bot.blindUntil = 0;
+        // Nobody to fight on the way: its opponents are put down (you, far off at your spawn, stay up, so the round goes on)
+        const far = mapLayout().spawns.defend, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        for (let n = 0; n < 3; n++) for (const a of V25.ai._actors()) if (a.team === 'blue' && a.kind !== 'player' && a.alive) V25.ai.dev.hit(bot.id, a.id, 1e6);
+        const up = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player' && a.alive).length;
+        const stuck = V25.ai.dev.telemetry().tel.stuck;
+        let secs = -1;
+        for (let i = 0; i < 100 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            if (V25.ai.v30.posOf(bot).x > 11.5) secs = i / 10;
+        }
+        const p = V25.ai.v30.posOf(bot);
+        const at = { x: +p.x.toFixed(2), z: +p.z.toFixed(2), task: bot.task }, still = target.active && target.collider.minY === underside;
+        tacticalDirector.setGameMode('wave');
+        return { up, secs, at, still, underside, stuck: V25.ai.dev.telemetry().tel.stuck - stuck };
+    });
+    assert.ok(r.underside < 2.1, `the target hangs into a walker's head room (${r.underside} m)`);
+    assert.ok(r.still, 'it still hangs there');
+    assert.equal(r.up, 0, 'no opponent is left to stop for');
+    assert.ok(r.secs >= 0, `the bot gets past it within 10 s (${JSON.stringify(r.at)})`);
+    assert.equal(r.stuck, 0, 'without sticking');
     assert.deepEqual(errors, []);
 });

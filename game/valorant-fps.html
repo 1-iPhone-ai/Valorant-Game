@@ -17336,7 +17336,20 @@
             }
             return -1;
         }
-        function resolveEnemyMapCollision(pos, radius = 0.68, testOnly) {
+        // (the box practice targets hang over the lanes, their undersides near head height; see underTargets)
+        function dropTargetColliders(list) {
+            let n = 0;
+            for (let i = 0; i < list.length; i++) if (!list[i].owner || list[i].owner.kind !== 'target') list[n++] = list[i];
+            list.length = n;
+            return list;
+        }
+        function enemyBoxesAround(x, z, reach, out, underTargets) {
+            const list = collisionIndex.query(x - reach, z - reach, x + reach, z + reach, out);
+            return underTargets ? dropTargetColliders(list) : list;
+        }
+        // underTargets: walk on under the practice targets. The Match squads do: the walk grid does not have the
+        // targets, so a squad bot sent down a lane pressed into one until the round ran out
+        function resolveEnemyMapCollision(pos, radius = 0.68, testOnly, underTargets) {
             let hitWall = false;
 
             // 1. Arena perimeter clamp
@@ -17353,6 +17366,7 @@
                 pos.z + radius + 1.2,
                 _enemyColScratch
             );
+            if (underTargets) dropTargetColliders(nearby);
             for (let i = 0; i < nearby.length; i++) {
                 const b = nearby[i];
                 if (b.maxY <= pos.y + 0.15 || b.minY >= pos.y + 2.1) continue;
@@ -17382,8 +17396,8 @@
             // V2.1: ...and look again round where it ended up: a run of steps can push it more than
             // a metre, into a box (the platform at their top) the first look did not cover
             if (!testOnly && (enemyInsideBox(pos, radius, nearby) >= 0 || (hitWall &&
-                enemyInsideBox(pos, radius, collisionIndex.query(pos.x - radius - 1.2, pos.z - radius - 1.2, pos.x + radius + 1.2, pos.z + radius + 1.2, _enemyHereScratch)) >= 0))) {
-                const wide = collisionIndex.query(pos.x - radius - 9, pos.z - radius - 9, pos.x + radius + 9, pos.z + radius + 9, _enemyEscapeScratch);
+                enemyInsideBox(pos, radius, enemyBoxesAround(pos.x, pos.z, radius + 1.2, _enemyHereScratch, underTargets)) >= 0))) {
+                const wide = enemyBoxesAround(pos.x, pos.z, radius + 9, _enemyEscapeScratch, underTargets);
                 let best = Infinity, bx = pos.x, bz = pos.z;
                 const ox = pos.x, oz = pos.z;
                 for (let d = 0; d < 4; d++) {
@@ -17401,7 +17415,7 @@
                 // the arena (only reached when the bot would otherwise be left inside a box)
                 if (best === Infinity) {
                     const cx = Math.max(-48, Math.min(48, ox)), cz = Math.max(-48, Math.min(48, oz));
-                    const ring = collisionIndex.query(cx - radius - 9, cz - radius - 9, cx + radius + 9, cz + radius + 9, _enemyEscapeScratch);
+                    const ring = enemyBoxesAround(cx, cz, radius + 9, _enemyEscapeScratch, underTargets);
                     for (let s = 0.25; s <= 8 && best === Infinity; s += 0.25) {
                         for (let a = 0; a < 16; a++) {
                             pos.x = cx + Math.cos(a * Math.PI / 8) * s; pos.z = cz + Math.sin(a * Math.PI / 8) * s;
@@ -84850,14 +84864,16 @@
                 if (a.defusing) {
                     const sp = td.activeSpikeSitePos;
                     const stick = left < (td.enemyDefuseDurationSec * 1000 * (1 - S.spike.defuseCk) + 1200) || !tgt;
-                    if (stick && td.spikeState === 'planted') { setGoal(a, sp.x, sp.z, 'hold', 'defuse'); return; }
+                    // (moved off the spike by a flash or a crowd, it steps back: holding where it stands would never finish)
+                    if (stick && td.spikeState === 'planted') { setGoal(a, sp.x, sp.z, d2(me.x, me.z, sp.x, sp.z) > 1.45 ? 'walk' : 'hold', 'defuse'); return; }
                     a.defusing = false;
                 }
                 if (a.planting && td.spikeState === 'planted') a.planting = false;
                 if (a.planting) {
                     if (!tgt || a.plantT > 2.5) {
                         const s = sitePos(P ? P.site : siteKeys()[0]);
-                        setGoal(a, s.x, s.z, 'hold', 'plant');
+                        // (moved off the plant spot by a flash or a crowd, it steps back: the plant counts within 2.8 m)
+                        setGoal(a, s.x, s.z, d2(me.x, me.z, s.x, s.z) > 2.4 ? 'walk' : 'hold', 'plant');
                         return;
                     }
                     a.planting = false;
@@ -85233,6 +85249,12 @@
                         }
                         const wl = Math.hypot(wx, wz) || 1;
                         wx /= wl; wz /= wl;
+                        // (a straight leg can graze a doorway's jamb, the walk grid being a metre coarse: blocked, the bot
+                        // heads for the middle of the grid cell ahead, where the grid knows there is room)
+                        if (a.stuckT > 0.3) {
+                            const E = navGrid.EXT, cx = Math.floor(p.x + wx + E) - E + 0.5 - p.x, cz = Math.floor(p.z + wz + E) - E + 0.5 - p.z, cl = Math.hypot(cx, cz);
+                            if (cl > 0.2) { wx = cx / cl; wz = cz / cl; }
+                        }
                         const pace = a.pace === 'run' ? RUN : (a.pace === 'walk' ? WALK : CROUCH);
                         sp = Math.min(pace * speedMult, dist / dt);
                         const nx = p.x + wx * sp * dt, nz = p.z + wz * sp * dt;
@@ -85261,7 +85283,7 @@
 
                 // Collision resolution + actor separation + AI solid walls
                 const q = posOf(a);
-                if (q.x !== ox || q.z !== oz) resolveEnemyMapCollision(q, 0.6);
+                if (q.x !== ox || q.z !== oz) resolveEnemyMapCollision(q, 0.6, false, true);
                 for (let i = 0; i < S.aiWalls.length; i++) {
                     const w = S.aiWalls[i];
                     if (!w.blocksMove) continue;
@@ -85282,7 +85304,7 @@
                         q.x += dx / d * push; q.z += dz / d * push;
                     }
                 }
-                if (q.x !== ox || q.z !== oz) resolveEnemyMapCollision(q, 0.6);
+                if (q.x !== ox || q.z !== oz) resolveEnemyMapCollision(q, 0.6, false, true);
                 if (!isFinite(q.x) || !isFinite(q.z) || Math.abs(q.x) > navGrid.EXT - 1 || Math.abs(q.z) > navGrid.EXT - 1) {
                     const s = openNear(isFinite(a.lastGoodX) ? a.lastGoodX : 0, isFinite(a.lastGoodZ) ? a.lastGoodZ : 0, 0.6);
                     q.x = s.x; q.z = s.z; q.y = floorAt(s.x, 0, s.z); S.tel.recover++;
@@ -85298,7 +85320,7 @@
                         a.stuckStage = 1;
                         const sideAng = a.yaw + (a.id % 2 ? 1 : -1) * Math.PI * 0.5;
                         const stepP = openNear(q.x + Math.sin(sideAng) * 1.4, q.z + Math.cos(sideAng) * 1.4, 0.5);
-                        q.x = stepP.x; q.z = stepP.z; resolveEnemyMapCollision(q, 0.6);
+                        q.x = stepP.x; q.z = stepP.z; resolveEnemyMapCollision(q, 0.6, false, true);
                     } else if (a.stuckT > 2.3 && a.stuckStage < 2) {
                         a.stuckStage = 2;
                         const nav = a.kind === 'enemy' ? a.ref : a.path;
@@ -86324,7 +86346,7 @@
                         } else {
                             if (z.pull && a.kind !== 'player' && dist > 1.0) {
                                 const dx = (z.x - p.x) / dist, dz = (z.z - p.z) / dist;
-                                p.x += dx * 0.5; p.z += dz * 0.5; resolveEnemyMapCollision(p, 0.6);
+                                p.x += dx * 0.5; p.z += dz * 0.5; resolveEnemyMapCollision(p, 0.6, false, true);
                             }
                             applyDebuff(src || { id: 0, team: z.team, utilHits: 0 }, a, {
                                 dmg: z.dmg, slowMs: z.slowMs, vulnMs: z.vulnMs, vulnMult: z.vulnMult,
