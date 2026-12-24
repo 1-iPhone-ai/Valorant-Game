@@ -937,3 +937,86 @@ test('Elimination: once it is time to go looking, no bot habit holds a bot back 
     assert.deepEqual(tasks.filter((t) => !t.endsWith(':roam')), [], tasks.join(' '));
     noErrors(g);
 });
+
+test('The tournament start buttons and the armory map card ask before they end a ranked match', { timeout: 900000 }, async () => {
+    const g = await open({ viewport: { width: 1280, height: 800 } });
+    const { page, frames, evaluate } = g;
+    const asked = () => evaluate(() => mainMenu.open && /LEAVE THE RANKED MATCH\?/.test(V30.viewContainer('custom').textContent));
+    const state = () => evaluate(() => [matchMode.active && matchMode.ranked, matchMode.us, game.mapPreset]);
+    const stay = async () => { await page.click('#main-menu [data-a="no"]'); await evaluate(() => mainMenu.resume()); await frames(3); };
+    await evaluate(() => tacticalDirector.setGameMode('ranked'));
+    await oneRound(g);
+    await skipPhase(g);
+    await until(g, () => matchMode.phase === 'buy');
+    const before = await state();
+
+    // The armory's map card, in the buy phase
+    await page.keyboard.press('b');
+    await until(g, () => game.buyMenuOpen);
+    await page.click('.buy-card[data-buy="cycle_map"]');
+    await frames(2);
+    assert.equal(await asked(), true);
+    assert.deepEqual(await state(), before);
+    assert.equal(await evaluate(() => game.buyMenuOpen), false, 'no shop left open behind the question');
+    await stay();
+
+    // Both of a tournament's start buttons
+    for (const spectate of [false, true]) {
+        await page.keyboard.press('o');
+        await page.click('[data-htab="tournaments"]');
+        await page.click(`[data-act="${spectate ? 't-create-spec' : 't-create-play'}"]`);
+        await page.click(spectate ? '[data-twatch]' : '[data-tplay]');
+        await frames(2);
+        assert.equal(await asked(), true, spectate ? 'watch' : 'play');
+        assert.deepEqual(await state(), before);
+        await stay();
+    }
+    // Saying yes ends the match and goes on to what was pressed: the watched match starts in its place
+    await page.keyboard.press('o');
+    await page.click('[data-twatch]');
+    await frames(2);
+    await page.click('#main-menu [data-a="yes"]');
+    await page.waitForFunction(() => matchMode.active && !matchMode.ranked, null, { timeout: 120000 });
+    assert.equal(await evaluate(() => V26.competitive.state().currentMatch.spectator), true);
+    noErrors(g);
+});
+
+test('A preset mode leaves back to where it was opened from; a run is left for a benchmark and stays out of the combat report', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { frames, evaluate } = g;
+    for (const [from, preset] of [['range', 'tdm'], ['deathmatch', 'gungame']]) {
+        await evaluate((m) => tacticalDirector.setGameMode(m), from);
+        await frames(3);
+        await evaluate((m) => tacticalDirector.setGameMode(m), preset);
+        await frames(3);
+        assert.equal(await evaluate(() => currentModeId()), preset);
+        await evaluate(() => V30.scenario.exit());
+        await frames(3);
+        assert.equal(await evaluate(() => currentModeId()), from, 'leaving ' + preset);
+    }
+
+    // Kills and a death in a run are not part of the [K] combat report
+    const report = () => evaluate(() => JSON.stringify([tacticalEnhancements.combatMatrix, tacticalEnhancements.acesCount, tacticalEnhancements.finisherCount, game.playerDeaths || 0]));
+    const before = await report();
+    assert.deepEqual(await evaluate((d) => V30.scenario.start(d, { leave: true }), RETAKE), { ok: true });
+    await frames(4);
+    await live(g);
+    await evaluate(() => damageEnemyActor(enemyObjects.find((e) => e.isActive && !e.hit), 9999, performance.now(), Date.now(), 'Test', 'torso'));
+    await evaluate(() => takeDamage(9999));
+    await frames(3);
+    assert.equal(await report(), before);
+    await evaluate(() => V30.scenario.exit());
+    await frames(3);
+
+    // A benchmark notes the settings it will put back: the player's Squad AI choice, not the run's
+    await evaluate(() => { game.userSettings.aiSquad = 'off'; });
+    assert.deepEqual(await evaluate((d) => V30.scenario.start(d, { leave: true }), RETAKE), { ok: true });
+    await frames(4);
+    assert.equal(await evaluate(() => game.userSettings.aiSquad), 'on');
+    await evaluate(() => V27.bench.captureState());
+    assert.deepEqual(await evaluate(() => [V30.scenario.active(), game.userSettings.aiSquad]), [null, 'off']);
+    await evaluate(() => V27.bench.restoreState());
+    await frames(3);
+    assert.equal(await evaluate(() => game.userSettings.aiSquad), 'off');
+    noErrors(g);
+});

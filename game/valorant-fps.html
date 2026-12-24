@@ -95606,6 +95606,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             function captureState() {
                 if (S._restoreDepth++ > 0 && S._savedSnapshot) return S._savedSnapshot;
+                if (typeof V30 !== 'undefined' && V30.emit) V30.emit('bench.capture');   // V3.0: MODES leaves a custom run first
                 const u = (typeof game !== 'undefined' && game.userSettings) ? game.userSettings : {};
                 const ac = (typeof V27 !== 'undefined' && V27.animation) ? V27.animation.cfg : null;
                 S._savedSnapshot = {
@@ -107906,11 +107907,32 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             MD.engine = (id) => (id === 'gungame' ? 'deathmatch' : 'match');
             MD.current = () => (RUN ? RUN.id : null);
 
+            // Where play here leads back to: a mode that starts a match of its own (or another run) gives way to Wave
+            const backTo = (mode) => (!mode || /^(match|ranked|spikerush|custom)$/.test(mode) || own(PRESETS, mode) ? 'wave' : mode);
+            // A preset is opened through setGameMode, which stops the mode you were in before the preset is launched
+            let CAME = null;
+            const setMode = tacticalDirector.setGameMode;
+            tacticalDirector.setGameMode = function (mode) {
+                if (MD.has(mode)) CAME = HELD ? HELD.mode : currentModeId();
+                return setMode.apply(this, arguments);
+            };
+
             // Block profile XP, lifetime stats and daily challenges while a run is on (none of the game's records move)
             for (const k of ['onKill', 'onRoundWon', 'onPlant', 'onDefuse', 'onMatchEnd', 'onRange', 'award', 'count']) {
                 const real = progression[k];
                 progression[k] = function () { if (RUN) return undefined; return real.apply(this, arguments); };
             }
+            // ...and the [K] combat report does not count it: its hits, aces and deaths stay as they were
+            const reportHit = tacticalEnhancements.onEnemyHit;
+            tacticalEnhancements.onEnemyHit = function () {
+                if (!RUN) return reportHit.apply(this, arguments);
+                const rows = Object.values(this.combatMatrix), was = rows.map((r) => Object.assign({}, r)), aces = this.acesCount, finishers = this.finisherCount;
+                try { return reportHit.apply(this, arguments); }
+                finally { rows.forEach((r, i) => Object.assign(r, was[i])); this.acesCount = aces; this.finisherCount = finishers; }
+            };
+            V30.on('kill', ({ victim }) => { if (RUN && victim && victim.kind === 'player') game.playerDeaths--; });
+            // A V27 benchmark notes the settings to put back: leave the run first, so it notes the player's own
+            V30.on('bench.capture', () => { if (RUN) SC.exit(); });
             // Settings saved while Squad AI is forced on keep the player's own choice
             const saveSettings = settingsManager.saveToStorage;
             settingsManager.saveToStorage = function () {
@@ -107926,6 +107948,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const buyItem = tacticalDirector.purchaseItem, pickAgent = tacticalDirector.toggleAgentPicker, nextAgent = agentSystem.cycleAgent;
             tacticalDirector.purchaseItem = function (id) {
                 if (RUN && (id === 'cycle_map' || id === 'open_agent_picker')) { fixed(id === 'cycle_map' ? 'map' : 'agent'); return undefined; }
+                // The armory's map card asks first, as the map key and button do (behind the question, the armory shuts)
+                if (id === 'cycle_map' && guardSwitch('map')) { tacticalDirector.toggleBuyMenu(false); return undefined; }
                 return buyItem.apply(this, arguments);
             };
             tacticalDirector.toggleAgentPicker = function (on) {
@@ -108002,7 +108026,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 NEXT = null;
                 if (!run && id === 'custom') { queueMicrotask(() => tacticalDirector.setGameMode('wave')); return; }   // only SC.start names a scenario
                 if (!run) run = newRun(id, id === 'gungame' ? null : presetDef(id));
-                hold('wave');
+                hold(backTo(CAME));
                 RUN = run;
                 if (id === 'gungame') { startGunGame(); showTag(); return; }
                 const def = run.def, st = squad();
@@ -108038,7 +108062,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     // A match being left ends first: its own teardown (ranked loss, career forfeit and its Squad AI) is not kept
                     if (matchMode.active || dmMode.active) tacticalDirector.setGameMode('wave');
                     const was = ui.mapWas; ui.mapWas = was || before;
-                    hold(/^(match|ranked|spikerush|custom)$/.test(mode) || own(PRESETS, mode) ? 'wave' : mode);
+                    hold(backTo(mode));
                 }
                 NEXT = newRun('custom', v.def, opts && opts.fromEditor);
                 closeLayers();
@@ -108594,12 +108618,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
             }, true);
             // The Competitive Hub's own start buttons ([O]) end a match too: ask, then press the same button again
+            const HUB_START = 'button[data-act="play-ranked"], button[data-act="play-comp"], button[data-act="spectate-ai"], button[data-tplay], button[data-twatch]';
             document.addEventListener('click', (e) => {
-                const b = e.target && e.target.closest && e.target.closest('button[data-act="play-ranked"], button[data-act="play-comp"], button[data-act="spectate-ai"]');
+                const b = e.target && e.target.closest && e.target.closest(HUB_START);
                 const stake = b && atStake();
                 if (!stake) return;
                 e.stopPropagation(); e.preventDefault();
-                const act = b.dataset.act;
+                const a = ['data-act', 'data-tplay', 'data-twatch'].find((k) => b.hasAttribute(k)), same = `#v26-hub-body button[${a}="${b.getAttribute(a)}"]`;
                 V26.ui.closeHub();
                 mainMenu.show('pause');
                 askLeave(stake, () => {
@@ -108607,7 +108632,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     mainMenu.mode = 'wave';
                     mainMenu.hide();
                     V26.ui.openHub();
-                    const again = document.querySelector(`#v26-hub-body button[data-act="${act}"]`);
+                    const again = document.querySelector(same);
                     if (again) again.click();
                 });
             }, true);
