@@ -44,7 +44,7 @@ async function boot() {
             scene, shadows: saved.settings.video.shadows, ...content,
         });
     } catch (error) {
-        showFatal(document, { message: 'This game needs WebGL 2, which is not available in this browser or on this device.', detail: error.message });
+        showFatal(document, { title: 'This game could not start', message: 'This game needs WebGL 2, which is not available in this browser or on this device.', detail: error.message });
         return;
     }
     if (created.canvas !== canvas) canvas.replaceWith(created.canvas);

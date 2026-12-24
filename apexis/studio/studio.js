@@ -50,7 +50,7 @@ export class Studio {
         this.snap = 0.5;
         this.tool = 'move';
         this.camera = new OrbitCamera();
-        this.lines = new LineList(8000);
+        this.lines = new LineList();
         this.saved = null; // the project as last saved
         this.base = buildTextureLayers();
         this.content = null;
@@ -61,6 +61,9 @@ export class Studio {
         this.gestures = 0;
         this.keys = new Set();
         this.messages = [];
+        this.renames = new Map(); // old name -> new, until the panels are drawn again
+        this.viewErrors = new Set();
+        this.draftFailed = false;
         this.pendingAsset = null;
         this.playing = null;
         this.frames = 0;
@@ -100,22 +103,40 @@ export class Studio {
         this.scope.listen(this.win, 'pointerdown', () => { this.pointerDown = true; }, { capture: true });
         for (const type of ['pointerup', 'pointercancel']) this.scope.listen(this.win, type, () => { this.pointerDown = false; }, { capture: true });
         this.scope.listen(this.win, 'resize', () => { this.dirty = true; });
+        // after choosing from a list or a swatch with the pointer, the keys are the editor's again
+        this.scope.listen(this.doc, 'pointerdown', (e) => { this.pointed = e.target.closest?.('select, input[type=color]') || null; }, { capture: true });
+        this.scope.listen(this.doc, 'keydown', () => { this.pointed = null; }, { capture: true });
+        this.scope.listen(this.doc, 'change', (e) => { if (e.target === this.pointed) this.win.setTimeout(() => e.target.blur(), 0); }, { capture: true });
         // keep the unsaved changes before the page goes, whatever the autosave timer was doing
         this.scope.listen(this.win, 'pagehide', () => this.writeDraft());
         this.scope.listen(this.doc, 'visibilitychange', () => { if (this.doc.visibilityState === 'hidden') this.writeDraft(); });
+        // changes that could not be kept would go with the page: ask before it does
+        this.scope.listen(this.win, 'beforeunload', (e) => {
+            if (!this.unsaved || (!this.draftFailed && this.library.persistent)) return;
+            e.preventDefault();
+            e.returnValue = '';
+        });
         const loop = () => {
             this.frameHandle = this.win.requestAnimationFrame(loop);
             try { this.frame(); } catch (error) {
-                this.log('error', `The view stopped: ${error.message}`);
-                this.win.cancelAnimationFrame(this.frameHandle);
+                // one failed frame must not freeze the view for good: the next change draws again
+                this.dirty = false;
+                if (!this.viewErrors.has(error.message)) this.log('error', `The view could not be drawn: ${error.message}`);
+                this.viewErrors.add(error.message);
             }
         };
         this.frameHandle = this.win.requestAnimationFrame(loop);
         if (!this.library.persistent) this.log('warn', 'This browser will not keep projects after the page closes: export them to files.');
+        if (this.library.full) this.log('warn', 'Browser storage is full: nothing can be saved. Export your projects to files.');
 
         const last = this.library.last;
         if (last && this.library.list().some((p) => p.id === last)) this.openStored(last);
-        else this.showLibrary();
+        this.reportRepairs();
+        if (!this.project && this.roots.dialog.hidden) this.showLibrary();
+    }
+
+    reportRepairs() {
+        for (const note of this.library.notes.splice(0)) this.log('warn', note);
     }
 
     log(level, text) {
@@ -135,44 +156,77 @@ export class Studio {
         return `p-${Date.now().toString(36)}-${word[0].toString(36)}`;
     }
 
-    /** Shows `project`, with its own fresh history. `saved` is what is stored, if anything. */
-    open(project, { saved = null } = {}) {
-        this.writeDraft(); // whatever is open now keeps its unsaved changes
+    /**
+     * Whether the open project can be left: its unsaved changes are kept, or the person accepts
+     * losing them. Asked before anything replaces it.
+     */
+    leave(next) {
+        if (this.writeDraft()) return true;
+        return this.win.confirm(`The unsaved changes to “${this.project.name}” could not be kept in this browser.\n\n`
+            + `Open “${next}” and lose them? Cancel stays, so that you can export the project to a file.`);
+    }
+
+    /**
+     * Shows `project`, with its own fresh history. `saved` is what is stored, if anything; `left`
+     * says the open project has been dealt with already. False when nothing changed.
+     */
+    open(project, { saved = null, left = false } = {}) {
+        if (!left && !this.leave(project.name)) return false;
+        const before = [this.history, this.saved];
         this.history = new edit.History(project);
         this.saved = saved;
+        try {
+            this.frameAll();
+        } catch (error) {
+            [this.history, this.saved] = before;
+            this.log('error', `“${project.name}” could not be opened: ${error.message}`);
+            return false;
+        }
         this.selection.clear();
+        this.renames.clear();
         this.pendingAsset = null;
+        this.drag = null;
         this.library.last = project.id;
         this.closeDialog();
-        this.frameAll();
         this.changed({ autosave: false });
         this.log('info', `Opened “${project.name}”.`);
+        return true;
     }
 
     openStored(id) {
         // already open: opening it again would lose its undo history
         if (this.project && this.project.id === id) return this.closeDialog();
-        this.writeDraft(); // the open project's latest changes, before anything is read back
+        const name = this.library.list().find((p) => p.id === id)?.name ?? id;
+        // the open project's latest changes go in before anything is read back
+        if (!this.leave(name)) return;
         const { saved, draft } = this.library.load(id);
-        for (const record of [saved, draft]) if (record.problem) this.log('error', `A stored copy could not be read: ${record.problem}`);
+        for (const record of [saved, draft]) if (record.problem) this.log('error', `A stored copy of “${name}” could not be read: ${record.problem}`);
         const newer = draft.project && (!saved.project || draft.at > saved.at);
         if (newer && saved.project) {
             this.dialog('Unsaved changes', [
-                el(this.doc, 'p', {}, `Changes made after the last save were kept (${new Date(draft.at).toLocaleString()}).`),
+                el(this.doc, 'p', {}, `Changes to “${saved.project.name}” made after its last save were kept (${new Date(draft.at).toLocaleString()}). `
+                    + 'If you open the saved version, they move to its earlier saves.'),
                 el(this.doc, 'div', { class: 'actions' },
-                    el(this.doc, 'button', { type: 'button', 'data-action': 'restore', onclick: () => this.open(draft.project, { saved: saved.project }) }, 'Restore them'),
+                    el(this.doc, 'button', { type: 'button', 'data-action': 'restore', onclick: () => this.open(draft.project, { saved: saved.project, left: true }) }, 'Restore them'),
                     el(this.doc, 'button', {
                         type: 'button', 'data-action': 'discard', onclick: () => {
+                            if (!this.library.shelveDraft(id)) {
+                                if (!this.win.confirm('Browser storage is full, so the unsaved changes cannot be set aside. Lose them?')) return;
+                                this.library.dropDraft(id);
+                            }
                             this.history = null; // nothing open: opening must not draft it back
-                            this.library.dropDraft(id);
-                            this.open(saved.project, { saved: saved.project });
+                            this.open(saved.project, { saved: saved.project, left: true });
                         },
                     }, 'Open the saved version')),
             ]);
             return;
         }
-        if (newer) { this.open(draft.project); this.log('info', 'This project has never been saved: restored from the autosave.'); return; }
-        if (saved.project) { this.open(saved.project, { saved: saved.project }); return; }
+        if (newer) {
+            if (this.open(draft.project, { left: true })) this.log('info', 'This project has never been saved: restored from the autosave.');
+            return;
+        }
+        if (saved.project) { this.open(saved.project, { saved: saved.project, left: true }); return; }
+        if (saved.problem || draft.problem) this.log('warn', `An earlier save of “${name}” may still be usable: see Earlier saves.`);
         this.showLibrary();
     }
 
@@ -218,14 +272,19 @@ export class Studio {
         if (autosave && !this.draftTimer) this.draftTimer = this.win.setTimeout(() => this.writeDraft(), AUTOSAVE_MS);
     }
 
+    /** Keeps the unsaved changes; false when they could not be. */
     writeDraft() {
         this.win.clearTimeout(this.draftTimer);
         this.draftTimer = null;
-        if (!this.project) return;
-        if (!this.unsaved) { this.library.dropDraft(this.project.id); return; }
-        if (!this.library.draft(this.project, Date.now())) {
-            this.log('error', 'Autosave failed: browser storage is full or refused. Export the project to keep it.');
+        if (!this.project) return true;
+        if (!this.unsaved) {
+            this.library.dropDraft(this.project.id);
+            this.draftFailed = false;
+            return true;
         }
+        this.draftFailed = !this.library.draft(this.project, Date.now());
+        if (this.draftFailed) this.log('error', 'Autosave failed: browser storage is full or refused. Export the project to keep it.');
+        return !this.draftFailed;
     }
 
     /**
@@ -244,6 +303,7 @@ export class Studio {
     }
 
     renderPanels() {
+        this.renames.clear(); // what is drawn now knows the new names
         renderHierarchy(this, this.roots.hierarchy);
         renderInspector(this, this.roots.inspector);
         renderAssets(this, this.roots.assets);
@@ -280,7 +340,12 @@ export class Studio {
 
     // ------------------------------------------------------------ editing
 
+    /** What the thing drawn as `id` is called now: a field may have renamed it just before. */
+    current(id) { return this.renames.get(id) ?? id; }
+
     select(id, { add = false } = {}) {
+        if (id) id = this.current(id);
+        if (id && !this.project.scene.entities.some((e) => e.id === id)) return;
         if (!add) this.selection = new Set(id ? [id] : []);
         else if (this.selection.has(id)) this.selection.delete(id);
         else this.selection.add(id);
@@ -288,14 +353,15 @@ export class Studio {
         this.renderPanels();
     }
 
-    rename(id, next) {
+    rename(drawnId, next) {
+        const id = this.current(drawnId);
         if (next === id) return;
         if (!isId(next) || this.project.scene.entities.some((e) => e.id === next)) {
             this.log('warn', `“${next}” is not a free name: letters, digits, dot, dash and underscore, not used by another thing.`);
             this.schedulePanels();
             return;
         }
-        this.apply(`rename ${id}`, (p) => edit.updateEntity(p, id, { id: next }), { select: () => [next] });
+        if (this.apply(`rename ${id}`, (p) => edit.updateEntity(p, id, { id: next }), { select: () => [next] })) this.renames.set(drawnId, next);
     }
 
     /** The height of what is highest at (x, z), or the ground. */
@@ -392,7 +458,8 @@ export class Studio {
         this.apply(`make prefab ${name.trim()}`, (p) => edit.makePrefab(p, ids, name.trim()), { select: (r) => [r.id] });
     }
 
-    unpack(id) {
+    unpack(drawnId) {
+        const id = this.current(drawnId);
         this.apply('unpack', (p) => edit.unpackInstance(p, id), { select: (r) => r.ids });
     }
 
@@ -418,8 +485,10 @@ export class Studio {
         this.apply('move', (p) => edit.moveEntities(p, [...this.selection], delta));
     }
 
-    customMaterial(entityId) {
+    customMaterial(drawnId) {
+        const entityId = this.current(drawnId);
         const e = this.project.scene.entities.find((x) => x.id === entityId);
+        if (!e || !Object.hasOwn(MATERIALS, e.material)) return;
         const base = MATERIALS[e.material];
         const material = {
             name: `${e.material} copy`, texture: TEXTURE_LAYERS[base.layer], tint: base.tint, roughness: base.roughness,
@@ -499,15 +568,22 @@ export class Studio {
         this.log('info', 'Project file exported.');
     }
 
-    exportGame() {
-        const problems = playProblems(this.project);
+    async exportGame() {
+        const project = this.project;
+        const problems = playProblems(project);
         if (problems.length) {
             this.log('warn', `Not exported: ${problems.join('; ')}.`);
             return false;
         }
-        const html = exportGame(this.playerTemplate(), this.project);
-        downloadText(this.doc, this.win, fileName(this.project.name, 'html'), html, 'text/html');
-        this.log('info', `Exported ${fileName(this.project.name, 'html')} (${Math.round(html.length / 1024)} KB). Open it in any browser; it needs nothing else.`);
+        // a picture no browser can read would reach the game: refuse it here
+        const { broken } = await loadContent(this.win, project, this.base);
+        if (broken.length) {
+            this.log('warn', `Not exported: the picture “${project.assets[broken[0]].name}” cannot be read. Remove it or import it again.`);
+            return false;
+        }
+        const html = exportGame(this.playerTemplate(), project);
+        downloadText(this.doc, this.win, fileName(project.name, 'html'), html, 'text/html');
+        this.log('info', `Exported ${fileName(project.name, 'html')} (${Math.round(html.length / 1024)} KB). Open it in any browser; it needs nothing else.`);
         return true;
     }
 
@@ -516,7 +592,7 @@ export class Studio {
             const { project, notes } = readProject(await file.text(), { id: this.newId() });
             // a copy of its own, so that importing never overwrites a stored project
             const copy = { ...project, id: this.newId() };
-            this.open(copy);
+            if (!this.open(copy)) return;
             for (const note of notes) this.log('info', note);
             this.writeDraft();
         } catch (error) {
@@ -531,24 +607,28 @@ export class Studio {
         root.textContent = '';
         root.append(el(this.doc, 'div', { class: 'sheet', role: 'dialog', 'aria-label': title }, el(this.doc, 'h2', {}, title), content));
         root.hidden = false;
+        // nothing behind a dialog can be reached with Tab, Enter or the pointer
+        this.doc.getElementById('editor').inert = true;
+        root.querySelector('input:not([type=file]), button')?.focus();
     }
 
     closeDialog() {
         this.roots.dialog.hidden = true;
         this.roots.dialog.textContent = '';
+        this.doc.getElementById('editor').inert = false;
     }
 
     showLibrary() {
         const doc = this.doc;
         const projects = this.library.list();
+        this.reportRepairs();
         const name = el(doc, 'input', { type: 'text', 'data-key': 'new.name', value: 'My arena', maxlength: 80, 'aria-label': 'New project name' });
         const preset = el(doc, 'select', { 'data-key': 'new.preset', 'aria-label': 'Sky' }, Object.keys(ENVIRONMENTS).map((k) => el(doc, 'option', { value: k }, k)));
         const create = () => {
             // a pasted tab or other control character would make a project that cannot be reopened
             const typed = name.value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 80);
             const project = newProject({ id: this.newId(), name: typed || 'My arena', environment: preset.value });
-            this.open(project);
-            this.writeDraft();
+            if (this.open(project)) this.writeDraft();
         };
         this.dialog('Projects', [
             el(doc, 'form', { class: 'new', onsubmit: (e) => { e.preventDefault(); create(); } },
@@ -563,7 +643,7 @@ export class Studio {
                 : el(doc, 'p', { class: 'muted' }, 'No projects yet.'),
             el(doc, 'div', { class: 'actions' },
                 el(doc, 'label', { class: 'file-button' }, 'Import a project file…',
-                    el(doc, 'input', { type: 'file', accept: '.json', 'data-import': 'project', onchange: (e) => { if (e.target.files[0]) this.importProject(e.target.files[0]); } })),
+                    el(doc, 'input', { type: 'file', accept: '.json', 'data-import': 'project', onchange: (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) this.importProject(file); } })),
                 this.project ? el(doc, 'button', { type: 'button', 'data-action': 'close', onclick: () => this.closeDialog() }, 'Back to the editor') : null),
         ]);
     }
@@ -571,9 +651,9 @@ export class Studio {
     copyStored(id) {
         const { saved, draft } = this.library.load(id);
         const source = draft.project && (!saved.project || draft.at > saved.at) ? draft.project : saved.project;
-        if (!source) return;
+        if (!source) return this.log('error', 'Not duplicated: the stored copy cannot be read.');
         const copy = edit.setName({ ...source, id: this.newId() }, `${source.name} copy`.slice(0, 80));
-        this.library.save(copy, Date.now());
+        if (!this.library.save(copy, Date.now())) this.log('error', 'Not duplicated: browser storage is full or refused.');
         this.showLibrary();
     }
 
@@ -582,7 +662,7 @@ export class Studio {
         const list = this.library.history(id);
         this.dialog('Earlier saves', [
             list.length ? el(doc, 'ul', { class: 'projects' }, list.map((record, i) => el(doc, 'li', {},
-                el(doc, 'b', {}, new Date(record.at).toLocaleString()), el(doc, 'small', {}, `${record.project?.scene?.entities?.length ?? '?'} things`),
+                el(doc, 'b', {}, new Date(record.at).toLocaleString()), el(doc, 'small', {}, `${record.project?.scene?.entities?.length ?? '?'} things${record.unsaved ? ' · changes that were not saved' : ''}`),
                 el(doc, 'button', { type: 'button', 'data-action': 'restore-save', onclick: () => this.restoreSave(id, i) }, 'Restore'))))
                 : el(doc, 'p', { class: 'muted' }, 'Only the current save is stored so far.'),
             el(doc, 'div', { class: 'actions' }, el(doc, 'button', { type: 'button', onclick: () => this.showLibrary() }, 'Back')),
@@ -600,7 +680,7 @@ export class Studio {
         else {
             const { saved, draft } = this.library.load(id);
             const latest = draft.project && (!saved.project || draft.at > saved.at) ? draft.project : saved.project;
-            this.open(latest || earlier.project, { saved: saved.project });
+            if (!this.open(latest || earlier.project, { saved: saved.project })) return;
         }
         this.apply('restore an earlier save', () => earlier.project);
     }
@@ -625,6 +705,7 @@ export class Studio {
         if (this.playing || this.starting || !this.project) return;
         const problems = playProblems(this.project);
         if (problems.length) { this.log('warn', `Cannot play yet: ${problems.join('; ')}.`); return; }
+        this.endDrag();
         this.starting = true;
         try {
             this.playing = await startPlay(this);
@@ -686,12 +767,14 @@ export class Studio {
         }
         this.loading = true;
         loadContent(this.win, project, this.base).then((content) => {
+            for (const id of content.broken) this.log('error', `The picture “${project.assets[id].name}” cannot be read; it shows plain grey. Import it again.`);
             this.content = content;
             this.renderer.setAssets({ ...content, scene: loadScene(expandScene(project), content.materials, { draft: true }) });
             this.shown = project;
         }).catch((error) => {
             this.log('error', `The assets could not be shown: ${error.message}`);
             this.shown = project; // do not try again until something changes
+            this.content = null; // and then load everything again: what is held belongs to the last project
         }).finally(() => { this.loading = false; this.dirty = true; });
     }
 
@@ -756,18 +839,21 @@ export class Studio {
             };
         });
         this.scope.listen(canvas, 'pointermove', (e) => this.dragTo(point(e), e));
-        const end = () => {
-            const drag = this.drag;
-            this.drag = null;
-            if (!drag) return;
-            if (drag.mode === 'click' && !drag.moved) this.select(drag.hit ? drag.hit.owner : null, { add: drag.modifier && !!drag.hit });
-            else if (drag.mode === 'move' || drag.mode === 'turn') {
-                if (drag.moved && this.history.project.scene === drag.base.scene) this.history.drop(drag.key);
-                this.changed();
-            }
-        };
-        this.scope.listen(canvas, 'pointerup', end);
-        this.scope.listen(canvas, 'pointercancel', end);
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) this.scope.listen(canvas, type, () => this.endDrag());
+    }
+
+    /** Lets go of whatever the pointer was doing. */
+    endDrag() {
+        const drag = this.drag;
+        this.drag = null;
+        if (!drag) return;
+        if (drag.mode === 'click' && !drag.moved) this.select(drag.hit ? drag.hit.owner : null, { add: drag.modifier && !!drag.hit });
+        else if (drag.mode === 'move' || drag.mode === 'turn') {
+            if (drag.moved && this.history.project.scene === drag.base.scene) this.history.drop(drag.key);
+            this.changed();
+            // a plain click on one of several selected things picks out that one
+            if (!drag.moved) this.select(drag.hit.owner);
+        }
     }
 
     dragTo(p, e) {
@@ -808,6 +894,14 @@ export class Studio {
         if (this.history.commit(next, 'move', drag.key)) this.changed({ autosave: false });
     }
 
+    /** Calls off a move or turn in progress: everything goes back where it was. */
+    cancelDrag() {
+        const drag = this.drag;
+        this.drag = null;
+        this.history.drop(drag.key);
+        this.changed();
+    }
+
     key(e) {
         if (this.playing) {
             if (e.code === 'F8') { e.preventDefault(); this.stopPlay(); }
@@ -815,22 +909,47 @@ export class Studio {
             else if (e.code === 'F10') { e.preventDefault(); this.playing.step(); }
             return;
         }
+        const command = e.ctrlKey || e.metaKey;
+        // the letter the key types on this keyboard, wherever it sits
+        const letter = /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : e.code.replace(/^Key/, '');
         if (!this.roots.dialog.hidden) {
+            if (command && letter === 'S') e.preventDefault(); // not the browser's "save page"
             if (e.code === 'Escape' && this.project) this.closeDialog();
             return;
         }
         if (!this.project) return;
-        const typing = e.target.closest && e.target.closest('input, textarea, select');
-        const command = e.ctrlKey || e.metaKey;
+        const drag = this.drag;
+        if (drag && (drag.mode === 'move' || drag.mode === 'turn')) {
+            if (drag.moved) {
+                // the gesture has the keyboard until the button is let go; Escape calls it off
+                e.preventDefault();
+                if (e.code === 'Escape') this.cancelDrag();
+                return;
+            }
+            this.drag = null; // a key before any movement: the press was not a drag
+        }
+        const field = e.target.closest ? e.target.closest('input, textarea, select') : null;
+        // a field being typed in keeps its keys; a list, swatch or tick box keeps only those it uses
+        const typing = !!field && (field.tagName === 'TEXTAREA' || (field.tagName === 'INPUT' && !['checkbox', 'radio', 'color', 'file'].includes(field.type)));
         const act = (f) => { e.preventDefault(); f(); };
         // leaving the field being typed in commits it first
-        if (command && e.code === 'KeyS') return act(() => { if (typing) e.target.blur(); this.save(); });
-        if (command && e.code === 'Enter') return act(() => this.play());
-        if (typing) return;
-        if (command && e.code === 'KeyZ') return act(() => (e.shiftKey ? this.redo() : this.undo()));
-        if (command && e.code === 'KeyY') return act(() => this.redo());
-        if (command && e.code === 'KeyD') return act(() => this.duplicate());
-        if (command && e.code === 'KeyA') return act(() => { this.selection = new Set(this.project.scene.entities.map((x) => x.id)); this.dirty = true; this.renderPanels(); });
+        if (command && letter === 'S') return act(() => { if (field) field.blur(); this.save(); });
+        if (command && e.code === 'Enter') return act(() => { if (field) field.blur(); this.play(); });
+        if (typing) {
+            // Enter finishes a property field and gives the keys back to the editor
+            if (e.code === 'Enter' && field.closest('#inspector')) field.blur();
+            return;
+        }
+        if (field && !command) {
+            // arrows, Space and the like work the list; letters, digits and Delete are the editor's
+            if (!/^(Key|Digit)/.test(e.code) && e.code !== 'Delete' && e.code !== 'Backspace') return;
+            e.preventDefault(); // no choosing by typing
+            field.blur();
+        }
+        if (command && letter === 'Z') return act(() => (e.shiftKey ? this.redo() : this.undo()));
+        if (command && letter === 'Y') return act(() => this.redo());
+        if (command && letter === 'D') return act(() => this.duplicate());
+        if (command && letter === 'A') return act(() => { this.selection = new Set(this.project.scene.entities.map((x) => x.id)); this.dirty = true; this.renderPanels(); });
         if (command || e.altKey) return;
         const arrows = { ArrowUp: [0, 1, 0], ArrowDown: [0, -1, 0], ArrowRight: [1, 0, 0], ArrowLeft: [-1, 0, 0], PageUp: [0, 0, 1], PageDown: [0, 0, -1] };
         if (arrows[e.code]) return act(() => this.nudge(...arrows[e.code]));

@@ -34,16 +34,18 @@ body.studio { font-size: 13px; }
 .entities i { font-style: normal; width: 1.2em; color: var(--teal); }
 .entities small, .assets small, .projects small { color: var(--muted); }
 .prefabs li { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
-.prefabs span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prefabs span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .field { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 3px 0; }
-.field > input, .field > select { width: 130px; }
-.vector { display: grid; grid-template-columns: 56px repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; margin: 3px 0; }
+.field > input { width: 130px; }
+.field > select { flex: 0 1 170px; min-width: 0; }
+.vector { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; margin: 3px 0 6px; }
 .vector .field { gap: 3px; margin: 0; }
 .vector .field input { width: 100%; }
-.vector-label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.vector-label { grid-column: 1 / -1; color: var(--muted); }
+.vector input[type=number] { appearance: textfield; padding-left: 4px; padding-right: 2px; }
+.vector input::-webkit-inner-spin-button, .vector input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .path-point { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
-.path-point .vector { grid-template-columns: 48px repeat(3, minmax(0, 1fr)); }
 .studio fieldset { border: 1px solid var(--line); border-radius: 4px; margin: 6px 0; }
 .studio .actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .assets li { border-top: 1px solid var(--line); padding: 6px 0; display: grid; gap: 2px; }
@@ -69,12 +71,13 @@ body.studio { font-size: 13px; }
 
 /* play mode covers the editor */
 #play { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
-#play-bar { position: fixed; top: 10px; right: 10px; z-index: 15; display: flex; gap: 4px; }
+#play-bar { position: fixed; top: 10px; right: 10px; z-index: 25; display: flex; gap: 4px; } /* above the game's menus */
 #editor:has(~ #play:not([hidden])) { visibility: hidden; }
 
 @media (max-width: 900px) {
     #editor { grid-template-columns: 150px minmax(0, 1fr) 230px; }
-    .field > input, .field > select { width: 100px; }
+    .field > input { width: 100px; }
+    .field > select { flex-basis: 130px; }
 }
 @media (max-width: 640px) {
     #editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 50vh auto auto 90px; grid-template-areas: "bar" "view" "left" "right" "console"; overflow: auto; }

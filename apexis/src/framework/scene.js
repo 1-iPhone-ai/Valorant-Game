@@ -15,16 +15,23 @@ const MAX_ENTITIES = 4000;
 
 const isVec = (v, n = 3) => Array.isArray(v) && v.length === n && v.every(Number.isFinite);
 
+/** A value from a file as it can go into a message: short, and never something that throws. */
+export function shown(value) {
+    if (typeof value === 'string') return value.length > 40 ? `${value.slice(0, 40)}…` : value;
+    if (value === null || typeof value !== 'object') return String(value);
+    return Array.isArray(value) ? '(a list)' : '(an object)';
+}
+
 /** What is wrong with one entity, apart from its id. */
 export function entityProblems(e, materials) {
     const problems = [];
     const fail = (message) => problems.push(message);
-    if (!TYPES.has(e.type)) return [`unknown type "${e.type}"`];
+    if (!TYPES.has(e.type)) return [`unknown type "${shown(e.type)}"`];
     if (!isVec(e.position)) fail('"position" must be three numbers');
     if (e.yaw !== undefined && !Number.isFinite(e.yaw)) fail('"yaw" must be a number');
     if (SOLID_TYPES.has(e.type) || e.type === 'decor') {
         if (!isVec(e.size) || e.size.some((s) => !(s > 0))) fail('"size" must be three positive numbers');
-        if (materials && !Object.hasOwn(materials, e.material)) fail(`unknown material "${e.material}"`);
+        if (materials && !(typeof e.material === 'string' && Object.hasOwn(materials, e.material))) fail(`unknown material "${shown(e.material)}"`);
         if (e.mesh !== undefined && (typeof e.mesh !== 'string' || !e.mesh)) fail('"mesh" must name a mesh');
     }
     if (e.type === 'stairs' && !(Number.isInteger(e.steps) && e.steps >= 1 && e.steps <= 64)) {
@@ -44,13 +51,13 @@ export function validateScene(scene, materials, { draft = false } = {}) {
     const fail = (message) => { if (errors.length < 50) errors.push(message); };
     if (!scene || typeof scene !== 'object') return ['the scene is not a JSON object'];
     if (scene.format !== SCENE_FORMAT) fail(`"format" must be "${SCENE_FORMAT}"`);
-    if (scene.version !== SCENE_VERSION) fail(`scene version ${scene.version} is not supported (expected ${SCENE_VERSION})`);
+    if (scene.version !== SCENE_VERSION) fail(`scene version ${shown(scene.version)} is not supported (expected ${SCENE_VERSION})`);
     if (!Array.isArray(scene.entities)) return [...errors, '"entities" must be a list'];
     if (scene.entities.length > MAX_ENTITIES) fail(`too many entities (${scene.entities.length}, limit ${MAX_ENTITIES})`);
     const ids = new Set();
     let spawns = 0, solids = 0;
     scene.entities.forEach((e, i) => {
-        const where = `entity ${i}${e && e.id ? ` ("${e.id}")` : ''}`;
+        const where = `entity ${i}${e && e.id ? ` ("${shown(e.id)}")` : ''}`;
         if (!e || typeof e !== 'object') return fail(`${where}: not an object`);
         if (typeof e.id !== 'string' || !e.id) fail(`${where}: missing "id"`);
         else if (ids.has(e.id)) fail(`${where}: duplicate id`);
@@ -88,7 +95,7 @@ function stairSteps(e) {
  */
 export function loadScene(scene, materials, options) {
     const errors = validateScene(scene, materials, options);
-    if (errors.length) throw new Error(`cannot load scene "${scene && scene.name}": ${errors.join('; ')}`);
+    if (errors.length) throw new Error(`cannot load scene "${shown(scene && scene.name)}": ${errors.join('; ')}`);
     const colliders = [], boxes = [], ramps = [], lights = [], spawns = [], covers = [], targets = [];
     const addSolid = (e) => {
         colliders.push(makeCollider({ kind: e.type === 'ramp' ? 'ramp' : 'box', id: e.id, position: e.position, size: e.size, yaw: e.yaw || 0, material: e.material }));

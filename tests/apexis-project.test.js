@@ -346,3 +346,186 @@ test('an exported page holds the project safely and only once', async () => {
     assert.equal(fileName('  My Yard: Night!  ', 'html'), 'my-yard-night.html');
     assert.equal(fileName('§§', 'json'), 'apexis-project.json');
 });
+
+// ------------------------------------------------------------ found in review
+
+test('files that would break the Studio later are refused when they are read', async () => {
+    const { m, history } = await arena();
+    const problems = (mutate) => {
+        const project = structuredClone(history.project);
+        mutate(project);
+        return m.validateProject(project).join(' | ');
+    };
+    // every type carries a peek and a path along when it is moved or placed, so both are checked
+    assert.match(problems((p) => { p.scene.entities[0].path = 5; }), /"path" must be/);
+    assert.match(problems((p) => { p.scene.entities[2].peek = 1; }), /"peek" is out of range/);
+    assert.match(problems((p) => {
+        p.prefabs.set = { name: 'Set', parts: [{ type: 'box', position: [0, 0.5, 0], size: [1, 1, 1], material: 'crate', path: {} }] };
+    }), /"path" must be/);
+    // long or hostile values make short messages, never an exception
+    const long = 'k'.repeat(200000);
+    assert.ok(problems((p) => { p.prefabs = { [long]: { name: 'x', parts: [{ type: 'spawn', position: [0, 0, 0] }] } }; }).length < 200);
+    assert.match(problems((p) => { p.version = { toString: 1 }; }), /version \(an object\) is not supported/);
+    assert.match(problems((p) => { p.scene.entities[0].type = { toString: 1 }; }), /unknown type/);
+    assert.match(problems((p) => { p.scene.entities[0].material = { toString: 1 }; }), /unknown material/);
+    assert.match(problems((p) => { p.scene.entities[2].mesh = { toString: 1 }; }), /no mesh asset/);
+    assert.match(problems((p) => { p.scene.entities[3].yaw = 1e308; }), /"yaw" is out of range/);
+    const deep = JSON.parse(`${'['.repeat(40)}${']'.repeat(40)}`);
+    const text = m.serializeProject({ ...history.project, note: deep });
+    assert.throws(() => m.readProject(text), /nested more than 16 levels/);
+});
+
+test('pictures must be whole, models may be any size, and built-in names are kept free', async () => {
+    const { m, history } = await arena();
+    const data = png(256, [10, 200, 90]);
+    const asset = (bytes) => ({ kind: 'image', name: 'x', source: 'made for this test', license: 'CC0', data: bytes.toString('base64') });
+    const withAsset = (bytes) => m.validateProject({ ...history.project, assets: { x: asset(bytes) } }).join();
+    assert.equal(withAsset(data), '');
+    assert.match(withAsset(data.subarray(0, 40)), /cut short/);
+    const flipped = Buffer.from(data);
+    flipped[50] ^= 1;
+    assert.match(withAsset(flipped), /damaged/);
+
+    // a model in millimetres is placed at a sensible size, not refused
+    const mesh = m.parseObj(CUBE_OBJ.replace(/^v (.+)$/gm, (_, v) => `v ${v.split(' ').map((n) => n * 1000).join(' ')}`));
+    const big = { kind: 'mesh', name: 'big', source: 'made for this test', license: 'CC0', data: m.encodeMesh(mesh), vertexCount: mesh.vertices.length / 6, triangleCount: mesh.indices.length / 3, size: mesh.size };
+    assert.deepEqual(m.validateProject({ ...history.project, assets: { big } }), []);
+
+    const added = m.addAsset(history.project, asset(data), 'wood');
+    assert.equal(added.id, 'wood-2', '"wood" is a built-in texture');
+    assert.deepEqual(m.validateProject(added.project), []);
+    const many = Object.fromEntries(Array.from({ length: m.MAX_IMAGES + 1 }, (_, i) => [`p${i}`, asset(data)]));
+    assert.match(m.validateProject({ ...history.project, assets: many }).join(), /more than 128 pictures/);
+});
+
+test('turning a selection one way and back leaves it where it was, and a drag back keeps redo', async () => {
+    const { m, history } = await arena();
+    const { selectionCentre } = await load('apexis/studio/viewport.js');
+    let project = history.project;
+    const ids = ['cover', 'spawn', 'target'];
+    const made = m.makePrefab(project, ['cover', 'lamp'], 'pair');
+    for (const [start, chosen] of [[project, ids], [made.project, [made.id, 'target']]]) {
+        let turned = start;
+        for (const degrees of [15, 15, 15, 15, 15, -15, -15, -15, -15, -15]) {
+            turned = m.rotateEntities(turned, chosen, degrees * Math.PI / 180, selectionCentre(turned, new Set(chosen)));
+        }
+        for (const e of turned.scene.entities) {
+            const before = start.scene.entities.find((x) => x.id === e.id);
+            for (let a = 0; a < 3; a++) assert.ok(Math.abs(e.position[a] - before.position[a]) < 1e-4, `${e.id} drifted`);
+        }
+    }
+
+    history.commit(m.moveEntities(history.project, ['cover'], [1, 0, 0]), 'move');
+    history.undo();
+    assert.ok(history.canRedo);
+    const base = history.project;
+    history.commit(m.moveEntities(base, ['cover'], [2, 0, 0]), 'move', 'drag-9');
+    history.commit(base, 'move', 'drag-9'); // back to the start
+    history.drop('drag-9');
+    assert.equal(history.project, base);
+    assert.ok(history.canRedo, 'the step undone before the drag can still be redone');
+    history.redo();
+    assert.equal(history.project.scene.entities.find((e) => e.id === 'cover').position[0], 1);
+});
+
+/** Storage like localStorage, in memory, that can be told to refuse writes. */
+function fakeStorage() {
+    const data = new Map();
+    return {
+        data,
+        full: false,
+        getItem: (k) => (data.has(k) ? data.get(k) : null),
+        setItem(k, v) { if (this.full) throw new Error('QuotaExceededError'); data.set(k, String(v)); },
+        removeItem: (k) => { data.delete(k); },
+        key: (i) => [...data.keys()][i] ?? null,
+        get length() { return data.size; },
+    };
+}
+
+test('the library keeps earlier saves, repairs its list and says when a copy is damaged', async () => {
+    const { m, history } = await arena();
+    const { Library } = await load('apexis/studio/library.js');
+    const storage = fakeStorage();
+    const library = new Library({ storage, persistent: true });
+    const one = history.project;
+    const two = m.setName(one, 'Second');
+    library.save(one, 1);
+    library.save(two, 2);
+    for (let i = 3; i < 10; i++) library.save(two, i); // nothing new: the first stays in the history
+    assert.deepEqual(library.history(one.id).map((r) => r.project.name), ['Test yard']);
+
+    library.draft(m.setName(two, 'Drafted'), 20);
+    assert.equal(library.list()[0].name, 'Drafted');
+    library.dropDraft(one.id);
+    assert.deepEqual([library.list()[0].name, library.list()[0].at], ['Second', 9], 'the list shows the save again');
+
+    const other = { ...one, id: 'p2', name: 'Other' };
+    library.save(other, 30);
+    storage.setItem('apexis.studio.index', '{"version":1,"projects":[{"id');
+    const repaired = new Library({ storage, persistent: true });
+    assert.deepEqual(repaired.list().map((p) => p.name).sort(), ['Other', 'Second']);
+    assert.match(repaired.notes.join(), /2 stored projects were added back/);
+    storage.setItem('apexis.studio.index', '{"version":1,"projects":{}}');
+    assert.equal(new Library({ storage, persistent: true }).list().length, 2);
+    storage.setItem('apexis.studio.index', JSON.stringify({ version: 1, projects: [{ id: 'p1', name: { toString: null }, at: 'x' }] }));
+    assert.equal(new Library({ storage, persistent: true }).list().find((p) => p.id === 'p1').name, '(unnamed)');
+
+    storage.setItem('apexis.studio.project.p2', '{"version":1,"at":');
+    assert.equal(library.load('p2').saved.problem, 'it is damaged');
+    assert.equal(library.load('nothing').saved.problem, null);
+    storage.setItem('apexis.studio.history.p1', '[null, {}, 7]');
+    assert.deepEqual(library.history('p1'), []);
+
+    storage.full = true;
+    assert.equal(library.save(m.setName(two, 'Third'), 40), false);
+});
+
+test('a full browser storage is still read', async () => {
+    const { browserStorage } = await load('apexis/src/platform/storage.js');
+    const storage = fakeStorage();
+    storage.setItem('apexis.studio.index', '{}');
+    storage.full = true;
+    const found = browserStorage({ localStorage: storage });
+    assert.equal(found.storage, storage);
+    assert.equal(found.full, true);
+    assert.equal(browserStorage({ get localStorage() { throw new Error('SecurityError'); } }).persistent, false);
+});
+
+test('a level works at any height, prefab names stay apart, and discarded changes can come back', async () => {
+    const { m, history } = await arena();
+    // the whole level 20 m down: nobody is sent back to a spawn for standing on it
+    const low = structuredClone(history.project);
+    for (const e of low.scene.entities) {
+        e.position[1] -= 20;
+        for (const p of e.path || []) p[1] -= 20;
+    }
+    assert.deepEqual(m.playProblems(low), []);
+    const { loadScene } = await load('apexis/src/framework/scene.js');
+    const { CollisionWorld } = await load('apexis/src/physics/world.js');
+    const { MATERIALS } = await load('apexis/src/framework/materials.js');
+    const { projectScenario } = await load('apexis/games/player/scenario.js');
+    const { arenaFor, simFor } = await load('apexis/games/drill/scenarios.js');
+    const scenario = projectScenario(low);
+    const scene = loadScene(scenario.scene, MATERIALS);
+    const arenaLow = arenaFor(scenario, scene);
+    assert.ok(arenaLow.world instanceof CollisionWorld);
+    assert.equal(arenaLow.nav, null, 'no navigation grid for targets that walk their own paths');
+    const sim = simFor(scenario, arenaLow, 1);
+    const walk = { moveX: 1, moveY: 0, yaw: 0, pitch: 0, fire: false, held: 0, pressed: 0, endMs: 0 };
+    const from = sim.player.x;
+    for (let i = 0; i < 60; i++) sim.step(walk);
+    assert.ok(sim.player.x > from + 3, `walked from ${from} to ${sim.player.x}`);
+    for (const body of [sim.player, ...sim.units.map((u) => u.body)]) assert.ok(body.y > -20.6 && body.y < -19, `standing at ${body.y}`);
+
+    const first = m.makePrefab(history.project, ['cover'], 'Box');
+    const second = m.makePrefab(first.project, ['lamp'], 'Box');
+    assert.deepEqual(Object.values(second.project.prefabs).map((p) => p.name), ['Box', 'Box 2']);
+
+    const { Library } = await load('apexis/studio/library.js');
+    const library = new Library({ storage: fakeStorage(), persistent: true });
+    library.save(history.project, 1);
+    library.draft(m.setName(history.project, 'Unsaved'), 2);
+    assert.equal(library.shelveDraft(history.project.id), true);
+    assert.equal(library.load(history.project.id).draft.project, null);
+    assert.deepEqual(library.history(history.project.id).map((r) => [r.project.name, r.unsaved]), [['Unsaved', true]]);
+});

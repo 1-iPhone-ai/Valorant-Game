@@ -273,6 +273,7 @@ export class App {
         this.scope.dispose();
         this.audio.destroy();
         this.device.destroy();
+        this.hud.toast.remove(); // it lives outside the HUD
     }
 
     now() { return this.win.performance.now(); }

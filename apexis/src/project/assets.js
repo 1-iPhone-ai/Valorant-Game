@@ -30,6 +30,36 @@ export function pngSize(bytes) {
     return { width: u32(16), height: u32(20) };
 }
 
+let crcTable = null;
+
+function crc32(bytes, from, to) {
+    crcTable ??= Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        return c >>> 0;
+    });
+    let c = 0xffffffff;
+    for (let i = from; i < to; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Throws when a PNG is cut short or damaged: every chunk whole and matching its checksum, to the end. */
+export function checkPng(bytes) {
+    pngSize(bytes);
+    const u32 = (o) => ((bytes[o] << 24) | (bytes[o + 1] << 16) | (bytes[o + 2] << 8) | bytes[o + 3]) >>> 0;
+    let pixels = false;
+    for (let at = 8; at + 12 <= bytes.length;) {
+        const length = u32(at), end = at + 12 + length;
+        if (end > bytes.length) break;
+        if (crc32(bytes, at + 4, end - 4) !== u32(end - 4)) throw new Error('the PNG is damaged');
+        const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+        if (type === 'IDAT') pixels = true;
+        if (type === 'IEND' && pixels) return;
+        at = end;
+    }
+    throw new Error('the PNG is cut short');
+}
+
 /** Decoded sRGB pixels as a texture layer: linear colour, with alpha leaving roughness as it is. */
 export function imageLayer(rgba) {
     const out = new Uint8Array(rgba.length);

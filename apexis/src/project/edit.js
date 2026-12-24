@@ -1,10 +1,12 @@
 // Editing a project. Every command returns a new project and leaves the old one as it was, so
 // undo is simply going back to it (unchanged parts are shared, not copied). Browser-free.
 
+import { MATERIALS, TEXTURE_LAYERS } from '../framework/materials.js';
 import { placed, placePart } from './format.js';
 
 const round = (v) => Math.round(v * 1000) / 1000;
 const roundVec = (v) => v.map(round);
+const fine = (v) => v.map((x) => Math.round(x * 1e6) / 1e6); // turning there and back must not creep
 const wrap = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1e6) / 1e6;
 
 /** An id not yet taken, from a base: box, box-2, box-3… */
@@ -61,7 +63,7 @@ export function moveEntities(project, ids, delta) {
 export function rotateEntities(project, ids, radians, pivot) {
     if (!radians) return project;
     const chosen = new Set(ids);
-    const turn = (p) => roundVec(placed([p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]], pivot, radians));
+    const turn = (p) => fine(placed([p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]], pivot, radians));
     return withEntities(project, project.scene.entities.map((e) => {
         if (!chosen.has(e.id)) return e;
         const next = { ...e, position: turn(e.position), yaw: wrap((e.yaw || 0) + radians) };
@@ -106,7 +108,10 @@ export function makePrefab(project, ids, name) {
     const relative = parts.map(({ id, ...part }) => movedBy(part, origin.map((v) => -v)));
 
     const prefabId = freeId(name, (i) => Object.hasOwn(project.prefabs, i));
-    const prefabs = { ...project.prefabs, [prefabId]: { name: String(name).slice(0, 60), parts: relative } };
+    const names = new Set(Object.values(project.prefabs).map((p) => p.name));
+    let shown = String(name).slice(0, 60);
+    for (let n = 2; names.has(shown); n++) shown = `${String(name).slice(0, 55)} ${n}`;
+    const prefabs = { ...project.prefabs, [prefabId]: { name: shown, parts: relative } };
     const entities = project.scene.entities.filter((e) => !chosen.has(e.id));
     const taken = new Set(entities.map((e) => e.id));
     const id = freeId(prefabId, (i) => taken.has(i));
@@ -167,8 +172,12 @@ export function setEnvironment(project, environment) {
     return { ...project, scene: { ...project.scene, environment: { ...environment } } };
 }
 
+/** A name an asset or a project material cannot take: another has it, or something built in. */
+const nameTaken = (project) => (i) => Object.hasOwn(project.assets, i) || Object.hasOwn(project.materials, i)
+    || Object.hasOwn(MATERIALS, i) || TEXTURE_LAYERS.includes(i);
+
 export function addAsset(project, asset, idHint = asset.name) {
-    const id = freeId(idHint, (i) => Object.hasOwn(project.assets, i) || Object.hasOwn(project.materials, i));
+    const id = freeId(idHint, nameTaken(project));
     return { project: { ...project, assets: { ...project.assets, [id]: asset } }, id };
 }
 
@@ -190,7 +199,7 @@ export function removeAsset(project, id) {
 }
 
 export function addMaterial(project, material, idHint = material.name) {
-    const id = freeId(idHint, (i) => Object.hasOwn(project.materials, i) || Object.hasOwn(project.assets, i));
+    const id = freeId(idHint, nameTaken(project));
     return { project: { ...project, materials: { ...project.materials, [id]: material } }, id };
 }
 
@@ -212,6 +221,7 @@ export class History {
         this.at = 0;
         this.limit = limit;
         this.mergeKey = null;
+        this.redoable = []; // what the current gesture's first change took away
     }
 
     get project() { return this.stack[this.at].project; }
@@ -222,6 +232,7 @@ export class History {
     commit(project, label, merge = null) {
         if (project === this.project) return false;
         const sameGesture = merge !== null && merge === this.mergeKey && this.at > 0;
+        if (!sameGesture) this.redoable = this.stack.slice(this.at + 1);
         this.stack.length = this.at + 1; // a change drops what could have been redone
         if (sameGesture) this.stack[this.at] = { project, label };
         else {
@@ -240,6 +251,8 @@ export class History {
     drop(merge) {
         if (merge === null || merge !== this.mergeKey || !this.canUndo) return;
         this.stack.length = this.at--;
+        this.stack.push(...this.redoable);
+        this.redoable = [];
         this.mergeKey = null;
     }
 

@@ -78,6 +78,13 @@ Asset pipeline and first Studio workflow (milestone 1.8):
 - APEXIS Studio (`node apexis/build.js --game studio`, then open `tests/out/apexis/studio.html`): a project browser, the scene as a list, a 3D view with picking, dragging, turning and snapping, an inspector, prefabs, undo and redo, saved projects with earlier saves and recovery of unsaved changes, and project files in and out. It runs offline from disk.
 - Play mode runs a copy of the project inside the Studio, with pause and single-tick stepping. Nothing done while playing changes the project.
 - "Export game" writes one HTML file that plays the project offline without the Studio. `node apexis/build.js --project <file>` builds the same game from a saved project file.
+
+Fixed after a review of the Studio (45 findings, each reproduced before it was fixed):
+
+- A project file can no longer leave the Studio unable to start: values it would trip over are refused with a short message, pictures must be whole, and a damaged project list is rebuilt from the stored projects.
+- Unsaved work is not lost without asking: leaving a project whose changes cannot be kept asks first, and "Open the saved version" moves them to the earlier saves. Saving with no change no longer pushes older versions out.
+- Editing: fields keep the focus through redraws, keys wait while something is dragged, lists and dialogs no longer swallow or misdirect keys, shortcuts follow the typed letter on any layout, and turning a selection does not move it.
+- Play mode: the Pause, Step and Stop buttons work, nothing is left on screen after stopping, a level built below the ground plays, and a large floor no longer costs hundreds of megabytes.
 - Project format `apexis.project` version 1: rules, a scene, prefabs, materials and assets, each asset with its source and licence. A broken file is refused with what is wrong; a bare scene file is wrapped in a project.
 - Assets: a PNG, JPEG or WebP image becomes a 256×256 texture, an OBJ file a shape with its own normals.
 - The renderer takes a project's textures, materials and meshes and swaps them without a reload.

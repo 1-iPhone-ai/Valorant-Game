@@ -59,6 +59,7 @@ export async function startPlay(studio) {
     const bar = doc.getElementById('play-bar');
     const pauseButton = bar.querySelector('[data-play="pause"]');
     const label = () => { pauseButton.textContent = app.state === 'playing' ? 'Pause (F9)' : 'Resume (F9)'; };
+    const scope = new AbortController(); // the bar's listeners, gone when play stops
     const controller = {
         app,
         togglePause() {
@@ -73,6 +74,7 @@ export async function startPlay(studio) {
             label();
         },
         stop() {
+            scope.abort();
             win.clearInterval(refresh);
             app.menu.close();
             app.keyboard.exitLock();
@@ -87,5 +89,10 @@ export async function startPlay(studio) {
     };
     const refresh = win.setInterval(label, 250);
     label();
+    const actions = { pause: () => controller.togglePause(), step: () => controller.step(), stop: () => studio.stopPlay() };
+    for (const button of bar.querySelectorAll('[data-play]')) {
+        // without this a clicked button keeps the focus, and Space or Enter would press it again
+        button.addEventListener('click', () => { button.blur(); actions[button.dataset.play](); }, { signal: scope.signal });
+    }
     return controller;
 }

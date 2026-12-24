@@ -26,6 +26,7 @@ export function projectScenario(project, { bestKey = `apexis.game.best.${project
         scene,
         config,
         Sim: ProjectSim,
+        navigation: false, // targets walk their own paths
         bestKey,
         mode: 'drill',
         noun: 'target',

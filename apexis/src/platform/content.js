@@ -27,20 +27,28 @@ export async function importImage(win, file) {
 }
 
 /**
- * {textures, materials, models} for createRenderer. `base` is buildTextureLayers(), made once
- * and reused.
+ * {textures, materials, models, broken} for createRenderer. `base` is buildTextureLayers(), made
+ * once and reused. A picture the browser cannot decode is drawn plain grey and listed in `broken`.
  */
 export async function loadContent(win, project, base = buildTextureLayers()) {
     const pictures = imageAssetIds(project);
     const layerBytes = base.width * base.height * 4;
     const data = new Uint8Array(base.data.length + pictures.length * layerBytes);
     data.set(base.data);
+    const broken = [];
     for (let i = 0; i < pictures.length; i++) {
         const bytes = base64ToBytes(project.assets[pictures[i]].data);
-        const { context } = await drawSquare(win, new win.Blob([bytes], { type: 'image/png' }));
-        data.set(imageLayer(context.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE).data), base.data.length + i * layerBytes);
+        const at = base.data.length + i * layerBytes;
+        try {
+            const { context } = await drawSquare(win, new win.Blob([bytes], { type: 'image/png' }));
+            data.set(imageLayer(context.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE).data), at);
+        } catch {
+            broken.push(pictures[i]);
+            data.fill(128, at, at + layerBytes);
+        }
     }
     return {
+        broken,
         textures: { width: base.width, height: base.height, layers: base.layers + pictures.length, data },
         materials: projectMaterials(project),
         models: Object.fromEntries(meshAssetIds(project).map((id) => [id, decodeMesh(project.assets[id].data)])),

@@ -7,19 +7,29 @@ function memoryStorage() {
         getItem: (k) => (data.has(k) ? data.get(k) : null),
         setItem: (k, v) => { data.set(k, String(v)); },
         removeItem: (k) => { data.delete(k); },
+        key: (i) => [...data.keys()][i] ?? null,
+        get length() { return data.size; },
     };
 }
 
-/** window.localStorage when it works (it can throw on file://, in private modes or when full). */
+/**
+ * window.localStorage when it works (it can throw on file://, in private modes or when full).
+ * A full one is still used, marked `full`: what it holds must stay readable.
+ */
 export function browserStorage(win) {
+    let storage;
     try {
-        const storage = win.localStorage;
-        const probe = 'apexis.probe';
-        storage.setItem(probe, '1');
-        storage.removeItem(probe);
-        return { storage, persistent: true };
+        storage = win.localStorage;
+        storage.getItem('apexis.probe');
     } catch {
         return { storage: memoryStorage(), persistent: false };
+    }
+    try {
+        storage.setItem('apexis.probe', '1');
+        storage.removeItem('apexis.probe');
+        return { storage, persistent: true };
+    } catch {
+        return storage.length ? { storage, persistent: true, full: true } : { storage: memoryStorage(), persistent: false };
     }
 }
 

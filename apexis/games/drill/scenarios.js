@@ -54,7 +54,7 @@ export const scenarioById = (id) => SCENARIOS.find((s) => s.id === id) || SCENAR
 /** What a scenario's simulation is built on: its loaded scene, collision world and navigation. */
 export function arenaFor(scenario, scene = loadScene(scenario.scene, MATERIALS)) {
     const world = new CollisionWorld(scene.colliders);
-    return { scene, world, nav: new NavGrid(world) };
+    return { scene, world, nav: scenario.navigation === false ? null : new NavGrid(world) };
 }
 
 export function simFor(scenario, arena, seed) {

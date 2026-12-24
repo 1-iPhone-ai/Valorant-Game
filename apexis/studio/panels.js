@@ -28,14 +28,34 @@ function number(doc, key, label, value, onCommit, { step = 0.1, min, max } = {})
     return el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), input);
 }
 
+/** Three number fields. `onCommit` gets a function from the vector as it is now to the new one. */
 function vector(doc, key, label, value, onCommit, opts = {}) {
     return el(doc, 'div', { class: 'vector' }, el(doc, 'span', { class: 'vector-label' }, label),
         ['x', 'y', 'z'].map((axis, i) => number(doc, `${key}.${axis}`, axis.toUpperCase(), value[i],
-            (v) => onCommit(value.map((old, j) => (j === i ? v : old))), opts)));
+            (v) => onCommit((now) => now.map((old, j) => (j === i ? v : old))), opts)));
 }
 
 const row = (doc, label, control) => el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), control);
 const button = (doc, label, onclick, attrs = {}) => el(doc, 'button', { type: 'button', onclick, ...attrs }, label);
+
+/**
+ * Empties and rebuilds `root` without taking the keyboard away: the field that had the focus gets
+ * it back, with its caret. A rebuild can come between a click into a field and the first key.
+ */
+function rebuild(doc, root, build) {
+    const active = doc.activeElement && root.contains(doc.activeElement) ? doc.activeElement : null;
+    const key = active ? active.getAttribute('data-key') : null;
+    const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+    const scroll = root.scrollTop;
+    root.textContent = '';
+    build();
+    root.scrollTop = scroll;
+    const again = key ? root.querySelector(`[data-key="${CSS.escape(key)}"]`) : null;
+    if (!again) return;
+    again.focus();
+    if (caret) again.setSelectionRange(...caret);
+    else if (again.select) again.select(); // a number field, as tabbing into it would
+}
 
 export function describe(project, e) {
     if (e.type === 'instance') return project.prefabs[e.prefab].name;
@@ -43,8 +63,11 @@ export function describe(project, e) {
 }
 
 export function renderHierarchy(studio, root) {
+    rebuild(studio.doc, root, () => hierarchy(studio, root));
+}
+
+function hierarchy(studio, root) {
     const { doc, project, selection } = studio;
-    root.textContent = '';
     const list = el(doc, 'ul', { class: 'entities', role: 'listbox', 'aria-label': 'Scene' });
     for (const e of project.scene.entities) {
         list.append(el(doc, 'li', {
@@ -61,7 +84,7 @@ export function renderHierarchy(studio, root) {
     if (prefabs.length) {
         const copies = (id) => project.scene.entities.filter((e) => e.type === 'instance' && e.prefab === id).length;
         root.append(el(doc, 'h2', {}, 'Prefabs'), el(doc, 'ul', { class: 'prefabs' }, prefabs.map(([id, p]) => el(doc, 'li', {},
-            el(doc, 'span', {}, `${p.name} · ${copies(id)} placed`),
+            el(doc, 'span', { title: id }, `${p.name} · ${copies(id)} placed`),
             button(doc, 'Place', () => studio.placePrefab(id), { 'data-place': id }),
             button(doc, '✕', () => studio.attempt('delete prefab', (now) => edit.removePrefab(now, id)), { title: 'Delete prefab', 'data-delete-prefab': id })))));
     }
@@ -80,7 +103,7 @@ function shapeFields(studio, key, e, change) {
     const out = [];
     const solid = e.type === 'box' || e.type === 'ramp' || e.type === 'stairs' || e.type === 'decor';
     if (solid) {
-        out.push(vector(doc, `${key}.size`, 'Size', e.size, (size) => change({ size: size.map((s) => Math.max(0.01, s)) }), { min: 0.01 }));
+        out.push(vector(doc, `${key}.size`, 'Size', e.size, (next) => change((now) => ({ size: next(now.size).map((s) => Math.max(0.01, s)) })), { min: 0.01 }));
         out.push(row(doc, 'Material', select(doc, {
             'data-key': `${key}.material`, onchange: (ev) => change({ material: ev.target.value }),
         }, materialOptions(project), e.material)));
@@ -109,15 +132,18 @@ function shapeFields(studio, key, e, change) {
     return out;
 }
 
+// a field still being typed in commits as a button here is pressed, so each change starts from the
+// path as it then is, not as it was drawn
 function pathFields(studio, key, e, change) {
     const { doc } = studio;
     const path = e.path || [];
+    const points = (now) => now.path || [];
     return el(doc, 'div', { class: 'path' },
         el(doc, 'h3', {}, 'Path (there and back)'),
         path.map((p, i) => el(doc, 'div', { class: 'path-point' },
-            vector(doc, `${key}.path${i}`, `Point ${i + 1}`, p, (next) => change({ path: path.map((q, j) => (j === i ? next : q)) })),
-            button(doc, '✕', () => change({ path: path.length > 1 ? path.filter((_, j) => j !== i) : undefined }), { title: 'Remove point' }))),
-        button(doc, 'Add point at view centre', () => change({ path: [...path, studio.groundPoint()] }), { 'data-action': 'add-point', disabled: path.length >= 32 }));
+            vector(doc, `${key}.path${i}`, `Point ${i + 1}`, p, (next) => change((now) => ({ path: points(now).map((q, j) => (j === i ? next(q) : q)) }))),
+            button(doc, '✕', () => change((now) => ({ path: points(now).length > 1 ? points(now).filter((_, j) => j !== i) : undefined })), { title: 'Remove point' }))),
+        button(doc, 'Add point at view centre', () => change((now) => ({ path: [...points(now), studio.groundPoint()] })), { 'data-action': 'add-point', disabled: path.length >= 32 }));
 }
 
 /** A project material in use by the selection, edited in place. */
@@ -139,32 +165,39 @@ function materialEditor(studio, id) {
 
 function entityInspector(studio, e) {
     const { doc, project } = studio;
-    const change = (patch) => studio.apply(`change ${e.id}`, (now) => edit.updateEntity(now, e.id, patch));
+    // the name may have changed since this was drawn: a field left by clicking here commits first
+    const id = () => studio.current(e.id);
+    const find = (now) => now.scene.entities.find((x) => x.id === id());
+    const edited = (label, command) => (find(studio.project) ? studio.apply(`${label} ${id()}`, (now) => command(now, find(now))) : false);
+    /** `patch` is an object, or a function from the thing as it is now to one. */
+    const change = (patch) => edited('change', (now, thing) => edit.updateEntity(now, id(), typeof patch === 'function' ? patch(thing) : patch));
     const out = [el(doc, 'h2', {}, `${ICONS[e.type]} ${e.type === 'instance' ? `Prefab: ${project.prefabs[e.prefab].name}` : e.type}`)];
     out.push(row(doc, 'Name', el(doc, 'input', {
         type: 'text', 'data-key': 'e.id', value: e.id, maxlength: 64,
         onchange: (ev) => studio.rename(e.id, ev.target.value),
     })));
-    out.push(vector(doc, 'e.position', e.type === 'spawn' || e.type === 'target' ? 'Feet' : 'Position', e.position, (position) =>
-        studio.apply(`move ${e.id}`, (now) => edit.moveEntities(now, [e.id], position.map((v, i) => v - e.position[i])))));
+    out.push(vector(doc, 'e.position', e.type === 'spawn' || e.type === 'target' ? 'Feet' : 'Position', e.position, (next) =>
+        edited('move', (now, thing) => edit.moveEntities(now, [id()], next(thing.position).map((v, i) => v - thing.position[i])))));
     if (e.type !== 'light' && e.type !== 'cover') {
         out.push(number(doc, 'e.yaw', 'Turn (°)', (e.yaw || 0) / DEG, (deg) =>
-            studio.apply(`turn ${e.id}`, (now) => edit.rotateEntities(now, [e.id], deg * DEG - (e.yaw || 0), e.position)), { step: 15 }));
+            edited('turn', (now, thing) => edit.rotateEntities(now, [id()], deg * DEG - (thing.yaw || 0), thing.position)), { step: 15 }));
     }
     if (e.type === 'instance') {
         const prefab = project.prefabs[e.prefab];
         out.push(el(doc, 'p', { class: 'muted' }, 'Changes to parts apply to every copy of this prefab.'));
         prefab.parts.forEach((part, i) => {
-            const changePart = (patch) => studio.apply(`change prefab ${prefab.name}`, (now) => edit.updatePart(now, e.prefab, i, patch));
+            const changePart = (patch) => studio.apply(`change prefab ${prefab.name}`, (now) =>
+                edit.updatePart(now, e.prefab, i, typeof patch === 'function' ? patch(now.prefabs[e.prefab].parts[i]) : patch));
             out.push(el(doc, 'fieldset', {}, el(doc, 'legend', {}, `${ICONS[part.type]} ${part.type}`),
                 shapeFields(studio, `p${i}`, part, changePart)));
         });
     } else {
         out.push(...shapeFields(studio, 'e', e, change));
         if (e.type === 'target') out.push(pathFields(studio, 'e', e, change));
-        if (e.type === 'cover') out.push(vector(doc, 'e.peek', 'Peek', e.peek, (peek) => change({ peek })));
-        if (e.material && Object.hasOwn(project.materials, e.material)) out.push(materialEditor(studio, e.material));
-        else if (e.material) out.push(button(doc, 'Customize this material', () => studio.customMaterial(e.id), { 'data-action': 'customize' }));
+        if (e.type === 'cover') out.push(vector(doc, 'e.peek', 'Peek', e.peek, (next) => change((now) => ({ peek: next(now.peek) }))));
+        const material = ['box', 'ramp', 'stairs', 'decor'].includes(e.type) ? e.material : null;
+        if (material && Object.hasOwn(project.materials, material)) out.push(materialEditor(studio, material));
+        else if (material) out.push(button(doc, 'Customize this material', () => studio.customMaterial(e.id), { 'data-action': 'customize' }));
     }
     return out;
 }
@@ -207,10 +240,11 @@ function projectInspector(studio) {
 }
 
 export function renderInspector(studio, root) {
+    rebuild(studio.doc, root, () => inspector(studio, root));
+}
+
+function inspector(studio, root) {
     const { doc, project, selection } = studio;
-    const focused = doc.activeElement && root.contains(doc.activeElement) ? doc.activeElement.getAttribute('data-key') : null;
-    const scroll = root.scrollTop;
-    root.textContent = '';
     const chosen = project.scene.entities.filter((e) => selection.has(e.id));
     if (!chosen.length) root.append(...projectInspector(studio));
     else {
@@ -218,23 +252,18 @@ export function renderInspector(studio, root) {
         if (chosen.length === 1) root.append(...entityInspector(studio, chosen[0]));
         else root.append(el(doc, 'h2', {}, `${chosen.length} selected`), el(doc, 'p', { class: 'muted' }, 'Drag to move them together; Q and E turn them.'));
     }
-    root.scrollTop = scroll;
-    if (focused) {
-        const again = root.querySelector(`[data-key="${CSS.escape(focused)}"]`);
-        if (again) {
-            again.focus();
-            if (again.select) again.select(); // as tabbing into it would
-        }
-    }
 }
 
 export function renderAssets(studio, root) {
+    rebuild(studio.doc, root, () => assets(studio, root));
+}
+
+function assets(studio, root) {
     const { doc, project } = studio;
-    root.textContent = '';
     root.append(el(doc, 'h2', {}, 'Assets'));
     const pending = studio.pendingAsset;
     const picker = (accept, kind, label) => el(doc, 'label', { class: 'file-button' }, label,
-        el(doc, 'input', { type: 'file', accept, 'data-import': kind, onchange: (e) => { if (e.target.files[0]) studio.chooseAsset(kind, e.target.files[0]); } }));
+        el(doc, 'input', { type: 'file', accept, 'data-import': kind, onchange: (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) studio.chooseAsset(kind, file); } }));
     root.append(el(doc, 'div', { class: 'actions' }, picker('.png,.jpg,.jpeg,.webp', 'image', 'Import image…'), picker('.obj', 'mesh', 'Import mesh…')));
     if (pending) {
         const source = el(doc, 'input', { type: 'text', 'data-key': 'asset.source', value: pending.source, maxlength: 200, placeholder: 'Who made it, or where it is from' });

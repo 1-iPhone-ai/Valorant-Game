@@ -136,14 +136,16 @@ export function pick(project, ray) {
     return best;
 }
 
-/** The middle of the chosen entities, at their lowest. */
+/**
+ * The point the chosen entities turn about and are looked at from: the average of where they are
+ * placed (turning about it leaves it where it is, so turning back returns them), at their lowest.
+ */
 export function selectionCentre(project, ids) {
-    const chosen = drawn(project).filter((d) => ids.has(d.owner)).map((d) => d.e);
+    const chosen = project.scene.entities.filter((e) => ids.has(e.id));
     if (!chosen.length) return null;
-    const along = (a) => chosen.map((e) => e.position[a]);
-    const middle = (a) => (Math.min(...along(a)) + Math.max(...along(a))) / 2;
-    const bottom = Math.min(...chosen.map((e) => e.position[1] - (e.size ? e.size[1] / 2 : 0)));
-    return [middle(0), bottom, middle(2)];
+    const mean = (a) => chosen.reduce((sum, e) => sum + e.position[a], 0) / chosen.length;
+    const bottom = Math.min(...drawn(project).filter((d) => ids.has(d.owner)).map(({ e }) => e.position[1] - (e.size ? e.size[1] / 2 : 0)));
+    return [mean(0), bottom, mean(2)];
 }
 
 const figure = (e) => humanoidParts({

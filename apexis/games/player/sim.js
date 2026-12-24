@@ -68,6 +68,9 @@ export class ProjectSim extends CombatSim {
     constructor({ scene, world, config, seed = 1 }) {
         super({ scene, world, config, seed });
         this.units = scene.targets.map((def) => new TargetUnit({ world, rng: this.rng.ai, def }));
+        // a level may be built at any height: the void that sends a body back starts below its lowest thing
+        const killY = world.colliders.reduce((low, c) => Math.min(low, c.minY), 0) - 8;
+        for (const body of [this.player, ...this.units.map((u) => u.body)]) body.params = { ...body.params, killY };
     }
 
     stepGame(command, dt) {

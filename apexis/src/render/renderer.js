@@ -326,7 +326,8 @@ export class Renderer {
         for (const batch of [this.alphaSprites, this.addSprites, this.viewSprites]) {
             if (batch.list.count) batch.buffer.write(batch.list.data.subarray(0, batch.list.count * 12));
         }
-        this.lineVertices = lines ? lines.vertices : 0;
+        // never past the buffer: beyond its room, the last lines are left out
+        this.lineVertices = lines ? Math.min(lines.vertices, this.lineCapacity / 24) : 0;
         if (this.lineVertices) this.lineBuffer.write(lines.data.subarray(0, this.lineVertices * 6));
 
         if (this.shadows) {

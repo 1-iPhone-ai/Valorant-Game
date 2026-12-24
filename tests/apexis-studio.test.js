@@ -580,3 +580,216 @@ test('an imported image and mesh keep their provenance and reach the exported ga
         await g.close();
     }
 });
+
+// ------------------------------------------------------------ found in review
+
+/** A 256 x 256 PNG whose chunks are all whole and checksummed, around pixel data that is not. */
+function unreadablePng() {
+    const chunk = (type, data) => {
+        const body = Buffer.concat([Buffer.from(type), data]);
+        const out = Buffer.alloc(12 + data.length);
+        out.writeUInt32BE(data.length, 0);
+        body.copy(out, 4);
+        out.writeUInt32BE(zlib.crc32(body), 8 + data.length);
+        return out;
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(256, 0);
+    ihdr.writeUInt32BE(256, 4);
+    ihdr.set([8, 6, 0, 0, 0], 8);
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', Buffer.from('not zlib at all')), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('typing, clicking away, dragging and leaving lose nothing', async () => {
+    const s = await open();
+    const { page } = s;
+    try {
+        await create(s, 'Careful');
+        await s.add('floor');
+        await s.add('crate');
+        const at = async (id) => entity(await s.project(), id);
+        const row = (id) => page.click(`#left li[data-id="${id}"]`);
+        const field = (key) => page.locator(`[data-key="${key}"]`);
+
+        // leaving a changed number for the asset form must not leave the keys to the editor
+        const picture = path.join(temp(), 'wood.png');
+        fs.writeFileSync(picture, checkerPng(256, 256));
+        await page.setInputFiles('[data-import="image"]', picture);
+        await page.waitForSelector('[data-key="asset.source"]');
+        await field('e.position.x').fill('3');
+        await field('asset.source').click();
+        await page.keyboard.type('textures from my own camera');
+        await page.keyboard.press('Backspace');
+        assert.equal(await field('asset.source').inputValue(), 'textures from my own camer');
+        const crate = await at('crate');
+        assert.deepEqual([crate.position[0], crate.yaw || 0], [3, 0], 'typing turned or deleted nothing');
+        // a picture named like a built-in texture gets a name of its own
+        await field('asset.license').fill('CC0');
+        await page.click('[data-action="add-asset"]');
+        assert.deepEqual(Object.keys((await s.project()).assets), ['wood-2']);
+
+        // Enter finishes a field and gives the keys back
+        await row('crate');
+        await field('e.size.y').fill('3');
+        await field('e.size.y').press('Enter');
+        await page.keyboard.press('Control+z');
+        assert.equal((await at('crate')).size[1], 1.2);
+        await page.keyboard.press('Control+y');
+
+        // renaming by clicking the thing's own row keeps it selected
+        await field('e.id').fill('box9');
+        await row('crate');
+        assert.deepEqual((await s.studio()).selection, ['box9']);
+
+        // keys during a drag change nothing; Escape calls the drag off
+        await s.settled();
+        const before = await at('box9');
+        const { x, y } = (await s.studio()).screen.box9;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 60, y + 20, { steps: 4 });
+        await page.keyboard.press('Delete');
+        await page.keyboard.press('e');
+        await page.mouse.move(x + 80, y + 20, { steps: 2 });
+        assert.ok(await at('box9'), 'not deleted mid-drag');
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+        assert.deepEqual(await at('box9'), before);
+
+        // a path point typed and then used by a button keeps what was typed
+        await s.add('mover');
+        await field('e.path0.x').fill('7.5');
+        await page.click('[data-action="add-point"]');
+        const mover = await at('target');
+        assert.deepEqual([mover.path.length, mover.path[0][0]], [2, 7.5]);
+
+        // Ctrl+Enter from a field plays what was just typed
+        await s.add('spawn');
+        await page.keyboard.press('Escape');
+        await field('duration').fill('555');
+        await field('duration').press('Control+Enter');
+        await page.waitForFunction(() => window.apexisStudio.playing && window.apexisStudio.playing.app.sim);
+        assert.ok(await page.evaluate(() => window.apexisStudio.playing.app.sim.timeLeft > 500));
+        await page.keyboard.press('F8');
+
+        // selecting hundreds of things does not stop the view
+        await row('box9');
+        await s.click('duplicate');
+        for (let i = 0; i < 9; i++) {
+            await page.keyboard.press('Control+a');
+            await page.keyboard.press('Control+d');
+        }
+        await page.keyboard.press('Control+a');
+        await s.settled();
+        const frames = (await s.studio()).frames;
+        await page.keyboard.press('Escape');
+        await page.waitForFunction((n) => window.apexisStudio.frames > n, frames);
+        assert.equal((await s.studio()).messages.filter((m) => /could not be drawn/.test(m)).length, 0);
+        await page.keyboard.press('Control+z'); // the last doubling
+        const careful = (await s.studio()).id;
+
+        // when the changes cannot be kept, leaving asks, and staying keeps them
+        const asked = [];
+        page.removeAllListeners('dialog');
+        page.on('dialog', (d) => { asked.push(d.message()); d.dismiss(); });
+        await page.evaluate(() => { window.apexisStudio.library.storage = { getItem: () => null, setItem: () => { throw new Error('full'); }, removeItem: () => {}, key: () => null, length: 0 }; });
+        await s.add('light');
+        await s.click('projects');
+        await create(s, 'Elsewhere');
+        assert.match(asked.join(), /could not be kept/);
+        assert.equal((await s.studio()).id, careful);
+        assert.deepEqual(s.errors, []);
+    } finally {
+        await s.close();
+    }
+});
+
+test('an unreadable picture in a project file shows grey and stops the export', async () => {
+    const s = await open();
+    const { page } = s;
+    try {
+        await create(s, 'Broken art');
+        await s.add('floor');
+        await s.add('spawn');
+        await s.add('target');
+        const project = await s.project();
+        project.assets.smear = { kind: 'image', name: 'Smear', source: 'made for this test', license: 'CC0', data: unreadablePng().toString('base64') };
+        const file = path.join(temp(), 'smear.apexis.json');
+        fs.writeFileSync(file, JSON.stringify(project));
+        await s.click('projects');
+        await page.setInputFiles('#dialog [data-import="project"]', file);
+        await page.waitForFunction(() => window.apexisStudio.messages.some((m) => /“Smear” cannot be read/.test(m.text)));
+        await s.click('export-game');
+        await page.waitForFunction(() => window.apexisStudio.messages.some((m) => /Not exported: the picture/.test(m.text)));
+    } finally {
+        await s.close();
+    }
+});
+
+test('the play bar works, and the keyboard goes where it is meant to', async () => {
+    const s = await open();
+    const { page } = s;
+    try {
+        await create(s, 'Keys');
+        await s.add('floor');
+        await s.add('spawn');
+        await s.add('target');
+        await s.add('crate');
+        const at = async (id) => entity(await s.project(), id);
+        const selected = async () => (await s.studio()).selection;
+
+        // the bar over a paused game: its buttons are on top and do what they say
+        await page.keyboard.press('Control+Enter');
+        await page.waitForFunction(() => window.apexisStudio.playing && window.apexisStudio.playing.app.sim);
+        assert.equal(await page.evaluate(() => window.apexisStudio.playing.app.nav), null);
+        await page.keyboard.press('F9');
+        await page.click('[data-play="pause"]', { timeout: 5000 });
+        await page.waitForFunction(() => window.apexisStudio.playing.app.state === 'playing');
+        await page.keyboard.press('F9');
+        const tick = await page.evaluate(() => window.apexisStudio.playing.app.sim.tick);
+        await page.click('[data-play="step"]', { timeout: 5000 });
+        await page.waitForFunction((n) => window.apexisStudio.playing.app.sim.tick === n + 1, tick);
+        await page.click('[data-play="stop"]', { timeout: 5000 });
+        assert.equal(await page.evaluate(() => window.apexisStudio.playing), null);
+        assert.equal(await page.locator('.toast').count(), 0, 'nothing of the game stays behind');
+
+        // a list chosen with the pointer gives the keys back; typed letters never choose from a list
+        await page.click('#left li[data-id="crate"]');
+        const material = page.locator('[data-key="e.material"]');
+        await material.dispatchEvent('pointerdown');
+        await material.selectOption('metal');
+        await page.waitForFunction(() => document.activeElement === document.body);
+        await material.focus();
+        await page.keyboard.press('w');
+        assert.equal((await at('crate')).material, 'metal');
+        await page.keyboard.press('Control+z');
+        assert.notEqual((await at('crate')).material, 'metal');
+
+        // commands follow the letter typed, wherever the layout puts it
+        const press = (key, code) => page.evaluate(([key, code]) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey: true, bubbles: true, cancelable: true })), [key, code]);
+        const before = (await s.project()).scene.entities.length;
+        await press('d', 'KeyD');
+        await press('z', 'KeyY'); // German layout
+        assert.equal((await s.project()).scene.entities.length, before);
+        await press('a', 'KeyQ'); // French layout
+        assert.equal((await selected()).length, before);
+
+        // one plain click picks one thing out of a selection
+        await s.settled();
+        const point = (await s.studio()).screen.crate;
+        await page.mouse.click(point.x, point.y);
+        assert.deepEqual(await selected(), ['crate']);
+
+        // behind a dialog nothing can be reached
+        await s.click('help');
+        const things = (await s.project()).scene.entities.length;
+        for (let i = 0; i < 30; i++) await page.keyboard.press('Tab');
+        await page.keyboard.press('Enter');
+        assert.equal((await s.project()).scene.entities.length, things);
+        assert.equal(await page.evaluate(() => !!document.activeElement.closest('#editor')), false);
+        await page.keyboard.press('Escape');
+        assert.deepEqual(s.errors, []);
+    } finally {
+        await s.close();
+    }
+});
