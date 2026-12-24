@@ -877,11 +877,14 @@ test('The map and the agent of a run cannot be changed by any way round the menu
     const g = await open({ viewport: { width: 1280, height: 800 } });
     const { page, frames, evaluate } = g;
     const picks = () => evaluate(() => [game.mapPreset, game.activeAgent, game.agentPickerOpen]);
-    assert.deepEqual(await evaluate((d) => V30.scenario.start(d), RETAKE), { ok: true });
+    // A run's buy phase is 3 s of wall clock, and going live shuts the armory: held open, so that a slow machine still has
+    // both cards in front of it
+    assert.deepEqual(await evaluate((d) => { const r = V30.scenario.start(d); matchMode.phaseEndsAt = performance.now() + 900000; return r; }, RETAKE), { ok: true });
     await frames(5);
     // The armory's cards, in the buy phase
     await page.keyboard.press('b');
     await until(g, () => game.buyMenuOpen);
+    assert.equal(await evaluate(() => matchMode.phase), 'buy');
     await page.click('.buy-card[data-buy="cycle_map"]');
     await page.click('.buy-card[data-buy="open_agent_picker"]');
     assert.deepEqual(await picks(), ['bind', 'omen', false]);
