@@ -5,7 +5,7 @@ import { el } from './dom.js';
 import { renderHierarchy, renderInspector, renderAssets } from './panels.js';
 import { OrbitCamera, drawEditor, pick, selectionCentre, onPlane, onUpright, drawn } from './viewport.js';
 import { startPlay } from './play.js';
-import { newProject, expandScene, playProblems, readProject, serializeProject, isId, ENVIRONMENTS } from '../src/project/format.js';
+import { newProject, expandScene, playProblems, readProject, serializeProject, validateProject, isId, ENVIRONMENTS } from '../src/project/format.js';
 import * as edit from '../src/project/edit.js';
 import { exportGame, fileName } from '../src/project/export.js';
 import { parseObj, encodeMesh, MAX_SOURCE_BYTES } from '../src/project/assets.js';
@@ -186,10 +186,25 @@ export class Studio {
             return false;
         }
         const project = next.project || next;
+        if (project !== this.project && !this.acceptable(project, label)) return false;
         this.history.commit(project, label, merge);
         if (select) this.selection = new Set(select(next));
         this.changed();
         return true;
+    }
+
+    /**
+     * Whether an edit leaves a project that would open again: the same checks as loading a file.
+     * If not, says why, and puts the old values back in the panels.
+     */
+    acceptable(project, label) {
+        const problems = validateProject(project);
+        if (!problems.length) return true;
+        const message = `Cannot ${label}: ${problems[0]}`;
+        // a drag asks again at every movement: say it once
+        if (this.messages.at(-1)?.text !== message) this.log('warn', message);
+        this.schedulePanels();
+        return false;
     }
 
     attempt(label, command) { return this.apply(label, command); }
@@ -468,8 +483,8 @@ export class Studio {
             this.log('warn', 'Say where the asset came from and what permits its use before adding it.');
             return;
         }
-        this.pendingAsset = null;
-        this.apply(`add asset ${asset.name}`, (p) => edit.addAsset(p, asset));
+        // a refused asset stays in the form, with what was typed about it
+        if (this.apply(`add asset ${asset.name}`, (p) => edit.addAsset(p, asset))) this.pendingAsset = null;
     }
 
     cancelAsset() {
@@ -529,7 +544,9 @@ export class Studio {
         const name = el(doc, 'input', { type: 'text', 'data-key': 'new.name', value: 'My arena', maxlength: 80, 'aria-label': 'New project name' });
         const preset = el(doc, 'select', { 'data-key': 'new.preset', 'aria-label': 'Sky' }, Object.keys(ENVIRONMENTS).map((k) => el(doc, 'option', { value: k }, k)));
         const create = () => {
-            const project = newProject({ id: this.newId(), name: name.value.trim() || 'My arena', environment: preset.value });
+            // a pasted tab or other control character would make a project that cannot be reopened
+            const typed = name.value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 80);
+            const project = newProject({ id: this.newId(), name: typed || 'My arena', environment: preset.value });
             this.open(project);
             this.writeDraft();
         };
@@ -769,7 +786,9 @@ export class Studio {
             const centre = selectionCentre(drag.base, new Set(drag.ids));
             const step = e.altKey ? 1 : 15;
             const degrees = Math.round((p.x - drag.start.x) * 0.6 / step) * step;
-            if (this.history.commit(edit.rotateEntities(drag.base, drag.ids, degrees * DEG, centre), 'turn', drag.key)) this.changed({ autosave: false });
+            const turned = edit.rotateEntities(drag.base, drag.ids, degrees * DEG, centre);
+            if (turned !== this.project && !this.acceptable(turned, 'turn')) return;
+            if (this.history.commit(turned, 'turn', drag.key)) this.changed({ autosave: false });
         }
         this.dirty = true;
     }
@@ -784,6 +803,7 @@ export class Studio {
         const step = (v) => rounded(snap ? Math.round(v / snap) * snap : v);
         const delta = drag.upright ? [0, step(b.y - a.y), 0] : [step(b.x - a.x), 0, step(b.z - a.z)];
         const next = edit.moveEntities(drag.base, drag.ids, delta);
+        if (next !== this.project && !this.acceptable(next, 'move')) return;
         // back where it started gives the base itself, so that the gesture can be dropped at the end
         if (this.history.commit(next, 'move', drag.key)) this.changed({ autosave: false });
     }

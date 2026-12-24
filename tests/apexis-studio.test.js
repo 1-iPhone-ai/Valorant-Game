@@ -412,6 +412,15 @@ test('unsaved work is recovered, earlier saves come back, and project files go o
         assert.equal(entity(await s.project(), 'crate').position[0], 5);
         await page.keyboard.press('Control+z');
 
+        // a value the saved project could not be opened with is refused, and the field shows the old one
+        await page.click('#hierarchy [data-id="crate"]');
+        const intact = await s.project();
+        await page.fill('#inspector [data-key="e.position.x"]', '5000');
+        await page.keyboard.press('Tab');
+        await page.waitForFunction(() => document.querySelector('#inspector [data-key="e.position.x"]').value === '5');
+        assert.deepEqual(await s.project(), intact);
+        assert.match((await s.studio()).messages.at(-1), /Cannot move crate: .*within 1000 m/);
+
         // out as a file, and in again as a copy
         const file = await download(s, 'export-project');
         const json = JSON.parse(fs.readFileSync(file, 'utf8'));

@@ -176,6 +176,24 @@ test('malformed projects are refused with what is wrong', async () => {
     assert.throws(() => m.readProject('{"format":"apexis.project","version":1}'), /"id"/);
 });
 
+test('limits count prefab parts, and hold for targets and embedded data', async () => {
+    const m = await modules();
+    const project = m.newProject({ id: 'p1', name: 'Limits' });
+    const crate = { type: 'box', position: [0, 0.5, 0], size: [1, 1, 1], material: 'crate' };
+    const target = { type: 'target', position: [0, 0, 0] };
+    const withPrefab = (parts, copies) => ({ ...project,
+        prefabs: { group: { name: 'group', parts } },
+        scene: { ...project.scene, entities: Array.from({ length: copies }, (_, i) => ({ id: `g${i}`, type: 'instance', prefab: 'group', position: [i % 50, 0, 0] })) },
+    });
+    const crates = Array.from({ length: 200 }, () => crate);
+    assert.deepEqual(m.validateProject(withPrefab(crates, 10)), []);
+    assert.match(m.validateProject(withPrefab(crates, 11)).join(), /more than 2000 things/);
+    assert.deepEqual(m.validateProject(withPrefab([target], 32)), []);
+    assert.match(m.validateProject(withPrefab([target], 33)).join(), /more than 32 targets/);
+    const asset = { kind: 'mesh', name: 'big', source: 'test', license: 'CC0', data: 'A'.repeat(17 * 1024 * 1024), vertexCount: 1, triangleCount: 1, size: [1, 1, 1] };
+    assert.match(m.validateProject({ ...project, assets: { big: asset } }).join(), /mesh|16 MB/);
+});
+
 test('a bare scene file is wrapped in a project', async () => {
     const m = await modules();
     const scene = { format: 'apexis.scene', version: 1, name: 'Loose', environment: m.ENVIRONMENTS.night,

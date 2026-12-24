@@ -9,7 +9,9 @@ import { ASSET_KINDS, IMAGE_SIZE, base64ToBytes, decodeMesh, pngSize } from './a
 export const PROJECT_FORMAT = 'apexis.project';
 export const PROJECT_VERSION = 1;
 export const MAX_PROJECT_CHARS = 24 * 1024 * 1024;
-export const MAX_ENTITIES = 2000;
+export const MAX_ENTITIES = 2000; // counting every part of every prefab instance
+export const MAX_TARGETS = 32; // the renderer draws no more figures than this
+export const MAX_ASSET_CHARS = 16 * 1024 * 1024; // embedded data, so that the whole file stays readable
 export const PART_TYPES = ['box', 'ramp', 'stairs', 'decor', 'light', 'cover', 'target'];
 export const SURFACES = ['concrete', 'metal', 'wood', 'armor'];
 
@@ -115,9 +117,18 @@ function materialProblems(m, id, assets) {
     return problems;
 }
 
+// The Studio checks a project after every edit, and decoding the data each time would be slow.
+// Assets are replaced, never edited in place, so one check per object is enough.
+const assetChecks = new WeakMap();
+
 function assetProblems(asset, id) {
     if (!isId(id) || TEXTURE_LAYERS.includes(id)) return ['its id is not allowed'];
     if (!isObject(asset)) return ['not an object'];
+    if (!assetChecks.has(asset)) assetChecks.set(asset, assetContentProblems(asset));
+    return assetChecks.get(asset);
+}
+
+function assetContentProblems(asset) {
     const problems = [];
     if (!ASSET_KINDS.includes(asset.kind)) return [`unknown kind "${asset.kind}"`];
     if (!isText(asset.name, 80)) problems.push('"name" is missing');
@@ -161,6 +172,8 @@ export function validateProject(project) {
 
     for (const [id, asset] of Object.entries(assets)) for (const p of assetProblems(asset, id)) fail(`asset "${id}": ${p}`);
     if (errors.length) return errors; // the checks below look things up in the assets
+    const embedded = Object.values(assets).reduce((sum, a) => sum + a.data.length, 0);
+    if (embedded > MAX_ASSET_CHARS) fail(`assets: more than ${MAX_ASSET_CHARS / 1048576} MB of embedded data`);
     for (const [id, m] of Object.entries(materials)) for (const p of materialProblems(m, id, assets)) fail(`material "${id}": ${p}`);
     const all = { ...MATERIALS, ...materials };
 
@@ -199,6 +212,17 @@ export function validateProject(project) {
             }
             for (const p of placedProblems(e, all, assets)) fail(`${where}: ${p}`);
         });
+        if (!errors.length) {
+            // what the scene holds once every instance stands for its parts
+            let things = 0, targets = 0;
+            for (const e of scene.entities) {
+                const parts = e.type === 'instance' ? prefabs[e.prefab].parts : [e];
+                things += parts.length;
+                targets += parts.filter((p) => p.type === 'target').length;
+            }
+            if (things > MAX_ENTITIES) fail(`scene: more than ${MAX_ENTITIES} things once prefabs are counted`);
+            if (targets > MAX_TARGETS) fail(`scene: more than ${MAX_TARGETS} targets`);
+        }
     }
     return errors;
 }

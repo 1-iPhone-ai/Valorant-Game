@@ -93,7 +93,7 @@ export class Renderer {
         };
         this.staticBatches = [];
         this.addModels(models);
-        this.actors = new PartBatch(this, 768, 'actors'); // 24 figures
+        this.actors = new PartBatch(this, 768, 'actors'); // room for a project's 32 targets
         this.view = new PartBatch(this, 96, 'viewmodel');
 
         this.alphaSprites = this.createSpriteBatch('sprites-alpha', 768);
