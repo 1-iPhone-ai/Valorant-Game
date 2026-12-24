@@ -285,9 +285,12 @@ test('HUD and crosshair profiles: edited by keyboard, mouse and controller, shar
     await frames(4);
     await shielded(g);
     await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+    // The mode bar is as wide as its clock text: measured once the longer time ("14:59", not "0:14") has been drawn
+    await frames(2);
     const IDS = ['#minimap-container', '.hud .vitals-panel', '#ability-bar', '.hud .ammo-display', '#weapon-selector', '#tactical-top-bar'];
     const rects = () => evaluate((ids) => ids.map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }), IDS);
     const original = await rects();
+    assert.match(await evaluate(() => document.getElementById('round-timer').textContent), /^1\d:\d\d$/);
 
     await evaluate(() => { settingsManager.toggleSettings(true); settingsManager.switchTab('access'); });
     await page.click('[data-v30a="hud"]');
