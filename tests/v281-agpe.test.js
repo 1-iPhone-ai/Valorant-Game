@@ -1,6 +1,8 @@
 // V2.8.1 Advanced CPU & GPU Benchmarking, Hardware Calibration & Diagnostic Accuracy.
 // Accuracy fixes in the AGPE monitor, the Benchmark & Calibration Lab (V28.lab), the Calibration Engine (V28.calib)
-// and the Benchmark & Calibration Center. Runs against the V2.8.1 build (GAME_FILE_V281 overrides the path).
+// and the Benchmark & Calibration Center. Runs against the V2.8.1 build (GAME_FILE_V281 overrides the path); a run that
+// points the suite at another build with the lab (GAME_FILE: CI's game_file input) tests that build, since later fixes
+// are only there (the archived V2.8.1 never changes).
 // SwiftShader is a software renderer: these tests check behaviour and correctness, never performance.
 'use strict';
 const test = require('node:test');
@@ -10,7 +12,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { boot, closeBrowser } = require('./harness');
 
-const FILE = process.env.GAME_FILE_V281 || 'archive/versions/(V2.8.1) valorant-fps.html';
+const withLab = (f) => (f && fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8').includes('V28.lab.renderOverride') ? f : null);
+const FILE = process.env.GAME_FILE_V281 || withLab(process.env.GAME_FILE) || 'archive/versions/(V2.8.1) valorant-fps.html';
 const V28_SHA256 = '47210135cf3b4447b738f2c2a199f49bed679315738dd0e374cceecaa2656d38';
 
 test.after(closeBrowser);

@@ -22,7 +22,7 @@ GAME_FILE=game/valorant-fps.html node --test smoke.test.js
 | Before a release | the whole suite against the active build: GitHub → Actions → *Game regression tests* → *Run workflow*, `game_file` = `game/valorant-fps.html` |
 | Automatically | on pull requests and on pushes to `main`, `graphics` and `engine`: the suite with its default builds, plus a check of the active build (smoke test, archive checksums) |
 
-The whole suite takes hours on one machine (about six runner-hours across 16 CI shards). `tests/v28-agpe.test.js` and `tests/v281-agpe.test.js` take their build from `GAME_FILE_V28` and `GAME_FILE_V281` instead.
+The whole suite takes hours on one machine (about six runner-hours across 16 CI shards). `tests/v28-agpe.test.js` takes its build from `GAME_FILE_V28` instead, and `tests/v281-agpe.test.js` from `GAME_FILE_V281`, else from `GAME_FILE` when that build has the benchmark lab (so a whole-suite run against the active build tests it).
 
 Archived builds must not change: `cd archive/versions && sha256sum -c SHA256SUMS`.
 
