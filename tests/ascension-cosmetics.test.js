@@ -393,8 +393,8 @@ test('Training drills count once each; a custom run counts for nothing', { timeo
     await shot(g, '11-deathmatch');
     await evaluate(() => dmMode.overlay.classList.remove('visible'));
 
-    // A practice scenario: its rounds, kills and drills are not records
-    const before = await record(g);
+    // A practice scenario: its rounds, kills and drills are not records, and its menus write nothing
+    const before = await record(g), stored = await evaluate((key) => localStorage.getItem(key), KEY);
     await evaluate(() => { game.userSettings.aiSquad = 'off'; });
     assert.deepEqual(await evaluate(() => V30.scenario.start({
         id: 'test.wipe', label: 'Five down', map: 'bind', side: 'attack', objective: 'elim',
@@ -408,6 +408,8 @@ test('Training drills count once each; a custom run counts for nothing', { timeo
     assert.equal(await evaluate(() => V30.scenario.active().result && V30.scenario.active().result.won), true);
     assert.equal(await evaluate(() => V30.cosmetics.training({ runId: 'inside-custom', kind: 'lesson' })), false);
     await frames(20);
+    await evaluate(() => { mainMenu.show('pause'); mainMenu.render(); V30.cosmetics.evaluate(); });
+    assert.equal(await evaluate((key) => localStorage.getItem(key), KEY), stored, 'the saved record is untouched');
     const inside = await record(g);
     assert.deepEqual(inside.counters, before.counters);
     assert.deepEqual(inside.earned, before.earned);

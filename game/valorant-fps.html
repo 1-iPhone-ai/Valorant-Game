@@ -109848,7 +109848,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const rewardText = (a) => a.give.map(([type, id]) => `${itemName(type, id)} ${TYPE_NAME[type]}`).join(' + ');
             // quiet: recognised from records that existed already (at start-up, on loading a career), so no toast each
             function evaluate(quiet) {
-                if (!ready || benching()) return [];
+                if (!ready || benching() || runActive()) return [];   // a custom run grants and writes nothing
                 const s = S(), x = snapshot(), got = [];
                 for (const a of LIST) {
                     if (s.earned[a.id] || valueOf(a, x) < a.goal) continue;
@@ -110019,10 +110019,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // The title shown: the one chosen here, else the Competitive Hub's active title (choosing there wins again)
             function titleText() {
                 const s = S(), h = human();
-                if (h && h.activeTitle !== s.hubSeen) {
+                if (h && h.activeTitle !== s.hubSeen) {   // kept in memory: the next equip or grant saves it
                     if (s.hubSeen !== null) s.equipped.title = null;
                     s.hubSeen = h.activeTitle;
-                    save();
                 }
                 const t = s.equipped.title;
                 if (t && owns('title', t)) return TITLES[t];
