@@ -30,6 +30,8 @@
 // A on it inspects it in both builds, and the test checks the agent selected at LOCK IN and the agent played are
 // LOCK_AGENT in both. Every soundFX.playTone call up to the end of the first sound's frame (its arguments, the agent
 // active, the frame) is recorded and must be the same in both builds.
+// From V2.4 on the build under test draws differently from V2.2 for reasons of its own (the world, lazy warm-ups), so
+// its reference is itself with Agent Identity off from boot: identity must still cost no draw.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -161,7 +163,7 @@ function DRIVER() {
     return true;
 }
 
-async function session(file) {
+async function session(file, identityOff) {
     if (!browser) browser = await chromium.launch({ args: LAUNCH_ARGS });
     const ctx = await browser.newContext({ viewport: { width: 480, height: 270 } });
     const page = await ctx.newPage();
@@ -169,6 +171,7 @@ async function session(file) {
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     await page.addInitScript(INIT);
+    if (identityOff) await page.addInitScript(() => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} });
     await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ body: THREE_JS, contentType: 'application/javascript' }));
     await page.route((url) => !url.href.startsWith('file:') && !url.href.startsWith('https://cdnjs.cloudflare.com'), (r) => r.abort());
     const cdp = await ctx.newCDPSession(page);
@@ -253,7 +256,9 @@ async function session(file) {
 }
 
 test('a pad-only session to its first sound: V2.3 (identity on) makes the AudioContext as V2.2 does, with the same Math.random draws', { timeout: 900000 }, async () => {
-    const a = await session(V22);
+    const later = fs.readFileSync(GAME_FILE, 'utf8').includes('===== V2.4 BLOCK');
+    const a = later ? await session(GAME_FILE, true) : await session(V22);
+    if (later) a.file += ' (identity off)';
     const b = await session(GAME_FILE);
     const say = (x) => `${x.file}: boot ${x.boot.draws} draws; ${x.steps.join(', ')} (${x.steps.length} steps); LOCK IN pressed at frame ${LOCK_AT} with ${x.lock.selected} selected, ${x.lock.drawsAt} draws; play ${x.play.mode} on ${x.play.map} as ${x.play.agent}; ` +
         `the AudioContext made in frame ${x.first.k} after ${x.first.made.length ? x.first.made[0].draws : '-'} draws by ${x.first.made.length ? x.first.made[0].chain.slice(0, 8).join(' < ') : 'none'}; ${x.first.drawsAtEnd} draws at that frame's end (${x.first.rle.length} caller runs); ` +
@@ -279,7 +284,8 @@ test('a pad-only session to its first sound: V2.3 (identity on) makes the AudioC
         assert.equal(x.first.activation, false, `${x.file}: no user activation to the end`);
         assert.equal(x.first.reverb, true, `${x.file}: the first sound built the shared reverb (V2.2's _ensureReverb, from the stream)`);
     }
-    assert.equal(a.first.v23, null, 'V2.2 has no V23');
+    if (later) assert.equal(a.first.v23 && a.first.v23.identity, false, 'the reference session has Agent Identity off');
+    else assert.equal(a.first.v23, null, 'V2.2 has no V23');
     assert.deepEqual(b.first.v23 && [b.first.v23.identity, b.first.v23.prebuilt, b.first.v23.listening], [true, false, true], 'V2.3: Agent Identity on; no gesture, so prebuild never ran and its listeners still wait');
     // the same session in both builds: the same function chain made the AudioContext, at the same frame of play, after the
     // same draws; the same draws from page load to the end of that frame, in the same order from the same functions
