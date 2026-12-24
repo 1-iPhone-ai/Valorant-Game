@@ -43,3 +43,51 @@ test('Reduced motion keeps the flash fade, the reload bar and the damage arc at 
     assert.deepEqual(errors, []);
 });
 
+test('Sound captions and levels say only what is played: silent cues, the mortar target, flat audio, a placed rope', { timeout: 600000 }, async () => {
+    const { errors, evaluate } = await openMatch();
+    await evaluate(() => { V30.access.option('soundCaptions', 'on'); soundFX.ensureContext(); });
+    const cues = await evaluate(() => {
+        const enemy = enemyObjects.find((e) => e.isActive && e.agentId) || enemyObjects.find((e) => e.isActive);
+        const a = -camera.rotation.y;
+        const at = (rel, d) => ({ x: camera.position.x + Math.sin(a + rel) * d, y: 0, z: camera.position.z - Math.cos(a + rel) * d });
+        const caster = { agentId: enemy.agentId || 'brimstone', mesh: { position: at(Math.PI / 2, 12) }, slot: 0, generation: 0 };
+        const run = (fn) => {
+            document.querySelectorAll('#v30a-sounds div').forEach((n) => n.remove());
+            fn();
+            return Array.from(document.querySelectorAll('#v30a-sounds div')).map((n) => n.textContent);
+        };
+        const silent = run(() => V23.audio.botCue(caster, 'nonsense.kind'));
+        const mortar = run(() => V23.audio.botCue(caster, 'arm.mortar', at(-Math.PI / 2, 12)));
+        game.userSettings.positionalAudio = false;
+        const flat = run(() => soundFX.at(at(Math.PI, 9).x, 1, at(Math.PI, 9).z, () => soundFX.enemyGunshot()));
+        game.userSettings.positionalAudio = true;
+        return { silent, mortar, flat };
+    });
+    assert.deepEqual(cues.silent, [], 'a cue that plays nothing is not captioned');
+    assert.deepEqual(cues.mortar, ['[Ability ◀ left]'], 'captioned where the sound is, not where the caster is');
+    assert.deepEqual(cues.flat, ['[Gunfire · nearby]'], 'no direction when the audio gives none');
+
+    // A bot's rope, placed in 3D, takes the Abilities level too
+    const rope = await evaluate(() => {
+        const ctx = soundFX.ensureContext(), edges = new Map(), oscs = [];
+        const connect = AudioNode.prototype.connect, make = ctx.createOscillator.bind(ctx);
+        AudioNode.prototype.connect = function (to) { if (!edges.has(this)) edges.set(this, to); return connect.apply(this, arguments); };
+        ctx.createOscillator = () => { const o = make(); oscs.push(o); return o; };
+        // the gain between the sound's own envelope and its panner
+        const level = (percent) => {
+            V30.access.volume('abilities', percent);
+            oscs.length = 0;
+            tacticalEnhancements.playZiplineSound({ x: camera.position.x + 3, y: 1.5, z: camera.position.z });
+            let n = edges.get(edges.get(oscs[0])), product = 1;
+            while (n instanceof GainNode) { product *= n.gain.value; n = edges.get(n); }
+            return product;
+        };
+        const out = [level(50), level(0), level(100)];
+        AudioNode.prototype.connect = connect;
+        ctx.createOscillator = make;
+        return out;
+    });
+    assert.deepEqual(rope, [0.5, 0, 1]);
+    assert.deepEqual(errors, []);
+});
+

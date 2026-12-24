@@ -109974,24 +109974,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     return levelled(cat, fn, this, arguments);
                 });
             }
-            // Where the sound being played comes from (soundFX.at with 3D audio off never says)
-            let from = null;
+            // Where the sound being played comes from (every positional sound goes through soundFX.at)
+            let from = null, cueing = false;
             wrap(soundFX, 'at', (fn) => function (x, y, z) {
                 const before = from;
                 from = { x, z };
+                // A bot's ability cue is captioned here, so only when it is really played and from where it is played
+                // (a mortar arming sounds at its target, not at its caster; a skipped cue plays nothing)
+                if (cueing) heard('cue', 'Ability');
                 try { return fn.apply(this, arguments); } finally { from = before; }
             });
             if (V23.audio) {
                 wrap(V23.audio, 'motif', (fn) => function (agentId, slot) { return levelled('abilities', fn, this, arguments); });
                 wrap(V23.audio, 'ultSting', (fn) => function (agentId) { return levelled('abilities', fn, this, arguments); });
                 wrap(V23.audio, 'botCue', (fn) => function (enemy, kind, hz) {
-                    if (enemy && enemy.mesh && typeof kind === 'string') {
-                        const before = from;
-                        from = { x: enemy.mesh.position.x, z: enemy.mesh.position.z };
-                        heard('cue', 'Ability');
-                        from = before;
-                    }
-                    return levelled('abilities', fn, this, arguments);
+                    const before = cueing;
+                    cueing = true;
+                    try { return levelled('abilities', fn, this, arguments); } finally { cueing = before; }
                 });
             }
             if (V27.audio) {
@@ -110000,6 +109999,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             // Ping, door and rope cues have a fixed gain: they get a gain node of their own (and now follow the master too)
             const buses = {};
+            let placedLevel = 1;
             function bused(cat, fn, self, args) {
                 const ctx = soundFX.ctx, u = U();
                 if (!ctx) return fn.apply(self, args);
@@ -110008,11 +110008,21 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 let bus = buses[cat];
                 if (!bus || bus.context !== ctx) { bus = buses[cat] = ctx.createGain(); bus.connect(ctx.destination); }
                 bus.gain.value = k;
-                const before = soundFX.masterGain;
+                const before = soundFX.masterGain, outer = placedLevel;
                 soundFX.masterGain = bus;
-                try { return fn.apply(self, args); } finally { soundFX.masterGain = before; }
+                placedLevel = k;
+                try { return fn.apply(self, args); } finally { soundFX.masterGain = before; placedLevel = outer; }
             }
             if (typeof tacticalEnhancements !== 'undefined') {
+                // A bot's rope or door is placed in 3D, past the bus above: the level goes in front of its panner
+                wrap(tacticalEnhancements, '_placedOut', (fn) => function (ctx) {
+                    const out = fn.apply(this, arguments);
+                    if (placedLevel === 1) return out;
+                    const g = ctx.createGain();
+                    g.gain.value = placedLevel;
+                    g.connect(out);
+                    return g;
+                });
                 wrap(tacticalEnhancements, 'playPingSound', (fn) => function () { return bused('feedback', fn, this, arguments); });
                 for (const name of ['playStoneDoorSound', 'playStoneDoorTurn', 'playZiplineSound']) wrap(tacticalEnhancements, name, (fn) => function () { return bused('abilities', fn, this, arguments); });
             }
@@ -110032,8 +110042,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (from) {
                     const d = Math.hypot(from.x - camera.position.x, from.z - camera.position.z);
                     if (d > 40) return;
-                    if (d > 1.5) { const [arrow, side] = sideWord(bearing(from.x, from.z)); where = ` ${arrow} ${side}${d < 10 ? ', close' : ''}`; }
-                } else if (key === 'enemyStep' || key === 'enemyGunshot') where = ' · nearby';
+                    // (with 3D audio off the ear gets no direction, so neither do the words)
+                    if (d > 1.5 && U().positionalAudio !== false) { const [arrow, side] = sideWord(bearing(from.x, from.z)); where = ` ${arrow} ${side}${d < 10 ? ', close' : ''}`; }
+                }
+                if (!where && (key === 'enemyStep' || key === 'enemyGunshot') && (!from || U().positionalAudio === false)) where = ' · nearby';
                 const full = word + where, now = performance.now();
                 const gap = key === 'spikeBeep' ? 6000 : 1400;
                 const id = key === 'spikeBeep' ? key : full;
