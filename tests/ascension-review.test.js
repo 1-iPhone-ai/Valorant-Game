@@ -82,3 +82,56 @@ test('A crafted save code cannot put markup or a broken page into the headquarte
     await g.page.close();
 });
 
+test('A fixture gives back the map and the agent, and a forgotten career gives back the squad setting', { timeout: 900000 }, async () => {
+    const g = await open();
+    const start = await trialCareer(g);
+    const mine = { map: start.map, agent: 'jett' };
+    assert.deepEqual(await where(g), mine);
+
+    await launch(g);
+    assert.deepEqual(await where(g), { map: start.fixtureMap, agent: 'sova' });
+    await g.evaluate(() => tacticalDirector.setGameMode('wave'));
+    await g.frames(3);
+    assert.deepEqual(await where(g), mine, 'after leaving the fixture');
+
+    // Straight from the fixture into an ordinary match: it starts on the player's own map with their own agent
+    await launch(g);
+    await g.evaluate(() => tacticalDirector.setGameMode('match'));
+    await g.page.waitForFunction(() => matchMode.active, null, { timeout: 120000 });
+    await g.frames(3);
+    assert.deepEqual(await where(g), mine, 'in the next quick match');
+    assert.equal(await g.evaluate(() => V26.competitive.state().currentMatch.careerFixtureId || null), null);
+
+    // A competitive lobby opened from the result screen offers this map and agent: its match keeps both
+    await launch(g);
+    await g.evaluate(() => matchMode.finish(performance.now(), { surrendered: true }));
+    await g.frames(3);
+    await g.evaluate(() => V26.ui.openCompetitiveLobby({ ranked: false }));
+    await g.frames(2);
+    await g.evaluate(() => document.getElementById('v26-lobby-lock').click());
+    await g.page.waitForFunction(() => matchMode.active && matchMode.phase !== 'over', null, { timeout: 120000 });
+    await g.frames(3);
+    assert.deepEqual(await where(g), { map: start.fixtureMap, agent: 'sova' }, 'in the match the lobby set up');
+    await g.evaluate(() => tacticalDirector.setGameMode('wave'));
+    await g.frames(3);
+    assert.deepEqual(await where(g), mine, 'after the match the lobby set up');
+
+    // A map the player picks after the result is theirs: leaving the screen does not undo it
+    await launch(g);
+    await g.evaluate(() => matchMode.finish(performance.now(), { surrendered: true }));
+    await g.frames(3);
+    const chosen = await g.evaluate(() => { const m = ['icebox', 'lotus', 'bind'].find((x) => x !== game.mapPreset); tacticalDirector.cycleMapPreset(m); return m; });
+    await g.evaluate(() => tacticalDirector.setGameMode('wave'));
+    await g.frames(3);
+    assert.deepEqual(await where(g), { map: chosen, agent: 'jett' });
+
+    // A manager's fixture forces the spectator squad; erasing the saves mid-match must not leave it behind
+    await g.evaluate(() => { game.userSettings.aiSquad = 'on'; V30.career.create({ slot: 2, path: 'coach', seed: 11, name: 'Boss' }); });
+    await launch(g);
+    assert.equal(await g.evaluate(() => game.userSettings.aiSquad), 'spectate');
+    await g.evaluate(() => { game.userSettings.localStorageEnabled = false; settingsManager.wipeStorage(); });
+    assert.equal(await g.evaluate(() => game.userSettings.aiSquad), 'on');
+    assert.deepEqual(g.errors, []);
+    await g.page.close();
+});
+

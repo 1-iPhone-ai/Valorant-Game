@@ -50,6 +50,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `boot`, `v26Ready` | after the menu opens; after V26 loads | |
 | `settingsLoaded`, `wipeStorage` | settings applied or reset; "erase saved data" | |
 | `matchStart`, `matchStop` | match mode starts, stops | `{ mode }` |
+| `matchStopped` | the stopped match has been torn down, before whatever mode comes next | `{ mode }` |
 | `roundStart`, `roundLive`, `roundEnd` | buy phase, round live, round over | `{ mode, now }`, `roundEnd` adds `won, reason` |
 | `matchFinish` | results overlay built | `{ mode, won, draw, surrendered, overlay, cm, v26Post }` |
 | `matchResult` | V26 recorded the result (once per match id) | `{ cm, info, stats, v25Sum, mapId, mvp, out }`; `out` is returned as `v26Post.v30` |

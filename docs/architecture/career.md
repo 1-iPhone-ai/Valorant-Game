@@ -68,7 +68,8 @@ fixture), `active`, `offseason`, `retired`.
 - A closed page resumes at the start of the next round from the checkpoint beside the slot (scores, loss streaks,
   money, kept guns, stats, call and trade facts). Positions and the round in progress are not kept. If the deciding
   round had already been played, the result is recorded when the career loads.
-- Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards.
+- Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards, and so are
+  the map and agent the fixture changed (unless something else has changed them since).
 - Currency is fictional (MK) and only exists inside the career.
 
 ## V30.store

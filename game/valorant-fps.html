@@ -70844,6 +70844,7 @@
                     game.health = 100;
                     tacticalDirector.updateVitalsHUD();
                 }
+                V30.emit && V30.emit('matchStopped', { mode: this });
             },
 
             sideForRound: function (r) {
@@ -99467,7 +99468,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 return { ok: true, recovered: r.recovered || null, quarantined: !!r.quarantined, reason: r.reason };
             };
-            function forget() { C = null; slot = 0; seq = 0; live = null; resume = null; hideBrief(); }
+            function forget() { restoreSquad(); C = null; slot = 0; seq = 0; live = null; resume = null; hideBrief(); }
             cr.unload = () => {
                 if (live && matchMode.active) tacticalDirector.setGameMode('wave');   // leaving a fixture counts as leaving it
                 forget();
@@ -100259,6 +100260,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (game.userSettings.aiSquad === live.squadForced) { game.userSettings.aiSquad = live.squadWas; settingsManager.saveToStorage(); }
                 live.squadForced = null;
             }
+            // A fixture also borrows the map and the agent: quick play gets the player's own back once the match has
+            // gone (unless something else has changed them since)
+            let borrowed = null;   // { map, agent, was: { map, agent } }
+            function giveBack() {
+                const b = borrowed;
+                // A competitive lobby prepares its match, by default on this map and agent, before it stops the old one:
+                // that match keeps them, and they come back after it
+                if (!b || V26.competitive.state().currentMatch) return;
+                borrowed = null;
+                if (b.map !== b.was.map && game.mapPreset === b.map) tacticalDirector.cycleMapPreset(b.was.map);
+                if (b.agent !== b.was.agent && game.activeAgent === b.agent) agentSystem.selectAgent(b.was.agent);
+            }
+            V30.on('matchStopped', giveBack);
             const outcomeFromCheckpoint = (cp) => cp.outcome || ({
                 fixtureId: cp.fixtureId, teamId: cp.teamId, us: cp.us, them: cp.them, rounds: cp.us + cp.them, winTarget: cp.winTarget, playing: cp.playing,
                 lines: linesFrom(cp.ai.actors, cp.stats), facts: cp.facts, observed: cp.observed
@@ -100298,8 +100312,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (game.agentPickerOpen) tacticalDirector.toggleAgentPicker(false);
                 if (game.settingsOpen) settingsManager.toggleSettings(false);
                 if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
+                const was = { map: game.mapPreset, agent: game.activeAgent };
                 if (game.mapPreset !== fx.map) tacticalDirector.cycleMapPreset(fx.map);
                 if (L.playing && game.activeAgent !== C.profile.agent) agentSystem.selectAgent(C.profile.agent);
+                borrowed = { map: game.mapPreset, agent: game.activeAgent, was };
 
                 const fmt = Object.assign({}, formatFor(C));
                 const byId = {};
@@ -100328,7 +100344,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 mainMenu.started = true;
                 mainMenu.mode = 'match';
                 tacticalDirector.setGameMode('match');
-                if (!isLiveMatch()) { restoreSquad(); live = null; return { ok: false, reason: 'launch' }; }
+                if (!isLiveMatch()) { restoreSquad(); live = null; V26.competitive.state().currentMatch = null; giveBack(); return { ok: false, reason: 'launch' }; }
                 showBrief({
                     title: `${desc.stageName} • WEEK ${desc.week} • ${desc.opponent.name}`,
                     sub: cp ? `Resumed from the start of round ${cp.round} (${cp.us}-${cp.them})` : `${desc.formatLabel} • ${L.playing ? `with ${desc.lineup.map((x) => x.name).join(', ')}` : 'you are watching'}`,
