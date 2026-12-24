@@ -266,18 +266,26 @@ test('Match with Squad AI: sides swap at half; the squad plants on its own, you 
     const { page, errors, frames, evaluate } = await boot({ file: ACTIVE, quality: 'low' });
     await evaluate(() => {
         tacticalDirector.setGameMode('match');
-        V30.on('simStep', () => { if (game.health > 0) { game.health = 100; game.shield = 50; } });
+        // (while the squad is planting, more health than one hit can take: a headshot through the shield can exceed 100)
+        V30.on('simStep', () => { if (game.health > 0) { game.health = window.__planting ? 1000 : 100; game.shield = 50; } });
     });
     const cfg = await format(evaluate);
     await evaluate(({ half, win }) => { matchMode.round = half; matchMode.us = win - 2; matchMode.them = 1; game.creds = 7000; matchMode.startRound(performance.now()); matchMode.phaseEndsAt = performance.now(); }, cfg);
     await frames(3);
     assert.deepEqual(await evaluate(() => [matchMode.phase, matchMode.round, matchMode.side, game.creds]), ['live', cfg.half + 1, 'defend', 800], 'sides swap and money resets at half');
 
-    // The attacking squad walks to the site it chose and plants: your teammates see nothing, so the round is theirs to take
+    // The attacking squad walks to the site it chose and plants: your teammates see nothing, so the round is theirs to take.
+    // Blind teammates still use their abilities, and a squad wiped by them plants nothing (about one round in ten), so the
+    // attackers are kept alive: the walk and the plant are what is checked, not the fight
     await blindSquad(evaluate, 'blue');
     const plant = await evaluate(() => {
         const goal = matchMode.botGoal(), site = tacticalDirector.spikeSites[matchMode.plantSiteKey].pos;
-        for (let i = 0; i < 100 && tacticalDirector.spikeState !== 'planted' && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+        window.__planting = true;
+        for (let i = 0; i < 100 && tacticalDirector.spikeState !== 'planted' && matchMode.phase === 'live'; i++) {
+            for (const a of V25.ai._actors()) if (a.team === 'red' && a.alive) a.ref.health = 1e4;
+            V25.ai.dev.fast(1000);
+        }
+        window.__planting = false;
         return { goalIsSite: goal === site, state: tacticalDirector.spikeState, at: tacticalDirector.activeSpikeSiteKey, key: matchMode.plantSiteKey };
     });
     assert.ok(plant.goalIsSite, 'attacking bots head for the target site');
