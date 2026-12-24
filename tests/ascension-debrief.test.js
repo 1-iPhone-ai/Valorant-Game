@@ -725,3 +725,50 @@ test('review: a paused session behind the replay keeps its clock, its places and
     assert.deepEqual((await standingNow(g)).you, live.you, 'the player was not moved');
     assert.deepEqual(errors, []);
 });
+
+test('review: a restarted practice still comes back, a knife in hand does not cost the rifle, an unplayed match keeps the last replay', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate, errors } = g;
+    await oneRound(g, () => { loadout.primary = 'vandal'; applyGunDef('vandal'); switchWeapon('knife'); });
+    const at = await evaluate(() => { const b = document.getElementById('v30-db-open').getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), innerHeight]; });
+    assert.ok(at[0] >= 0 && at[1] <= at[2], 'MATCH DEBRIEF is on the screen at 1280x720 (top, bottom, height): ' + at.join(', '));
+    const def = await evaluate(() => V30.debrief.retryDef(0, 'start').def);
+    assert.equal(def.team[0].weapon, 'vandal', 'the rifle you owned, though the knife was out when the round went live');
+
+    await page.click('#v30-db-open');
+    await page.click('#v30-db [data-db="tab"][data-v="retry"]');
+    await page.click('#v30-db [data-db="retry"][data-v="start"]');
+    const running = async () => {
+        await page.waitForFunction(() => V30.scenario.active() && (matchMode.phase === 'buy' || matchMode.phase === 'live'), null, { timeout: 180000 });
+        await toLive(g);
+    };
+    const result = async (button) => {
+        await evaluate(() => matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()));
+        await page.waitForSelector(`#v30-md-result [data-r="${button}"]`, { timeout: 60000 });
+        await page.waitForTimeout(900);
+        await page.click(`#v30-md-result [data-r="${button}"]`);
+    };
+    await running();
+    await result('restart');
+    await frames(4);
+    await running();
+    await result('exit');
+    await page.waitForFunction(() => V30.debrief.isOpen(), null, { timeout: 60000 });
+    await frames(3);
+    assert.equal((await state(g)).tab, 'retry');
+    const runs = await evaluate(() => (document.querySelector('#v30-db .db-body').textContent.match(/From the round start: lost/g) || []).length);
+    assert.equal(runs, 2, 'both runs are listed');
+    await evaluate(() => V30.debrief.close());
+    await frames(3);
+
+    // A match left during its first round never counted: the recording of the one before is still there
+    const kept = await evaluate(() => V30.debrief.record().matchId);
+    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); tacticalDirector.setGameMode('match'); });
+    await page.waitForFunction(() => matchMode.active && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await toLive(g);
+    await fight(g, 2);
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    await frames(4);
+    assert.equal(await evaluate(() => V30.debrief.record().matchId), kept);
+    assert.deepEqual(errors, []);
+});

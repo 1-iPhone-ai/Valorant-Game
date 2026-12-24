@@ -103581,7 +103581,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     rec.sites = Object.keys(sites).map((k) => ({ key: k, x: sites[k].x, z: sites[k].z }));
                 }
                 if (!scratch) scratch = { pos: new Int16Array(SAMPLE_CAP * rec.actors.length * AP), att: new Uint8Array(SAMPLE_CAP * rec.actors.length * AA), t: new Float32Array(SAMPLE_CAP) };
+                if (!cur.loadout && phase === 'live') { const S = squad(); cur.loadout = rec.actors.map((m) => ownGun(m, S)); }
                 sample(now);
+            }
+            // The gun an actor owns as the round goes live: a practice uses it for a moment when a knife or an ability is out
+            function ownGun(m, S) {
+                // (Spike Rush hands everyone a gun without going through the loadout)
+                if (m.you) return (matchMode.variant === 'spikerush' && spikeRush.gun ? spikeRush.gun[1] : loadout.primary || loadout.sidearm) || null;
+                const a = liveOf(m, S), g = a && (a.primary || a.sidearm);
+                return (g && g.id) || null;
             }
             // What an actor still holds: charges of C, Q and E, and whether the ultimate is ready
             function held(i, S) {
@@ -104904,7 +104912,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!mine()) loadStored().then(() => { if (box.isConnected) fill(); });
             }
 
-            V30.on('matchStart', ({ mode }) => { close({ quiet: true }); pending = null; begin(mode); });
+            V30.on('matchStart', ({ mode }) => {
+                // A scenario has built its own map before it starts
+                close({ quiet: true, keepMap: mode.variant === 'custom' });
+                // A practice started again (its result card, the R key) is the same practice, and still leads back here
+                const again = !!(mode.variant === 'custom' && pending && V30.scenario && V30.scenario.active && (V30.scenario.active() || {}).id === pending.id);
+                if (!again) pending = null;
+                begin(mode);
+            });
             V30.on('roundStart', ({ mode, now }) => startRound(mode, now));
             V30.on('roundLive', ({ mode, now }) => {
                 if (!cur) return;
@@ -104936,9 +104951,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 b.addEventListener('click', () => open({ which: 'last', from: 'result' }));
                 actions.appendChild(b);
             });
-            // A match left early is kept too, marked as such (its records are V26's and the career's business)
+            // A match left early is kept too, marked as such (its records are V26's and the career's business). As for the
+            // career, one left before a round was decided never counted: it does not replace the recording already kept
             V30.on('matchStop', ({ mode }) => {
-                if (rec && mode.phase !== 'over') finalize({ us: mode.us, them: mode.them, won: false, abandoned: true });
+                if (!rec || mode.phase === 'over') return;
+                if (mode.round > 1 || mode.us + mode.them > 0) finalize({ us: mode.us, them: mode.them, won: false, abandoned: true });
+                else { rec = null; cur = null; scratch = null; firedNow.clear(); }
             });
             V30.on('wipeStorage', wipe);
             V30.on('frame', ({ now, delta }) => {
