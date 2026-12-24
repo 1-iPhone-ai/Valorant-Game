@@ -185,5 +185,8 @@ Events: `debrief.recorded { matchId, fixtureId, rounds, bytes }`, `debrief.open 
 | `V30.comms.say/captions/styleOf/mute` | COMMS | any spoken or captioned line |
 | `V30.aimind.tendencies/tendenciesFor/describe/explanations/memory/stats` | AIMIND | debrief, scouting |
 | `V30.debrief.open/close/isOpen/record/memory/coaching/order/moments/retryDef` | DEBRIEF | review after a match, practice from it |
+| `V30.training.drills/start/scenarioFor/seed/trend/analyse/plan/session/data` | TRAINING | starting a drill from a debrief or headquarters |
 
-Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.
+Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`, `training.run`, `training.session`.
+
+Training history is `valorant_v30_training` in `localStorage` (at most 300 runs, 60 a drill, and 120 called rounds; held in memory only while saving is off, removed by wipe). `V30.training.start(id, { seed, leave })` refuses with `match-in-progress` unless `leave` is set, so ask the player first. The aim trainer emits `aim.picker`, `aim.begin`, `aim.finish`, `aim.stop` and reads its picker seed through the `aim.seed` filter.

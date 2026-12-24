@@ -4311,6 +4311,74 @@
 
 
         /* ===== V3.0 CSS TRAINING ===== */
+        .main-menu.v30-tr-wide .mm-side { left: 3vw; width: min(1120px, 94vw); max-height: 94vh; overflow-y: auto; scrollbar-width: thin; }
+        .main-menu.v30-tr-wide { background: linear-gradient(180deg, rgba(6, 9, 17, 0.94), rgba(9, 13, 24, 0.92)); }
+        .main-menu.v30-tr-wide .mm-logo, .main-menu.v30-tr-wide .mm-sub, .main-menu.v30-tr-wide .mm-foot, .main-menu.v30-tr-wide .mm-agent-tag, .main-menu.v30-tr-wide #mm-stage { display: none; }
+        .main-menu.v30-tr-wide .mm-view[data-view="training"] > .mm-back { width: 220px; margin-top: 10px; }
+        .v30-tr { color: #e8edf6; font: 500 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left; }
+        .v30-tr h2, .v30-tr h3, .v30-tr h4, .v30-tr p, .v30-tr ul, .v30-tr ol, .v30-tr dl, .v30-tr dd { margin: 0; padding: 0; }
+        .v30-tr ul, .v30-tr ol { list-style: none; }
+        .v30-tr h2 { font-size: 22px; letter-spacing: 0.1em; color: #ffd166; }
+        .v30-tr h3 { font-size: 11px; letter-spacing: 0.22em; color: #8b99b2; margin: 14px 0 6px; }
+        .v30-tr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 6px; }
+        .v30-tr-tabs { display: flex; gap: 6px; }
+        .v30-tr-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 30px; padding: 5px 13px; font: 800 11px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0.08em; color: #e8edf6; background: rgba(30, 41, 62, 0.85); border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 4px; cursor: pointer; }
+        .v30-tr-btn:hover { background: rgba(48, 63, 92, 0.95); }
+        .v30-tr-btn:focus, .v30-tr-btn.gp-focus { outline: 2px solid #38f6ff; outline-offset: 1px; }
+        .v30-tr-btn.primary { background: rgba(180, 45, 60, 0.85); border-color: rgba(255, 70, 85, 0.7); }
+        .v30-tr-btn.on { border-color: #ffd166; color: #ffd166; }
+        .v30-tr-btn.step { min-width: 26px; min-height: 26px; padding: 2px 6px; font-size: 13px; }
+        .v30-tr-note { color: #94a3b8; }
+        .v30-tr-warn { color: #ffd9a0; }
+        .v30-tr-msg { color: #38f6ff; margin-top: 6px; }
+        .v30-tr-box { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 5px; padding: 10px 12px; }
+        .v30-tr-plan li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+        .v30-tr-plan li > div { flex: 1; min-width: 260px; }
+        .v30-tr-plan small, .v30-tr-card small, .v30-tr-signal small { display: block; color: #94a3b8; font-size: 11.5px; }
+        .v30-tr-plan li.done b { color: #00e5a3; }
+        .v30-tr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+        .v30-tr-signals { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px; }
+        .v30-tr-signal { background: rgba(15, 23, 42, 0.7); border-left: 3px solid #475569; border-radius: 3px; padding: 6px 9px; }
+        .v30-tr-signal.flag { border-left-color: #ff4655; }
+        .v30-tr-signal.ok { border-left-color: #00e5a3; }
+        .v30-tr-signal header { display: flex; gap: 8px; align-items: baseline; }
+        .v30-tr-signal header b { flex: 1; }
+        .v30-tr-signal header em { font-style: normal; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; color: #94a3b8; }
+        .v30-tr-signal.flag header em { color: #ff8b95; }
+        .v30-tr-signal.ok header em { color: #00e5a3; }
+        .v30-tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; }
+        .v30-tr-card { display: flex; flex-direction: column; gap: 6px; }
+        .v30-tr-card h4 { font-size: 14px; letter-spacing: 0.14em; }
+        .v30-tr-card dl { font-size: 11.5px; color: #aab6cb; }
+        .v30-tr-card dt { display: inline; font-weight: 800; color: #e8edf6; }
+        .v30-tr-card dd { display: inline; }
+        .v30-tr-card dd::after { content: ''; display: block; }
+        .v30-tr-seed { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: auto; }
+        .v30-tr-seed span { font-size: 10.5px; letter-spacing: 0.16em; color: #8b99b2; }
+        .v30-tr-seed b { min-width: 56px; text-align: center; }
+        .v30-tr-seed .primary { margin-left: auto; }
+        .v30-tr-trend { margin-bottom: 8px; }
+        .v30-tr-trend h4 { font-size: 13px; letter-spacing: 0.12em; margin-bottom: 4px; }
+        .v30-tr-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 16px; padding: 6px 0; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+        .v30-tr-row > div { min-width: 0; }
+        .v30-tr-row .info { flex: 1; min-width: 260px; }
+        .v30-tr-bars { display: flex; align-items: flex-end; gap: 3px; height: 46px; min-width: 170px; }
+        .v30-tr-bars i { display: block; width: 13px; min-height: 2px; background: #38f6ff; border-radius: 2px 2px 0 0; opacity: 0.55; }
+        .v30-tr-bars i:last-child { opacity: 1; }
+        .v30-tr-verdict { font-weight: 800; letter-spacing: 0.06em; }
+        .v30-tr-verdict.better { color: #00e5a3; }
+        .v30-tr-verdict.worse { color: #ff8b95; }
+        .v30-tr-verdict.few { color: #ffd9a0; }
+        .v30-tr-confirm { max-width: 560px; margin: 8vh auto 0; padding: 20px 24px; background: rgba(15, 23, 42, 0.96); border: 2px solid #ff4655; border-radius: 6px; }
+        .v30-tr-confirm p { margin: 10px 0 6px; }
+        .aim-trainer .v30-tr-result { margin-top: 10px; text-align: left; font-size: 11.5px; line-height: 1.45; color: #aab6cb; }
+        .aim-trainer .v30-tr-result b { color: #e8edf6; }
+        .aim-trainer .v30-tr-result p { margin: 4px 0 0; }
+        .aim-trainer .v30-tr-picker { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-bottom: 10px; font-size: 11px; color: #94a3b8; }
+        .aim-trainer .aim-panel { max-height: 94vh; overflow-y: auto; }
+        .aim-trainer .aim-panel button.gp-focus, .aim-trainer .aim-panel button:focus-visible { outline: 2px solid #38f6ff; outline-offset: 2px; }
+        .v30-md-result .v30-tr-result { margin: 8px 0; font-size: 12px; color: #aab6cb; text-align: left; }
+        .v30-md-result .v30-tr-result b { color: #e8edf6; }
         /* ===== END V3.0 CSS TRAINING ===== */
 
 
@@ -74735,6 +74803,8 @@
             t: 0, countdown: 0, score: 0, hits: 0, misses: 0, reactions: [], onTime: 0, total: 0,
             origin: new THREE.Vector3(), best: {}, lastResult: null, _ray: new THREE.Ray(), _v: new THREE.Vector3(),
             KEY: 'valorant_v17_aim_best',
+            // V3.0 TRAINING: each run draws from its own seeded stream, so a seed gives the same targets again
+            seed: 1, hub: false, rng: null, custom: null, run: null, phase: [0, 0, 0], prevCells: [-1, -1], layout: [],
 
             init: function () {
                 if (this.group) return;
@@ -74761,7 +74831,7 @@
                     e.stopPropagation();
                     const [k, v] = b.dataset.aim.split(':');
                     if (k === 'drill') this.begin(v);
-                    else if (k === 'again') this.begin(this.drill);
+                    else if (k === 'again') this.begin(this.drill, { hub: this.hub, seed: this.seed });   // V3.0 TRAINING: the same run again
                     else if (k === 'pick') this.showPicker();
                     else if (k === 'leave') tacticalDirector.setGameMode('wave');
                 });
@@ -74802,6 +74872,7 @@
                 for (const t of this.targets) { t.alive = false; t.mesh.visible = false; }
                 if (this.group) this.group.visible = false;
                 if (this.el) this.el.className = 'aim-trainer';
+                V30.emit && V30.emit('aim.stop', {});   // V3.0 TRAINING
             },
 
             releaseMouse: function () { if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) {} } },
@@ -74810,23 +74881,45 @@
             showPicker: function () {
                 this.state = 'pick';
                 for (const t of this.targets) { t.alive = false; t.mesh.visible = false; }
-                const cards = Object.keys(AIM_DRILLS).map((id) => {
+                const cards = Object.keys(AIM_DRILLS).filter((id) => !AIM_DRILLS[id].hub).map((id) => {   // V3.0: hub drills start from TRAINING
                     const d = AIM_DRILLS[id], b = this.best[id];
                     return `<button class="aim-card" data-aim="drill:${id}"><b>${d.name}</b><span>${d.desc}</span><small>${d.secs} s • BEST ${b ? b.score : '—'}</small></button>`;
                 }).join('');
                 this.el.innerHTML = `<div class="aim-panel"><div class="aim-title">AIM TRAINER</div><div class="aim-cards">${cards}</div><button class="aim-btn" data-aim="leave">LEAVE</button></div>`;
                 this.el.className = 'aim-trainer visible picking';
                 this.releaseMouse();
+                V30.emit && V30.emit('aim.picker', { el: this.el });   // V3.0 TRAINING: the seed and the way to the drills
             },
 
-            begin: function (drill) {
+            // V3.0 TRAINING: the drills' start spot and view
+            home: function () {
+                const cc = characterController, aimL = mapLayout().aim;
+                cc.reset();
+                cc.position.set(aimL.x, cc.standHeight, aimL.z);
+                cc.prevSimPosition.copy(cc.position);
+                cc.velocity.set(0, 0, 0);
+                camera.rotation.set(0, 0, 0, 'YXZ');
+                this.origin.set(aimL.x, 0, aimL.z);
+            },
+
+            // opts (V3.0 TRAINING): { seed, hub }; without them the picker's seed
+            begin: function (drill, opts) {
                 if (!AIM_DRILLS[drill]) return;
                 this.drill = drill;
+                this.hub = !!(opts && opts.hub);
+                this.seed = (opts && opts.seed) || (V30.filter && V30.filter('aim.seed', 1, { drill })) || 1;
+                this.rng = V30.rng ? V30.rng(V30.hash(drill + ':' + this.seed)) : null;
+                this.custom = AIM_DRILLS[drill].custom || null;
+                this.run = null; this.prevCells = [-1, -1]; this.layout = [];
+                this.phase = [0, 0, 0].map(() => (this.rng ? this.rng.next() * 6.283185307 : 0));
+                if (drill === 'tracking') this.layout.push(this.phase.map((v) => +v.toFixed(4)));
+                this.home();
                 this.state = 'countdown';
                 this.countdown = 3;
                 this.t = 0; this.score = 0; this.hits = 0; this.misses = 0; this.reactions = []; this.onTime = 0; this.total = 0;
                 for (const t of this.targets) {
                     t.alive = false; t.mesh.visible = false;
+                    t.cell = -1; t.popT = -1;   // V3.0: nothing of the last run shapes this one
                     t.mesh.material.color.setHex(AIM_DRILLS[drill].color).convertSRGBToLinear();
                     t.mesh.material.emissive.copy(t.mesh.material.color);
                 }
@@ -74834,37 +74927,58 @@
                 this.el.innerHTML = `<div class="aim-hud"><b id="aim-drill">${AIM_DRILLS[drill].name}</b><span id="aim-time"></span><span id="aim-score"></span><span id="aim-acc"></span></div><div class="aim-count" id="aim-count"></div>`;
                 this.lockMouse();
                 this.renderHud();
+                V30.emit && V30.emit('aim.begin', { drill, seed: this.seed, hub: this.hub });
             },
 
-            // Grid of 5 x 3 spots 10 m ahead; Flick picks anywhere in a wider box
-            spawn: function (t, now) {
-                const d = AIM_DRILLS[this.drill], o = this.origin;
-                let x, y, z = o.z - 10;
-                if (this.drill === 'gridshot') {
-                    const used = this.targets.filter((u) => u.alive && u !== t).map((u) => u.cell);
-                    let cell;
-                    do { cell = Math.floor(Math.random() * 15); } while (used.indexOf(cell) !== -1 || cell === t.cell);
-                    t.cell = cell;
-                    x = o.x + ((cell % 5) - 2) * 1.5;
-                    y = 1.2 + Math.floor(cell / 5) * 1.1;
-                } else if (this.drill === 'flick') {
-                    x = o.x + (Math.random() - 0.5) * 11;
-                    y = 0.9 + Math.random() * 2.9;
-                    z = o.z - 8 - Math.random() * 6;
-                } else {
-                    x = o.x; y = 2.1;
-                }
+            // V3.0 TRAINING: put a target up (and note where, for the run's layout)
+            put: function (t, x, y, z, now) {
                 t.mesh.position.set(x, y, z);
-                t.mesh.scale.setScalar(d.size);
+                t.mesh.scale.setScalar(AIM_DRILLS[this.drill].size);
                 t.mesh.visible = true;
                 t.alive = true;
                 t.bornAt = now;
                 t.popT = -1;
+                if (this.layout.length < 64) this.layout.push([+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)]);
+            },
+
+            // Grid of 5 x 3 spots 10 m ahead; Flick picks anywhere in a wider box
+            spawn: function (t, now) {
+                const o = this.origin, rng = this.rng;   // V3.0 TRAINING: the run's seeded stream (V2.2's draws stand in without one)
+                let x, y, z = o.z - 10;
+                if (this.drill === 'gridshot') {
+                    const used = this.targets.filter((u) => u.alive && u !== t).map((u) => u.cell);
+                    let cell;
+                    if (rng) {
+                        // The next cell of the seeded order (never one of the last two), moved on if one is still up there
+                        do { cell = Math.floor(rng.next() * 15); } while (this.prevCells.indexOf(cell) !== -1);
+                        this.prevCells = [cell, this.prevCells[0]];
+                        while (used.indexOf(cell) !== -1 || cell === t.cell) cell = (cell + 1) % 15;
+                    } else {
+                        do { cell = Math.floor(Math.random() * 15); } while (used.indexOf(cell) !== -1 || cell === t.cell);
+                    }
+                    t.cell = cell;
+                    x = o.x + ((cell % 5) - 2) * 1.5;
+                    y = 1.2 + Math.floor(cell / 5) * 1.1;
+                } else if (this.drill === 'flick') {
+                    if (rng) {
+                        x = o.x + (rng.next() - 0.5) * 11;
+                        y = 0.9 + rng.next() * 2.9;
+                        z = o.z - 8 - rng.next() * 6;
+                    } else {
+                        x = o.x + (Math.random() - 0.5) * 11;
+                        y = 0.9 + Math.random() * 2.9;
+                        z = o.z - 8 - Math.random() * 6;
+                    }
+                } else {
+                    x = o.x; y = 2.1;
+                }
+                this.put(t, x, y, z, now);
             },
 
             // The player's shot (first pellet, with its real spread)
             onShot: function (ray, now) {
                 if (!this.active || this.state !== 'live' || this.drill === 'tracking') return;
+                if (this.custom) { this.custom.shot(this, ray, now); this.renderHud(); return; }   // V3.0 TRAINING
                 let best = null, bestD = Infinity;
                 for (const t of this.targets) {
                     if (!t.alive) continue;
@@ -74908,15 +75022,18 @@
                         this.t = 0;
                         if (c) setTimeout(() => { if (c.textContent === 'GO') c.textContent = ''; }, 400);
                         const n = this.drill === 'gridshot' ? 3 : 1;
-                        for (let i = 0; i < n; i++) this.spawn(this.targets[i], now);
+                        if (this.custom) this.custom.start(this, now);   // V3.0 TRAINING
+                        else for (let i = 0; i < n; i++) this.spawn(this.targets[i], now);
                     }
                     return;
                 }
                 // Live
                 this.t += dt;
-                if (this.drill === 'tracking') {
-                    const t = this.targets[0], o = this.origin, s = this.t;
-                    t.mesh.position.set(o.x + 3.4 * Math.sin(s * 1.25) + 0.8 * Math.sin(s * 3.1), 2.1 + 0.9 * Math.sin(s * 1.9 + 1), o.z - 10);
+                if (this.custom) {   // V3.0 TRAINING: the drill's own targets and end
+                    if (this.custom.tick(this, dt, now)) { this.finish(); return; }
+                } else if (this.drill === 'tracking') {
+                    const t = this.targets[0], o = this.origin, s = this.t, p = this.phase;
+                    t.mesh.position.set(o.x + 3.4 * Math.sin(s * 1.25 + p[0]) + 0.8 * Math.sin(s * 3.1 + p[1]), 2.1 + 0.9 * Math.sin(s * 1.9 + 1 + p[2]), o.z - 10);
                     camera.updateMatrixWorld();
                     this._ray.origin.copy(camera.position);
                     this._ray.direction.set(0, 0, -1).transformDirection(camera.matrixWorld);
@@ -74935,6 +75052,7 @@
             },
 
             accuracy: function () {
+                if (this.custom) return this.custom.accuracy(this);   // V3.0 TRAINING
                 if (this.drill === 'tracking') return this.total ? Math.round(this.onTime / this.total * 100) : 0;
                 const shots = this.hits + this.misses;
                 return shots ? Math.round(this.hits / shots * 100) : 0;
@@ -74945,11 +75063,14 @@
                 const left = Math.max(0, AIM_DRILLS[this.drill].secs - (this.state === 'live' ? this.t : 0));
                 set('aim-time', `${left.toFixed(1)} s`);
                 set('aim-score', `SCORE ${this.score}`);
+                if (this.custom) { set('aim-acc', this.state === 'live' && this.run ? this.custom.hud(this) : ''); return; }   // V3.0 TRAINING
                 set('aim-acc', this.drill === 'tracking' ? `ON TARGET ${this.accuracy()}%` : `HITS ${this.hits} • ACC ${this.accuracy()}%`);
             },
 
             finish: function () {
                 this.state = 'done';
+                const custom = this.custom;
+                if (custom && this.run && custom.end) custom.end(this);   // V3.0 TRAINING: what was still being counted
                 for (const t of this.targets) { t.alive = false; if (t.popT < 0) t.mesh.visible = false; }
                 const d = AIM_DRILLS[this.drill];
                 const avg = this.reactions.length ? Math.round(this.reactions.reduce((a, b) => a + b, 0) / this.reactions.length) : 0;
@@ -74960,7 +75081,9 @@
                 const xp = Math.min(600, 150 + Math.round(this.score / 20));
                 progression.award(xp, `Aim trainer: ${d.name}`);
                 this.lastResult = { drill: this.drill, score: this.score, hits: this.hits, misses: this.misses, accuracy: this.accuracy(), avgReaction: avg, best: isBest, xp };
-                const line = this.drill === 'tracking'
+                const line = custom
+                    ? (this.run ? custom.rows(this) : []).map((r) => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')
+                    : this.drill === 'tracking'
                     ? `<div><span>ON TARGET</span><b>${this.onTime.toFixed(1)} s (${this.accuracy()}%)</b></div>`
                     : `<div><span>HITS / MISSES</span><b>${this.hits} / ${this.misses}</b></div><div><span>ACCURACY</span><b>${this.accuracy()}%</b></div><div><span>AVG REACTION</span><b>${avg ? avg + ' ms' : '—'}</b></div>`;
                 this.el.className = 'aim-trainer visible done';
@@ -74970,6 +75093,13 @@
                     <div class="aim-actions"><button class="aim-btn" data-aim="again">AGAIN</button><button class="aim-btn" data-aim="pick">CHANGE DRILL</button><button class="aim-btn" data-aim="leave">LEAVE</button></div></div>`;
                 if (soundFX.ult) soundFX.ult();
                 this.releaseMouse();
+                if (V30.emit) {   // V3.0 TRAINING: what the run measured (null when nothing was done)
+                    const gun = game.weapons[game.activeWeapon];
+                    const metrics = custom ? (this.run ? custom.metrics(this) : null)
+                        : this.drill === 'tracking' ? (this.onTime > 0 ? { score: this.score, onTarget: this.accuracy() } : null)
+                        : (this.hits + this.misses > 0 ? { score: this.score, accuracy: this.accuracy(), reaction: avg || null } : null);
+                    V30.emit('aim.finish', { drill: this.drill, seed: this.seed, hub: this.hub, gun: (gun && (gun.gunId || (gun.isMelee ? 'knife' : ''))) || '', metrics, el: this.el });
+                }
             }
         };
 
@@ -106102,6 +106232,810 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK TRAINING =====
+        // V3.0 Ascension: training. The aim trainer's three drills and three new ones, four situation drills on the
+        // scenario service, seeds that make runs comparable, trends per drill and seed, and short sessions picked from
+        // recorded data only (training runs, V26 match history, playbook round logs, career fixtures). Nothing here
+        // writes a ranked, V26 or career record; its own history is valorant_v30_training in localStorage (bounded,
+        // kept in memory only while browser storage is off).
+        //   V30.training.drills()                      [{ id, name, kind: 'aim'|'scenario', primary, better, metrics }]
+        //   V30.training.start(id, { seed, leave })    { ok, reason }  ('match-in-progress' unless leave)
+        //   V30.training.scenarioFor(id, seed)         the scenario definition a situation drill plays
+        //   V30.training.seed(id, n?)                  the drill's seed (n sets it)
+        //   V30.training.trend(id, seed, gun?)         { n, need, best, last, recent, verdict, values }
+        //   V30.training.analyse(data?)                { kind, items, baseline, signals }  data = { runs, calls, matches, career }
+        //   V30.training.plan() / session() / endSession() / data()
+        //   events: training.run { run }, training.session { items }
+        (function () {
+            const KEY = 'valorant_v30_training';
+            const MAX_RUNS = 300, PER_DRILL = 60, MAX_CALLS = 120, TRIALS = 12, TREND_MIN = 4;
+            const esc = V30.esc;
+            const finite = (n) => typeof n === 'number' && isFinite(n);
+            const isSeed = (n) => Number.isInteger(n) && n >= 1 && n <= 999999;
+            const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+            const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+            const median = (a) => { const s = a.slice().sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+            const share = (a, b) => (b > 0 ? Math.round(a / b * 100) : 0);
+            const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+            // ---- The drills --------------------------------------------------------------------------------------------
+            const met = (k, name, unit, help) => ({ k, name, unit, help });
+            const WON = met('won', 'Round won', '', 'Whether your side won the round.');
+            const KILLS = met('kills', 'Kills', '', 'Your own kills.');
+            const SURVIVED = met('survived', 'Survived', '', 'Whether you were alive at the end.');
+            const SECONDS = met('seconds', 'Time', ' s', 'Live time until the round was decided.');
+            const SITUATION = met('score', 'Score', '', '600 for the round, 100 a kill (up to 300), 100 for surviving: 0 to 1000.');
+            const DRILLS = {
+                gridshot: { kind: 'aim', name: 'GRIDSHOT', focus: 'Speed between spread targets.', primary: 'score', better: 'higher',
+                    metrics: [met('score', 'Score', '', '100 a hit plus up to 100 for speed, -25 a miss, over 30 s.'), met('accuracy', 'Accuracy', '%', 'Hits as a share of your shots.'), met('reaction', 'Time per target', ' ms', 'Average from a target appearing to your hit.')] },
+                flick: { kind: 'aim', name: 'FLICK', focus: 'One small target at a time, anywhere ahead.', primary: 'score', better: 'higher',
+                    metrics: [met('score', 'Score', '', '100 a hit plus up to 100 for speed, -25 a miss, over 30 s.'), met('accuracy', 'Accuracy', '%', 'Hits as a share of your shots.'), met('reaction', 'Time per target', ' ms', 'Average from a target appearing to your hit.')] },
+                tracking: { kind: 'aim', name: 'TRACKING', focus: 'Staying on a moving target.', primary: 'onTarget', better: 'higher',
+                    metrics: [met('onTarget', 'On target', '%', 'Share of the 20 s with the crosshair on the target.'), met('score', 'Score', '', '100 for each second on target.')] },
+                reaction: { kind: 'aim', name: 'REACTION', focus: TRIALS + ' targets that appear after an unknown wait.', primary: 'median', better: 'lower',
+                    metrics: [met('median', 'Median time', ' ms', 'Middle time from appearing to your hit. A target not hit in 2 s counts as 2000 ms.'), met('timeouts', 'Too slow', '', 'Targets that left after 2 s.'), met('early', 'Early shots', '', 'Shots fired before a target appeared (-100 score each).')] },
+                recoil: { kind: 'aim', name: 'RECOIL', focus: 'Five long Vandal sprays onto one head-sized target.', primary: 'onTarget', better: 'higher',
+                    metrics: [met('onTarget', 'Bullets on target', '%', 'Of bullets 1 to 10 in sprays of 8 bullets or more. Shorter bursts do not count.'), met('error', 'Average distance', '°', 'Angle between each counted bullet and the centre of the target. Lower is tighter.'), met('sprays', 'Sprays counted', '', 'Five finish the drill.')] },
+                movement: { kind: 'aim', name: 'STOP & SHOOT', focus: 'Move, stop, then hit: a shot only counts when you have moved and are accurate.', primary: 'score', better: 'higher',
+                    metrics: [met('score', 'Score', '', '100 a clean hit plus up to 100 for speed, -25 for a miss or a shot on the move, over 30 s.'), met('clean', 'Clean hits', '', 'Hits after moving 1.5 m, fired while stopped enough to be accurate.'), met('stopped', 'Stopped shots', '%', 'Shots fired with no movement error.'), met('time', 'Time per hit', ' s', 'Average time each clean hit took.')] },
+                retake: { kind: 'scenario', name: 'RETAKE', focus: 'Three defenders take a planted site back from three.', primary: 'score', better: 'higher', metrics: [SITUATION, WON, KILLS, SURVIVED, SECONDS] },
+                postplant: { kind: 'scenario', name: 'POST-PLANT', focus: 'Two attackers hold a planted spike against three.', primary: 'score', better: 'higher', metrics: [SITUATION, WON, KILLS, SURVIVED, SECONDS] },
+                clutch: { kind: 'scenario', name: 'CLUTCH 1 v 3', focus: 'You alone against three, no spike.', primary: 'score', better: 'higher', metrics: [SITUATION, WON, KILLS, SURVIVED, SECONDS] },
+                execute: { kind: 'scenario', name: 'TEAM EXECUTE', focus: 'Take a site with four teammates. The play is called for you: give the GO (key 5 or the play wheel) when they are set.', primary: 'score', better: 'higher',
+                    metrics: [met('score', 'Score', '', '400 for the plant, 300 x teammates in position at the GO, 200 x planned utility cast, 100 for the round.'), met('planted', 'Planted', '', 'Whether the spike went down.'), met('inPosition', 'In position', '%', 'Teammates in position when the GO was given. Blank if no GO was given.'), met('utility', 'Utility cast', '%', 'Of the planned smokes, flashes and the rest your team carries, how much was used.'), WON] }
+            };
+            const IDS = Object.keys(DRILLS);
+
+            // ---- Storage -----------------------------------------------------------------------------------------------
+            const blank = () => ({ v: 1, seeds: {}, runs: [], calls: [] });
+            let mem = blank(), loaded = false, stored = false;
+            const benching = () => typeof V27 !== 'undefined' && !!(V27.bench && V27.bench.active);
+            const canStore = () => !!settingsManager.lsEnabled && !benching();
+
+            function cleanRun(r) {
+                if (!r || !own(DRILLS, r.d) || !isSeed(r.s) || !finite(r.v)) return null;
+                const m = {};
+                for (const x of DRILLS[r.d].metrics) if (r.m && finite(r.m[x.k])) m[x.k] = r.m[x.k];
+                return { d: r.d, s: r.s, g: str(r.g, 16), t: finite(r.t) ? r.t : 0, v: r.v, m };
+            }
+            function cleanCall(c) {
+                if (!c || !finite(c.t)) return null;
+                const n = (v) => (finite(v) && v >= 0 ? v : null);
+                return { t: c.t, m: str(c.m, 40), r: n(c.r) || 0, side: c.side === 'defend' ? 'defend' : 'attack', type: str(c.type, 16), arrived: n(c.arrived), expected: n(c.expected), used: n(c.used) || 0, planned: n(c.planned) || 0, won: !!c.won, ctx: c.ctx === 'drill' ? 'drill' : 'match' };
+            }
+            function clean(raw) {
+                const out = blank();
+                if (!raw || typeof raw !== 'object' || raw.v !== 1) return out;
+                for (const id of IDS) if (raw.seeds && isSeed(raw.seeds[id])) out.seeds[id] = raw.seeds[id];
+                if (Array.isArray(raw.runs)) out.runs = raw.runs.slice(-MAX_RUNS).map(cleanRun).filter(Boolean);
+                if (Array.isArray(raw.calls)) out.calls = raw.calls.slice(-MAX_CALLS).map(cleanCall).filter(Boolean);
+                return out;
+            }
+            function trim() {
+                const count = {};
+                for (let i = mem.runs.length - 1; i >= 0; i--) if ((count[mem.runs[i].d] = (count[mem.runs[i].d] || 0) + 1) > PER_DRILL) mem.runs.splice(i, 1);
+                if (mem.runs.length > MAX_RUNS) mem.runs.splice(0, mem.runs.length - MAX_RUNS);
+                if (mem.calls.length > MAX_CALLS) mem.calls.splice(0, mem.calls.length - MAX_CALLS);
+            }
+            // What is saved, joined once with what this session has added
+            function store() {
+                if (!loaded && settingsManager.lsEnabled) {
+                    loaded = true;
+                    let raw = null;
+                    try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+                    const s = clean(raw);
+                    mem = { v: 1, seeds: Object.assign(s.seeds, mem.seeds), runs: s.runs.concat(mem.runs), calls: s.calls.concat(mem.calls) };
+                    trim();
+                }
+                return mem;
+            }
+            function save() {
+                store();
+                stored = false;
+                if (!canStore()) return false;
+                try { localStorage.setItem(KEY, JSON.stringify(mem)); stored = true; } catch (e) {}
+                return stored;
+            }
+            V30.on('wipeStorage', () => { try { localStorage.removeItem(KEY); } catch (e) {} mem = blank(); loaded = false; session = null; });
+
+            const seedOf = (id, n) => {
+                if (n !== undefined && own(DRILLS, id)) { store().seeds[id] = Math.max(1, Math.min(999999, Math.round(n) || 1)); save(); }
+                return store().seeds[id] || 1;
+            };
+            const newSeed = () => 1 + (Date.now() % 999983);
+
+            function record(id, seed, gun, m) {
+                const run = cleanRun({ d: id, s: seed, g: gun, t: Date.now(), v: m && m[DRILLS[id].primary], m });
+                if (!run || benching()) return null;
+                store().runs.push(run);
+                trim();
+                save();
+                if (session) for (const item of session.items) if (!item.done && item.drill === id && item.seed === seed) { item.done = true; break; }
+                V30.emit('training.run', { run: Object.assign({}, run) });
+                return run;
+            }
+
+            // ---- Trends ------------------------------------------------------------------------------------------------
+            function trend(id, seed, gun) {
+                const d = DRILLS[id];
+                if (!d) return null;
+                const runs = store().runs.filter((r) => r.d === id && r.s === seed && (gun === undefined || r.g === gun));
+                const values = runs.slice(-10).map((r) => r.v), n = runs.length, all = runs.map((r) => r.v), low = d.better === 'lower';
+                const out = { n, need: TREND_MIN, values, last: n ? all[n - 1] : null, best: n ? (low ? Math.min : Math.max).apply(null, all) : null, recent: n ? mean(all.slice(-4)) : null, earlier: null, later: null, verdict: 'few' };
+                if (values.length >= TREND_MIN) {
+                    const half = Math.floor(values.length / 2);
+                    out.earlier = mean(values.slice(0, half));
+                    out.later = mean(values.slice(-half));
+                    let diff = (out.later - out.earlier) / Math.max(1, Math.abs(out.earlier));
+                    if (low) diff = -diff;
+                    out.verdict = Math.abs(diff) < 0.05 ? 'flat' : diff > 0 ? 'better' : 'worse';
+                }
+                return out;
+            }
+            const unitOf = (id, k) => { const x = DRILLS[id].metrics.find((q) => q.k === k); return x ? x.unit : ''; };
+            const show = (id, v) => (v === null || v === undefined ? '—' : Math.round(v * 10) / 10 + unitOf(id, DRILLS[id].primary));
+            const verdictText = (t) => (t.verdict === 'few' ? `Too little data for a trend (${t.n} of ${t.need} runs)`
+                : t.verdict === 'flat' ? 'No clear change (within 5%)' : t.verdict === 'better' ? 'Improving: later runs beat earlier ones' : 'Slipping: later runs are behind earlier ones');
+
+            // ---- What the recorded data says ---------------------------------------------------------------------------
+            // Each signal: how much data it needs, the guideline it is held to (chosen for this game, not a standard),
+            // and the drills that practise it. With less data than that it says so and recommends nothing.
+            const lastRuns = (s, ids, key, n) => s.runs.filter((r) => ids.indexOf(r.d) >= 0 && finite(r.m[key])).slice(-n).map((r) => r.m[key]);
+            const runSignal = (id, label, ids, key, th, dir, guide, unit, drills, reduce) => ({
+                id, label, source: 'training runs', need: 3, unit: 'runs', th, dir, guide, drills,
+                measure: (s) => { const v = lastRuns(s, ids, key, 8); return { value: v.length ? (reduce || mean)(v) : null, n: v.length, ready: v.length >= 3 }; },
+                fmt: (v) => Math.round(v) + unit
+            });
+            const winSignal = (drill, th) => ({
+                id: drill + 'Drill', label: DRILLS[drill].name + ' drill rounds won', source: 'training runs', need: 4, unit: 'runs', th, dir: 'low', guide: `Flagged under ${Math.round(th * 100)}%`, drills: [drill],
+                measure: (s) => { const v = lastRuns(s, [drill], 'won', 10); return { value: v.length ? mean(v) : null, n: v.length, ready: v.length >= 4 }; },
+                fmt: (v) => Math.round(v * 100) + '%'
+            });
+            const sum = (list, f) => list.reduce((a, x) => a + (+f(x) || 0), 0);
+            const SIGNALS = [
+                { id: 'headshots', label: 'Headshot share of your kills', source: 'match history', need: 30, unit: 'kills', th: 0.2, dir: 'low', guide: 'Flagged under 20% (needs 3 matches)', drills: ['recoil', 'flick'],
+                    measure: (s) => { const k = sum(s.matches, (m) => m.stats.kills); return { value: k ? sum(s.matches, (m) => m.stats.headshots) / k : null, n: k, ready: s.matches.length >= 3 && k >= 30 }; }, fmt: (v) => Math.round(v * 100) + '%' },
+                { id: 'deaths', label: 'Deaths per round', source: 'match history', need: 40, unit: 'rounds', th: 0.75, dir: 'high', guide: 'Flagged over 0.75', drills: ['movement'],
+                    measure: (s) => { const r = sum(s.matches, (m) => m.rounds); return { value: r ? sum(s.matches, (m) => m.stats.deaths) / r : null, n: r, ready: r >= 40 }; }, fmt: (v) => v.toFixed(2) },
+                { id: 'clutchMatch', label: 'Clutches won in matches', source: 'match history', need: 5, unit: 'attempts', th: 0.25, dir: 'low', guide: 'Flagged under 25%', drills: ['clutch'],
+                    measure: (s) => { const a = sum(s.matches, (m) => m.stats.clutchAttempts); return { value: a ? sum(s.matches, (m) => m.stats.clutchWins) / a : null, n: a, ready: a >= 5 }; }, fmt: (v) => Math.round(v * 100) + '%' },
+                runSignal('reactionMs', 'Reaction drill median', ['reaction'], 'median', 450, 'high', 'Flagged over 450 ms', ' ms', ['reaction', 'flick'], median),
+                runSignal('clickAccuracy', 'Flick and Gridshot accuracy', ['flick', 'gridshot'], 'accuracy', 70, 'low', 'Flagged under 70%', '%', ['flick', 'gridshot']),
+                runSignal('trackingShare', 'Tracking time on target', ['tracking'], 'onTarget', 55, 'low', 'Flagged under 55%', '%', ['tracking']),
+                runSignal('recoilShare', 'Spray bullets on target', ['recoil'], 'onTarget', 50, 'low', 'Flagged under 50%', '%', ['recoil']),
+                runSignal('stoppedShare', 'Shots fired while stopped', ['movement'], 'stopped', 70, 'low', 'Flagged under 70%', '%', ['movement']),
+                winSignal('retake', 0.5), winSignal('postplant', 0.5), winSignal('clutch', 0.35),
+                { id: 'timing', label: 'Called plays with everyone in position', source: 'playbook rounds', need: 6, unit: 'called rounds', th: 0.6, dir: 'low', guide: 'Flagged under 60% of GOs', drills: ['execute'],
+                    measure: (s) => { const g = s.calls.filter((c) => c.expected > 0).slice(-30); return { value: g.length ? g.filter((c) => c.arrived >= c.expected).length / g.length : null, n: g.length, ready: g.length >= 6 }; }, fmt: (v) => Math.round(v * 100) + '%' },
+                { id: 'form', label: 'Career match rating', source: 'career fixtures', need: 4, unit: 'fixtures', th: 0.9, dir: 'low', guide: 'Flagged under 0.90', drills: ['reaction', 'movement'],
+                    measure: (s) => ({ value: s.career.length ? mean(s.career.map((e) => e.r)) : null, n: s.career.length, ready: s.career.length >= 4 }), fmt: (v) => v.toFixed(2) }
+            ];
+            const BASELINE = ['reaction', 'flick', 'movement'];
+
+            function sources() {
+                const d = store();
+                let matches = [], career = [];
+                try { const st = V26.competitive.state(); if (st && st.booted) matches = (st.human.matchHistory || []).filter((m) => m && !m.abandoned && m.stats).slice(0, 20); } catch (e) {}
+                try { career = ((V30.career && V30.career.history && V30.career.history()) || []).filter((e) => e && !e.sim && !e.ff && finite(e.r)).slice(0, 8); } catch (e) {}
+                return { runs: d.runs, calls: d.calls, matches, career };
+            }
+            function analyse(input) {
+                const s = Object.assign({ runs: [], calls: [], matches: [], career: [] }, input || sources());
+                const signals = SIGNALS.map((g) => {
+                    const m = g.measure(s), ready = m.ready && finite(m.value);
+                    const flag = ready && (g.dir === 'low' ? m.value < g.th : m.value > g.th);
+                    return { id: g.id, label: g.label, source: g.source, unit: g.unit, need: g.need, n: m.n, guide: g.guide, drills: g.drills.slice(),
+                        status: !ready ? 'few' : flag ? 'flag' : 'ok', value: ready ? m.value : null, shown: ready ? g.fmt(m.value) : '—',
+                        severity: flag ? Math.abs(m.value - g.th) / g.th : 0 };
+                });
+                const flagged = signals.filter((x) => x.status === 'flag').sort((a, b) => b.severity - a.severity);
+                const items = [];
+                for (let pass = 0; pass < 2; pass++) {
+                    for (const x of flagged) {
+                        if (pass === 0 && items.some((i) => i.signal === x.id)) continue;
+                        const drill = x.drills.find((id) => !items.some((i) => i.drill === id));
+                        if (drill && items.length < 3) items.push({ drill, signal: x.id, reason: `${x.label}: ${x.shown} from ${x.n} ${x.unit}. ${x.guide}.` });
+                    }
+                }
+                const measured = signals.filter((x) => x.status !== 'few').length;
+                return { kind: items.length ? 'personal' : measured ? 'clear' : 'none', measured, items, signals,
+                    baseline: BASELINE.map((drill) => ({ drill, signal: null, reason: 'General warm-up, not based on your data.' })) };
+            }
+
+            // ---- Sessions ----------------------------------------------------------------------------------------------
+            let session = null;
+            function plan() {
+                if (session) return session;
+                const a = analyse();
+                return { kind: a.kind, analysis: a, items: (a.items.length ? a.items : a.baseline).map((i) => ({ drill: i.drill, reason: i.reason, seed: seedOf(i.drill), done: false })) };
+            }
+            const nextItem = () => (session ? session.items.find((i) => !i.done) || null : null);
+            function begin(at) {
+                if (!session) { const p = plan(); session = { kind: p.kind, items: p.items }; V30.emit('training.session', { items: JSON.parse(JSON.stringify(session.items)) }); }
+                return session.items[at] || nextItem() || session.items[0];
+            }
+
+            // ---- The new aim drills (the aim trainer runs them through AIM_DRILLS) -------------------------------------
+            const R = (at) => (at.rng ? at.rng.next() : 0.5);
+            const hide = (t) => { t.alive = false; t.mesh.visible = false; };
+            const pop = (at, t) => { at.hits++; t.alive = false; t.popT = 0; };
+            const rows = (id, m) => DRILLS[id].metrics.filter((x) => x.k !== 'score').map((x) => [x.name.toUpperCase(), finite(m && m[x.k]) ? m[x.k] + x.unit : '—']);
+
+            const REACTION = {
+                start(at) { at.run = { done: 0, times: [], timeouts: 0, early: 0, nextAt: at.t + 1 + R(at) * 2 }; },
+                next(at) { at.run.done++; at.run.nextAt = at.t + 1 + R(at) * 2; },
+                tick(at, dt, now) {
+                    const r = at.run, t = at.targets[0], o = at.origin;
+                    if (!r) return false;
+                    if (t.alive) {
+                        if (now - t.bornAt >= 2000) { r.timeouts++; r.times.push(2000); hide(t); this.next(at); }
+                    } else if (r.done < TRIALS && t.popT < 0 && at.t >= r.nextAt) at.put(t, o.x + (R(at) - 0.5) * 6, 1.4 + R(at), o.z - 9, now);
+                    return r.done >= TRIALS && t.popT < 0;
+                },
+                shot(at, ray, now) {
+                    const r = at.run, t = at.targets[0];
+                    if (!r) return;
+                    if (!t.alive) { if (r.done < TRIALS) { r.early++; at.score = Math.max(0, at.score - 100); if (soundFX.buyDeny) soundFX.buyDeny(); } return; }
+                    if (!rayHitsSphere(ray, t.mesh.position, t.mesh.scale.x, 80)) { at.misses++; return; }
+                    const ms = Math.round(now - t.bornAt);
+                    r.times.push(ms);
+                    at.reactions.push(ms);
+                    at.score += Math.max(0, Math.round((1000 - ms) / 2));
+                    pop(at, t);
+                    if (soundFX.hitTick) soundFX.hitTick(false);
+                    this.next(at);
+                },
+                metrics(at) { const r = at.run; return r.times.length && (at.hits || at.misses || r.early) ? { median: Math.round(median(r.times)), timeouts: r.timeouts, early: r.early, score: at.score } : null; },
+                accuracy(at) { return share(at.hits, at.hits + at.misses); },
+                hud(at) { const r = at.run; return `TARGET ${Math.min(TRIALS, r.done + 1)} / ${TRIALS} • WAIT FOR IT, THEN SHOOT${r.times.length ? ' • LAST ' + r.times[r.times.length - 1] + ' ms' : ''}`; },
+                rows(at) { return rows('reaction', this.metrics(at)); }
+            };
+
+            const RECOIL = {
+                start(at, now) {
+                    const o = at.origin;
+                    at.run = { sprays: 0, short: 0, on: 0, bullets: 0, error: 0, cur: null, endsAt: 0 };
+                    at.put(at.targets[0], o.x + (R(at) - 0.5) * 4, 1.5 + R(at) * 0.6, o.z - 10 - R(at) * 3, now);
+                },
+                close(at) {
+                    const r = at.run, c = r.cur;
+                    r.cur = null;
+                    if (!c || c.done) return;
+                    if (c.n < 8) { r.short++; return; }
+                    r.sprays++; r.on += c.on; r.bullets += c.n; r.error += c.error;
+                    at.score = r.on * 20;
+                },
+                shot(at, ray, now) {
+                    const r = at.run, t = at.targets[0];
+                    if (!r || r.sprays >= 5) return;
+                    const shot = gunplay.lastShots(1)[0], idx = shot ? shot.idx : 0;
+                    if (r.cur && idx !== r.cur.idx + 1) this.close(at);
+                    if (!r.cur) { if (idx !== 0 || r.sprays >= 5) return; r.cur = { idx: -1, n: 0, on: 0, error: 0, done: false }; }
+                    const c = r.cur;
+                    c.idx = idx;
+                    const def = game.weapons[game.activeWeapon] && game.weapons[game.activeWeapon].def;
+                    r.endsAt = now + ((def && def.reset) || 400) + 80;
+                    if (c.done) return;
+                    const to = at._v.copy(t.mesh.position).sub(ray.origin).normalize();
+                    const on = rayHitsSphere(ray, t.mesh.position, t.mesh.scale.x, 80);
+                    c.n++;
+                    c.on += on ? 1 : 0;
+                    c.error += Math.acos(Math.max(-1, Math.min(1, to.dot(ray.direction)))) * 180 / Math.PI;
+                    if (on) { at.hits++; t.mesh.material.emissiveIntensity = 1.5; } else { at.misses++; t.mesh.material.emissiveIntensity = 0.6; }
+                    if (c.n >= 10) { this.close(at); r.cur = { idx, n: 10, on: 0, error: 0, done: true }; }
+                },
+                tick(at, dt, now) {
+                    const r = at.run;
+                    if (!r) return false;
+                    if (r.cur && now > r.endsAt) this.close(at);
+                    return r.sprays >= 5;
+                },
+                end(at) { this.close(at); },
+                metrics(at) { const r = at.run; return r.sprays ? { onTarget: share(r.on, r.bullets), error: Math.round(r.error / r.bullets * 100) / 100, sprays: r.sprays, score: at.score } : null; },
+                accuracy(at) { return share(at.run ? at.run.on : 0, at.run ? at.run.bullets : 0); },
+                hud(at) {
+                    const r = at.run;
+                    return `SPRAY ${Math.min(5, r.sprays + 1)} / 5 • HOLD FIRE FOR 10 BULLETS, PULL AGAINST THE KICK, LET IT SETTLE${r.bullets ? ' • ON TARGET ' + this.accuracy(at) + '%' : ''}${r.short ? ' • TOO SHORT ×' + r.short : ''}`;
+                },
+                rows(at) { return rows('recoil', this.metrics(at)); }
+            };
+
+            const MOVE_NEED = 1.5;
+            const MOVEMENT = {
+                start(at, now) {
+                    const p = characterController.position;
+                    at.run = { clean: 0, shots: 0, stopped: 0, moving: 0, times: 0, x: p.x, z: p.z, shownAt: at.t, armed: false };
+                    this.show(at, now);
+                },
+                show(at, now) {
+                    const o = at.origin;
+                    at.run.shownAt = at.t;
+                    at.put(at.targets[0], o.x + (R(at) - 0.5) * 9, 1.2 + R(at) * 1.4, o.z - 9 - R(at) * 4, now);
+                },
+                tick(at, dt, now) {
+                    const r = at.run, t = at.targets[0], p = characterController.position;
+                    if (!r) return false;
+                    if (!t.alive && t.popT < 0) this.show(at, now);
+                    r.armed = Math.hypot(p.x - r.x, p.z - r.z) >= MOVE_NEED;
+                    const col = r.armed ? 0x2bf0a5 : 0xffb020;
+                    if (r.colour !== col) { r.colour = col; t.mesh.material.color.setHex(col).convertSRGBToLinear(); t.mesh.material.emissive.copy(t.mesh.material.color); }
+                    return false;
+                },
+                shot(at, ray) {
+                    const r = at.run, t = at.targets[0];
+                    if (!r || !t.alive) return;
+                    const w = game.weapons[game.activeWeapon], stopped = !!(w && w.def) && gunplay.moveError(w.def) <= 0;
+                    r.shots++;
+                    if (stopped) r.stopped++;
+                    const on = rayHitsSphere(ray, t.mesh.position, t.mesh.scale.x, 80);
+                    if (!on || !stopped) {   // a shot on the move costs the same as a miss, on target or not
+                        at.misses++;
+                        if (!stopped) r.moving++;
+                        at.score = Math.max(0, at.score - 25);
+                        return;
+                    }
+                    if (!r.armed) return;   // standing where the last one was hit: move first
+                    const secs = at.t - r.shownAt, p = characterController.position;
+                    r.clean++; r.times += secs; r.x = p.x; r.z = p.z; r.armed = false;
+                    at.score += 100 + Math.max(0, Math.round(100 - secs * 40));
+                    pop(at, t);
+                    if (soundFX.hitTick) soundFX.hitTick(false);
+                },
+                metrics(at) { const r = at.run; return r.shots ? { score: at.score, clean: r.clean, stopped: share(r.stopped, r.shots), time: r.clean ? Math.round(r.times / r.clean * 100) / 100 : undefined } : null; },
+                accuracy(at) { return share(at.hits, at.hits + at.misses); },
+                hud(at) { const r = at.run; return `CLEAN ${r.clean} • ${r.armed ? 'GREEN: STOP AND SHOOT' : 'AMBER: MOVE ' + MOVE_NEED + ' m FIRST'}${r.moving ? ' • SHOT ON THE MOVE ×' + r.moving : ''}`; },
+                rows(at) { return rows('movement', this.metrics(at)); }
+            };
+
+            Object.assign(AIM_DRILLS, {
+                reaction: { name: 'REACTION', desc: DRILLS.reaction.focus, secs: 60, size: 0.34, color: 0xffd166, hub: true, custom: REACTION },
+                recoil: { name: 'RECOIL', desc: DRILLS.recoil.focus, secs: 40, size: 0.34, color: 0xff4655, hub: true, custom: RECOIL },
+                movement: { name: 'STOP & SHOOT', desc: DRILLS.movement.focus, secs: 30, size: 0.34, color: 0xffb020, hub: true, custom: MOVEMENT }
+            });
+
+            // Drills started from TRAINING use the Vandal; the gun you held comes back when you leave them
+            let held = null;
+            function equip() {
+                if (!held) held = { weapon: game.activeWeapon, primary: game.primaryVariant };
+                applyGunDef('vandal');
+                switchWeapon('rifle');
+            }
+            function unequip() {
+                if (!held) return;
+                const h = held;
+                held = null;
+                if (h.primary && own(GUN_DEFS, h.primary)) applyGunDef(h.primary);
+                if (game.weapons[h.weapon]) switchWeapon(h.weapon);
+            }
+            V30.on('aim.stop', unequip);
+            V30.on('aim.begin', ({ hub }) => { if (hub) equip(); else unequip(); });   // AGAIN re-equips too
+            V30.on('aim.seed', (v, ctx) => seedOf(ctx.drill));
+            V30.on('shiftTimes', (ms) => {
+                if (!aimTrainer.active) return;
+                for (const t of aimTrainer.targets) t.bornAt += ms;
+                const r = aimTrainer.run;
+                if (r && r.endsAt) r.endsAt += ms;
+            });
+
+            // ---- Situation drills --------------------------------------------------------------------------------------
+            const MAPS = ['ascent', 'bind', 'haven', 'split', 'icebox', 'lotus'];
+            const ROLES = ['DUELIST', 'INITIATOR', 'CONTROLLER', 'SENTINEL'];
+            const SHAPE = {
+                retake: { side: 'defend', objective: 'retake', team: 3, enemies: 3, spike: 'planted', secondsLeft: 40, timeLimit: 45 },
+                postplant: { side: 'attack', objective: 'plant', team: 2, enemies: 3, spike: 'planted', secondsLeft: 35, timeLimit: 45 },
+                clutch: { side: null, objective: 'elim', team: 1, enemies: 3, spike: 'none', timeLimit: 90 },
+                execute: { side: 'attack', objective: 'plant', team: 5, enemies: 4, spike: 'carried', timeLimit: 90, buySeconds: 6, credits: 9000 }
+            };
+            function scenarioFor(id, seed) {
+                const shape = SHAPE[id];
+                if (!shape || !isSeed(seed)) return null;
+                const rng = V30.rng(V30.hash(id + ':' + seed));
+                const map = rng.pick(MAPS.filter((m) => MAP_PRESETS[m]));
+                const site = rng.pick(siteKeys(MAP_PRESETS[map].layout || LEGACY_LAYOUT));
+                const side = shape.side || rng.pick(['attack', 'defend']);
+                const units = (n) => {
+                    const used = new Set(), off = rng.int(0, ROLES.length - 1), out = [];
+                    for (let i = 0; i < n; i++) {
+                        const free = AGENT_ORDER.filter((a) => !used.has(a));
+                        const role = free.filter((a) => AGENT_DEFS[a].role === ROLES[(off + i) % ROLES.length]);
+                        const agentId = rng.pick(role.length ? role : free);
+                        used.add(agentId);
+                        out.push({ agentId, weapon: rng.next() < 0.65 ? 'vandal' : 'phantom', armor: 50 });
+                    }
+                    return out;
+                };
+                const spike = shape.spike === 'none' ? { state: 'none' } : shape.spike === 'planted' ? { state: 'planted', site, secondsLeft: shape.secondsLeft } : { state: 'carried', site };
+                return { id: `training.${id}.${seed}`, label: `DRILL: ${DRILLS[id].name} #${seed}`, map, side, objective: shape.objective, team: units(shape.team), enemies: units(shape.enemies),
+                    spike, timeLimit: shape.timeLimit, botProfile: 'intermediate', seed, buySeconds: shape.buySeconds || 0, credits: shape.credits || 0, abilities: true, rounds: 1 };
+            }
+
+            let running = null, pending = null;   // the situation drill being played
+            V30.on('scenario.start', ({ def }) => {
+                const hit = pending && pending.id === def.id ? pending : running && running.id === def.id ? running : null;
+                pending = null;
+                running = hit ? { id: hit.id, drill: hit.drill, seed: hit.seed, site: def.spike.site, callTries: hit.drill === 'execute' ? 900 : 0 } : null;
+            });
+            V30.on('scenario.exit', () => { running = null; });
+            // The execute drill calls the site's play as soon as the squad can take it; the GO is yours
+            V30.on('simStep', () => {
+                if (!running || !running.callTries || !V30.playbook || matchMode.variant !== 'custom') return;
+                running.callTries--;
+                const res = V30.playbook.call('execute:' + running.site, { mode: 'call', by: 'training' });
+                if (res && res.ok) running.callTries = 0;
+                else if (!running.callTries) showNotification('No play could be called: take the site your way', 2500);
+            });
+
+            function callSummary(rec, won, ctx) {
+                let used = 0, planned = 0;
+                // Utility nobody on the team carries ('kit') could never be cast, so it is not counted against you
+                for (const m of rec.mates || []) for (const u of m.utility || []) { if (u.code === 'kit') continue; planned++; if (u.status === 'used') used++; }
+                const last = (rec.plays || [])[(rec.plays || []).length - 1] || {};
+                return cleanCall({ t: Date.now(), m: String(rec.matchId || ''), r: rec.round, side: rec.side, type: last.type, arrived: rec.go ? rec.go.arrived : null, expected: rec.go ? rec.go.expected : null, used, planned, won, ctx });
+            }
+            function addCall(c) {
+                if (!c || benching()) return;
+                store().calls.push(c);
+                trim();
+                save();
+            }
+            const roundLog = () => (V30.playbook && V30.playbook.log ? V30.playbook.log(matchMode.round) : null);
+            // Called plays in real matches (career fixtures included); custom games are left out
+            V30.on('roundEnd', (e) => {
+                if (!matchMode.active || matchMode.variant === 'custom' || game.gameMode !== 'match') return;
+                const rec = roundLog();
+                if (rec && rec.plays && rec.plays.length) addCall(callSummary(rec, e && e.won, 'match'));
+            });
+
+            V30.on('scenario.end', ({ def, won, stats }) => {
+                if (!running || def.id !== running.id) return;
+                const id = running.drill, seed = running.seed;
+                const m = { won: won ? 1 : 0, kills: stats.kills, survived: stats.deaths ? 0 : 1, seconds: stats.seconds };
+                let note = '';
+                if (id === 'execute') {
+                    const rec = roundLog(), c = rec && rec.plays && rec.plays.length ? callSummary(rec, won, 'drill') : null;
+                    if (c) addCall(c);
+                    m.planted = stats.planted || stats.plants ? 1 : 0;
+                    const pos = c && c.expected > 0 ? c.arrived / c.expected : null, util = c && c.planned > 0 ? c.used / c.planned : null;
+                    if (pos !== null) m.inPosition = Math.round(pos * 100);
+                    if (util !== null) m.utility = Math.round(util * 100);
+                    m.score = 400 * m.planted + Math.round(300 * (pos || 0)) + Math.round(200 * (util || 0)) + 100 * m.won;
+                    note = !c ? 'No play was called this round.' : c.expected === null ? 'The GO was never given.' : `GO with ${c.arrived} of ${c.expected} in position; ${c.used} of ${c.planned} utility cast.`;
+                } else m.score = 600 * m.won + Math.min(300, 100 * stats.kills) + 100 * m.survived;
+                const run = record(id, seed, '', m);
+                const card = document.getElementById('v30-md-result');
+                const actions = card && card.querySelector('.match-result-actions');
+                if (!actions) return;
+                for (const el of card.querySelectorAll('[data-tr], .v30-tr-result')) el.remove();
+                const info = document.createElement('div');
+                info.className = 'v30-tr-result';
+                info.innerHTML = summaryHtml(id, seed, '', run, note);
+                actions.parentNode.insertBefore(info, actions);
+                for (const b of resultButtons()) actions.appendChild(b);
+            });
+
+            function summaryHtml(id, seed, gun, run, note) {
+                const d = DRILLS[id];
+                if (!run) return '<p>Nothing was measured, so this run was not recorded.</p>';
+                const t = trend(id, seed, gun), p = d.metrics.find((x) => x.k === d.primary);
+                return `<p><b>${esc(p.name)} ${show(id, run.v)}</b> on seed ${seed}${gun ? ' with the ' + esc(gunName(gun)) : ''}. ${esc(p.help)}</p>
+                    <p>Best ${show(id, t.best)}, ${t.n} run${t.n === 1 ? '' : 's'} recorded. ${esc(verdictText(t))}.</p>${note ? `<p>${esc(note)}</p>` : ''}`;
+            }
+            const gunName = (g) => (own(GUN_DEFS, g) ? GUN_DEFS[g].name : g);
+            const button = (act, v, label, cls) => `<button type="button" class="${cls || 'v30-tr-btn'}" data-tr="${act}" data-v="${esc(v)}">${esc(label)}</button>`;
+            function resultButtons(cls) {
+                const next = nextItem(), out = [];
+                const make = (act, label) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    if (cls) b.className = cls;
+                    b.dataset.tr = act;
+                    b.textContent = label;
+                    b.addEventListener('click', (e) => { e.stopPropagation(); if (act === 'next') goNext(); else openHub(); });
+                    return b;
+                };
+                if (next) out.push(make('next', 'NEXT: ' + DRILLS[next.drill].name));
+                out.push(make('hub', 'TRAINING'));
+                return out;
+            }
+
+            // ---- The aim trainer's picker and result card ----------------------------------------------------------------
+            let cardAt = 0;
+            const pickerSeed = () => { const a = ['gridshot', 'flick', 'tracking'].map((id) => seedOf(id)); return a.every((n) => n === a[0]) ? String(a[0]) : 'set per drill'; };
+            V30.on('aim.picker', ({ el }) => {
+                const cards = el.querySelector('.aim-cards'), panel = el.querySelector('.aim-panel');
+                if (!cards || !panel) return;
+                const row = document.createElement('div');
+                row.className = 'v30-tr-picker';
+                row.innerHTML = `<span>LAYOUT SEED <b id="v30-tr-pickseed">${esc(pickerSeed())}</b> (same seed, same targets)</span>${button('pick-seed', '-1', '‹', 'aim-btn')}${button('pick-seed', '1', '›', 'aim-btn')}${button('pick-seed', 'new', 'NEW', 'aim-btn')}`;
+                panel.insertBefore(row, cards);
+                const leave = el.querySelector('[data-aim="leave"]');
+                if (leave) leave.insertAdjacentHTML('beforebegin', button('hub', '', 'MORE DRILLS & PLAN', 'aim-btn') + ' ');
+                cardAt = performance.now();
+            });
+            V30.on('aim.finish', ({ drill, seed, gun, metrics, el }) => {
+                const run = own(DRILLS, drill) && metrics ? record(drill, seed, gun, metrics) : null;
+                cardAt = performance.now();
+                const actions = el && el.querySelector('.aim-actions');
+                if (!actions || !own(DRILLS, drill)) return;
+                const info = document.createElement('div');
+                info.className = 'v30-tr-result';
+                info.innerHTML = summaryHtml(drill, seed, gun, run, '');
+                actions.parentNode.insertBefore(info, actions);
+                for (const b of resultButtons('aim-btn')) actions.appendChild(b);
+            });
+            let aimBound = null;
+            function bindAim() {
+                const el = aimTrainer.el;
+                if (!el || aimBound === el) return;
+                aimBound = el;
+                el.addEventListener('click', (e) => {
+                    const b = e.target.closest('[data-tr]');
+                    if (!b || e.defaultPrevented) return;
+                    e.stopPropagation();
+                    if (b.dataset.tr === 'hub') openHub();
+                    else if (b.dataset.tr === 'pick-seed') {
+                        const n = b.dataset.v === 'new' ? newSeed() : Math.max(1, Math.min(999999, seedOf('gridshot') + Number(b.dataset.v)));
+                        for (const id of ['gridshot', 'flick', 'tracking']) seedOf(id, n);
+                        const out = el.querySelector('#v30-tr-pickseed');
+                        if (out) out.textContent = String(n);
+                    }
+                });
+            }
+            V30.on('aim.picker', bindAim);
+            V30.on('aim.finish', bindAim);
+            // Keyboard on the drill picker and result card (the controller reaches them already)
+            const aimCard = () => aimTrainer.active && (aimTrainer.state === 'pick' || aimTrainer.state === 'done') && !mainMenu.open && !game.settingsOpen && !game.agentPickerOpen && !game.buyMenuOpen && !photoMode.active;
+            V30.on('key', (e) => {
+                if (e.ctrlKey || e.altKey || e.metaKey || !aimCard()) return false;
+                if (ARROWS[e.code]) { spatial(aimTrainer.el, ARROWS[e.code]); return true; }
+                if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+                    const a = document.activeElement;
+                    if (!e.repeat && performance.now() - cardAt > 400 && a && aimTrainer.el.contains(a)) a.click();
+                    return true;
+                }
+                return false;
+            });
+
+            // ---- Starting a drill --------------------------------------------------------------------------------------
+            // A match or run the player would lose by starting a drill now
+            function atRisk() {
+                if (V30.scenario && V30.scenario.active()) return null;   // practice: nothing is recorded
+                const live = V30.career && V30.career.liveFixture && V30.career.liveFixture();
+                if (matchMode.active && matchMode.phase !== 'over') {
+                    if (live && live.inMatch) return 'This ends your career fixture. If a round has been played it is recorded as a forfeit and cannot be replayed.';
+                    if (matchMode.ranked) return 'This leaves your ranked match. If a round has been played it counts as a loss and costs ranked rating.';
+                    return 'This ends the match you are in.';
+                }
+                return dmMode.active && !dmMode.over ? 'This ends the game you are in.' : null;
+            }
+            const requestLock = () => {
+                if (deviceInfo.touchEnabled || document.pointerLockElement) return;
+                try { const p = document.body.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+            };
+            function closeLayers() {
+                if (game.agentPickerOpen) tacticalDirector.toggleAgentPicker(false);
+                if (game.settingsOpen) settingsManager.toggleSettings(false);
+                if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
+            }
+            const leaveRun = () => { if (V30.scenario && (V30.scenario.active() || (V30.modes && V30.modes.current()))) V30.scenario.exit(); };
+            function start(id, opts) {
+                const d = DRILLS[id];
+                if (!d) return { ok: false, reason: 'unknown-drill' };
+                if (benching()) return { ok: false, reason: 'benchmark' };
+                if (!(opts && opts.leave) && atRisk()) return { ok: false, reason: 'match-in-progress' };
+                const seed = opts && isSeed(opts.seed) ? opts.seed : seedOf(id);
+                if (d.kind === 'aim') {
+                    leaveRun();
+                    closeLayers();
+                    mainMenu.started = true;
+                    mainMenu.mode = 'aim';
+                    if (mainMenu.open) mainMenu.hide();
+                    if (game.gameMode !== 'aim' || !aimTrainer.active) tacticalDirector.setGameMode('aim');
+                    bindAim();
+                    aimTrainer.begin(id, { seed, hub: true });
+                    requestLock();
+                    return { ok: true, reason: null };
+                }
+                if (!V30.scenario) return { ok: false, reason: 'scenarios are not available' };
+                const def = scenarioFor(id, seed);
+                leaveRun();
+                if (game.gameMode === 'aim') tacticalDirector.setGameMode('wave');   // so leaving the drill does not return to the range
+                pending = { id: def.id, drill: id, seed };
+                const res = V30.scenario.start(def, { leave: !!(opts && opts.leave) });
+                if (!res.ok) { pending = null; return res; }
+                requestLock();
+                return { ok: true, reason: null };
+            }
+            function goNext() {
+                const next = nextItem();
+                if (next) launch(next.drill, next.seed); else openHub();
+            }
+            // From a button: start, or show why not on the TRAINING screen
+            function launch(id, seed, leave) {
+                const res = start(id, { seed, leave });
+                if (res.ok) { ui.confirm = null; ui.msg = ''; return res; }
+                if (res.reason === 'match-in-progress') ui.confirm = { drill: id, seed };
+                else ui.msg = 'Could not start the drill: ' + res.reason;
+                showView();
+                return res;
+            }
+            function openHub() {
+                if (V30.scenario && V30.scenario.active()) V30.scenario.exit();
+                ui.page = 'plan';
+                showView();
+            }
+            function showView() {
+                if (!mainMenu.open) mainMenu.show('pause');
+                if (mainMenu.view === 'training') draw(); else V30.openView('training');
+            }
+
+            // ---- The TRAINING screen ---------------------------------------------------------------------------------------
+            const ui = { page: 'plan', msg: '', confirm: null };
+            const PAGES = ['plan', 'drills', 'trends'];
+            const view = () => V30.viewContainer('training');
+            const viewRoot = () => (view() ? view().parentElement : null);
+            const isShown = () => mainMenu.open && mainMenu.view === 'training';
+            const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+
+            function spatial(root, dir) {
+                const items = gamepadController.focusables(root), from = document.activeElement;
+                if (items.indexOf(from) < 0) { if (items[0]) items[0].focus(); return; }
+                const a = from.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+                let best = null, score = Infinity;
+                for (const el of items) {
+                    if (el === from) continue;
+                    const b = el.getBoundingClientRect(), vx = b.left + b.width / 2 - ax, vy = b.top + b.height / 2 - ay, along = vx * dir[0] + vy * dir[1];
+                    if (along <= 4) continue;
+                    const sc = along + Math.abs(vx * dir[1] - vy * dir[0]) * 2.5;
+                    if (sc < score) { score = sc; best = el; }
+                }
+                if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest' }); }
+            }
+
+            const KIND = {
+                personal: 'Picked from your recorded data, weakest first.',
+                clear: 'Nothing measured so far is outside its guideline. This is a general warm-up, not a recommendation.',
+                none: 'Not enough data to recommend anything yet. This is a general warm-up; play it and some matches to fill the figures below.'
+            };
+            function planHtml() {
+                const p = plan(), a = p.analysis || analyse(), next = session ? nextItem() : null;
+                const items = p.items.map((it, i) => `<li class="${it.done ? 'done' : ''}"><div><b>${i + 1}. ${esc(DRILLS[it.drill].name)}</b> <span class="v30-tr-note">seed ${it.seed}${it.done ? ' • done' : ''}</span><small>${esc(it.reason)}</small></div>${button('item', String(i), it.done ? 'AGAIN' : 'START', 'v30-tr-btn' + (!it.done && (next ? next === it : i === 0) ? ' primary' : ''))}</li>`).join('');
+                const order = { flag: 0, ok: 1, few: 2 };
+                const signals = a.signals.slice().sort((x, y) => order[x.status] - order[y.status]).map((x) => `<div class="v30-tr-signal ${x.status}"><header><b>${esc(x.label)}</b><em>${x.status === 'flag' ? 'WORK ON IT' : x.status === 'ok' ? 'FINE' : 'NOT ENOUGH DATA'}</em></header>
+                    <span>${x.status === 'few' ? `${x.n} of ${x.need} ${esc(x.unit)} needed` : `${x.shown} from ${x.n} ${esc(x.unit)}`}</span><small>${esc(x.source)} • ${esc(x.guide)}</small></div>`).join('');
+                return `<h3>${session ? 'YOUR SESSION' : 'SUGGESTED SESSION'}</h3><div class="v30-tr-box v30-tr-plan"><p class="v30-tr-note">${esc(KIND[p.kind])}</p><ol>${items}</ol>
+                    ${session ? `<div class="v30-tr-actions">${next ? '' : '<span class="v30-tr-msg">Session complete.</span>'}${button('end', '', next ? 'END SESSION' : 'NEW SESSION')}</div>` : ''}</div>
+                    <h3>WHAT YOUR RECORDED DATA SAYS</h3><p class="v30-tr-note">Guidelines are this game's own rules of thumb. Nothing is judged until there is enough of it.</p><div class="v30-tr-signals">${signals}</div>`;
+            }
+            function drillsHtml() {
+                const card = (id) => {
+                    const d = DRILLS[id], seed = seedOf(id), t = trend(id, seed);
+                    return `<div class="v30-tr-box v30-tr-card"><h4>${esc(d.name)}</h4><p class="v30-tr-note">${esc(d.focus)}</p>
+                        <dl>${d.metrics.map((m) => `<dt>${esc(m.name)}:</dt> <dd>${esc(m.help)}</dd>`).join('')}</dl>
+                        <small>${t.n ? `Seed ${seed}: last ${show(id, t.last)}, best ${show(id, t.best)}, ${t.n} run${t.n === 1 ? '' : 's'}` : `Seed ${seed}: not run yet`}</small>
+                        <div class="v30-tr-seed"><span>SEED</span>${button('seed-down', id, '‹', 'v30-tr-btn step')}<b>${seed}</b>${button('seed-up', id, '›', 'v30-tr-btn step')}${button('seed-new', id, 'NEW', 'v30-tr-btn step')}${button('start', id, 'START', 'v30-tr-btn primary')}</div></div>`;
+                };
+                const group = (kind) => IDS.filter((id) => DRILLS[id].kind === kind).map(card).join('');
+                return `<p class="v30-tr-note">The same seed gives the same layout, so runs on it can be compared. Aim drills started here use the Vandal; situation drills are custom rounds with intermediate bots and record nothing outside training.</p>
+                    <h3>AIM AND MOVEMENT</h3><div class="v30-tr-grid">${group('aim')}</div><h3>SITUATIONS</h3><div class="v30-tr-grid">${group('scenario')}</div>`;
+            }
+            function trendsHtml() {
+                const runs = store().runs;
+                if (!runs.length) return '<div class="v30-tr-box"><p>No training runs recorded yet. Run a drill and its results appear here.</p></div>';
+                const blocks = IDS.filter((id) => runs.some((r) => r.d === id)).map((id) => {
+                    const d = DRILLS[id], p = d.metrics.find((x) => x.k === d.primary), keys = [];
+                    for (let i = runs.length - 1; i >= 0 && keys.length < 4; i--) if (runs[i].d === id && !keys.some((k) => k.s === runs[i].s && k.g === runs[i].g)) keys.push({ s: runs[i].s, g: runs[i].g });
+                    const rows2 = keys.map((k) => {
+                        const t = trend(id, k.s, k.g), top = Math.max(1, Math.max.apply(null, t.values));
+                        return `<div class="v30-tr-row"><div class="info"><b>Seed ${k.s}${k.g ? ' • ' + esc(gunName(k.g)) : ''}</b> <span class="v30-tr-note">${t.n} run${t.n === 1 ? '' : 's'}</span><br>Last ${show(id, t.last)} • best ${show(id, t.best)} • recent average ${show(id, t.recent)}<br><span class="v30-tr-verdict ${t.verdict}">${esc(verdictText(t))}</span></div>
+                            <div class="v30-tr-bars" role="img" aria-label="${esc(p.name)} of the last ${t.values.length} runs: ${t.values.join(', ')}">${t.values.map((v) => `<i style="height:${Math.round(4 + 96 * v / top)}%"></i>`).join('')}</div></div>`;
+                    }).join('');
+                    return `<div class="v30-tr-box v30-tr-trend"><h4>${esc(d.name)}</h4><p class="v30-tr-note">${esc(p.name)}: ${esc(p.help)} ${d.better === 'lower' ? 'Lower is better.' : 'Higher is better.'}</p>${rows2}</div>`;
+                }).join('');
+                return `<p class="v30-tr-note">Runs are compared only within one drill, seed and gun. A trend needs ${TREND_MIN} runs; it compares the later half of the last 10 with the earlier half.</p>${blocks}`;
+            }
+            function draw() {
+                const el = view();
+                if (!el) return;
+                const f = el.contains(document.activeElement) ? document.activeElement : (gamepadController.navFocus && el.contains(gamepadController.navFocus) ? gamepadController.navFocus : null);
+                const key = f && f.dataset ? [f.dataset.tr, f.dataset.v] : null;
+                const scroller = el.closest('.mm-side'), top = scroller ? scroller.scrollTop : 0;
+                if (ui.confirm) {
+                    el.innerHTML = `<div class="v30-tr"><div class="v30-tr-confirm" role="alertdialog"><h2>LEAVE THE MATCH?</h2><p>${esc(atRisk() || 'This ends the match you are in.')}</p>
+                        <div class="v30-tr-actions">${button('no', '', 'STAY', 'v30-tr-btn')}${button('yes', '', 'LEAVE AND TRAIN', 'v30-tr-btn primary')}</div></div></div>`;
+                } else {
+                    const tabs = PAGES.map((p) => button('tab', p, p === 'plan' ? 'PLAN' : p === 'drills' ? 'DRILLS' : 'TRENDS', 'v30-tr-btn' + (ui.page === p ? ' on' : ''))).join('');
+                    const note = !settingsManager.lsEnabled ? '<p class="v30-tr-warn">Browser storage is off (Settings), so training history lasts until this page closes.</p>' : '';
+                    el.innerHTML = `<div class="v30-tr"><div class="v30-tr-head"><h2>TRAINING</h2><div class="v30-tr-tabs">${tabs}</div><span class="v30-tr-note">Q / E or LB / RB switch tabs</span></div>${note}${ui.msg ? `<p class="v30-tr-msg" role="status">${esc(ui.msg)}</p>` : ''}
+                        ${ui.page === 'drills' ? drillsHtml() : ui.page === 'trends' ? trendsHtml() : planHtml()}</div>`;
+                }
+                if (scroller) scroller.scrollTop = top;
+                queueMicrotask(() => {
+                    if (!isShown()) return;
+                    const all = Array.from(el.querySelectorAll('button'));
+                    const target = (key && all.find((b) => b.dataset.tr === key[0] && b.dataset.v === key[1])) || el.querySelector('[data-tr="no"]') || el.querySelector('.v30-tr-btn.primary') || el.querySelector('.v30-tr-btn.on');
+                    if (!target) return;
+                    target.focus({ preventScroll: true });
+                    if (gamepadController.active) gamepadController.setNavFocus(target);
+                });
+            }
+            function setPage(p) {
+                ui.page = p;
+                ui.msg = '';
+                draw();
+                const side = view() && view().closest('.mm-side');
+                if (side) side.scrollTop = 0;
+                queueMicrotask(() => {
+                    const b = view() && view().querySelector(`[data-tr="tab"][data-v="${p}"]`);
+                    if (!b || !isShown()) return;
+                    b.focus({ preventScroll: true });
+                    if (gamepadController.active) gamepadController.setNavFocus(b);
+                });
+            }
+            const step = (d) => setPage(PAGES[(PAGES.indexOf(ui.page) + d + PAGES.length) % PAGES.length]);
+            const ACT = {
+                tab: (v) => setPage(v),
+                'seed-down': (v) => { seedOf(v, seedOf(v) - 1); draw(); },
+                'seed-up': (v) => { seedOf(v, seedOf(v) + 1); draw(); },
+                'seed-new': (v) => { seedOf(v, newSeed()); draw(); },
+                start: (v) => launch(v, seedOf(v)),
+                item: (v) => { const it = begin(Number(v)); if (it) launch(it.drill, it.seed); },
+                end: () => { session = null; draw(); },
+                yes: () => { const c = ui.confirm; ui.confirm = null; if (c) launch(c.drill, c.seed, true); },
+                no: () => { ui.confirm = null; draw(); }
+            };
+            V30.addView({
+                id: 'training', label: 'TRAINING', wide: true,
+                render: () => draw(),
+                back: () => {
+                    if (ui.confirm) { ui.confirm = null; draw(); return true; }
+                    mainMenu.setView('modes');
+                    return true;
+                },
+                onClick: (b) => {
+                    if (!b.dataset.tr) return false;
+                    if (own(ACT, b.dataset.tr)) ACT[b.dataset.tr](b.dataset.v);
+                    return true;
+                },
+                onKey: (e) => {
+                    if (ARROWS[e.code]) { e.preventDefault(); spatial(viewRoot(), ARROWS[e.code]); return true; }
+                    if (e.code === 'KeyQ' || e.code === 'KeyE') { e.preventDefault(); if (!e.repeat && !ui.confirm) step(e.code === 'KeyE' ? 1 : -1); return true; }
+                    if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+                        e.preventDefault();
+                        const a = document.activeElement;
+                        if (!e.repeat && a && a.tagName === 'BUTTON' && viewRoot().contains(a)) a.click();
+                        return true;
+                    }
+                    return false;
+                }
+            });
+            // The button sits under MODES, after the aim trainer
+            V30.on('menu.init', ({ menu }) => {
+                const b = menu.el.querySelector('.mm-view[data-view="main"] [data-act="training"]');
+                const modes = menu.el.querySelector('.mm-view[data-view="modes"]');
+                if (!b || !modes) return;
+                b.innerHTML = 'TRAINING<small>Guided drills, your weak spots and trends</small>';
+                const aim = modes.querySelector('[data-mode="aim"]');
+                modes.insertBefore(b, aim ? aim.nextSibling : modes.querySelector('.mm-back'));
+                b.addEventListener('click', () => { ui.page = 'plan'; ui.msg = ''; ui.confirm = null; });
+            });
+            V30.on('menu.render', ({ menu }) => { menu.el.classList.toggle('v30-tr-wide', menu.view === 'training'); });
+            V30.on('pad.navigate', ({ pressed }) => {
+                if (!isShown() || game.settingsOpen || game.agentPickerOpen || game.buyMenuOpen) return false;
+                const nf = gamepadController.navFocus;
+                if (nf && viewRoot().contains(nf) && document.activeElement !== nf) nf.focus({ preventScroll: true });
+                if (ui.confirm || !(pressed(GP.LB) || pressed(GP.RB))) return false;
+                step(pressed(GP.RB) ? 1 : -1);
+                return true;
+            });
+
+            V30.training = {
+                drills: () => IDS.map((id) => { const d = DRILLS[id]; return { id, name: d.name, kind: d.kind, primary: d.primary, better: d.better, metrics: d.metrics.map((m) => Object.assign({}, m)) }; }),
+                start, scenarioFor, seed: seedOf, trend, analyse, plan: () => JSON.parse(JSON.stringify(plan())),
+                session: () => (session ? JSON.parse(JSON.stringify(session)) : null),
+                endSession: () => { session = null; },
+                data: () => JSON.parse(JSON.stringify(store()))
+            };
+        })();
         // ===== END V3.0 BLOCK TRAINING =====
 
 
