@@ -436,7 +436,8 @@ test('brief lights at release keys without a light of their own and at bot pops;
             watch();
             t += 30;  watch();   // before the release key: no light yet
             out.early = V23.arena._state().lights - s0.lights;
-            t += 70;  watch();   // past p 0.13 of 620 ms
+            // past the key at p 0.13 of the clip (620 ms; since V2.7.1 the agent's own cast length, 420-920 ms)
+            t = castFX.active.start + 0.13 * castFX.active.dur + 2;  watch();
             const s1 = V23.arena._state();
             out.release = s1.lights - s0.lights;
             out.flash = abilityLights.flashes.length - lights0;
@@ -447,7 +448,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
             watch();
             const cp = camera.position;
             abilityLights.flash(cp.x + 0.5, cp.y - 0.4, cp.z, 0xffffff, 4, 1, 300);
-            t += 120; watch();
+            t += 122; watch();
             const s1b = V23.arena._state();
             out.ownLight = [s1b.lights - s1.lights, s1b.ownLight - s1.ownLight];
             // a flash born meanwhile 20 m away (a bot's pop, a far impact) is not the cast's own: the release key lights
@@ -455,7 +456,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
             castFX.start('cast', 0x38f6ff, 'sage.e');
             watch();
             abilityLights.flash(cp.x + 20, 1, cp.z, 0xffffff, 6, 2, 240);
-            t += 120; watch();
+            t += 122; watch();
             const s2 = V23.arena._state();
             out.farLight = [s2.lights - s1b.lights, s2.ownLight - s1b.ownLight];
             // an ultimate keeps its own release light
