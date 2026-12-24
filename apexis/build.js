@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { exportGame } from './src/project/export.js';
 import { readProject } from './src/project/format.js';
@@ -172,7 +173,16 @@ export function writeBuild(options = {}) {
     return { out, bytes: Buffer.byteLength(result.html), ...result };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Whether the module at `url` is the script Node was started with, however its path was written. */
+export function runDirectly(url) {
+    try {
+        return Boolean(process.argv[1]) && createRequire(url).resolve(path.resolve(process.argv[1])) === fileURLToPath(url);
+    } catch {
+        return false;
+    }
+}
+
+if (runDirectly(import.meta.url)) {
     const args = process.argv.slice(2);
     const value = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
     try {

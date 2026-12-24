@@ -1,12 +1,35 @@
 # Feature compatibility: reference game and APEXIS
 
-Nothing has been migrated yet. The reference game still runs entirely on Three.js, and the APEXIS drill is a separate, original game. This table is the starting point for milestone 1.9. "Own version" means APEXIS has the capability but it does not reproduce the reference's behaviour or numbers.
+One system of the reference game has moved onto APEXIS code: its hit tests against the map (milestone 1.9, behind a switch). Everything else still runs on Three.js, and the APEXIS drill is a separate, original game. "Own version" means APEXIS has the capability but it does not reproduce the reference's behaviour or numbers.
+
+## Moved onto APEXIS code
+
+### Hit tests against the map
+
+Shots, melee, beams, ability placement, camera and sight checks all ask the game's shot index which map pieces a ray meets.
+
+| | |
+|---|---|
+| Before | Three.js `Mesh.raycast` on each piece's box or 8-, 16- or 32-sided cylinder proxy, then a box-entry fallback for rays that slip between a face's two triangles |
+| After | `apexis/src/physics/unitrays.js`, slab and prism tests without triangles, copied into the game by `node apexis/embed.js` |
+| Behaviour | none intended. Hits, their order and normals match on the rays tested |
+| Still answered by Three.js | rays that rounding decides (grazes, edges, face diagonals, cap spokes, starting on or running along or nearly along a surface), ties between pieces that share a face, rays whose direction is not of length one (some ability and bot sight checks), and pieces outside the map list with their own geometry (Lotus doors, breakable wall, ice wall) |
+| Switch | off by default; `window.APEXIS_HITS = true` in the browser console turns it on |
+| Rollback | leave it off, or revert the commit that added it |
+
+Evidence:
+
+- `tests/apexis-migration.test.js`: unit shapes against Three.js on random rays and on rays built to touch edges, diagonals and faces; the game carries the source unchanged; and in the game, 6,000 rays a map on all seven maps, a quarter aimed into shared faces and some of odd length, give the same hits in the same order. Deliberately broken copies fail it.
+- An adversarial review ran about two and a half million rays against Three.js r128 with the game's own shot-index code. It found two differences, both fixed: ties on shared faces could give a shot another surface, and one drone could lose sight of a target through a drum.
+- The existing suites that touch shooting, sight and abilities give the same results with the switch on as the untouched game ([known issues](KNOWN-ISSUES.md)).
+- Speed: see [benchmarks](BENCHMARKS.md).
 
 | Feature | Reference (V2.8.1) | APEXIS today | Migration status |
 |---|---|---|---|
 | Offline from one file | needs Three.js from a CDN | yes | — |
 | Simulation | 60 Hz movement; shots, reloads and some timers outside the tick | 60 Hz; everything in the tick | own version |
 | Movement | hand-written, units about 10× human scale, mantle, slide, abilities | walk, run, crouch, jump, stairs, ramps | own version; no mantle, slide or abilities |
+| Hit tests against the map | Three.js triangle tests in the shot index | grid colliders in the drill; unit box and prism tests in the reference game | **moved, behind a switch** (above) |
 | Weapons | 18 guns, knife, ultimates, wall penetration | one rifle, no penetration | not migrated |
 | Hit zones | head, torso, legs boxes | head, chest, hips, limbs that follow the animation | own version |
 | Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour; patrolling sentries with sight and hearing | not migrated |

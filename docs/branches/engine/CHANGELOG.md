@@ -1,8 +1,13 @@
 # Engine branch: changelog
 
-## Unreleased: APEXIS drill, WebGPU backend, Night Yard, measurement tools and Studio (milestones 1.1–1.8)
+## Unreleased: APEXIS drill, WebGPU backend, Night Yard, measurement tools, Studio and the first migration step (milestones 1.1–1.9)
 
-The reference game is unchanged.
+Reference game (milestone 1.9, first step):
+
+- A switch for the reference game's map hit tests: with `window.APEXIS_HITS = true`, rays against map boxes and cylinders are tested by `apexis/src/physics/unitrays.js` instead of Three.js triangle tests. Off by default, and nothing else in the game changes.
+- `node apexis/embed.js` copies the module into `game/valorant-fps.html`, so the game stays one file.
+- Rays that rounding decides, ties on shared faces and rays not of length one still go to Three.js, so results match ([compatibility](COMPATIBILITY.md)).
+- Tests: `tests/apexis-migration.test.js`.
 
 - New engine in `apexis/`: math, fixed 60 Hz clock, seeded streams, timestamped input, replay, grid collision and character controller, navigation, scene format, weapon, humanoid hit zones, a raw WebGL 2 renderer, keyboard, mouse, gamepad, audio, storage and menus.
 - Cover Fire, an original training drill: one court, one rifle, one opponent that moves between cover and fires back, score, timer, win or loss, instant restart, shot inspector and replay check.

@@ -33,6 +33,18 @@ The worker takes about a quarter longer, and the page keeps drawing: its longest
 
 Building the procedural textures in three workers was also tried (commit `4c49aa2`, 5 rounds): 181 ms (168–195) against 154 ms (148–190) on the page, and the first frame at 554 ms (526–582) against 575 ms (521–619). Nothing was gained on this machine, so they are built on the page.
 
+## Map hit tests in the reference game (milestone 1.9)
+
+JavaScript time per query of the whole shot index (grid walk, piece tests, fallback and hit records) for the same 2,000 rays on each map, alternating the two paths for nine rounds after a warm-up, with nothing drawn meanwhile. Headless Chromium 159 on a 2.1 GHz Xeon virtual machine, 2026-12-24, two runs. Medians in microseconds per ray:
+
+| Map | Three.js (run 1, run 2) | APEXIS (run 1, run 2) |
+|---|---|---|
+| Ascent | 12.5, 20.1 | 8.6, 13.6 |
+| Bind | 10.8, 13.2 | 7.5, 8.1 |
+| Skyline | 18.4, 12.4 | 12.1, 9.0 |
+
+The engine path took 27–38% less time in every case. The machine's own speed varied between runs, so compare only within a run. A query takes tens of microseconds at most either way, so the saving is small in a frame; frame time was not measured, and nothing was measured on real hardware.
+
 ## To record on real hardware
 
 1. Open the drill and press `F3` in play to show frame timing.

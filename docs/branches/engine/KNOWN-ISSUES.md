@@ -29,6 +29,7 @@
 - A press older than 200 ms when it is simulated is dropped, so below about 5 frames per second some presses are lost.
 - The opponent cannot see a few places from which its head can be shot: about 2% of them from the decks and 6% behind the north barrier.
 - The test that restarts the browser waits for Chromium to write storage to disk. On a loaded machine that can take over a minute and fail; it passes when run alone.
+- No long play session has been run; resource counts are checked over twenty restarts.
 
 ## APEXIS Studio: limitations
 
@@ -42,5 +43,6 @@
 ## Reference game
 
 - No real-hardware performance baseline has been recorded.
+- With `GAME_FILE` pointing at the active build, 37 tests fail on the untouched game in the cloud container used here (headless software rendering, a Chromium other than the one `tests/` pins), and fail the same way with the engine hit tests on. Causes not investigated: `bot-motion` (6), `v23-static` (5), `bot-mechanics` (4), `audio-identity` and `match` (3 each), `bind-haven`, `cast`, `icebox-lotus` and `split-skyline` (2 each), and one each in `arena-polish`, `ascent`, `bot-identity`, `fp-identity`, `gunplay`, `replay-identity`, `showroom` and `weapon-anims`.
 - `v281-agpe.test.js` has one failing test on this branch, as on main; see the [baseline audit](BASELINE-AUDIT.md).
 - The [main branch known issues](../main/KNOWN-ISSUES.md) apply too.

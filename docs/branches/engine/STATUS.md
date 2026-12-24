@@ -6,8 +6,8 @@
 | Current version | **engine-v1.0.0** baseline (tag not on GitHub). APEXIS work is unreleased |
 | Custom engine code | `apexis/`, on the work branch `work/engine/apexis`, **not yet merged into `engine`** |
 | What is playable | Cover Fire and Night Yard, one separate offline HTML file; APEXIS Studio, another, which makes small range games and exports each as its own file ([how to build them](PROGRESS.md)); WebGL 2 by default, WebGPU by choice; profiling and graphics calibration |
-| Game build | `game/valorant-fps.html`, V2.8.1, unchanged; still runs on Three.js r128 |
-| SHA-256 | `68f1383c0e22722279d4fb0e230ffbdfdd113810edd97290eea3b40227d5ef57` |
+| Game build | `game/valorant-fps.html`, V2.8.1, on Three.js r128, plus the first migrated system behind a switch that is off: map hit tests ([compatibility](COMPATIBILITY.md)) |
+| SHA-256 | `98709102b3dc38e377c326829422f0a11705c15f4d68d08aa2e35cbff4fab231` (the baseline, at the commit below, is `68f1383c0e22722279d4fb0e230ffbdfdd113810edd97290eea3b40227d5ef57`) |
 | Baseline commit | `c71bcab759cb676bee954f537c1ca15f85e37189` (`engine-v1.0.0`) |
 | Branched from main at | `ec49d0d5507a869ed224604dffe39d8f0691e01c` (game content V2.8.1, `6fd1cd7`) |
 | Last main commit reviewed | `ec49d0d5507a869ed224604dffe39d8f0691e01c` |

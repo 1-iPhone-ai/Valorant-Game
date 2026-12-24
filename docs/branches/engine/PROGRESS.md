@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Work branch | `work/engine/apexis`, from `engine` at `0efb8d5`; not merged |
-| Last verified commit | `26ce7a2` |
-| Runnable file | `tests/out/apexis/arena.html` (generated, not in Git) |
-| Milestones | 1.1–1.7 done with simulated input and software GPUs; [roadmap](ROADMAP.md) |
+| Milestones | 1.1–1.8 done with simulated input and software GPUs; 1.9 started (map hit tests, behind a switch); [roadmap](ROADMAP.md) |
+| Runnable files | `tests/out/apexis/arena.html` (Cover Fire and Night Yard) and `tests/out/apexis/studio.html` (APEXIS Studio), both generated and not in Git |
+| Still on the legacy runtime | the reference game `game/valorant-fps.html` (Three.js r128). APEXIS's own arenas, Studio and exported games use none of it |
 
 ## Build and play
 
@@ -17,7 +17,17 @@ From the repository root:
 node apexis/build.js
 ```
 
-Then double-click `tests/out/apexis/arena.html`. It needs no network and no server. The title screen chooses the arena: Cover Fire or Night Yard.
+```bash
+node apexis/build.js --game studio
+```
+
+Then double-click the file under `tests/out/apexis/`. Neither needs a network or a server. A game exported from the Studio, or built with `node apexis/build.js --project <file.json>`, is a file of its own.
+
+After changing an APEXIS module that the reference game embeds:
+
+```bash
+node apexis/embed.js
+```
 
 ## Test
 
@@ -25,22 +35,29 @@ Then double-click `tests/out/apexis/arena.html`. It needs no network and no serv
 cd tests && node --test --test-concurrency=1 apexis-*.test.js
 ```
 
-Needs the packages in `tests/` (`npm ci`) and a Chromium that Playwright can start. Set `APEXIS_CHROMIUM` to use a particular one. One file at a time: run in parallel, the browser tests compete for the CPU and can time out.
+The reference game's suites take the game from three variables, for example:
 
-## Evidence at this commit
+```bash
+cd tests && GAME_FILE=game/valorant-fps.html GAME_FILE_V28=game/valorant-fps.html GAME_FILE_V281=game/valorant-fps.html node --test smoke.test.js
+```
 
-- 146 APEXIS tests pass: build rules, logic, both arenas opened from disk with all non-file requests blocked, regressions for faults found in review, the two renderers (each drawn element compared, fallback, device loss, switching), senses, drums and fallen sentries, switching arenas without leaking resources, profiling, graphics profiles, calibration and the background worker.
-- The settings-survive-a-restart test once timed out waiting for Chromium to write its profile, and passed 4 of 4 times alone.
-- The replay-check worker is [measured](BENCHMARKS.md) against the single thread.
+Both need the packages in `tests/` (`npm ci`) and a Chromium that Playwright can start. `APEXIS_CHROMIUM` picks one for the APEXIS tests. Run one file at a time: in parallel, the browser tests compete for the processor and can time out.
+
+## Evidence
+
+- All 180 APEXIS tests pass, run one file at a time: build rules, logic, both arenas and the Studio opened from disk with every non-file request blocked, faults found in reviews, both renderers, senses and drums, restarts without leaks, profiling, calibration and the worker, project files and export, and the migrated hit tests against Three.js.
+- The settings-survive-a-restart test has timed out under load waiting for Chromium to write its profile; it passes alone.
 - Keyboard and mouse and a simulated DualSense each played movement, aiming, firing, a blocked shot, damage both ways, reload, pause, completion and restart. In those runs a test hook places the player and aims; the shots and buttons go through the real input path.
 - Renderers reported: WebGL 2 and WebGPU, both on SwiftShader (software).
-- The game build's SHA-256 is unchanged.
+- The reference game's 39 suites that touch shooting, sight, bots and abilities, with the engine hit tests switched on: 175 tests pass and 37 fail, and the same 37 fail on the untouched game ([known issues](KNOWN-ISSUES.md)).
+- Map hit-test queries take 27–38% less time than with Three.js in software-VM JavaScript ([benchmarks](BENCHMARKS.md)).
 
 ## Not verified
 
-Physical controller, real GPU, performance, latency, Firefox, Safari. See [known issues](KNOWN-ISSUES.md).
+Physical controller, real GPU, frame rates, latency, Firefox, Safari. See [known issues](KNOWN-ISSUES.md).
 
 ## Next
 
-1. Play on real hardware with a physical controller, tune the Night Yard, and compare WebGL 2 with WebGPU there.
-2. Milestone 1.8: asset pipeline and the first Studio workflow (create a scene, edit, play, save, reopen, export one HTML file).
+1. Play on real hardware with a physical controller: tune the two arenas, compare WebGL 2 with WebGPU, and record frame times ([benchmarks](BENCHMARKS.md)).
+2. 1.9, next system: the reference game's enemy and target hit tests. Their shapes are merged triangle meshes, so this needs an APEXIS ray–triangle test, compared with Three.js the way the map tests were. After that, only doors, the breakable wall, the ice wall and the rays left to Three.js would still use its raycasting.
+3. Then 2.0 and later, in the order of the [roadmap](ROADMAP.md).
