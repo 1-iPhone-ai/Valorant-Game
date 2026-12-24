@@ -579,6 +579,46 @@ test('in the game, the shot index hits the same with engine code as with Three.j
         assert.ok(flush.tied > 2000, 'the rays met too few ties');
         assert.equal(flush.differ, 0, 'a wall and a target at one distance came out in another order');
         assert.deepEqual(flush.nearly, ['target,env', 'target,env'], 'along a face, a wall and a target came out in another order');
+        // a hit at the very end of a ray's reach: whether it counts is down to how Three.js measures it.
+        // So end each ray's reach exactly on the first thing it meets, as either side measures it
+        const ends = await page.evaluate(() => {
+            let seed = 13, rays = 0;
+            const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+            const differ = [];
+            for (const map of ['bind', 'skyline']) {
+                rebuildMapPreset(map);
+                const pieces = mapPieces.filter((p) => !p.disabled);
+                for (let i = 0; i < 3000; i++) {
+                    const b = pieces[Math.floor(random() * pieces.length)].bounds;
+                    const target = new THREE.Vector3(b.min.x + random() * (b.max.x - b.min.x), b.min.y + random() * (b.max.y - b.min.y),
+                        b.min.z + random() * (b.max.z - b.min.z));
+                    const origin = new THREE.Vector3(target.x + (random() - 0.5) * 30, 0.3 + random() * 4, target.z + (random() - 0.5) * 30);
+                    const direction = target.sub(origin).normalize();
+                    const met = (engine, near, far) => {
+                        window.APEXIS_HITS = engine;
+                        raycaster.near = near;
+                        raycaster.far = far;
+                        raycaster.ray.origin.copy(origin);
+                        raycaster.ray.direction.copy(direction);
+                        const hits = collectShotIntersections().filter((h) => shootableOwners.get(h.object).kind === 'env');
+                        window.APEXIS_HITS = undefined;
+                        return { pieces: hits.map((h) => h.object.id).join(), first: hits.length ? hits[0].distance : 0 };
+                    };
+                    for (const limit of new Set([met(false, 0, WEAPON_RANGE).first, met(undefined, 0, WEAPON_RANGE).first])) {
+                        if (!limit) continue;
+                        rays++;
+                        for (const [near, far] of [[0, limit], [limit, WEAPON_RANGE]]) {
+                            const three = met(false, near, far).pieces, engine = met(undefined, near, far).pieces;
+                            if (three !== engine && differ.length < 5) differ.push({ map, i, near, far, three, engine });
+                        }
+                    }
+                }
+            }
+            raycaster.near = 0;
+            return { rays, differ };
+        });
+        assert.ok(ends.rays > 5000, `only ${ends.rays} rays met something to end on`);
+        assert.deepEqual(ends.differ, [], 'at the end of a reach another set of pieces was met');
         assert.deepEqual(errors, []);
     } finally {
         await closeBrowser();

@@ -28049,6 +28049,9 @@
         // Engine branch, milestone 1.9: the map's box and cylinder hit proxies can be tested with the engine
         // code above instead of Three.js's triangle tests. Same faces, same hits; on unless APEXIS_HITS is false.
         const _apexisHit = { t: 0, nx: 0, ny: 0, nz: 0 };
+        // Distances closer than this to one another, or to the end of a ray's reach, are left to Three.js:
+        // its rounding, not ours, has to decide them (a ray nearly along a face gets them this far apart).
+        const APEXIS_TIE = 1e-3;
         function apexisRaycastLeaf(proxy) {
             const geometry = proxy.geometry;
             if ((geometry !== unitBoxGeometry && geometry !== unitCylinderGeometry) || proxy.material !== shootProxyMaterial) return false;
@@ -28068,6 +28071,7 @@
             if (hit === null) return false; // an exact contact: rounding decides it, as it always has
             if (!hit) return true;
             const distance = _apexisHit.t;
+            if (Math.abs(distance - raycaster.far) < APEXIS_TIE || Math.abs(distance - raycaster.near) < APEXIS_TIE) return false;
             if (distance >= raycaster.near && distance <= raycaster.far) {
                 _shotHits.push({
                     distance, point: ray.at(_apexisHit.t, new THREE.Vector3()), object: proxy, faceIndex: 0, apexis: true,
@@ -28078,9 +28082,7 @@
         }
         
         // Where pieces share a face a ray hits them at one distance, and Three.js's rounding has always
-        // decided which comes first, so which surface a shot meets: ask it again for those hits. A ray
-        // nearly along a face gets distances much further apart than that, so hits this close count.
-        const APEXIS_TIE = 1e-3;
+        // decided which comes first, so which surface a shot meets: ask it again for those hits.
         function apexisSettleTies(from) {
             for (let i = _shotHits.length - 1; i >= from; i--) {
                 const hit = _shotHits[i];
