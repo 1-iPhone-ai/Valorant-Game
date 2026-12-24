@@ -1,0 +1,603 @@
+// Ascension match debrief (V3.0 block DEBRIEF): a match is recorded, a moment of it is reviewed (seek, speed,
+// perspective, free camera, heatmap), a lost round is practised and the player comes back, and the competitive and
+// career records are compared before and after. The matches are played by the game's own engine; to keep the run
+// short the sim is fast-forwarded and rounds are decided with the game's damage and round-end calls.
+// SHOT_DIR=<dir> saves screenshots of the screens it walks through.
+'use strict';
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { boot, closeBrowser, programState } = require('./harness');
+
+after(closeBrowser);
+
+const GAME = 'game/valorant-fps.html';
+const VIEW = { width: 1280, height: 720 };
+const SHOTS = process.env.SHOT_DIR || '';
+const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+
+async function shot(g, name) {
+    if (!SHOTS) return;
+    await g.frames(3);
+    await g.page.screenshot({ path: path.join(SHOTS, `debrief-${name}.png`), timeout: 120000 });
+}
+async function open(options) {
+    const g = await boot(Object.assign({ file: GAME, quality: 'low', viewport: VIEW }, options));
+    await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    await g.frames(3);
+    return g;
+}
+const state = (g) => g.evaluate(() => V30.debrief.state());
+const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+async function toLive(g) {
+    if (await g.evaluate(() => matchMode.phase === 'post')) { await skipPhase(g); await g.frames(3); }
+    if (await g.evaluate(() => matchMode.phase === 'buy')) { await skipPhase(g); await g.frames(3); }
+    await g.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
+}
+// Lets the squads fight for some seconds of game time (stops when the round ends by itself)
+const fight = (g, seconds) => g.evaluate((s) => { for (let i = 0; i < s && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000); return matchMode.phase; }, seconds);
+// The round in play is lost: the squads fight, then the round is ended against you if it has not ended already
+async function loseRound(g, seconds) {
+    await toLive(g);
+    await fight(g, seconds);
+    await g.evaluate(() => { if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()); });
+    await g.evaluate(() => V25.ai.dev.fast(1500));
+}
+// The round in play is won through the game's damage path
+async function winRound(g, seconds) {
+    await toLive(g);
+    const before = await g.evaluate(() => matchMode.us);
+    await fight(g, seconds || 6);
+    for (let i = 0; i < 12; i++) {
+        if (await g.evaluate((b) => matchMode.us > b || matchMode.phase !== 'live', before)) break;
+        await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
+        await g.frames(3);
+    }
+    await g.evaluate(() => V25.ai.dev.fast(1500));
+}
+async function finishMatch(g) {
+    await skipPhase(g);
+    await g.page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
+    await g.frames(3);
+}
+// Everything a practice run or a replay must not change: V26's state and database, ranked and progression saves,
+// and the career with its save slots
+const records = (g) => g.evaluate(async () => {
+    const dump = (name) => new Promise((resolve) => {
+        const req = indexedDB.open(name);
+        req.onerror = () => resolve('unreadable');
+        req.onsuccess = () => {
+            const db = req.result, names = Array.from(db.objectStoreNames), out = {};
+            if (!names.length) { db.close(); resolve(out); return; }
+            const tx = db.transaction(names, 'readonly');
+            for (const n of names) { const all = tx.objectStore(n).getAll(); all.onsuccess = () => { out[n] = JSON.stringify(all.result); }; }
+            tx.oncomplete = () => { db.close(); resolve(out); };
+        };
+    });
+    const v26 = V26.competitive.state();
+    return {
+        v26: JSON.stringify(v26, (k, v) => (k === 'booted' ? undefined : v)),
+        db: await dump('valorant_v26_ecosystem_db'),
+        career: JSON.stringify(V30.career.active()),
+        saves: Object.keys(localStorage).filter((k) => /ranked|progression|career|v26/i.test(k)).sort().map((k) => [k, localStorage.getItem(k)]),
+        xp: JSON.stringify(progression.data || null)
+    };
+});
+function sameRecords(a, b, when) {
+    for (const k of Object.keys(a)) assert.deepEqual(b[k], a[k], `${k} is unchanged ${when}`);
+}
+// What is in the world right now (to show a replay frame leaves no trace)
+const worldState = (g) => g.evaluate(() => JSON.stringify({
+    enemies: enemyObjects.map((e) => [!!e.renderActive, e.mesh.visible, +e.mesh.position.x.toFixed(3), +e.mesh.position.z.toFixed(3)]),
+    allies: V25.ai.v30.state().actors.filter((a) => a.g).map((a) => a.g.visible),
+    spike: !!(tacticalDirector.spikeGroup && tacticalDirector.spikeGroup.visible), weapon: weaponGroup.visible,
+    stage: !!scene.getObjectByName('v30-debrief-stage'), map: game.mapPreset, draw: adaptiveSettings.drawDistance, fog: scene.fog && scene.fog.density
+}));
+
+test('a career fixture is recorded, reviewed, practised and returned to; records do not move; headquarters opens it again', { timeout: 1500000 }, async () => {
+    const g = await open({ menu: true });
+    const { page, frames, evaluate, errors } = g;
+
+    const fx = await evaluate(() => {
+        V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
+        V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
+        const next = V30.career.nextFixture();
+        V30.career.playFixture();
+        return next;
+    });
+    await frames(4);
+    assert.equal(await evaluate(() => V30.debrief.recording()), true, 'the fixture is being recorded');
+    // While the match is on, there is no debrief to be had
+    assert.deepEqual(await evaluate(() => { const r = V30.debrief.open(); return [r.ok, r.reason, !!document.getElementById('v30-db')]; }), [false, 'live', false]);
+
+    // Round 1: a split is called, the squads fight, the round is lost
+    const call = await evaluate(() => V30.playbook.call('split:A', {}));
+    assert.equal(call.ok, true, call.reason);
+    await loseRound(g, 45);
+    assert.equal((await evaluate(() => V30.debrief.open())).reason, 'live', 'not between rounds either');
+    // Rounds 2-5 are won: the trial is first to four
+    for (let i = 0; i < 4; i++) await winRound(g, 8);
+    await finishMatch(g);
+    assert.equal(await evaluate(() => V30.debrief.recording()), false);
+
+    const rec = await evaluate(() => V30.debrief.record());
+    assert.equal(rec.fixtureId, fx.id);
+    assert.equal(rec.mapId, fx.map);
+    assert.deepEqual([rec.result.us, rec.result.them, rec.rounds.length], [4, 1, 5]);
+    assert.equal(rec.actors.length, 10);
+    assert.equal(rec.actors.filter((a) => a.team === 'us').length, 5);
+    assert.deepEqual([rec.rounds[0].won, rec.rounds[0].called], [false, true]);
+    assert.ok(rec.rounds.every((r) => r.samples > 20 && r.seconds > 3), JSON.stringify(rec.rounds));
+    const mem = await evaluate(() => V30.debrief.memory());
+    console.log('five-round fixture recording', JSON.stringify(mem));
+    assert.ok(mem.bytes > 0 && mem.bytes < mem.budget);
+
+    // The result screen: the career's button is still there, the debrief beside it
+    assert.equal(await evaluate(() => !!document.getElementById('v30-career-continue') && !!document.getElementById('v30-db-open')), true);
+    await frames(3);
+    await shot(g, 'result-career');
+    const before = await records(g);
+    const programs = await programState(page);
+
+    await page.click('#v30-db-open');
+    await frames(4);
+    let s = await state(g);
+    assert.deepEqual([s.which, s.from, s.roundNo, s.camera, s.playing], ['last', 'result', 1, 'follow', false], 'it opens on the lost round');
+    assert.equal(await evaluate(() => V30.holdSim()), true, 'the game stands still behind it');
+    await shot(g, 'open');
+
+    // The coaching notes carry a time and evidence; choosing one goes there, through that player's eyes
+    const coach = await evaluate(() => V30.debrief.coaching(0));
+    assert.ok(coach.checks.length >= 4);
+    assert.ok(coach.checks.every((c) => ['flagged', 'clear', 'no-data'].includes(c.status)));
+    assert.ok(coach.checks.filter((c) => c.status === 'no-data').every((c) => c.why), 'a check without data says why');
+    assert.ok(coach.notes.every((n) => typeof n.t === 'number' && n.text && n.evidence), JSON.stringify(coach.notes));
+    assert.ok(coach.notes.length >= 1, 'a lost round with a called play has something to say');
+    await shot(g, 'coaching');
+    const picked = await evaluate(() => {
+        const b = Array.from(document.querySelectorAll('#v30-db .db-note')).find((x) => +x.dataset.actor >= 0) || document.querySelector('#v30-db .db-note');
+        b.setAttribute('data-test', 'picked');
+        return { t: +b.dataset.t, actor: +b.dataset.actor };
+    });
+    await page.click('#v30-db [data-test="picked"]');
+    await frames(3);
+    s = await state(g);
+    assert.ok(s.t <= picked.t && s.t >= Math.min(picked.t, picked.t - 3.2), `three seconds before the note: ${s.t} for ${picked.t}`);
+    if (picked.actor >= 0) assert.deepEqual([s.camera, s.player], ['first', picked.actor]);
+
+    // Seek: the slider, the round markers, the keyboard
+    await page.click('#v30-db [data-db="round"][data-v="1"]');
+    await frames(3);
+    assert.equal((await state(g)).roundNo, 2);
+    await page.click('#v30-db [data-db="round"][data-v="0"]');
+    await evaluate(() => { const bar = document.querySelector('#v30-db .db-seek'); bar.value = '20'; bar.dispatchEvent(new Event('input', { bubbles: true })); });
+    await frames(3);
+    s = await state(g);
+    assert.equal(s.roundNo, 1);
+    assert.ok(Math.abs(s.T - 20) < 0.6, 'the slider seeks the whole match: ' + s.T);
+    await page.keyboard.press('ArrowRight');
+    await frames(2);
+    assert.ok(Math.abs((await state(g)).T - 25) < 0.6);
+    await page.keyboard.press('Shift+ArrowLeft');
+    await frames(2);
+    assert.ok(Math.abs((await state(g)).T - 24) < 0.6);
+
+    // Speed and playback
+    await page.keyboard.press('BracketRight');
+    await page.click('#v30-db [data-db="speed"]');
+    await frames(2);
+    assert.equal((await state(g)).speed, 4);
+    const t0 = (await state(g)).T;
+    await page.click('#v30-db [data-db="play"]');
+    await page.waitForTimeout(1500);
+    await frames(3);
+    await page.click('#v30-db [data-db="play"]');
+    s = await state(g);
+    assert.equal(s.playing, false);
+    assert.ok(s.T > t0 + 0.5, `playback moves the time on: ${t0} to ${s.T}`);
+    await page.keyboard.press('Space');
+    assert.equal((await state(g)).playing, true, 'Space plays');
+    await page.keyboard.press('Space');
+
+    // Perspective: every player can be taken; the eye follows the recorded position and aim
+    await evaluate(() => V30.debrief.seekRound(0, 8));
+    await evaluate(() => V30.debrief.setCamera('follow'));
+    await page.click('#v30-db [data-db="player"][data-v="3"]');
+    await evaluate(() => V30.debrief.setCamera('first'));
+    await frames(3);
+    s = await state(g);
+    let who = s.actors[3];
+    assert.deepEqual([s.player, s.camera], [3, 'first']);
+    assert.ok(Math.hypot(s.eye.x - who.x, s.eye.z - who.z) < 0.05 && s.eye.y > who.y, 'first person: the eye is theirs');
+    assert.ok(Math.abs(Math.atan2(Math.sin(s.eye.yaw - who.yaw), Math.cos(s.eye.yaw - who.yaw))) < 0.01);
+    await shot(g, 'first-person');
+    await page.keyboard.press('KeyP');
+    await frames(3);
+    assert.equal((await state(g)).player, 4);
+    // The recording really moves people: a bot's position differs across the round
+    const path8 = await evaluate(() => { const out = []; for (const t of [0, 10, 20]) { V30.debrief.seekRound(0, t); out.push(V30.debrief.state().actors.slice(1).map((a) => [a.x, a.z])); } return out; });
+    assert.ok(path8[0].some((p, i) => Math.hypot(p[0] - path8[1][i][0], p[1] - path8[1][i][1]) > 3), 'positions change over time');
+
+    // Free camera: keys fly it, dragging turns it
+    await evaluate(() => V30.debrief.seekRound(0, 8));
+    await page.keyboard.press('KeyV');
+    await frames(3);
+    const eye0 = (await state(g)).eye;
+    assert.equal((await state(g)).camera, 'free');
+    await page.keyboard.down('KeyW');
+    await page.keyboard.down('KeyR');
+    await page.waitForTimeout(1200);
+    await frames(3);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('KeyR');
+    await frames(3);
+    const eye1 = (await state(g)).eye;
+    assert.ok(Math.hypot(eye1.x - eye0.x, eye1.y - eye0.y, eye1.z - eye0.z) > 1, 'it flew');
+    await page.mouse.move(640, 300);
+    await page.mouse.down();
+    await page.mouse.move(760, 330, { steps: 4 });
+    await page.mouse.up();
+    await frames(3);
+    assert.ok(Math.abs((await state(g)).eye.yaw - eye1.yaw) > 0.2, 'dragging looks around');
+    await frames(3);
+    const eye2 = (await state(g)).eye;
+    await frames(3);
+    assert.deepEqual((await state(g)).eye, eye2, 'letting go of the keys stops it');
+    await shot(g, 'free-camera');
+    await page.keyboard.press('Escape');
+    assert.equal((await state(g)).camera, 'follow', 'Escape leaves the free camera before it leaves the debrief');
+
+    // Heatmap and the tactical map
+    await page.click('#v30-db [data-db="heat"]');
+    await frames(3);
+    s = await state(g);
+    assert.equal(s.heat, 'us');
+    assert.ok(s.heatCells > 10, 'your team left a trace: ' + s.heatCells);
+    const roundCells = s.heatCells;
+    await page.click('#v30-db [data-db="scope"]');
+    await frames(3);
+    s = await state(g);
+    assert.equal(s.scope, 'match');
+    assert.ok(s.heatCells > roundCells, 'all rounds cover more ground');
+    await page.keyboard.press('KeyM');
+    await frames(3);
+    assert.equal((await state(g)).camera, 'map');
+    await shot(g, 'map-heat');
+    await page.keyboard.press('KeyH');
+    await page.keyboard.press('KeyH');
+    await page.keyboard.press('KeyH');
+    await frames(2);
+    assert.equal((await state(g)).heat, 'deaths');
+    await page.keyboard.press('KeyM');
+    await evaluate(() => V30.debrief.setCamera('top'));
+    await evaluate(() => V30.debrief.seekRound(0, 12));
+    await shot(g, 'top-down');
+
+    // The order: what was asked, who got there, what the utility did, deaths and the result
+    await page.click('#v30-db [data-db="tab"][data-v="order"]');
+    await frames(2);
+    const order = await evaluate(() => V30.debrief.order(0));
+    assert.equal(order.called.name, 'A SPLIT');
+    assert.equal(order.mates.length, 4);
+    assert.ok(order.rows.some((r) => r.type === 'call') && order.rows.some((r) => r.type === 'end'));
+    assert.ok(await evaluate(() => /A SPLIT/.test(document.querySelector('#v30-db .db-body').textContent)));
+    await shot(g, 'timeline');
+
+    // At 1920 x 1080 as well
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await evaluate(() => { V30.debrief.setCamera('follow'); V30.debrief.setHeat('us'); V30.debrief.seekRound(0, 10); });
+    await page.click('#v30-db [data-db="tab"][data-v="notes"]');
+    await frames(4);
+    await shot(g, '1920-coaching');
+    await page.click('#v30-db [data-db="tab"][data-v="order"]');
+    await shot(g, '1920-timeline');
+    await page.setViewportSize(VIEW);
+    await frames(3);
+
+    // Practice: the panel says what it is, the retry builds a labelled scenario from the recording
+    await evaluate(() => V30.debrief.seekRound(0));
+    await page.click('#v30-db [data-db="tab"][data-v="retry"]');
+    await frames(3);
+    const panel = await evaluate(() => document.querySelector('#v30-db .db-body').textContent);
+    assert.ok(/RECONSTRUCTED PRACTICE/.test(panel) && /not the original restored/.test(panel), panel);
+    await shot(g, 'practice');
+    const planned = await evaluate(() => V30.debrief.retryDef(0, 'start'));
+    assert.equal(planned.ok, true, planned.reason);
+    assert.deepEqual([planned.def.note, planned.def.map, planned.def.side, planned.def.objective, planned.def.spike.state], ['reconstructed', fx.map, 'attack', 'plant', 'carried']);
+    assert.deepEqual([planned.def.team.length, planned.def.enemies.length], [5, 5]);
+    assert.ok(planned.differs.length >= 4);
+    // The spawns are the recorded places (moved only where practice needs it)
+    const recorded = await evaluate(() => { V30.debrief.seekRound(0, 0); return V30.debrief.state().actors.map((a) => [a.x, a.z]); });
+    assert.ok(Math.hypot(planned.def.team[0].spawn.x - recorded[0][0], planned.def.team[0].spawn.z - recorded[0][1]) < 1.6, 'you start where you stood');
+
+    await page.click('#v30-db [data-db="retry"][data-v="start"]');
+    await page.waitForFunction(() => V30.scenario.active() && (matchMode.phase === 'buy' || matchMode.phase === 'live'), null, { timeout: 180000 });
+    await frames(4);
+    const run = await evaluate(() => ({ a: V30.scenario.active(), db: V30.debrief.isOpen(), recording: V30.debrief.recording(), tag: (document.getElementById('v30-md-tag') || {}).textContent || '',
+        map: game.mapPreset, stage: !!scene.getObjectByName('v30-debrief-stage'), overlay: !!document.getElementById('v30-db') }));
+    assert.deepEqual([run.a.id, run.db, run.recording, run.map, run.stage, run.overlay], ['debrief.r1.start', false, false, fx.map, false, false]);
+    assert.equal(run.a.def.note, 'reconstructed');
+    assert.ok(/RECONSTRUCTED/i.test(run.tag), run.tag);
+    await shot(g, 'practice-run');
+    // Play it out (the round-end call stands in for the fight), then leave through the practice card
+    await toLive(g);
+    await fight(g, 5);
+    await evaluate(() => { if (matchMode.phase === 'live') matchMode.endRound(true, 'ALL DEFENDERS ELIMINATED', performance.now()); });
+    await page.waitForFunction(() => !!document.querySelector('#v30-md-result [data-r="exit"]'), null, { timeout: 120000 });
+    await page.waitForTimeout(900);
+    await page.click('#v30-md-result [data-r="exit"]');
+    await page.waitForFunction(() => V30.debrief.isOpen(), null, { timeout: 120000 });
+    await frames(4);
+    s = await state(g);
+    assert.deepEqual([s.roundNo, s.tab, s.from], [1, 'retry', 'retry'], 'back in the debrief, on the round that was practised');
+    assert.ok(await evaluate(() => /PRACTICE THIS VISIT/.test(document.querySelector('#v30-db .db-body').textContent)));
+    await shot(g, 'returned');
+    assert.equal((await evaluate(() => V30.debrief.record())).rounds.length, 5, 'the practice round did not replace the recording');
+    await page.click('#v30-db [data-db="close"]');
+    await frames(4);
+    assert.equal(await evaluate(() => V30.debrief.isOpen() || !!document.getElementById('v30-db') || document.body.classList.contains('v30-db-on')), false);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, mainMenu.kind]), [true, 'pause'], 'the result screen went with its match: the pause menu takes its place');
+    sameRecords(before, await records(g), 'after replay and practice');
+
+    // The headquarters keeps the last fixture's debrief
+    await evaluate(() => V30.hq.open('home'));
+    await frames(4);
+    assert.equal(await evaluate(() => !!document.querySelector('.hq-last [data-v30-db="fixture"]')), true);
+    await shot(g, 'hq-button');
+    const hqWorld = await worldState(g);
+    await page.click('[data-v30-db="fixture"]');
+    await frames(4);
+    s = await state(g);
+    assert.deepEqual([s.which, s.from, s.roundNo], ['fixture', 'hq', 1]);
+    await page.keyboard.press('Escape');
+    await frames(4);
+    assert.deepEqual(await evaluate(() => [V30.debrief.isOpen(), mainMenu.open, mainMenu.view]), [false, true, 'hq'], 'back to the headquarters');
+    assert.equal(await evaluate(() => document.activeElement && document.activeElement.dataset.v30Db), 'fixture');
+    assert.equal(await worldState(g), hqWorld, 'nothing left behind in the world');
+    sameRecords(before, await records(g), 'at the end');
+    assert.ok(programs[0] > 0);
+    const end = await programState(page);
+    assert.equal(end[0], end[1], 'no shader was compiled after the warm-up: ' + JSON.stringify([programs, end]));
+
+    // With saving on, the fixture's recording is still at headquarters after a reload
+    assert.equal(await evaluate(() => game.userSettings.localStorageEnabled), true);
+    await page.reload();
+    await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted, null, { timeout: 180000 });
+    await evaluate(() => setQualitySettings('low'));
+    await frames(6);
+    assert.equal(await evaluate(() => V30.debrief.record('last')), null, 'a match that is only in memory is gone');
+    await evaluate(() => { if (!mainMenu.open) mainMenu.show('pause'); V30.hq.open('home'); });
+    await page.waitForSelector('.hq-last [data-v30-db="fixture"]', { timeout: 60000 });
+    await page.click('[data-v30-db="fixture"]');
+    await frames(4);
+    s = await state(g);
+    assert.deepEqual([s.which, s.roundNo], ['fixture', 1]);
+    assert.equal((await evaluate(() => V30.debrief.record('fixture'))).rounds.length, 5);
+    await evaluate(() => V30.debrief.seek(12));
+    assert.ok((await state(g)).actors.filter((a) => a.present).length === 10, 'the stored positions replay');
+    await page.keyboard.press('Escape');
+    await frames(3);
+    assert.deepEqual(errors, []);
+});
+
+function fakePad() {
+    const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })), vibrationActuator: { playEffect: () => Promise.resolve('complete') } };
+    window.__pad = pad;
+    navigator.getGamepads = () => [pad, null, null, null];
+    // One press that the game reads exactly once, whatever the frame rate
+    window.__tap = (i) => new Promise((done) => {
+        const poll = gamepadController.poll;
+        gamepadController.poll = function (delta, now) {
+            gamepadController.poll = poll;
+            pad.buttons[i].pressed = true; pad.buttons[i].value = 1;
+            try { poll.call(this, delta, now); } finally { pad.buttons[i].pressed = false; pad.buttons[i].value = 0; done(); }
+        };
+    });
+}
+
+// The next direction from the highlighted control to a target: a shortest path, found by asking the game's own
+// movement rule where each press would lead (and putting the highlight and the scrolling back afterwards)
+function route(selector) {
+    const gc = gamepadController, root = gc.menuRoot(), target = root && root.querySelector(selector);
+    if (!target) return { missing: true };
+    const at = gc.navFocus;
+    if (at === target) return { done: true };
+    if (!gc.focusables(root).includes(at)) return { dir: 'DOWN' };
+    const boxes = Array.from(root.querySelectorAll('*')).filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => [e, e.scrollTop]);
+    const restore = () => boxes.forEach(([e, top]) => { e.scrollTop = top; });
+    const DIRS = [['DOWN', 0, 1], ['UP', 0, -1], ['RIGHT', 1, 0], ['LEFT', -1, 0]];
+    const from = new Map([[at, null]]), queue = [at];
+    while (queue.length && !from.has(target)) {
+        const el = queue.shift();
+        for (const [name, dx, dy] of DIRS) {
+            if (dx && el.type === 'range') continue;   // left and right on the slider change its value
+            restore(); gc.setNavFocus(el); gc.moveFocus(root, dx, dy);
+            const next = gc.navFocus;
+            if (next && next !== el && !from.has(next)) { from.set(next, { el, name }); queue.push(next); }
+        }
+    }
+    restore(); gc.setNavFocus(at); restore();
+    if (!from.has(target)) return { unreachable: true };
+    let el = target;
+    while (from.get(el).el !== at) el = from.get(el).el;
+    return { dir: from.get(el).name };
+}
+
+test('controller and keyboard alone: quick play result, replay controls, practice and back; the world is left as it was', { timeout: 1500000 }, async () => {
+    const g = await open({ initScript: fakePad });
+    const { page, frames, evaluate, errors } = g;
+    const tap = async (i) => { await evaluate((i) => __tap(i), i); await frames(2); };
+    const focused = () => evaluate(() => { const f = gamepadController.navFocus; return f ? (f.id || f.dataset.db || f.textContent.trim()) : null; });
+    // Walks the pad's highlight to a control, using only the D-pad
+    const goto = async (selector) => {
+        for (let i = 0; i < 60; i++) {
+            const step = await evaluate(route, selector);
+            assert.ok(!step.missing && !step.unreachable, `${selector}: ${JSON.stringify(step)}`);
+            if (step.done) return;
+            await tap(PAD[step.dir]);
+        }
+        assert.fail('could not reach ' + selector + ', at ' + await focused());
+    };
+
+    await tap(PAD.UP);   // the game takes the pad
+    await evaluate(() => document.getElementById('mode-match-btn').click());
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.cfg.winTarget = 2; });
+    await loseRound(g, 30);
+    await winRound(g);
+    await loseRound(g, 20);
+    await finishMatch(g);
+    assert.equal(await evaluate(() => V30.debrief.record().result.them), 2);
+    assert.equal(await evaluate(() => V30.debrief.record().fixtureId), null);
+    const before = await records(g);
+    await frames(3);
+
+    // The result screen's buttons answer the pad; B does nothing there
+    await tap(PAD.DOWN);
+    await goto('#v30-db-open');
+    await tap(PAD.B);
+    assert.equal(await evaluate(() => !!matchMode.overlay.classList.contains('visible')), true);
+    await goto('#v30-db-open');
+    await tap(PAD.A);
+    await frames(3);
+    let s = await state(g);
+    assert.ok(s, 'the debrief is open');
+    assert.equal(await focused(), 'play');
+    assert.ok(await evaluate(() => /LB|RB/.test(document.querySelector('#v30-db .db-hints').textContent)), 'controller prompts');
+    await shot(g, 'pad-open');
+
+    // Rounds, seek, play, camera, player
+    const first = s.round;
+    await tap(PAD.LB);
+    assert.equal((await state(g)).round, first - 1);
+    await tap(PAD.RB);
+    assert.equal((await state(g)).round, first);
+    await evaluate(() => V30.debrief.seekRound(0, 4));
+    let T = (await state(g)).T;
+    await tap(PAD.RT);
+    assert.ok(Math.abs((await state(g)).T - T - 5) < 0.6, 'RT: five seconds on');
+    await tap(PAD.LT);
+    assert.ok(Math.abs((await state(g)).T - T) < 0.6, 'LT: five seconds back');
+    await tap(PAD.X);
+    assert.equal((await state(g)).playing, true);
+    await tap(PAD.X);
+    assert.equal((await state(g)).playing, false);
+    await tap(PAD.VIEW);
+    assert.equal((await state(g)).player, 1);
+    await tap(PAD.Y);
+    assert.equal((await state(g)).camera, 'top');
+    await tap(PAD.Y);
+    assert.equal((await state(g)).camera, 'free');
+    // The sticks fly and look; B comes back out of the free camera, not out of the debrief
+    const eye = (await state(g)).eye;
+    await evaluate(() => { __pad.axes[1] = -1; __pad.axes[2] = 0.8; });
+    await page.waitForTimeout(1200);
+    await frames(3);
+    await evaluate(() => { __pad.axes[1] = 0; __pad.axes[2] = 0; });
+    await frames(2);
+    const eye2 = (await state(g)).eye;
+    assert.ok(Math.hypot(eye2.x - eye.x, eye2.y - eye.y, eye2.z - eye.z) > 1 && Math.abs(eye2.yaw - eye.yaw) > 0.1, 'sticks fly and turn');
+    await tap(PAD.B);
+    s = await state(g);
+    assert.deepEqual([s && s.camera], ['follow']);
+
+    // The highlight reaches every part; the slider steps with left and right
+    await goto('[data-db="heat"]');
+    await tap(PAD.A);
+    assert.equal((await state(g)).heat, 'us');
+    await goto('.db-seek');
+    T = (await state(g)).T;
+    await tap(PAD.RIGHT);
+    assert.ok((await state(g)).T > T, 'right on the slider moves on');
+    await goto('[data-db="tab"][data-v="order"]');
+    await tap(PAD.A);
+    assert.equal((await state(g)).tab, 'order');
+    await goto('[data-db="tab"][data-v="retry"]');
+    await tap(PAD.A);
+    assert.equal((await state(g)).tab, 'retry');
+
+    // Practice from the pad, and back
+    const roundNo = (await state(g)).roundNo;
+    await goto('[data-db="retry"]');
+    await tap(PAD.A);
+    await page.waitForFunction(() => V30.scenario.active() && (matchMode.phase === 'buy' || matchMode.phase === 'live'), null, { timeout: 180000 });
+    await toLive(g);
+    await evaluate(() => { matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()); });
+    await page.waitForFunction(() => !!document.querySelector('#v30-md-result [data-r="exit"]'), null, { timeout: 120000 });
+    await page.waitForTimeout(900);
+    await frames(2);
+    await goto('[data-r="exit"]');
+    await tap(PAD.A);
+    await page.waitForFunction(() => V30.debrief.isOpen(), null, { timeout: 120000 });
+    await frames(4);
+    s = await state(g);
+    assert.deepEqual([s.roundNo, s.tab], [roundNo, 'retry']);
+    await tap(PAD.B);
+    await frames(3);
+    assert.equal(await evaluate(() => V30.debrief.isOpen()), false, 'B closes it');
+    sameRecords(before, await records(g), 'after a controller replay and practice');
+
+    // Keyboard: open again, walk with Tab, close with Escape
+    assert.equal(await evaluate(() => V30.debrief.open().ok), true);
+    await frames(3);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await frames(2);
+    assert.ok(await evaluate(() => !!document.activeElement.closest('#v30-db')), 'Tab stays in the debrief');
+    await page.keyboard.press('KeyC');
+    await frames(2);
+    assert.notEqual((await state(g)).camera, 'follow');
+    await page.keyboard.press('Digit2');
+    assert.equal((await state(g)).player, 1);
+    await page.keyboard.press('KeyE');
+    await page.keyboard.press('KeyQ');
+    await page.keyboard.press('F2');   // mode keys do nothing behind it
+    await frames(3);
+    assert.ok(await state(g));
+    assert.equal(await evaluate(() => game.gameMode), 'wave');
+    await page.keyboard.press('Escape');
+    await frames(3);
+    assert.equal(await evaluate(() => V30.debrief.isOpen()), false);
+    assert.deepEqual(errors, []);
+});
+
+test('from the result screen the world is restored exactly, and a 13-12 match stays within the memory budget', { timeout: 1500000 }, async () => {
+    const g = await open({ viewport: { width: 640, height: 360 } });
+    const { frames, evaluate, errors } = g;
+    await evaluate(() => document.getElementById('mode-match-btn').click());
+    await g.page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    // 25 rounds, the squads playing each one out; the score is set after each round so the match goes the distance
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 13, halfRounds: 12, winByTwo: false, maxRoundsCap: 50 }); });
+    for (let n = 1; n <= 25; n++) {
+        await toLive(g);
+        await evaluate((n) => { if (n === 25) { matchMode.us = 12; matchMode.them = 12; } }, n);
+        await fight(g, 160);
+        await evaluate((n) => {
+            if (matchMode.phase === 'live') matchMode.endRound(n % 2 === 1, 'TIME RAN OUT', performance.now());
+            if (n < 25) { matchMode.us = Math.ceil(n / 2); matchMode.them = Math.floor(n / 2); }
+        }, n);
+        await evaluate(() => V25.ai.dev.fast(3000));
+        if (n < 25) await g.page.waitForFunction(() => matchMode.phase === 'post' || matchMode.phase === 'buy', null, { timeout: 120000 });
+    }
+    await finishMatch(g);
+    const rec = await evaluate(() => V30.debrief.record());
+    const mem = await evaluate(() => V30.debrief.memory());
+    const seconds = rec.rounds.reduce((s, r) => s + r.seconds, 0);
+    console.log(`13-12 recording: ${mem.rounds} rounds, ${Math.round(seconds)} s replayable, ${mem.samples} samples, ${mem.sampleBytes} bytes of positions, ${mem.eventBytes} bytes of events and logs, ${mem.bytes} bytes in all, score ${rec.result.us}-${rec.result.them}`);
+    assert.equal(mem.rounds, 25);
+    assert.equal(mem.trimmedRounds, 0);
+    assert.ok(mem.bytes < 4 * 1024 * 1024, 'under 4 MB: ' + mem.bytes);
+
+    await frames(3);
+    const world = await worldState(g);
+    assert.equal((await evaluate(() => V30.debrief.open())).ok, true);
+    await evaluate(() => { V30.debrief.seekRound(12, 20); V30.debrief.setHeat('them'); V30.debrief.setCamera('top'); });
+    await frames(4);
+    assert.ok((await state(g)).total > 600);
+    await shot(g, '13-12');
+    await evaluate(() => V30.debrief.close());
+    await frames(3);
+    assert.equal(await worldState(g), world, 'live bots, weapon, spike, fog and draw distance are as they were');
+    assert.deepEqual(errors, []);
+});

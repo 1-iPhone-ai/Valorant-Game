@@ -6,6 +6,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 
 ## Unreleased: fixes to the existing game (2026-12-23)
 
+- **Ascension, match debrief (development, not shipped):** after a Match, Ranked or career match, MATCH DEBRIEF on the result screen (and on the last fixture at career headquarters) replays it from recorded positions: seek, round markers, speed, any player's view, follow, free and top-down cameras, a tactical map with heatmaps, the order timeline, coaching notes with their time and evidence, and a practice retry of a round, labelled as reconstructed. Replay only after the match; practice writes no records.
 - **Competitive (V2.6):** a Radiant rating above 99 can be saved; a failed restore or import also rolls back your record and season; the IndexedDB copy is the one the checksum was made from; a tournament played as the second team is recorded the right way round; a match you quit is not replayed by the next one, and abandoning scores the right match.
 - **Ranked:** your Bot Skill setting is no longer replaced after a match.
 - **Controller:** View closing the career screen no longer reopens it, and Y locking in an agent no longer changes weapon.

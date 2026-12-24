@@ -151,6 +151,24 @@ Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptatio
 
 Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only when memory actually changed that round's plan, worded from the viewer's seat: theirs are about you, your squad's about the enemy (the opposition's reasons also appear in the kill feed as `[READ]`); `aimind.remembered` `{ opponentId, fixtureId }` after rival memory is saved.
 
+## DEBRIEF: match recording, replay, coaching, practice
+
+Records Match, Ranked, Spike Rush and career fixtures (never custom or practice runs) from the `matchStart`, `round*`, `simStep`, `kill`, `matchFinish` and `matchStop` events and the V2.7 animation events `abilityActivated` and `shotFired`. About 8 position samples a second while live (2 a second for the last 6 s of the buy phase and 2.5 s after the round), 12 bytes per actor and sample, with events (kills, casts, smokes, plant), the playbook log and the AIMIND explanations. Bounds: 2400 samples and 600 events a round, 64 rounds, 8 MB of samples (the oldest rounds then lose their positions, not their events). Kept: the last match in memory, and the last career fixture also in its own IndexedDB `valorant_v30_debrief` when saving is on (`wipeStorage` deletes it).
+
+The replay is a picture: figures on the real map, drawn between `preRender` and `postRender`, which put the live world back. It opens only when no match is live. A retry is a `V30.scenario` definition with `note: 'reconstructed'`: positions, facing, weapons, armour, health, survivors and a planted spike come from the recording; ability charges, smokes, walls and bot decisions do not.
+
+```
+V30.debrief.open({ which?: 'last'|'fixture', round?, tab?: 'notes'|'order'|'retry', from? }) -> { ok, reason?, text? }   // 'live' while a match runs
+V30.debrief.close() ; isOpen() ; recording()
+V30.debrief.record(which?) -> { matchId, mapId, fixtureId, result, actors, rounds: [{ n, side, won, reason, seconds, samples, events, called }] } | null
+V30.debrief.memory(which?) -> { rounds, samples, actors, sampleBytes, eventBytes, bytes, budget, trimmedRounds }
+V30.debrief.coaching(roundIndex, which?) -> { notes: [{ cat, sev, t, actor, text, evidence }], checks: [{ cat, label, status: 'flagged'|'clear'|'no-data', why }], trades }
+V30.debrief.order(roundIndex, which?) ; moments(roundIndex, which?) ; retryDef(roundIndex, moment, which?) -> { ok, def, differs }
+V30.debrief.seek/seekRound/play/setSpeed/setCamera/setPlayer/setHeat/retry ; state()   // act on the open viewer
+```
+
+Events: `debrief.recorded { matchId, fixtureId, rounds, bytes }`, `debrief.open { matchId, round, from }`, `debrief.close`, `debrief.retry { def }`.
+
 ## Controller input
 
 `gamepadController` (outside the blocks) reads the pad and acts through `gamepadController.map`, an action to button index table (`GP_ACTIONS`; `null` = unbound). Read it instead of a button number: `pad.map.playbook`, not `15`. Menus keep fixed buttons (D-pad, A, B, LB/RB, Menu). A screen is reachable by pad when `overlayRoot` returns it and its controls are buttons, inputs or selects; add `overlay.close` for B. The D-pad walks a scrolled list to its end before leaving it, and the right stick scrolls what cannot be focused. Stick and look tuning is `userSettings.v30Pad`.
@@ -166,5 +184,6 @@ Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only 
 | `gamepadController.map`, `.glyphFor(action)`, `.glyphAt(button)`, `.glyph(name)` | game + CONTROLLER | which button does an action, and what to call it |
 | `V30.comms.say/captions/styleOf/mute` | COMMS | any spoken or captioned line |
 | `V30.aimind.tendencies/tendenciesFor/describe/explanations/memory/stats` | AIMIND | debrief, scouting |
+| `V30.debrief.open/close/isOpen/record/memory/coaching/order/moments/retryDef` | DEBRIEF | review after a match, practice from it |
 
 Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.

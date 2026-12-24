@@ -4192,6 +4192,79 @@
 
 
         /* ===== V3.0 CSS DEBRIEF ===== */
+        /* The match debrief: the replayed world shows between the side panels, so only the panels are painted */
+        body.v30-db-on > *:not(#v30-db):not(.v30-db-world) { visibility: hidden !important; }
+        #v30-db { position: fixed; inset: 0; z-index: 4000; pointer-events: none; --db-side: 296px; --db-top: 48px; --db-bottom: 134px;
+            color: #e8edf6; font: 500 12.5px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left; -webkit-user-select: none; user-select: none; }
+        @media (min-width: 1600px) { #v30-db { --db-side: 392px; --db-bottom: 146px; font-size: 14px; } }
+        #v30-db * { box-sizing: border-box; }
+        .db-top, .db-left, .db-right, .db-bottom { position: absolute; pointer-events: auto; background: rgba(8, 12, 21, 0.94); }
+        .db-top { left: 0; right: 0; top: 0; height: var(--db-top); display: flex; align-items: center; gap: 14px; padding: 0 12px; border-bottom: 1px solid rgba(245, 185, 66, 0.4); }
+        .db-top h2 { margin: 0; font-size: 1.15em; font-weight: 900; letter-spacing: 0.22em; white-space: nowrap; }
+        .db-sub { color: #aab6cb; white-space: nowrap; }
+        .db-tag { flex: 1; min-width: 0; color: #f5b942; font-size: 0.86em; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .db-left { left: 0; top: var(--db-top); bottom: var(--db-bottom); width: var(--db-side); display: flex; flex-direction: column; border-right: 1px solid rgba(148, 163, 184, 0.2); }
+        .db-right { right: 0; top: var(--db-top); bottom: var(--db-bottom); width: var(--db-side); display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow-y: auto; border-left: 1px solid rgba(148, 163, 184, 0.2); }
+        .db-view { position: absolute; left: var(--db-side); right: var(--db-side); top: var(--db-top); bottom: var(--db-bottom); overflow: hidden; pointer-events: auto; }
+        #v30-db.free .db-view { cursor: grab; }
+        .db-bottom { left: 0; right: 0; bottom: 0; height: var(--db-bottom); padding: 6px 12px 8px; display: flex; flex-direction: column; justify-content: space-between; border-top: 1px solid rgba(245, 185, 66, 0.4); }
+        #v30-db button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 4px 10px; font: inherit; font-weight: 800; letter-spacing: 0.05em;
+            color: #e8edf6; background: rgba(30, 41, 62, 0.85); border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 4px; cursor: pointer; }
+        #v30-db button:hover { background: rgba(48, 63, 92, 0.95); }
+        #v30-db button:focus-visible, #v30-db button.gp-focus, #v30-db button:focus, #v30-db input.gp-focus, #v30-db input:focus { outline: 2px solid #38f6ff; outline-offset: 1px; }
+        #v30-db button[aria-pressed="true"] { border-color: #f5b942; background: rgba(245, 185, 66, 0.22); color: #ffe4ae; }
+        #v30-db button:disabled { opacity: 0.38; cursor: default; }
+        #v30-db kbd { font: inherit; font-size: 0.8em; color: #8b99b2; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 3px; padding: 0 4px; }
+        .db-tabs { display: flex; gap: 4px; padding: 8px 8px 0; }
+        .db-tabs button { flex: 1; }
+        .db-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; scrollbar-width: thin; }
+        .db-body h3 { margin: 10px 0 4px; font-size: 0.82em; font-weight: 900; letter-spacing: 0.2em; color: #f5b942; }
+        .db-body h3:first-child { margin-top: 0; }
+        .db-body p { margin: 0 0 6px; }
+        .db-dim { color: #8b99b2; }
+        #v30-db button.db-note, #v30-db button.db-event { display: block; width: 100%; text-align: left; margin: 0 0 5px; font-weight: 500; letter-spacing: 0; white-space: normal; }
+        .db-note b, .db-event b { font-weight: 900; margin-right: 6px; color: #38f6ff; font-variant-numeric: tabular-nums; }
+        .db-note small { display: block; color: #aab6cb; margin-top: 2px; }
+        #v30-db button.db-note[data-sev="2"] { border-left: 3px solid #ff4655; }
+        #v30-db button.db-note[data-sev="1"] { border-left: 3px solid #f5b942; }
+        .db-event.them b { color: #ff8b94; }
+        .db-mates { width: 100%; border-collapse: collapse; font-size: 0.92em; margin-bottom: 6px; }
+        .db-mates th { text-align: left; font-size: 0.8em; letter-spacing: 0.1em; color: #8b99b2; padding: 2px 4px 2px 0; }
+        .db-mates td { vertical-align: top; padding: 3px 4px 3px 0; border-top: 1px solid rgba(148, 163, 184, 0.16); }
+        .db-recon { border: 1px dashed #f5b942; border-radius: 4px; padding: 8px; margin-bottom: 8px; background: rgba(70, 48, 8, 0.3); }
+        .db-body .db-retry { width: 100%; margin-bottom: 6px; }
+        .db-map { display: block; width: 100%; aspect-ratio: 1 / 1; background: #0b111c; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 4px; flex: none; }
+        #v30-db.mapmode .db-view { display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 14, 0.96); }
+        #v30-db.mapmode .db-view .db-map { height: calc(100% - 16px); width: auto; max-width: calc(100% - 16px); }
+        #v30-db.mapmode .db-labels, #v30-db.mapmode .db-state { display: none; }
+        .db-mapctl { display: flex; gap: 6px; flex: none; }
+        .db-mapctl button { flex: 1; }
+        .db-roster { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; flex: none; }
+        #v30-db .db-roster button { flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding: 2px 6px; line-height: 1.25; text-align: left; min-width: 0; font-weight: 700; letter-spacing: 0; overflow: hidden; border-left-width: 3px; }
+        #v30-db .db-roster button.us { border-left-color: #38b6ff; }
+        #v30-db .db-roster button.them { border-left-color: #ff4655; }
+        .db-roster button span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .db-roster button small { display: block; color: #8b99b2; font-weight: 500; font-size: 0.82em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .db-roster button.dead span { color: #8b99b2; text-decoration: line-through; }
+        .db-labels { position: absolute; inset: 0; pointer-events: none; }
+        .db-label { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 3px; font-size: 0.86em; font-weight: 800; white-space: nowrap; background: rgba(8, 12, 21, 0.78); border-bottom: 2px solid #38b6ff; will-change: transform; }
+        .db-label.them { border-bottom-color: #ff4655; }
+        .db-state { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 3px 12px; border-radius: 4px; background: rgba(8, 12, 21, 0.85); font-weight: 800; letter-spacing: 0.08em; white-space: nowrap; pointer-events: none; }
+        .db-rounds { display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; align-items: center; min-height: 30px; }
+        #v30-db .db-rounds button { flex: 1 0 30px; max-width: 52px; min-height: 26px; padding: 2px 0; border-bottom-width: 3px; }
+        #v30-db .db-rounds button.won { border-bottom-color: #00e5a3; }
+        #v30-db .db-rounds button.lost { border-bottom-color: #ff4655; }
+        .db-rounds i { flex: none; width: 2px; height: 20px; background: #f5b942; margin: 0 3px; }
+        .db-line { position: relative; }
+        .db-ticks { display: block; width: 100%; height: 16px; }
+        .db-seek { display: block; width: 100%; margin: 2px 0 0; accent-color: #f5b942; }
+        .db-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+        .db-ctl .db-time { font-variant-numeric: tabular-nums; font-weight: 900; min-width: 118px; }
+        .db-ctl .db-hints { flex: 1; min-width: 0; text-align: right; color: #8b99b2; font-size: 0.82em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .db-msg { color: #ffb4bb; }
+        .v30-hq .db-hq { margin: 6px 0 8px; }
+        .match-result-actions #v30-db-open { pointer-events: auto; background: #0e7490; }
+        .match-result-actions #v30-db-open:focus, .match-result-actions #v30-db-open.gp-focus { outline: 2px solid #38f6ff; outline-offset: 3px; }
         /* ===== END V3.0 CSS DEBRIEF ===== */
 
 
@@ -103327,6 +103400,1583 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
 
         // ===== V3.0 BLOCK DEBRIEF =====
+        // V3.0 DEBRIEF: what happened, shown after the match. A bounded recording of the last match (who stood where,
+        // about 8 times a second, and what happened when), a seekable replay of it (figures over the real map, first
+        // person, follow, free and top-down cameras, a tactical map with heatmaps), coaching notes that name their time
+        // and their evidence, and a clearly labelled practice retry of any recorded round. It only reads the match:
+        // nothing here writes V26, ranked or career records, and none of it can be opened while a match is being played.
+        // A replay is a picture of the recording; the retry is a new round set up to look like a moment of it.
+        (function () {
+            const DB = V30.debrief = {};
+            const esc = V30.esc;
+            const WEAPONS = Object.keys(GUN_DEFS);
+            const NOGUN = 255;                                       // knife or an ability's weapon
+            const LIVE_GAP = 117, IDLE_GAP = 480;                    // ms between samples: ~8 Hz live, 2 Hz around it
+            const BUY_LEAD = 6000, POST_MS = 2500;                   // ms of buy phase and aftermath kept
+            const MAX_ACT = 14, SAMPLE_CAP = 2400, EVENT_CAP = 600, ROUND_CAP = 64;
+            const BYTE_BUDGET = 8 * 1024 * 1024;
+            const AP = 3, AA = 6;                                    // per actor and sample: 3 int16 (cm), 6 bytes
+            const F_PRESENT = 1, F_ALIVE = 2, F_CROUCH = 4, F_CARRIER = 8, F_FIRED = 16;
+            const TAU = Math.PI * 2;
+            const lerp = (a, b, f) => a + (b - a) * f;
+            const clampN = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+            const lerpAngle = (a, b, f) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return a + d * f; };
+            const fmt = (t) => {
+                const s = Math.abs(t), m = Math.floor(s / 60);
+                return (t <= -1 ? '-' : '') + m + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+            };
+            const mapName = (id) => (MAP_PRESETS[id] && MAP_PRESETS[id].name) || String(id || '').toUpperCase();
+            const weaponName = (w) => (GUN_DEFS[WEAPONS[w]] ? GUN_DEFS[WEAPONS[w]].name : 'knife / ability');
+            const shortGun = (w) => weaponName(w).replace(/ \(.*\)| Rifle| Suppressed/g, '');
+
+            // ---- The recorder ------------------------------------------------------------------------------------------
+            let rec = null, cur = null, scratch = null;              // the match and the round being recorded
+            let last = null, fixture = null;                         // finished recordings: last match, last career fixture
+            const firedNow = new Set();                              // actors that fired since the last sample
+
+            const squad = () => {
+                const s = V25.ai && V25.ai.v30 && V25.ai.v30.state ? V25.ai.v30.state() : null;
+                return s && s.active ? s : null;
+            };
+            // Who is in this match, fixed at the first sample: 'us' is your team
+            function cast() {
+                const S = squad(), out = [];
+                if (S) {
+                    for (const a of S.actors) {
+                        if (a.kind === 'player' && S.spectator) continue;
+                        const you = a.kind === 'player';
+                        out.push({ key: you ? 'player' : a.id, team: a.team === 'blue' ? 'us' : 'them', you, name: you ? 'You' : String(a.name || a.id).replace(/ \[AI\]$/, ''),
+                            agent: (you ? game.activeAgent : a.agentId) || null });
+                    }
+                } else {
+                    out.push({ key: 'player', team: 'us', you: true, name: 'You', agent: game.activeAgent });
+                    enemyObjects.forEach((e, i) => out.push({ key: 'e' + i, team: 'them', you: false, name: 'Bot ' + (i + 1), agent: null }));
+                }
+                out.sort((a, b) => (b.you - a.you) || (a.team === b.team ? 0 : a.team === 'us' ? -1 : 1));
+                return out.slice(0, MAX_ACT);
+            }
+            // The live object behind a recorded actor, or null
+            function liveOf(m, S) {
+                if (m.you) return S ? S.actors.find((a) => a.kind === 'player') || null : null;
+                if (typeof m.key === 'number') return S ? S.actors.find((a) => a.id === m.key) || null : null;
+                return enemyObjects[+String(m.key).slice(1)] || null;
+            }
+            function indexOfActor(who, enemy) {
+                if (!rec) return -1;
+                if (who && who.kind === 'player') return rec.actors.findIndex((m) => m.you);
+                if (who && who.id !== undefined) return rec.actors.findIndex((m) => m.key === who.id);
+                if (enemy) {
+                    const S = squad();
+                    const a = S && S.actors.find((x) => x.ref === enemy);
+                    if (a) return rec.actors.findIndex((m) => m.key === a.id);
+                    return rec.actors.findIndex((m) => m.key === 'e' + enemyObjects.indexOf(enemy));
+                }
+                return -1;
+            }
+            // Position (feet), aim and condition of one actor now
+            const probe = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 0, armor: 0, weapon: NOGUN, flags: 0 };
+            function read(m, S) {
+                const o = probe, a = liveOf(m, S);
+                o.x = o.y = o.z = o.yaw = o.pitch = o.hp = o.armor = 0; o.weapon = NOGUN; o.flags = 0;
+                if (m.you) {
+                    const p = characterController.position, crouch = !!characterController.isCrouching;
+                    const gun = game.weapons && game.weapons[game.activeWeapon];
+                    o.x = p.x; o.y = p.y - (crouch ? 1.15 : 1.7); o.z = p.z; o.yaw = camera.rotation.y; o.pitch = camera.rotation.x;
+                    o.hp = game.health; o.armor = game.shield; o.weapon = gun && gun.gunId ? WEAPONS.indexOf(gun.gunId) : -1;
+                    const alive = S && a ? a.alive : !matchMode.playerDead;
+                    o.flags = F_PRESENT | (alive && !matchMode.playerDead ? F_ALIVE : 0) | (crouch ? F_CROUCH : 0) | (a && a.carrier ? F_CARRIER : 0);
+                } else if (typeof m.key === 'number') {
+                    if (!a) return o;
+                    const p = a.kind === 'enemy' ? a.ref.mesh.position : a.g.position;
+                    const id = (a.gun && typeof a.gun === 'string' ? a.gun : a.gun && a.gun.id) || (a.primary && a.primary.id) || (a.sidearm && a.sidearm.id);
+                    o.x = p.x; o.y = p.y; o.z = p.z; o.yaw = (a.aimYaw || 0) + Math.PI; o.pitch = a.aimPitch || 0;
+                    o.hp = a.hp; o.armor = a.armor; o.weapon = WEAPONS.indexOf(id);
+                    o.flags = F_PRESENT | (a.alive ? F_ALIVE : 0) | (a.crouch ? F_CROUCH : 0) | (a.carrier ? F_CARRIER : 0);
+                } else if (a) {
+                    const p = a.mesh.position;
+                    o.x = p.x; o.y = p.y; o.z = p.z; o.yaw = a.mesh.rotation.y + Math.PI;
+                    o.hp = a.health || 0; o.flags = F_PRESENT | (a.isActive && a.renderActive && !a.hit ? F_ALIVE : 0);
+                }
+                if (o.weapon < 0) o.weapon = NOGUN;
+                return o;
+            }
+            // The walkable cells of the match's map, one bit each, for the tactical map and the retry
+            function gridBits() {
+                navGrid.ensure();
+                const n = navGrid.N, bits = new Uint8Array(Math.ceil(n * n / 8));
+                for (let c = 0; c < n * n; c++) if (!navGrid.blocked[c]) bits[c >> 3] |= 1 << (c & 7);
+                return bits;
+            }
+            function begin(mode) {
+                rec = null; cur = null; scratch = null; firedNow.clear();
+                if (mode.variant !== 'match' && mode.variant !== 'spikerush') return;   // practice and custom games are not recorded
+                const cm = V26.competitive && V26.competitive.state().currentMatch;
+                const id = String((cm && cm.id) || '') + ':' + Date.now().toString(36);
+                const career = V30.career && V30.career.active && V30.career.active();
+                rec = { v: 1, matchId: id, mapId: game.mapPreset, variant: mode.variant, ranked: !!mode.ranked, fixtureId: (cm && cm.careerFixtureId) || null,
+                    careerId: cm && cm.careerFixtureId && career ? career.id : null,
+                    actors: null, rounds: [], explain: {}, practice: [], result: null, grid: null, sites: null, trimmed: 0 };
+            }
+            function startRound(mode, now) {
+                if (!rec) return;
+                seal();
+                cur = { n: mode.round, side: mode.side, liveAt: 0, liveSeconds: 0, spikeSeconds: 0, endAt: 0, count: 0, lastAt: 0,
+                    events: [], plant: null, loadout: null, end: null, result: null, zones: {} };
+                firedNow.clear();
+            }
+            function clockAt(now) {
+                if (cur.liveAt) return (now - cur.liveAt) / 1000;
+                return matchMode.phase === 'buy' ? -Math.max(0, (matchMode.phaseEndsAt - now) / 1000) : 0;
+            }
+            function push(e) { if (cur && cur.events.length < EVENT_CAP) cur.events.push(e); }
+            function scanZones(pool, type, t) {
+                for (let i = 0; pool && i < pool.length; i++) {
+                    const z = pool[i];
+                    if (!z.inUse || cur.zones[type + i] === z.startAt) continue;
+                    cur.zones[type + i] = z.startAt;
+                    push({ type, t, x: z.position.x, y: z.position.y, z: z.position.z, r: z.radius, dur: Math.max(0.5, (z.expireAt - z.startAt) / 1000) });
+                }
+            }
+            function sample(now) {
+                const t = clockAt(now);
+                if (cur.count && t <= scratch.t[cur.count - 1]) return;
+                const S = squad(), na = rec.actors.length, at = cur.count;
+                for (let i = 0; i < na; i++) {
+                    const o = read(rec.actors[i], S), p = (at * na + i) * AP, q = (at * na + i) * AA;
+                    scratch.pos[p] = Math.round(clampN(o.x, -320, 320) * 100);
+                    scratch.pos[p + 1] = Math.round(clampN(o.y, -320, 320) * 100);
+                    scratch.pos[p + 2] = Math.round(clampN(o.z, -320, 320) * 100);
+                    scratch.att[q] = Math.round((((o.yaw % TAU) + TAU) % TAU) / TAU * 256) & 255;
+                    scratch.att[q + 1] = Math.round(clampN(o.pitch, -1.5, 1.5) / 1.5 * 127) + 128;
+                    scratch.att[q + 2] = clampN(Math.ceil(o.hp) || 0, 0, 255);
+                    scratch.att[q + 3] = clampN(Math.ceil(o.armor) || 0, 0, 255);
+                    scratch.att[q + 4] = o.weapon;
+                    scratch.att[q + 5] = o.flags | (firedNow.has(rec.actors[i].key) ? F_FIRED : 0);
+                }
+                firedNow.clear();
+                scratch.t[at] = t;
+                cur.count++;
+                cur.lastAt = now;
+                scanZones(agentSystem.smokes, 'smoke', t);
+                scanZones(agentSystem.mollies, 'molly', t);
+                if (!cur.plant && tacticalDirector.spikeState === 'planted') {
+                    const g = tacticalDirector.spikeGroup;
+                    cur.plant = { t, site: tacticalDirector.activeSpikeSiteKey, x: g ? g.position.x : 0, y: g ? g.position.y : 0, z: g ? g.position.z : 0,
+                        left: Math.max(0, (tacticalDirector.spikeDetonateAt - now) / 1000) };
+                    push({ type: 'plant', t, site: cur.plant.site, x: cur.plant.x, z: cur.plant.z });
+                }
+            }
+            function step() {
+                if (!rec || !cur || !matchMode.active) return;
+                const phase = matchMode.phase, now = performance.now();
+                if (phase !== 'buy' && phase !== 'live' && phase !== 'post') return;
+                if (phase === 'buy' && matchMode.phaseEndsAt - now > BUY_LEAD) return;
+                if (phase === 'post' && cur.endAt && now - cur.endAt > POST_MS) return;
+                if (cur.lastAt && now - cur.lastAt < (phase === 'live' ? LIVE_GAP : IDLE_GAP)) return;
+                if (cur.count >= SAMPLE_CAP) return;
+                if (!rec.actors) {
+                    rec.actors = cast();
+                    rec.grid = gridBits();
+                    const sites = tacticalDirector.sitePositions();
+                    rec.sites = Object.keys(sites).map((k) => ({ key: k, x: sites[k].x, z: sites[k].z }));
+                }
+                if (!scratch) scratch = { pos: new Int16Array(SAMPLE_CAP * rec.actors.length * AP), att: new Uint8Array(SAMPLE_CAP * rec.actors.length * AA), t: new Float32Array(SAMPLE_CAP) };
+                sample(now);
+            }
+            // What an actor still holds: charges of C, Q and E, and whether the ultimate is ready
+            function held(i, S) {
+                const m = rec.actors[i], a = liveOf(m, S), kit = a && a.kit;
+                if (!kit) return null;
+                const mine = m.you && agentSystem.stateByAgent[game.activeAgent];
+                const charges = ['c', 'q', 'e'].map((s) => Math.max(0, ((mine && mine[s] ? mine[s].charges : kit[s] && kit[s].charges) | 0)));
+                const names = ['c', 'q', 'e', 'x'].map((s) => String((kit[s] && kit[s].name) || s.toUpperCase()));
+                const cost = (kit.x && kit.x.ultCost) || 0;
+                return { charges, names, ult: cost > 0 && (m.you ? game.ultPoints : a.ultPoints) >= cost };
+            }
+            function onKill(k) {
+                if (!rec || !rec.actors || !cur) return;
+                const v = indexOfActor(k.victim, k.enemy);
+                if (v < 0) return;
+                const now = k.now || performance.now(), S = squad();
+                const e = { type: 'kill', t: clockAt(now), v, k: indexOfActor(k.killer), head: !!k.head, weapon: k.weapon ? String(k.weapon).slice(0, 24) : '' };
+                let o = read(rec.actors[v], S);
+                e.vx = o.x; e.vz = o.z;
+                if (e.k >= 0) {
+                    o = read(rec.actors[e.k], S); e.kx = o.x; e.kz = o.z;
+                }
+                if (rec.actors[v].team === 'us') { const h = held(v, S); if (h) { e.charges = h.charges; e.ult = h.ult; e.names = h.names; } }
+                push(e);
+            }
+            function onCast(ev) {
+                if (!rec || !rec.actors || !cur || !matchMode.active) return;
+                const d = ev.data || {}, i = rec.actors.findIndex((m) => m.key === d.actorId);
+                if (i >= 0) push({ type: 'cast', t: clockAt(performance.now()), a: i, slot: String(d.slot || '').slice(0, 2), ult: !!d.isUlt });
+            }
+            function onShot(ev) { if (cur && ev.data) firedNow.add(ev.data.actorId); }
+            function roundEnd(e) {
+                if (!cur || !rec || !rec.actors) return;
+                const now = e.now || performance.now(), S = squad();
+                cur.endAt = now;
+                cur.result = { won: !!e.won, reason: String(e.reason || ''), us: e.mode.us, them: e.mode.them, t: clockAt(now) };
+                cur.end = rec.actors.map((m, i) => (m.team === 'us' ? held(i, S) : null));
+            }
+            // The finished round keeps exact-sized copies; the scratch buffers are used again
+            function seal() {
+                if (!cur) return;
+                const r = cur; cur = null;
+                if (!rec || !rec.actors || r.count < 2) return;
+                const na = rec.actors.length, n = r.count;
+                const book = V30.playbook && V30.playbook.log ? V30.playbook.log(r.n) : null;
+                rec.rounds.push({ n: r.n, side: r.side, liveSeconds: r.liveSeconds, spikeSeconds: r.spikeSeconds, count: n,
+                    t: scratch.t.slice(0, n), pos: scratch.pos.slice(0, n * na * AP), att: scratch.att.slice(0, n * na * AA),
+                    events: r.events, plant: r.plant, end: r.end, result: r.result, loadout: r.loadout, playbook: book && book.matchId !== undefined ? book : null });
+                if (rec.rounds.length > ROUND_CAP) rec.rounds.shift();
+                trim(rec);
+            }
+            const sampleBytesOf = (round) => (round.t ? round.t.byteLength + round.pos.byteLength + round.att.byteLength : 0);
+            // Over budget, the oldest rounds lose their positions first; their events and results stay
+            function trim(r) {
+                let total = r.rounds.reduce((s, x) => s + sampleBytesOf(x), 0);
+                for (let i = 0; i < r.rounds.length - 1 && total > BYTE_BUDGET; i++) {
+                    const x = r.rounds[i];
+                    if (!x.t) continue;
+                    total -= sampleBytesOf(x);
+                    x.t = x.pos = x.att = null; x.count = 0;
+                    r.trimmed++;
+                }
+            }
+            function measure(r) {
+                if (!r) return null;
+                const samples = r.rounds.reduce((s, x) => s + sampleBytesOf(x), 0);
+                // Events, call logs and names are plain objects: counted as the UTF-16 size of their text form
+                const rest = JSON.stringify([r.actors, r.explain, r.sites, r.rounds.map((x) => [x.events, x.plant, x.end, x.result, x.loadout, x.playbook])]).length * 2
+                    + (r.grid ? r.grid.byteLength : 0);
+                return { rounds: r.rounds.length, samples: r.rounds.reduce((s, x) => s + x.count, 0), actors: r.actors ? r.actors.length : 0,
+                    sampleBytes: samples, eventBytes: rest, bytes: samples + rest, budget: BYTE_BUDGET, trimmedRounds: r.trimmed };
+            }
+            function finalize(result) {
+                if (!rec) return null;
+                seal();
+                const r = rec;
+                rec = null; scratch = null; firedNow.clear();
+                if (!r.rounds.length) return null;
+                r.result = result;
+                last = r;
+                if (r.fixtureId) { fixture = r; persist(r); }
+                V30.emit('debrief.recorded', { matchId: r.matchId, fixtureId: r.fixtureId, rounds: r.rounds.length, bytes: measure(r).bytes });
+                return r;
+            }
+
+            // ---- Keeping the last career fixture across a reload ---------------------------------------------------------
+            // Its own database (the competitive one is not touched), one record, only when saving is allowed
+            const IDB = 'valorant_v30_debrief';
+            const mayStore = () => !!(game.userSettings.localStorageEnabled && window.indexedDB) && !(V27.bench && V27.bench.active);
+            function withStore(mode, fn) {
+                return new Promise((resolve) => {
+                    let req;
+                    try { req = indexedDB.open(IDB, 1); } catch (e) { resolve(null); return; }
+                    req.onupgradeneeded = () => { req.result.createObjectStore('rec'); };
+                    req.onerror = req.onblocked = () => resolve(null);
+                    req.onsuccess = () => {
+                        const db = req.result;
+                        try {
+                            const tx = db.transaction('rec', mode), got = fn(tx.objectStore('rec'));
+                            tx.oncomplete = () => { db.close(); resolve(got ? got.result : true); };
+                            tx.onerror = tx.onabort = () => { db.close(); resolve(null); };
+                        } catch (e) { db.close(); resolve(null); }
+                    };
+                });
+            }
+            function persist(r) { if (mayStore()) withStore('readwrite', (s) => { s.put(r, 'fixture'); }); }
+            const usable = (r) => !!(r && r.v === 1 && Array.isArray(r.actors) && r.actors.length && Array.isArray(r.rounds) && r.rounds.length && r.grid instanceof Uint8Array
+                && r.rounds.every((x) => !x.t || (x.pos.length === x.count * r.actors.length * AP && x.att.length === x.count * r.actors.length * AA)));
+            let stored = null;
+            function loadStored() {
+                if (stored || fixture || !mayStore()) return stored || Promise.resolve(!!fixture);
+                stored = withStore('readonly', (s) => s.get('fixture')).then((r) => {
+                    if (!fixture && usable(r)) { r.practice = r.practice || []; fixture = r; }
+                    return !!fixture;
+                });
+                return stored;
+            }
+            function wipe() {
+                fixture = null; stored = null;
+                try { if (window.indexedDB) indexedDB.deleteDatabase(IDB); } catch (e) { /* storage refused: nothing kept anyway */ }
+            }
+
+            // ---- Reading a recording ---------------------------------------------------------------------------------------
+            // The part of a round that is replayed: from a little before it went live to its last sample
+            const firstT = (round) => (round.t ? Math.max(round.t[0], -BUY_LEAD / 1000) : 0);
+            const lastT = (round) => (round.t ? round.t[round.count - 1] : (round.result ? round.result.t : 0));
+            const lengthOf = (round) => Math.max(0.1, lastT(round) - firstT(round));
+            function indexAt(round, t) {
+                const a = round.t;
+                let lo = 0, hi = round.count - 1;
+                while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (a[mid] <= t) lo = mid; else hi = mid - 1; }
+                return lo;
+            }
+            // Every actor at time t: interpolated between the two samples around it
+            function stateAt(r, round, t, out) {
+                const list = out || [], na = r.actors.length;
+                list.length = na;
+                if (!round.t) { for (let i = 0; i < na; i++) list[i] = { i, present: false, alive: false }; return list; }
+                const a = indexAt(round, t), b = Math.min(round.count - 1, a + 1);
+                const f = b === a ? 0 : clampN((t - round.t[a]) / (round.t[b] - round.t[a]), 0, 1);
+                for (let i = 0; i < na; i++) {
+                    const o = list[i] || (list[i] = {});
+                    const p = (a * na + i) * AP, p2 = (b * na + i) * AP, q = (a * na + i) * AA, q2 = (b * na + i) * AA;
+                    const flags = round.att[q + 5];
+                    o.i = i;
+                    o.present = !!(flags & F_PRESENT); o.alive = !!(flags & F_ALIVE); o.crouch = !!(flags & F_CROUCH); o.carrier = !!(flags & F_CARRIER); o.fired = !!(flags & F_FIRED);
+                    // A body stays where it fell: no sliding towards the next round's spot
+                    const g = o.alive ? f : 0;
+                    o.x = lerp(round.pos[p], round.pos[p2], g) / 100; o.y = lerp(round.pos[p + 1], round.pos[p2 + 1], g) / 100; o.z = lerp(round.pos[p + 2], round.pos[p2 + 2], g) / 100;
+                    o.yaw = lerpAngle(round.att[q] / 256 * TAU, round.att[q2] / 256 * TAU, g);
+                    o.pitch = lerp(round.att[q + 1] - 128, round.att[q2 + 1] - 128, g) / 127 * 1.5;
+                    o.hp = o.alive ? round.att[q + 2] : 0; o.armor = round.att[q + 3]; o.weapon = round.att[q + 4];
+                }
+                return list;
+            }
+            // Those eliminated between the sample at t and t itself (the samples are 125 ms apart)
+            function justDied(round, t) {
+                const from = round.t ? round.t[indexAt(round, t)] : -Infinity, out = new Set();
+                for (const e of round.events) if (e.type === 'kill' && e.t > from && e.t <= t) out.add(e.v);
+                return out;
+            }
+            const roundOf = (r, i) => (r && r.rounds[i]) || null;
+            const nameOf = (r, i) => (r.actors[i] ? r.actors[i].name : '?');
+            const killsOf = (round) => round.events.filter((e) => e.type === 'kill');
+            const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+            // At most this many notes of one kind a round
+            const MOST = { alone: 3, untraded: 2, stacked: 1, call: 4 };
+
+            // ---- Coaching ------------------------------------------------------------------------------------------------------
+            // Notes about your team in one round. Each names its time (seconds from the round going live) and the recorded
+            // evidence. A check with nothing to look at answers "not enough data", never a guess.
+            function coaching(r, ri) {
+                const round = roundOf(r, ri);
+                if (!round) return { notes: [], checks: [] };
+                const notes = [], checks = [];
+                const us = r.actors.map((m, i) => (m.team === 'us' ? i : -1)).filter((i) => i >= 0);
+                const note = (cat, sev, t, actor, text, evidence, kind) => notes.push({ cat, kind: kind || cat, sev, t: Math.round(t * 10) / 10, actor, text, evidence });
+                const check = (cat, label, known, why) => {
+                    const found = notes.filter((n) => n.cat === cat).length;
+                    checks.push({ cat, label, status: !known ? 'no-data' : found ? 'flagged' : 'clear', why: known ? '' : why });
+                };
+                const kills = killsOf(round);
+                const mine = kills.filter((k) => r.actors[k.v].team === 'us');
+                const has = !!round.t;
+                const lost = !!(round.result && !round.result.won);
+                const who = (i) => (r.actors[i].you ? 'You' : nameOf(r, i));
+                const were = (i) => (r.actors[i].you ? 'were' : 'was');
+                const states = [];
+
+                // Lone deaths and trades: where was the nearest teammate, and was the killer answered
+                let traded = 0;
+                const dead = new Set();
+                for (const k of mine) {
+                    dead.add(k.v);
+                    const answer = k.k >= 0 && kills.find((x) => x.v === k.k && x.t >= k.t && x.t - k.t <= 4 && r.actors[x.k] && r.actors[x.k].team === 'us');
+                    if (answer) { traded++; continue; }
+                    if (!has) continue;
+                    stateAt(r, round, k.t, states);
+                    let near = null, d = Infinity;
+                    for (const j of us) {
+                        if (j === k.v || dead.has(j) || !states[j].present || !states[j].alive) continue;
+                        const dj = Math.hypot(states[j].x - k.vx, states[j].z - k.vz);
+                        if (dj < d) { d = dj; near = j; }
+                    }
+                    if (near === null) continue;
+                    const by = k.k >= 0 ? nameOf(r, k.k) : 'the enemy';
+                    if (d >= 14) note('spacing', 2, k.t, k.v, `${who(k.v)} died alone`, `The nearest living teammate, ${who(near)}, was ${Math.round(d)} m away when ${by} got the kill. No trade within 4 s.`, 'alone');
+                    else note('trades', 1, k.t, k.v, `${who(k.v)}${r.actors[k.v].you ? 'r' : "'s"} death was not traded`, `${who(near)} ${were(near)} ${Math.round(d)} m away, but ${by} was not eliminated within 4 s.`, 'untraded');
+                }
+                // Two of yours lost almost together and close by: one angle or one utility got both
+                for (let a = 0; a < mine.length; a++) {
+                    const b = mine[a + 1];
+                    if (!b) break;
+                    const d = Math.hypot(mine[a].vx - b.vx, mine[a].vz - b.vz);
+                    if (b.t - mine[a].t <= 2.5 && d <= 4) note('spacing', 1, mine[a].t, mine[a].v, `${who(mine[a].v)} and ${who(b.v)} fell together`, `Two deaths ${(b.t - mine[a].t).toFixed(1)} s apart and ${d.toFixed(1)} m from each other.`, 'stacked');
+                }
+                // Spacing when the team committed: the go of your call, else the first contact
+                const go = round.playbook && round.playbook.go;
+                const commit = go ? go.at : (kills.length ? Math.max(0, kills[0].t - 1) : null);
+                if (has && commit !== null) {
+                    stateAt(r, round, commit, states);
+                    const alive = us.filter((i) => states[i].present && states[i].alive);
+                    if (alive.length >= 3) {
+                        let farthest = 0, far = -1;
+                        for (const i of alive) {
+                            let d = Infinity;
+                            for (const j of alive) if (i !== j) d = Math.min(d, gap(states[i], states[j]));
+                            if (d > farthest) { farthest = d; far = i; }
+                        }
+                        const tight = alive.every((i) => alive.every((j) => gap(states[i], states[j]) < 4));
+                        const when = go ? 'at the go' : 'at first contact';
+                        if (farthest > 22 && round.side === 'attack') note('spacing', 1, commit, far, `${who(far)} ${were(far)} cut off ${when}`, `${Math.round(farthest)} m from the nearest teammate, too far to be traded.`);
+                        else if (tight) note('spacing', 1, commit, alive[0], `The team was bunched ${when}`, `All ${alive.length} living players stood within 4 m of each other.`);
+                    }
+                }
+                check('spacing', 'Spacing', has && (mine.length > 0 || commit !== null), 'no positions or no deaths were recorded');
+                check('trades', 'Trades', mine.length > 0, 'nobody on your team died');
+
+                // Utility still held when a player died, or when a lost round ended
+                let knownKit = false;
+                if (round.end || mine.some((k) => k.charges)) {
+                    knownKit = true;
+                    if (lost) {
+                        const unused = [];
+                        for (const i of us) {
+                            const death = mine.find((k) => k.v === i);
+                            const h = death ? (death.charges ? death : null) : (round.end && round.end[i]);
+                            if (!h) continue;
+                            const names = [];
+                            h.charges.forEach((c, s) => { if (c > 0) names.push(h.names[s] + (c > 1 ? ` x${c}` : '')); });
+                            const ult = h.ult && !round.events.some((e) => e.type === 'cast' && e.a === i && e.ult);
+                            if (ult) names.push(h.names[3] + ' (ultimate)');
+                            const n = h.charges.reduce((s, c) => s + c, 0) + (ult ? 1 : 0);
+                            if (n >= 2 || ult) unused.push({ i, n, names, t: death ? death.t : (round.result ? round.result.t : lastT(round)), died: !!death });
+                        }
+                        unused.sort((a, b) => (r.actors[b.i].you - r.actors[a.i].you) || b.n - a.n);
+                        for (const u of unused.slice(0, 3)) note('utility', 1, u.t, u.i, `${who(u.i)} ${u.died ? 'died holding' : 'finished the round with'} unused utility`, u.names.join(', ') + '.');
+                    }
+                }
+                check('utility', 'Unused utility', knownKit && lost, !knownKit ? 'ability charges were not recorded (Squad AI off)' : 'only checked in rounds you lost');
+
+                // Timing: late executes on attack, slow retakes on defence
+                const len = round.liveSeconds || 100, planted = round.plant;
+                let timed = false;
+                if (round.side === 'attack' && round.result) {
+                    timed = true;
+                    if (go && go.at > len * 0.6) note('timing', 2, go.at, -1, 'Late execute', `The go came at ${fmt(go.at)} with ${Math.max(0, Math.round(len - go.at))} s left.`);
+                    if (planted && planted.t > len - 20) note('timing', 2, planted.t, -1, 'Late plant', `The spike went down at ${fmt(planted.t)} with ${Math.max(0, Math.round(len - planted.t))} s left.`);
+                    if (!planted && lost && /TIME/i.test(round.result.reason)) note('timing', 2, Math.max(0, len - 15), -1, 'Time ran out before the plant', `${len} s passed with no plant (${round.result.reason}).`);
+                } else if (round.side === 'defend' && planted && lost && has) {
+                    timed = true;
+                    let back = null;
+                    for (let t = planted.t; t <= lastT(round) && back === null; t += 0.5) {
+                        stateAt(r, round, t, states);
+                        if (us.some((i) => states[i].alive && Math.hypot(states[i].x - planted.x, states[i].z - planted.z) < 10)) back = t;
+                    }
+                    const until = back === null ? lastT(round) : back;
+                    stateAt(r, round, planted.t, states);
+                    if (until - planted.t > 15 && us.some((i) => states[i].alive)) {
+                        note('timing', 2, planted.t, -1, 'Slow retake', back === null ? `Nobody of yours came within 10 m of the planted spike.` : `The first of yours reached the spike ${Math.round(back - planted.t)} s after the plant.`);
+                    }
+                }
+                check('timing', 'Timing', timed, round.side === 'attack' ? 'the round has no result' : 'no spike was planted in a lost defence');
+
+                // What the call asked for and did not get
+                const book = round.playbook;
+                if (book) {
+                    for (const m of book.mates) {
+                        for (const u of m.utility) if (u.status === 'refused') note('call', 1, u.at || 0, indexOfName(r, m.name), `No ${u.want} from ${m.name}`, u.reason || 'refused');
+                    }
+                    if (go && go.expected && go.arrived < go.expected) note('call', 2, go.at, -1, `The go went with ${go.arrived} of ${go.expected} in position`, `Triggered by ${go.by === 'player' ? 'your call' : go.by === 'deadline' ? 'the deadline' : go.by}.`);
+                    if (book.failure) note('call', 2, book.fallback ? book.fallback.at : go ? go.at : round.result ? round.result.t : 0, -1, 'Why the call failed', book.failure);
+                }
+                check('call', 'Your call', !!book, 'no play was called this round');
+
+                notes.sort((a, b) => b.sev - a.sev || a.t - b.t);
+                const kept = {}, few = notes.filter((n) => (kept[n.kind] = (kept[n.kind] || 0) + 1) <= (MOST[n.kind] || 3));
+                return { notes: few.slice(0, 12), checks, trades: { traded, deaths: mine.length } };
+            }
+            const indexOfName = (r, name) => r.actors.findIndex((m) => m.team === 'us' && m.name === name);
+            // The round's order: calls and their answers, arrivals, utility, the go, deaths, the plant and the result
+            function orderOf(r, ri) {
+                const round = roundOf(r, ri);
+                if (!round) return { rows: [], mates: [], called: null, failure: null, rivals: [], reads: [] };
+                const book = round.playbook, rows = [];
+                const add = (t, type, text, side, actor) => rows.push({ t, type, text, side: side || 'us', actor: actor === undefined ? -1 : actor });
+                if (book) for (const e of book.events) {
+                    if (e.type === 'death' || e.type === 'end') continue;   // deaths and the result come from the recording
+                    const said = [e.who, e.text].filter(Boolean).join(': ') || e.type;
+                    const text = e.type === 'go' ? `GO: ${e.text || e.who}` : e.type === 'fallback' ? `Fell back: ${e.text || e.who}` : e.type === 'arrive' ? `${e.who} in position at ${e.text}` : said;
+                    add(e.t, e.type, text, 'us', indexOfName(r, e.who));
+                }
+                for (const k of killsOf(round)) {
+                    const theirs = r.actors[k.v].team === 'them';
+                    const with_ = k.weapon ? ` (${k.weapon}${k.head ? ', headshot' : ''})` : '';
+                    add(k.t, 'kill', k.k >= 0 ? `${nameOf(r, k.k)} eliminated ${nameOf(r, k.v)}${with_}` : `${nameOf(r, k.v)} ${r.actors[k.v].you ? 'were' : 'was'} eliminated${with_}`, theirs ? 'us' : 'them', k.v);
+                }
+                if (round.plant) add(round.plant.t, 'plant', `Spike planted on ${round.plant.site}`, round.side === 'attack' ? 'us' : 'them');
+                if (round.result) add(round.result.t, 'end', `Round ${round.result.won ? 'won' : 'lost'}: ${round.result.reason}`, round.result.won ? 'us' : 'them');
+                rows.sort((a, b) => a.t - b.t);
+                const call = book && book.plays.length ? book.plays[book.plays.length - 1] : null;
+                const mates = book && call ? book.mates.filter((m) => m.play === call.no).map((m) => {
+                    const i = indexOfName(r, m.name), death = killsOf(round).find((k) => k.v === i);
+                    return { name: m.name, actor: i, job: m.role, arrived: m.stageAt, stage: m.stage, died: death ? death.t : m.diedAt,
+                        utility: m.utility.map((u) => ({ want: u.want, ability: u.ability, status: u.status, reason: u.reason, at: u.at })) };
+                }) : [];
+                const ex = r.explain[round.n] || [];
+                return { rows: rows.slice(0, 200), mates, called: call ? { name: call.name, site: call.site, at: call.at, mode: call.mode, go: book.go, fallback: book.fallback } : null,
+                    failure: book ? book.failure : null, rivals: ex.filter((e) => e.team === 'red').map((e) => e.text), reads: ex.filter((e) => e.team === 'blue').map((e) => e.text) };
+            }
+
+            // ---- Practising a moment of a round ----------------------------------------------------------------------------------
+            const openBit = (r, c) => !!(r.grid[c >> 3] & (1 << (c & 7)));
+            // Cells you can walk to from the attackers' spawn on the loaded map (the scenario's own rule)
+            function reachable() {
+                navGrid.ensure();
+                const N = navGrid.N, seen = new Uint8Array(N * N), from = matchSpawn('attack');
+                const start = navGrid._open(navGrid._cell(from.x, from.z), from.x, from.z);
+                const queue = start >= 0 ? [start] : [];
+                if (start >= 0) seen[start] = 1;
+                for (let k = 0; k < queue.length; k++) {
+                    const c = queue[k], x = c % N, y = (c / N) | 0;
+                    for (const n of [x > 0 ? c - 1 : -1, x < N - 1 ? c + 1 : -1, y > 0 ? c - N : -1, y < N - 1 ? c + N : -1]) {
+                        if (n >= 0 && !seen[n] && !navGrid.blocked[n]) { seen[n] = 1; queue.push(n); }
+                    }
+                }
+                return seen;
+            }
+            // Recorded spots made legal: on open ground, apart from each other, 4 m between the sides
+            function spots(units) {
+                const seen = reachable(), N = navGrid.N, placed = [];
+                let moved = 0;
+                const r1 = (v) => Math.round(clampN(v, -48, 48) * 10) / 10;
+                const fits = (x, z, side) => seen[navGrid._cell(x, z)] && placed.every((p) => Math.hypot(p.x - x, p.z - z) >= (p.side === side ? 0.9 : 4.2));
+                for (const u of units) {
+                    let x = r1(u.x), z = r1(u.z);
+                    if (!fits(x, z, u.side)) {
+                        let best = null, bd = Infinity;
+                        for (let c = 0; c < N * N; c++) {
+                            if (!seen[c]) continue;
+                            const cx = (c % N) - navGrid.EXT + 0.5, cz = ((c / N) | 0) - navGrid.EXT + 0.5;
+                            const d = (cx - u.x) * (cx - u.x) + (cz - u.z) * (cz - u.z);
+                            if (d < bd && fits(cx, cz, u.side)) { bd = d; best = [cx, cz]; }
+                        }
+                        if (!best) return null;
+                        x = best[0]; z = best[1];
+                        if (bd > 1) moved++;
+                    }
+                    placed.push({ x, z, side: u.side });
+                    u.spawn = { x, z, yaw: Math.round(Math.atan2(Math.sin(u.yaw), Math.cos(u.yaw)) * 100) / 100 };
+                }
+                return { moved };
+            }
+            // The moments of a round that can be practised
+            function moments(r, ri) {
+                const round = roundOf(r, ri), out = [];
+                if (!round || !round.t) return out;
+                const go = round.playbook && round.playbook.go, kills = killsOf(round);
+                out.push({ id: 'start', label: 'From the round start', t: 0 });
+                if (go && go.at > 2 && go.at < lastT(round)) out.push({ id: 'go', label: `From the go (${fmt(go.at)})`, t: go.at });
+                else if (kills.length && kills[0].t > 6) out.push({ id: 'contact', label: `Just before first contact (${fmt(kills[0].t - 4)})`, t: kills[0].t - 4 });
+                if (round.plant && round.plant.t < lastT(round) - 2) out.push({ id: 'plant', label: `${round.side === 'attack' ? 'The post-plant' : 'The retake'} (${fmt(round.plant.t)})`, t: round.plant.t + 0.4 });
+                return out;
+            }
+            // A scenario that looks like that moment. It is not the moment restored: the answer lists what differs
+            function retryDef(r, ri, moment) {
+                const round = roundOf(r, ri), m = moments(r, ri).find((x) => x.id === (moment || 'start'));
+                const no = (reason) => ({ ok: false, reason });
+                if (!round || !m) return no('That moment was not recorded');
+                const t = Math.max(firstT(round), m.t), states = stateAt(r, round, t);
+                const dead = justDied(round, t);
+                const alive = (i) => states[i].present && states[i].alive && !dead.has(i);
+                const youAt = r.actors.findIndex((x) => x.you);
+                if (youAt >= 0 && !alive(youAt)) return no('You were already down at that moment');
+                const unit = (i, side) => {
+                    const s = states[i], a = r.actors[i];
+                    const own = WEAPONS[s.weapon] || (round.loadout && round.loadout[i]) || 'classic';
+                    const u = { x: s.x, z: s.z, yaw: s.yaw, side, weapon: GUN_DEFS[own] ? own : 'classic', armor: s.armor >= 38 ? 50 : s.armor >= 13 ? 25 : 0,
+                        hp: clampN(Math.round(s.hp) || 100, 1, 100), agent: AGENT_DEFS[a.agent] ? a.agent : undefined };
+                    return u;
+                };
+                const team = r.actors.map((a, i) => i).filter((i) => r.actors[i].team === 'us' && alive(i));
+                team.sort((a, b) => (r.actors[b].you - r.actors[a].you) || a - b);
+                const foes = r.actors.map((a, i) => i).filter((i) => r.actors[i].team === 'them' && alive(i));
+                if (!team.length) return no('Nobody of yours was alive at that moment');
+                if (!foes.length) return no('No opponent was alive at that moment');
+                const units = team.slice(0, 5).map((i) => unit(i, 0)).concat(foes.slice(0, 5).map((i) => unit(i, 1)));
+                // Placing needs the round's own map built
+                const before = game.mapPreset;
+                if (before !== r.mapId) tacticalDirector.cycleMapPreset(r.mapId);
+                const placed = spots(units);
+                const sites = siteKeys();
+                if (game.mapPreset !== before) tacticalDirector.cycleMapPreset(before);
+                if (!placed) return no('The recorded positions could not be rebuilt on this map');
+
+                const planted = !!(round.plant && round.plant.t <= t + 0.5);
+                const site = planted && sites.indexOf(round.plant.site) >= 0 ? round.plant.site : '';
+                const objective = round.side === 'attack' ? 'plant' : planted ? 'retake' : 'defuse';
+                const spike = planted && site ? { state: 'planted', site, secondsLeft: Math.round(clampN(round.plant.left - (t - round.plant.t), objective === 'retake' ? 10 : 5, 90)) } : { state: 'carried' };
+                const used = [new Set(), new Set()];
+                const clean = units.map((u) => {
+                    const o = { weapon: u.weapon, armor: u.armor, hp: u.hp, spawn: u.spawn };
+                    if (u.agent && !used[u.side].has(u.agent)) { used[u.side].add(u.agent); o.agentId = u.agent; }
+                    return o;
+                });
+                const nt = Math.min(5, team.length);
+                const def = { id: `debrief.r${round.n}.${m.id}`, label: `RETRY R${round.n} ${m.id.toUpperCase()} (reconstructed)`, map: r.mapId, side: round.side, objective,
+                    team: clean.slice(0, nt), enemies: clean.slice(nt), spike, timeLimit: Math.round(clampN((round.liveSeconds || 100) - Math.max(0, t), 30, 600)),
+                    note: 'reconstructed', seed: V30.hash(`${r.matchId}:${round.n}:${m.id}`), rounds: 1, buySeconds: 0, credits: 0, abilities: true };
+                const differs = [
+                    'Positions, facing, weapons, armour, health and who was still alive come from the recording.',
+                    'Ability charges and ultimate points are each agent’s defaults, not what was left.',
+                    'Smokes, walls, traps and dropped weapons are not put back.',
+                    'Opponents are bots with the same agents; they decide afresh and will not repeat what they did.'
+                ];
+                if (youAt < 0) differs.push(`You watched this match: in practice you play ${nameOf(r, team[0])}'s part.`);
+                if (placed.moved) differs.push(`${placed.moved} player${placed.moved > 1 ? 's were' : ' was'} moved apart: practice needs open ground and 4 m between the sides.`);
+                if (spike.state === 'carried' && objective !== 'retake' && planted) differs.push('The site of the plant is not on this map, so the spike starts carried.');
+                const check = V30.scenario.validate(def);
+                if (!check.ok) return no(check.errors[0]);
+                return { ok: true, def, moment: m, differs, you: team.length, them: foes.length };
+            }
+            const siteKeys = () => Object.keys(tacticalDirector.sitePositions());
+
+            // ---- The stage: figures, smoke, the spike and tracers, made once so their shaders compile with the game ----------
+            const stage = new THREE.Group();
+            stage.name = 'v30-debrief-stage';
+            stage.visible = false;
+            const std = (color, emissive, k) => new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(emissive).convertSRGBToLinear(), emissiveIntensity: k, roughness: 0.45, metalness: 0.2 });
+            const look = (colour) => ({ torso: std(0x0f172a, colour, 0.5), head: std(0x1b2740, colour, 0.75), legs: std(0x0f172a, colour, 0.32), gear: std(0x0f172a, colour, 0.12) });
+            const figures = { us: [], them: [] };
+            const LOOKS = { us: look(0x38b6ff), them: look(0xff4655) };
+            for (const [team, n] of [['us', 5], ['them', 9]]) {
+                for (let i = 0; i < n; i++) {
+                    const f = humanoidFigure(LOOKS[team]);
+                    for (const m of f.children) m.castShadow = false;
+                    f.visible = false;
+                    figures[team].push(f);
+                    stage.add(f);
+                }
+            }
+            const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+            const sphereGeo = new THREE.SphereGeometry(1, 18, 12), discGeo = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
+            const smokePool = [], mollyPool = [];
+            const smokeMat = flat(0x8fa3c4, 0.5), mollyMat = flat(0xff7a1a, 0.55);
+            for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(sphereGeo, smokeMat); m.visible = false; smokePool.push(m); stage.add(m); }
+            for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(discGeo, mollyMat); m.visible = false; mollyPool.push(m); stage.add(m); }
+            const spikeProp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.7, 0.45), flat(0xffb020, 0.95));
+            const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 28).rotateX(-Math.PI / 2), flat(0xffd166, 0.9));
+            const tracerGeo = new THREE.BufferGeometry();
+            tracerGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_ACT * 6), 3).setUsage(THREE.DynamicDrawUsage));
+            const tracers = new THREE.LineSegments(tracerGeo, new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85 }));
+            tracers.frustumCulled = false;
+            for (const m of [spikeProp, ring, tracers]) { m.visible = false; stage.add(m); }
+            scene.add(stage);                       // compiled by the warm-up, then taken out again until a replay opens
+            let parked = false;
+
+            // ---- The viewer ----------------------------------------------------------------------------------------------------------
+            let vw = null;                          // the open debrief, or null
+            const SPEEDS = [0.25, 0.5, 1, 2, 4];
+            const CAMS = [['first', 'FIRST PERSON'], ['follow', 'FOLLOW'], ['top', 'TOP DOWN'], ['free', 'FREE CAMERA'], ['map', 'TACTICAL MAP']];
+            const HEATS = [['off', 'HEAT: OFF'], ['us', 'HEAT: YOUR TEAM'], ['them', 'HEAT: OPPONENTS'], ['player', 'HEAT: SELECTED PLAYER'], ['deaths', 'HEAT: DEATHS']];
+            const live = () => (matchMode.active && matchMode.phase !== 'over') || (dmMode.active && !dmMode.over);
+            const blocked = () => (live() ? 'live' : V27.bench && V27.bench.active ? 'benchmark' : game.agentPickerOpen ? 'picker' : null);
+            const WHY = { live: 'Replay is available only after the match is over.', benchmark: 'Not while a benchmark is running.', picker: 'Close agent select first.',
+                'no-recording': 'No recording is kept for that match.', open: 'The debrief is already open.' };
+
+            const round = () => vw.rec.rounds[vw.ri];
+            const total = () => vw.offs[vw.rec.rounds.length];
+            const globalT = () => vw.offs[vw.ri] + clampN(vw.t - firstT(round()), 0, lengthOf(round()));
+
+            function seekRound(ri, t) {
+                if (!vw) return false;
+                const n = clampN(ri | 0, 0, vw.rec.rounds.length - 1);
+                const changed = n !== vw.ri;
+                vw.ri = n;
+                const r = round();
+                vw.t = clampN(t === undefined ? firstT(r) : t, firstT(r), lastT(r));
+                if (changed) { vw.heatKey = ''; renderRounds(); renderBody(); }
+                paint(true);
+                return true;
+            }
+            function seek(T) {
+                if (!vw) return false;
+                const x = clampN(T, 0, total());
+                let n = 0;
+                while (n < vw.rec.rounds.length - 1 && x >= vw.offs[n + 1]) n++;
+                return seekRound(n, firstT(vw.rec.rounds[n]) + (x - vw.offs[n]));
+            }
+            const skip = (d) => seek(globalT() + d);
+            function play(on) {
+                if (!vw) return;
+                vw.playing = on === undefined ? !vw.playing : !!on;
+                if (vw.playing && globalT() >= total() - 0.05) seek(0);
+                paint(true);
+            }
+            function setSpeed(s) { if (vw && SPEEDS.indexOf(s) >= 0) { vw.speed = s; paint(true); } }
+            const nextSpeed = (d) => setSpeed(SPEEDS[clampN(SPEEDS.indexOf(vw.speed) + d, 0, SPEEDS.length - 1)]);
+            function setCamera(mode) {
+                if (!vw || !CAMS.some((c) => c[0] === mode)) return false;
+                if (mode === 'free' && vw.cam !== 'free') {   // start from where the eye is now
+                    const f = vw.free;
+                    f.x = vw.eye.x; f.y = Math.max(2.5, vw.eye.y); f.z = vw.eye.z; f.yaw = vw.eye.yaw; f.pitch = Math.max(-1.4, Math.min(0.4, vw.eye.pitch));
+                    if (vw.cam === 'top' || vw.cam === 'map') { f.y = 28; f.pitch = -0.95; f.yaw = 0; const c = vw.bounds; f.x = c.x; f.z = c.z + 24; }
+                }
+                vw.cam = mode;
+                vw.el.classList.toggle('free', mode === 'free');
+                vw.el.classList.toggle('mapmode', mode === 'map');
+                const host = mode === 'map' ? vw.el.querySelector('.db-view') : vw.el.querySelector('.db-right');
+                if (vw.map.parentNode !== host) host.insertBefore(vw.map, host.firstChild);
+                vw.heldKeys.clear();
+                paint(true);
+                return true;
+            }
+            const cycleCamera = () => setCamera(CAMS[(CAMS.findIndex((c) => c[0] === vw.cam) + 1) % CAMS.length][0]);
+            function setPlayer(i) {
+                if (!vw || !vw.rec.actors[i]) return false;
+                vw.player = i; vw.heatKey = ''; vw.rosterKey = '';
+                paint(true);
+                return true;
+            }
+            const nextPlayer = (d) => setPlayer((vw.player + d + vw.rec.actors.length) % vw.rec.actors.length);
+            function setHeat(mode) { if (vw && HEATS.some((h) => h[0] === mode)) { vw.heat = mode; vw.heatKey = ''; paint(true); } }
+            const cycleHeat = () => setHeat(HEATS[(HEATS.findIndex((h) => h[0] === vw.heat) + 1) % HEATS.length][0]);
+            function setTab(tab) { if (vw) { vw.tab = tab; renderBody(); } }
+
+            // ---- Drawing the panels --------------------------------------------------------------------------------------------------
+            const el = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
+            function build() {
+                const r = vw.rec, res = r.result || {};
+                const outcome = res.abandoned ? 'LEFT EARLY' : res.surrendered ? 'SURRENDERED' : res.draw ? 'DRAW' : res.won ? 'WON' : 'LOST';
+                const node = el(`<div id="v30-db" role="dialog" aria-label="Match debrief">
+                    <header class="db-top"><h2>MATCH DEBRIEF</h2><span class="db-sub">${esc(mapName(r.mapId))} · ${res.us | 0}-${res.them | 0} ${outcome}${r.fixtureId ? ' · career' : r.ranked ? ' · ranked' : ''}</span>
+                        <span class="db-tag">VISUAL REPLAY, rebuilt from positions sampled about 8 times a second. It is not game footage and cannot be resumed.</span>
+                        <button data-db="close">CLOSE <kbd data-kbd="close">Esc</kbd></button></header>
+                    <aside class="db-left"><div class="db-tabs"><button data-db="tab" data-v="notes">COACHING</button><button data-db="tab" data-v="order">TIMELINE</button><button data-db="tab" data-v="retry">PRACTICE</button></div><div class="db-body"></div></aside>
+                    <div class="db-view"><div class="db-labels"></div><div class="db-state"></div></div>
+                    <aside class="db-right"><canvas class="db-map" width="560" height="560" role="img" aria-label="Tactical map of the recorded positions"></canvas>
+                        <div class="db-mapctl"><button data-db="heat"></button><button data-db="scope"></button></div><div class="db-roster"></div></aside>
+                    <footer class="db-bottom"><div class="db-rounds"></div>
+                        <div class="db-line"><canvas class="db-ticks" width="1200" height="16"></canvas><input class="db-seek" type="range" min="0" step="1" aria-label="Seek through the match"></div>
+                        <div class="db-ctl"><button data-db="back">-5 s</button><button data-db="play"></button><button data-db="fwd">+5 s</button><button data-db="speed"></button>
+                            <button data-db="cam"></button><button data-db="next">NEXT PLAYER</button><span class="db-time"></span><span class="db-hints"></span></div></footer></div>`);
+                return node;
+            }
+            function renderRounds() {
+                const box = vw.el.querySelector('.db-rounds'), r = vw.rec, half = matchMode.cfg && matchMode.cfg.halfRounds;
+                let prevSide = null;
+                box.innerHTML = r.rounds.map((x, i) => {
+                    const mark = prevSide !== null && prevSide !== x.side ? '<i title="Sides swapped"></i>' : '';
+                    prevSide = x.side;
+                    const res = x.result ? (x.result.won ? 'won' : 'lost') : 'open';
+                    return `${mark}<button data-db="round" data-v="${i}" class="${res}" aria-pressed="${i === vw.ri}" title="Round ${x.n}, ${x.side}, ${res === 'open' ? 'unfinished' : res}${x.result ? ': ' + esc(x.result.reason) : ''}">${x.n}</button>`;
+                }).join('');
+                const on = box.querySelector('[aria-pressed="true"]');
+                if (on && on.scrollIntoView) box.scrollLeft = Math.max(0, on.offsetLeft - box.clientWidth / 2);
+            }
+            const timeBtn = (cls, t, actor, inner, sev) => `<button class="${cls}" data-db="goto" data-t="${t}" data-actor="${actor}"${sev ? ` data-sev="${sev}"` : ''}><b>${fmt(t)}</b>${inner}</button>`;
+            function notesHtml() {
+                const c = coaching(vw.rec, vw.ri), x = round();
+                const head = `<p class="db-dim">Round ${x.n}, ${x.side === 'attack' ? 'attacking' : 'defending'}${x.result ? `, ${x.result.won ? 'won' : 'lost'}: ${esc(x.result.reason)}` : ', unfinished'}.</p>`;
+                const list = c.notes.map((n) => timeBtn('db-note', n.t, n.actor, `${esc(n.text)}<small>${esc(n.evidence)}</small>`, n.sev)).join('');
+                const checks = c.checks.map((k) => `<p class="db-dim">${esc(k.label)}: ${k.status === 'flagged' ? 'see above' : k.status === 'clear' ? 'nothing to flag' : `not enough data (${esc(k.why)})`}</p>`).join('');
+                const trades = c.trades && c.trades.deaths ? `<p class="db-dim">Deaths traded within 4 s: ${c.trades.traded} of ${c.trades.deaths}.</p>` : '';
+                return `${head}<h3>NOTES</h3>${list || '<p>No problem was found in what was recorded.</p>'}<h3>CHECKS</h3>${trades}${checks}`;
+            }
+            function orderHtml() {
+                const o = orderOf(vw.rec, vw.ri);
+                let out = '<h3>YOUR ORDER</h3>';
+                if (o.called) {
+                    const go = o.called.go;
+                    out += `<p>${esc(o.called.name)}${o.called.site ? ` on ${esc(o.called.site)}` : ''}, called ${o.called.at < 0 ? 'in the buy phase' : 'at ' + fmt(o.called.at)}. `
+                        + `${go ? `Go at ${fmt(go.at)} (${esc(go.by)}), ${go.arrived} of ${go.expected} in position.` : 'It never went.'}</p>`;
+                    if (o.mates.length) out += `<table class="db-mates"><tr><th>PLAYER</th><th>IN PLACE</th><th>UTILITY</th><th>DIED</th></tr>${o.mates.map((m) => `<tr><td>${esc(m.name)}<br><span class="db-dim">${esc(m.job)}</span></td>`
+                        + `<td>${m.arrived === null || m.arrived === undefined ? '<span class="db-dim">never</span>' : fmt(m.arrived)}</td>`
+                        + `<td>${m.utility.map((u) => `${esc(u.ability || u.want)}: ${esc(u.status)}${u.reason && u.status !== 'used' ? ` (${esc(u.reason)})` : ''}`).join('<br>') || '<span class="db-dim">none asked</span>'}</td>`
+                        + `<td>${m.died === null || m.died === undefined ? '<span class="db-dim">no</span>' : fmt(m.died)}</td></tr>`).join('')}</table>`;
+                    if (o.failure) out += `<p class="db-msg">${esc(o.failure)}</p>`;
+                } else out += '<p class="db-dim">No play was called this round, so there is no order to compare against.</p>';
+                out += '<h3>WHAT HAPPENED</h3>' + (o.rows.map((e) => timeBtn('db-event' + (e.side === 'them' ? ' them' : ''), e.t, e.actor, esc(e.text))).join('') || '<p class="db-dim">Nothing was recorded.</p>');
+                out += `<h3>WHAT THE OPPONENTS DREW ON</h3>${o.rivals.map((x) => `<p>${esc(x)}</p>`).join('') || '<p class="db-dim">Nothing reported: not enough data about you yet, or adaptation is off.</p>'}`;
+                if (o.reads.length) out += `<h3>YOUR SQUAD'S READ</h3>${o.reads.map((x) => `<p>${esc(x)}</p>`).join('')}`;
+                return out;
+            }
+            function retryHtml() {
+                const x = round(), list = moments(vw.rec, vw.ri);
+                const done = vw.rec.practice.filter((p) => p.ri === vw.ri);
+                let out = `<div class="db-recon"><b>RECONSTRUCTED PRACTICE</b><p>A new round set up to look like a moment of round ${x.n}. It is not the original restored, and it changes no rank, record or career.</p></div>`;
+                if (!list.length) return out + '<p class="db-dim">This round\'s positions are not kept, so it cannot be practised.</p>';
+                for (const m of list) {
+                    const d = retryDef(vw.rec, vw.ri, m.id);
+                    out += `<button class="db-retry" data-db="retry" data-v="${m.id}"${d.ok ? '' : ' disabled'}>${esc(m.label)}${d.ok ? ` · ${Math.min(5, d.you)} v ${Math.min(5, d.them)}` : ''}</button>`
+                        + (d.ok ? '' : `<p class="db-dim">${esc(d.reason)}.</p>`);
+                }
+                const first = list.map((m) => retryDef(vw.rec, vw.ri, m.id)).find((d) => d.ok);
+                if (first) out += `<h3>WHAT IS AND IS NOT THE SAME</h3>${first.differs.map((t) => `<p class="db-dim">${esc(t)}</p>`).join('')}`;
+                if (done.length) out += `<h3>PRACTICE THIS VISIT</h3>${done.map((p) => `<p>${esc(p.moment)}: ${p.won ? 'won' : 'lost'}${p.reason ? ` (${esc(p.reason)})` : ''}</p>`).join('')}`;
+                if (vw.msg) out += `<p class="db-msg">${esc(vw.msg)}</p>`;
+                return out;
+            }
+            function renderBody() {
+                for (const b of vw.el.querySelectorAll('.db-tabs button')) b.setAttribute('aria-pressed', String(b.dataset.v === vw.tab));
+                const body = vw.el.querySelector('.db-body');
+                body.innerHTML = vw.tab === 'order' ? orderHtml() : vw.tab === 'retry' ? retryHtml() : notesHtml();
+                body.scrollTop = 0;
+            }
+            function renderRoster(states) {
+                const r = vw.rec;
+                const key = vw.player + ':' + states.map((s) => (s.alive ? s.hp : 0)).join(',') + states.map((s) => s.weapon).join(',');
+                if (key === vw.rosterKey) return;
+                vw.rosterKey = key;
+                const box = vw.el.querySelector('.db-roster');
+                if (box.children.length !== r.actors.length) {
+                    box.innerHTML = r.actors.map((a, i) => `<button data-db="player" data-v="${i}" class="${a.team}"><span></span><small></small></button>`).join('');
+                }
+                r.actors.forEach((a, i) => {
+                    const b = box.children[i], s = states[i];
+                    const agent = AGENT_DEFS[a.agent] ? AGENT_DEFS[a.agent].name : '';
+                    b.classList.toggle('dead', !s.alive);
+                    b.setAttribute('aria-pressed', String(i === vw.player));
+                    b.title = `${a.name}${agent ? ', ' + agent : ''}${s.alive ? `, ${s.hp} health, ${weaponName(s.weapon)}` : ', down'}${s.carrier ? ', carrying the spike' : ''}`;
+                    b.firstChild.textContent = a.name + (s.carrier ? ' ◆' : '');
+                    b.lastChild.textContent = `${agent ? agent + ' · ' : ''}${s.alive ? `${s.hp} · ${shortGun(s.weapon)}` : 'down'}`;
+                });
+            }
+            function renderControls() {
+                const q = (s) => vw.el.querySelector(s);
+                const pad = gamepadController.active, g = (n) => gamepadController.glyph(n);
+                const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+                set(q('[data-db="play"]'), vw.playing ? 'PAUSE' : 'PLAY');
+                set(q('[data-db="speed"]'), `SPEED ${vw.speed}x`);
+                set(q('[data-db="cam"]'), `CAMERA: ${CAMS.find((c) => c[0] === vw.cam)[1]}`);
+                set(q('[data-db="heat"]'), HEATS.find((h) => h[0] === vw.heat)[1]);
+                set(q('[data-db="scope"]'), vw.scope === 'match' ? 'ALL ROUNDS' : 'THIS ROUND');
+                q('[data-db="scope"]').setAttribute('aria-pressed', String(vw.scope === 'match'));
+                set(q('.db-time'), `R${round().n} ${fmt(vw.t)} · ${fmt(globalT())} / ${fmt(total())}`);
+                set(q('[data-kbd="close"]'), pad ? g('B') : 'Esc');
+                set(q('.db-hints'), pad
+                    ? (vw.cam === 'free' ? `${g('LB')}/${g('RB')} round · sticks fly and look · ${g('LT')}/${g('RT')} down/up · ${g('X')} play · ${g('Y')}/${g('B')} leave free camera`
+                        : `${g('LB')}/${g('RB')} round · ${g('LT')}/${g('RT')} -5/+5 s · ${g('X')} play · ${g('Y')} camera · ${g('VIEW')} player`)
+                    : (vw.cam === 'free' ? 'WASD fly · R/F up/down · drag to look · Shift faster · Esc leaves free camera'
+                        : 'Space play · ←→ seek · Q/E round · C camera · P player · H heat · [ ] speed'));
+            }
+            function drawTicks() {
+                const c = vw.el.querySelector('.db-ticks'), g = c.getContext('2d'), W = c.width, H = c.height, T = total();
+                g.clearRect(0, 0, W, H);
+                vw.rec.rounds.forEach((x, i) => {
+                    const at = (t) => (vw.offs[i] + clampN(t - firstT(x), 0, lengthOf(x))) / T * W;
+                    g.fillStyle = 'rgba(245,185,66,0.9)'; g.fillRect(vw.offs[i] / T * W, 0, 2, H);
+                    g.fillStyle = 'rgba(148,163,184,0.9)'; g.font = 'bold 10px sans-serif'; g.fillText(String(x.n), vw.offs[i] / T * W + 4, 9);
+                    for (const e of x.events) {
+                        if (e.type === 'kill') { g.fillStyle = vw.rec.actors[e.v].team === 'us' ? '#ff4655' : '#38b6ff'; g.fillRect(at(e.t), 9, 2, 7); }
+                        else if (e.type === 'plant') { g.fillStyle = '#ffd166'; g.fillRect(at(e.t) - 1, 6, 4, 10); }
+                    }
+                });
+            }
+            // The walkable picture and its bounds, drawn once
+            function drawBase() {
+                const r = vw.rec, N = 100;
+                let x0 = N, x1 = 0, z0 = N, z1 = 0;
+                for (let c = 0; c < N * N; c++) {
+                    if (!openBit(r, c)) continue;
+                    const i = c % N, j = (c / N) | 0;
+                    x0 = Math.min(x0, i); x1 = Math.max(x1, i + 1); z0 = Math.min(z0, j); z1 = Math.max(z1, j + 1);
+                }
+                if (x1 <= x0) { x0 = z0 = 0; x1 = z1 = N; }
+                const span = Math.min(N, Math.max(x1 - x0, z1 - z0) + 4);
+                vw.bounds = { x: (x0 + x1) / 2 - 50, z: (z0 + z1) / 2 - 50, span };
+                const base = document.createElement('canvas');
+                base.width = base.height = vw.map.width;
+                const g = base.getContext('2d'), k = base.width / span;
+                g.fillStyle = '#0b111c'; g.fillRect(0, 0, base.width, base.height);
+                g.fillStyle = '#27344c';
+                for (let c = 0; c < N * N; c++) {
+                    if (!openBit(r, c)) continue;
+                    const [px, py] = toMap((c % N) - 50, ((c / N) | 0) - 50);
+                    g.fillRect(px, py, k + 0.6, k + 0.6);
+                }
+                g.font = `900 ${Math.round(base.width / 18)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(245,185,66,0.55)';
+                for (const s of r.sites || []) { const [px, py] = toMap(s.x, s.z); g.fillText(s.key, px, py); }
+                vw.base = base;
+            }
+            function toMap(x, z) {
+                const b = vw.bounds, k = vw.map.width / b.span;
+                return [(x - b.x + b.span / 2) * k, (z - b.z + b.span / 2) * k];
+            }
+            function drawHeat() {
+                const key = `${vw.heat}|${vw.scope}|${vw.scope === 'match' ? '' : vw.ri}|${vw.heat === 'player' ? vw.player : ''}`;
+                if (key === vw.heatKey) return;
+                vw.heatKey = key;
+                const c = vw.heatCanvas, g = c.getContext('2d');
+                g.clearRect(0, 0, c.width, c.height);
+                vw.heatCells = 0;
+                if (vw.heat === 'off') return;
+                const cells = new Map(), r = vw.rec, na = r.actors.length;
+                const add = (x, z) => { const id = (Math.floor(x / 1.5) + 512) * 1024 + Math.floor(z / 1.5) + 512; cells.set(id, (cells.get(id) || 0) + 1); };
+                const rounds = vw.scope === 'match' ? r.rounds : [round()];
+                for (const x of rounds) {
+                    if (vw.heat === 'deaths') { for (const e of killsOf(x)) add(e.vx, e.vz); continue; }
+                    if (!x.t) continue;
+                    for (let s = 0; s < x.count; s++) {
+                        if (x.t[s] < 0) continue;
+                        for (let i = 0; i < na; i++) {
+                            if (vw.heat === 'player' ? i !== vw.player : r.actors[i].team !== vw.heat) continue;
+                            if (!(x.att[(s * na + i) * AA + 5] & F_ALIVE)) continue;
+                            add(x.pos[(s * na + i) * AP] / 100, x.pos[(s * na + i) * AP + 2] / 100);
+                        }
+                    }
+                }
+                const sorted = Array.from(cells.values()).sort((a, b) => a - b);
+                const top = sorted.length ? Math.max(1, sorted[Math.floor(sorted.length * 0.95)]) : 1;
+                const k = c.width / vw.bounds.span;
+                for (const [id, n] of cells) {
+                    const x = (Math.floor(id / 1024) - 512) * 1.5, z = (id % 1024 - 512) * 1.5, v = Math.min(1, n / top);
+                    const [px, py] = toMap(x + 0.75, z + 0.75);
+                    g.fillStyle = `hsla(${Math.round(55 - 55 * v)}, 100%, 55%, ${0.2 + 0.6 * v})`;
+                    g.beginPath(); g.arc(px, py, Math.max(3, (vw.heat === 'deaths' ? 2.2 : 1.2) * k), 0, TAU); g.fill();
+                }
+                vw.heatCells = cells.size;
+            }
+            function drawMap(states) {
+                drawHeat();
+                const c = vw.map, g = c.getContext('2d'), x = round(), k = c.width / vw.bounds.span, unit = c.width / 280;
+                g.clearRect(0, 0, c.width, c.height);
+                g.drawImage(vw.base, 0, 0);
+                if (vw.heat !== 'off') g.drawImage(vw.heatCanvas, 0, 0);
+                for (const e of x.events) {
+                    if ((e.type !== 'smoke' && e.type !== 'molly') || vw.t < e.t || vw.t > e.t + e.dur) continue;
+                    const [px, py] = toMap(e.x, e.z);
+                    g.fillStyle = e.type === 'smoke' ? 'rgba(160,178,205,0.55)' : 'rgba(255,122,26,0.55)';
+                    g.beginPath(); g.arc(px, py, e.r * k, 0, TAU); g.fill();
+                }
+                // The last six seconds of the selected player's path
+                if (x.t) {
+                    const na = vw.rec.actors.length, i = vw.player;
+                    g.strokeStyle = 'rgba(255,209,102,0.85)'; g.lineWidth = 1.5 * unit; g.beginPath();
+                    let pen = false;
+                    for (let s = indexAt(x, Math.max(0, vw.t - 6)); s < x.count && x.t[s] <= vw.t; s++) {
+                        if (!(x.att[(s * na + i) * AA + 5] & F_ALIVE)) { pen = false; continue; }
+                        const [px, py] = toMap(x.pos[(s * na + i) * AP] / 100, x.pos[(s * na + i) * AP + 2] / 100);
+                        if (pen) g.lineTo(px, py); else g.moveTo(px, py);
+                        pen = true;
+                    }
+                    g.stroke();
+                }
+                g.lineWidth = 2 * unit;
+                for (const e of killsOf(x)) {
+                    if (e.t > vw.t) continue;
+                    const [px, py] = toMap(e.vx, e.vz), d = 4 * unit;
+                    g.strokeStyle = vw.rec.actors[e.v].team === 'us' ? '#38b6ff' : '#ff4655';
+                    g.beginPath(); g.moveTo(px - d, py - d); g.lineTo(px + d, py + d); g.moveTo(px + d, py - d); g.lineTo(px - d, py + d); g.stroke();
+                }
+                if (x.plant && vw.t >= x.plant.t) {
+                    const [px, py] = toMap(x.plant.x, x.plant.z);
+                    g.fillStyle = '#ffd166'; g.fillRect(px - 4 * unit, py - 5 * unit, 8 * unit, 10 * unit);
+                }
+                g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${Math.round(7 * unit)}px sans-serif`;
+                for (const s of states) {
+                    if (!s.present || !s.alive) continue;
+                    const a = vw.rec.actors[s.i], [px, py] = toMap(s.x, s.z);
+                    g.strokeStyle = a.team === 'us' ? '#38b6ff' : '#ff4655'; g.lineWidth = 2 * unit;
+                    g.beginPath(); g.moveTo(px, py); g.lineTo(px - Math.sin(s.yaw) * 12 * unit, py - Math.cos(s.yaw) * 12 * unit); g.stroke();
+                    g.fillStyle = a.team === 'us' ? '#38b6ff' : '#ff4655';
+                    g.beginPath(); g.arc(px, py, 6 * unit, 0, TAU); g.fill();
+                    if (s.i === vw.player) { g.strokeStyle = '#ffd166'; g.beginPath(); g.arc(px, py, 9 * unit, 0, TAU); g.stroke(); }
+                    g.fillStyle = '#06101c'; g.fillText(a.you ? 'Y' : a.name.charAt(0).toUpperCase(), px, py + 0.5 * unit);
+                }
+            }
+            // Panels and map for the current moment; 'now' also redraws the parts that are otherwise throttled
+            function paint(now) {
+                if (!vw) return;
+                const states = stateAt(vw.rec, round(), vw.t, vw.states);
+                const dead = justDied(round(), vw.t);
+                for (const s of states) if (dead.has(s.i)) { s.alive = false; s.hp = 0; }
+                const clock = performance.now();
+                renderControls();
+                const bar = vw.el.querySelector('.db-seek');
+                if (document.activeElement !== bar || !vw.dragging) bar.value = String(globalT());
+                if (now || clock - vw.drawnAt > 45) { vw.drawnAt = clock; drawMap(states); }
+                if (now || clock - vw.rosterAt > 200) { vw.rosterAt = clock; renderRoster(states); }
+                const c = CAMS.find((x) => x[0] === vw.cam), sel = states[vw.player];
+                const stateLine = `R${round().n} · ${fmt(vw.t)} · ${c[1]}${vw.cam === 'first' || vw.cam === 'follow' ? `: ${vw.rec.actors[vw.player].name}${sel.alive ? '' : ' (down)'}` : ''}`;
+                const line = vw.el.querySelector('.db-state');
+                if (line.textContent !== stateLine) line.textContent = stateLine;
+            }
+
+            // ---- The replayed world --------------------------------------------------------------------------------------------------
+            const hidden = [], hiddenEnemies = [];
+            const saved = { p: new THREE.Vector3(), r: new THREE.Euler(0, 0, 0, 'YXZ'), fov: 75, fog: 0, weapon: true };
+            function hide(o) { if (o && o.visible) { o.visible = false; hidden.push(o); } }
+            // Everything that stands for something happening now: taken out of this one frame's picture
+            function hideLive() {
+                for (const e of enemyObjects) if (e.renderActive) { e.renderActive = false; hiddenEnemies.push(e); }
+                if (hiddenEnemies.length) packEnemyBatches();
+                const S = V25.ai && V25.ai.v30 && V25.ai.v30.state ? V25.ai.v30.state() : null;
+                if (S) {
+                    for (const a of S.actors) hide(a.g);
+                    for (const list of [S.droppedGuns, S.aiWalls, S.aiDeployables, S.aiZones]) if (list) for (const o of list) hide(o.mesh);
+                }
+                for (const o of vw.effects) hide(o);
+                // Leftover trails, sparks and glows stand still with the simulation: not part of the replay
+                for (const k in effectBatches) hide(effectBatches[k].mesh);
+                hide(haloSystem.mesh);
+                hide(fxKit.add);
+                hide(fxKit.smoke);
+                hide(shellFX.mesh);
+                hide(tacticalDirector.spikeGroup);
+                hide(weaponGroup);
+                hide(playerBody.group);
+                hide(spikeRush.group);
+            }
+            function showLive() {
+                for (const o of hidden) o.visible = true;
+                hidden.length = 0;
+                if (hiddenEnemies.length) {
+                    for (const e of hiddenEnemies) e.renderActive = true;
+                    hiddenEnemies.length = 0;
+                    packEnemyBatches();
+                }
+            }
+            // The pooled ability objects, listed once when the debrief opens
+            function effectObjects() {
+                const out = new Set();
+                const take = (item) => {
+                    if (!item) return;
+                    if (item.isObject3D) { out.add(item); return; }
+                    for (const k of ['group', 'mesh', 'outerMesh']) if (item[k] && item[k].isObject3D) out.add(item[k]);
+                };
+                for (const k in agentSystem) {
+                    const v = agentSystem[k];
+                    if (Array.isArray(v)) v.forEach(take); else if (v && typeof v === 'object') take(v);
+                }
+                return Array.from(out);
+            }
+            function pose() {
+                const x = round(), states = vw.states, used = { us: 0, them: 0 };
+                let tracer = 0;
+                const tp = tracerGeo.attributes.position.array;
+                ring.visible = false;
+                for (let i = 0; i < states.length; i++) {
+                    const s = states[i], team = vw.rec.actors[i].team, f = figures[team][used[team]];
+                    if (!f) continue;
+                    used[team]++;
+                    const own = vw.cam === 'first' && i === vw.player && s.alive;
+                    f.visible = s.present && !own;
+                    f.position.set(s.x, s.y, s.z);
+                    f.rotation.set(s.alive ? 0 : -1.45, s.yaw, 0, 'YXZ');
+                    f.scale.set(1, s.alive && s.crouch ? 0.72 : 1, 1);
+                    if (i === vw.player && s.alive && !own) { ring.visible = true; ring.position.set(s.x, s.y + 0.06, s.z); }
+                    if (s.alive && s.fired) {
+                        const eye = s.crouch ? 1 : 1.4, cp = Math.cos(s.pitch), o = tracer * 6;
+                        const dx = -Math.sin(s.yaw) * cp, dy = Math.sin(s.pitch), dz = -Math.cos(s.yaw) * cp;
+                        tp[o] = s.x + dx * 0.8; tp[o + 1] = s.y + eye; tp[o + 2] = s.z + dz * 0.8;
+                        tp[o + 3] = s.x + dx * 14; tp[o + 4] = s.y + eye + dy * 14; tp[o + 5] = s.z + dz * 14;
+                        tracer++;
+                    }
+                }
+                for (const team of ['us', 'them']) for (let n = used[team]; n < figures[team].length; n++) figures[team][n].visible = false;
+                tracerGeo.setDrawRange(0, tracer * 2);
+                tracerGeo.attributes.position.needsUpdate = true;
+                tracers.visible = tracer > 0;
+                let sm = 0, mo = 0;
+                for (const e of x.events) {
+                    if ((e.type !== 'smoke' && e.type !== 'molly') || vw.t < e.t || vw.t > e.t + e.dur) continue;
+                    const m = e.type === 'smoke' ? smokePool[sm++] : mollyPool[mo++];
+                    if (!m) continue;
+                    m.visible = true;
+                    m.position.set(e.x, e.type === 'smoke' ? e.y : e.y + 0.08, e.z);
+                    m.scale.setScalar(e.r * (e.type === 'smoke' ? Math.min(1, 0.4 + (vw.t - e.t) * 1.6) : 1));
+                }
+                for (; sm < smokePool.length; sm++) smokePool[sm].visible = false;
+                for (; mo < mollyPool.length; mo++) mollyPool[mo].visible = false;
+                spikeProp.visible = !!(x.plant && vw.t >= x.plant.t);
+                if (spikeProp.visible) spikeProp.position.set(x.plant.x, x.plant.y + 0.35, x.plant.z);
+            }
+            function aim() {
+                const s = vw.states[vw.player];
+                const eyeHeight = s.crouch ? 1.1 : 1.6;
+                let fov = 75;
+                if (vw.cam === 'first' && s.present) {
+                    camera.position.set(s.x, s.y + (s.alive ? eyeHeight : 0.5), s.z);
+                    camera.rotation.set(s.alive ? s.pitch : 0, s.yaw, 0, 'YXZ');
+                } else if (vw.cam === 'follow' && s.present) {
+                    const bx = Math.sin(s.yaw), bz = Math.cos(s.yaw);
+                    camera.position.set(s.x + bx * 3.6, s.y + 3.1, s.z + bz * 3.6);
+                    camera.lookAt(s.x - bx * 2.5, s.y + 1.1, s.z - bz * 2.5);
+                } else if (vw.cam === 'free') {
+                    const f = vw.free;
+                    camera.position.set(f.x, f.y, f.z);
+                    camera.rotation.set(f.pitch, f.yaw, 0, 'YXZ');
+                } else {   // top down (also behind the tactical map)
+                    fov = 50;
+                    const b = vw.bounds, rect = vw.view;
+                    const tall = 2 * Math.tan(fov * Math.PI / 360);
+                    const h = Math.max(b.span * innerHeight / (Math.max(120, rect.height) * tall), b.span * innerHeight / (Math.max(120, rect.width) * tall));
+                    // the free part of the screen is not quite centred: aim so the map's middle lands there
+                    const off = ((rect.top + rect.height / 2) - innerHeight / 2) / innerHeight * h * tall;
+                    camera.position.set(b.x, h, b.z - off);
+                    camera.rotation.set(-Math.PI / 2, 0, 0, 'YXZ');
+                }
+                camera.fov = fov;
+                camera.updateProjectionMatrix();
+                camera.updateMatrixWorld();
+                const e = vw.eye;
+                e.x = camera.position.x; e.y = camera.position.y; e.z = camera.position.z; e.yaw = camera.rotation.y; e.pitch = camera.rotation.x;
+            }
+            const _v = new THREE.Vector3();
+            function labels() {
+                const box = vw.labels, rect = vw.view, W = innerWidth, H = innerHeight;
+                for (let i = 0; i < vw.states.length; i++) {
+                    const s = vw.states[i], node = box.children[i];
+                    if (!node) continue;
+                    let on = s.present && s.alive && vw.cam !== 'map' && !(vw.cam === 'first' && i === vw.player);
+                    if (on) {
+                        _v.set(s.x, s.y + 2.15, s.z).project(camera);
+                        const px = (_v.x * 0.5 + 0.5) * W - rect.left, py = (-_v.y * 0.5 + 0.5) * H - rect.top;
+                        on = _v.z < 1 && px > 0 && px < rect.width && py > 0 && py < rect.height;
+                        if (on) node.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px) translate(-50%, -100%)`;
+                    }
+                    if (node.hidden === on) node.hidden = !on;
+                }
+            }
+            function preRender() {
+                if (!vw) return;
+                saved.p.copy(camera.position); saved.r.copy(camera.rotation); saved.fov = camera.fov; saved.fog = scene.fog ? scene.fog.density : 0;
+                hideLive();
+                stage.visible = true;
+                pose();
+                aim();
+                if (scene.fog && (vw.cam === 'top' || vw.cam === 'map')) scene.fog.density = 0;
+                labels();
+                vw.posed = true;
+            }
+            function postRender() {
+                if (!vw || !vw.posed) return;
+                vw.posed = false;
+                stage.visible = false;
+                showLive();
+                camera.position.copy(saved.p); camera.rotation.copy(saved.r); camera.fov = saved.fov;
+                camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+                if (scene.fog) scene.fog.density = saved.fog;
+            }
+
+            function frame(now, delta) {
+                if (!vw) return;
+                if (live()) { close({ quiet: true }); return; }
+                if (replayDirector.clip) replayDirector.stop();
+                const dt = Math.min(0.1, Math.max(0, delta || 0));
+                if (vw.playing) {
+                    const T = globalT() + dt * vw.speed;
+                    if (T >= total()) { seek(total()); vw.playing = false; } else {
+                        let n = vw.ri;
+                        while (n < vw.rec.rounds.length - 1 && T >= vw.offs[n + 1]) n++;
+                        if (n !== vw.ri) seekRound(n); else vw.t = firstT(round()) + (T - vw.offs[n]);
+                    }
+                }
+                if (vw.cam === 'free') fly(dt);
+                const rect = vw.el.querySelector('.db-view').getBoundingClientRect();
+                vw.view = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+                paint(false);
+            }
+            function fly(dt) {
+                const f = vw.free, k = vw.heldKeys, pad = vw.padMove;
+                let fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - (pad.y || 0);
+                let side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + (pad.x || 0);
+                const up = (k.has('KeyR') ? 1 : 0) - (k.has('KeyF') ? 1 : 0) + (pad.up || 0);
+                const speed = (k.has('ShiftLeft') || k.has('ShiftRight') ? 30 : 13) * dt;
+                const cp = Math.cos(f.pitch);
+                f.x = clampN(f.x + (-Math.sin(f.yaw) * cp * fwd + Math.cos(f.yaw) * side) * speed, -70, 70);
+                f.y = clampN(f.y + (Math.sin(f.pitch) * fwd + up) * speed, 0.4, 60);
+                f.z = clampN(f.z + (-Math.cos(f.yaw) * cp * fwd - Math.sin(f.yaw) * side) * speed, -70, 70);
+                f.yaw -= (pad.rx || 0) * 2.4 * dt;
+                f.pitch = clampN(f.pitch - (pad.ry || 0) * 1.8 * dt, -1.45, 1.45);
+            }
+
+            // ---- Input ---------------------------------------------------------------------------------------------------------------
+            function act(b) {
+                const what = b.dataset.db, v = b.dataset.v;
+                if (what === 'close') close();
+                else if (what === 'tab') setTab(v);
+                else if (what === 'round') seekRound(+v);
+                else if (what === 'play') play();
+                else if (what === 'back') skip(-5);
+                else if (what === 'fwd') skip(5);
+                else if (what === 'speed') setSpeed(SPEEDS[(SPEEDS.indexOf(vw.speed) + 1) % SPEEDS.length]);
+                else if (what === 'cam') cycleCamera();
+                else if (what === 'next') nextPlayer(1);
+                else if (what === 'player') setPlayer(+v);
+                else if (what === 'heat') cycleHeat();
+                else if (what === 'scope') { vw.scope = vw.scope === 'match' ? 'round' : 'match'; vw.heatKey = ''; if (vw.heat === 'off') vw.heat = 'us'; paint(true); }
+                else if (what === 'goto') review(+b.dataset.t, +b.dataset.actor);
+                else if (what === 'retry') retry(v);
+            }
+            // A moment from a note or the timeline: three seconds before it, through the eyes of who it is about
+            function review(t, actor) {
+                if (actor >= 0) { setPlayer(actor); if (vw.cam !== 'top' && vw.cam !== 'map') setCamera('first'); }
+                vw.playing = false;
+                seekRound(vw.ri, t - 3);
+            }
+            const focusables = () => gamepadController.focusables(vw.el);
+            function moveDom(d) {
+                const list = focusables();
+                if (!list.length) return;
+                const at = list.indexOf(document.activeElement);
+                const next = list[(Math.max(-1, at) + d + list.length) % list.length] || list[0];
+                gamepadController.clearNavFocus();
+                next.focus({ preventScroll: true });
+                if (next.scrollIntoView) next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+            function viewerKey(e) {
+                if (e.ctrlKey || e.metaKey || e.altKey) return false;
+                e.stopImmediatePropagation();
+                const code = e.code;
+                vw.heldKeys.add(code);
+                const free = vw.cam === 'free';
+                if (code === 'Escape') { if (!e.repeat) { if (free) setCamera('follow'); else close(); } return true; }
+                if (code === 'Tab') { moveDom(e.shiftKey ? -1 : 1); return true; }
+                const f = document.activeElement, mine = f && vw.el.contains(f) ? f : null;
+                if (code === 'Enter' || code === 'NumpadEnter') { if (!e.repeat && mine && mine.tagName === 'BUTTON') mine.click(); return true; }
+                if (free && (code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' || code === 'KeyR' || code === 'KeyF' || code.indexOf('Shift') === 0)) return true;
+                if (code === 'Space') { if (!e.repeat) play(); return true; }
+                if (code === 'ArrowLeft' || code === 'ArrowRight') { skip((code === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 5)); return true; }
+                if (code === 'ArrowUp' || code === 'ArrowDown') { moveDom(code === 'ArrowUp' ? -1 : 1); return true; }
+                if (code === 'Comma' || code === 'Period') { vw.playing = false; skip((code === 'Comma' ? -1 : 1) * 0.125); return true; }
+                if (code === 'KeyQ' || code === 'KeyE') { if (!e.repeat) seekRound(vw.ri + (code === 'KeyQ' ? -1 : 1)); return true; }
+                if (code === 'BracketLeft' || code === 'BracketRight') { nextSpeed(code === 'BracketLeft' ? -1 : 1); return true; }
+                if (e.repeat) return true;
+                if (code === 'KeyC') cycleCamera();
+                else if (code === 'KeyP') nextPlayer(e.shiftKey ? -1 : 1);
+                else if (code === 'KeyH') cycleHeat();
+                else if (code === 'KeyM') setCamera(vw.cam === 'map' ? 'follow' : 'map');
+                else if (code === 'KeyV') setCamera(free ? 'follow' : 'free');
+                else if (/^Digit\d$/.test(code)) setPlayer((+code.slice(5) + 9) % 10);
+                return true;
+            }
+            function viewerPad({ gp, cur, pressed, left, right }) {
+                const free = vw.cam === 'free';
+                vw.padMove.x = vw.padMove.y = vw.padMove.rx = vw.padMove.ry = vw.padMove.up = 0;
+                if (pressed(GP.LB)) { seekRound(vw.ri - 1); return true; }
+                if (pressed(GP.RB)) { seekRound(vw.ri + 1); return true; }
+                if (pressed(GP.X)) { play(); return true; }
+                if (pressed(GP.Y)) { cycleCamera(); return true; }
+                if (pressed(GP.VIEW)) { nextPlayer(1); return true; }
+                if (pressed(GP.MENU)) { close(); return true; }
+                if (!free) {
+                    if (pressed(GP.LT)) { skip(-5); return true; }
+                    if (pressed(GP.RT)) { skip(5); return true; }
+                    return false;   // focus, A and B are the game's own menu navigation
+                }
+                const dead = (v) => (Math.abs(v) > 0.18 ? v : 0);
+                if (left) { vw.padMove.x = dead(left.x); vw.padMove.y = dead(left.y); }
+                if (right) { vw.padMove.rx = dead(right.x); vw.padMove.ry = dead(right.y); }
+                vw.padMove.up = (cur[GP.RT] ? 1 : 0) - (cur[GP.LT] ? 1 : 0);
+                if (pressed(GP.B)) { setCamera('follow'); return true; }
+                const dx = pressed(GP.LEFT) ? -1 : pressed(GP.RIGHT) ? 1 : 0, dy = pressed(GP.UP) ? -1 : pressed(GP.DOWN) ? 1 : 0;
+                if (dx || dy) gamepadController.moveFocus(vw.el, dx, dy);
+                if (pressed(GP.A) && gamepadController.navFocus && vw.el.contains(gamepadController.navFocus)) gamepadController.navFocus.click();
+                return true;
+            }
+            const keyUp = (e) => { if (vw) vw.heldKeys.delete(e.code); };
+            const blurKeys = () => { if (vw) vw.heldKeys.clear(); };
+
+            function wire(node) {
+                for (const type of ['mousedown', 'mouseup', 'contextmenu', 'wheel', 'touchstart', 'pointerup']) node.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+                node.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const b = e.target.closest('button[data-db]');
+                    if (b && !b.disabled && vw) act(b);
+                });
+                const bar = node.querySelector('.db-seek');
+                bar.addEventListener('input', () => { if (vw) { vw.playing = false; seek(+bar.value); } });
+                bar.addEventListener('pointerdown', () => { if (vw) vw.dragging = true; });
+                bar.addEventListener('pointerup', () => { if (vw) vw.dragging = false; });
+                // Free camera: drag in the view to look
+                const view = node.querySelector('.db-view');
+                view.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    if (!vw || vw.cam !== 'free') return;
+                    vw.look = { x: e.clientX, y: e.clientY };
+                    try { view.setPointerCapture(e.pointerId); } catch (err) { /* not a live pointer */ }
+                });
+                view.addEventListener('pointermove', (e) => {
+                    if (!vw || !vw.look) return;
+                    vw.free.yaw -= (e.clientX - vw.look.x) * 0.0045;
+                    vw.free.pitch = clampN(vw.free.pitch - (e.clientY - vw.look.y) * 0.0045, -1.45, 1.45);
+                    vw.look.x = e.clientX; vw.look.y = e.clientY;
+                });
+                const drop = () => { if (vw) vw.look = null; };
+                view.addEventListener('pointerup', drop);
+                view.addEventListener('pointercancel', drop);
+            }
+
+            // ---- Opening and closing ---------------------------------------------------------------------------------------------------
+            function open(opts) {
+                const o = opts || {};
+                const why = vw ? 'open' : blocked();
+                if (why) return { ok: false, reason: why, text: WHY[why] };
+                const r = o.which === 'fixture' ? fixture : last;
+                if (!r || !r.rounds.length) return { ok: false, reason: 'no-recording', text: WHY['no-recording'] };
+                if (replayDirector.stop) replayDirector.stop();
+                const result = matchMode.overlay && matchMode.overlay.classList.contains('visible') ? matchMode.overlay : null;
+                const opener = document.activeElement;
+                const menu = mainMenu.open ? { kind: mainMenu.kind, view: mainMenu.view } : null;
+                if (result) result.classList.remove('visible');
+                if (menu) mainMenu.hide();
+                if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* already free */ } }
+                if (game.keys) for (const k in game.keys) game.keys[k] = false;
+                game.mouseDown = false;
+                const mapBefore = game.mapPreset;
+                if (game.mapPreset !== r.mapId) tacticalDirector.cycleMapPreset(r.mapId);
+                const offs = [0];
+                for (const x of r.rounds) offs.push(offs[offs.length - 1] + lengthOf(x));
+                // Open on a lost round when there is one: that is what there is to learn from
+                let ri = o.round !== undefined ? clampN(o.round | 0, 0, r.rounds.length - 1) : r.rounds.map((x) => !!(x.result && !x.result.won && x.t)).lastIndexOf(true);
+                if (ri < 0) ri = r.rounds.length - 1;
+                const you = r.actors.findIndex((a) => a.you);
+                // Where closing leads back to. A practice retry hands on the one the debrief was first opened from
+                const home = o.home || { from: o.from || 'api', result, menu, opener };
+                vw = { rec: r, which: o.which === 'fixture' ? 'fixture' : 'last', from: o.from || 'api', home, offs, ri, t: firstT(r.rounds[ri]), playing: false, speed: 1,
+                    cam: 'follow', player: you >= 0 ? you : 0, heat: 'off', scope: 'round', tab: o.tab || 'notes', msg: null, mapBefore,
+                    states: [], drawnAt: 0, rosterAt: 0, rosterKey: '', heatKey: '', heatCells: 0, heldKeys: new Set(), padMove: {}, look: null,
+                    free: { x: 0, y: 20, z: 20, yaw: 0, pitch: -0.8 }, eye: { x: 0, y: 20, z: 20, yaw: 0, pitch: -0.8 }, effects: effectObjects(),
+                    drawDistance: adaptiveSettings.drawDistance, el: null, map: null, heatCanvas: null, base: null, bounds: null, labels: null, view: null, posed: false };
+                vw.el = build();
+                vw.map = vw.el.querySelector('.db-map');
+                vw.labels = vw.el.querySelector('.db-labels');
+                vw.labels.innerHTML = r.actors.map((a) => `<div class="db-label ${a.team}" hidden>${esc(a.name)}</div>`).join('');
+                wire(vw.el);
+                document.body.appendChild(vw.el);
+                document.body.classList.add('v30-db-on');
+                renderer.domElement.classList.add('v30-db-world');
+                document.addEventListener('keyup', keyUp);
+                window.addEventListener('blur', blurKeys);
+                // The whole map is drawn, not just what is near the player
+                adaptiveSettings.drawDistance = 1000; mapVisibilityDirty = true;
+                scene.add(stage);
+                const rect = vw.el.querySelector('.db-view').getBoundingClientRect();
+                vw.view = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+                vw.heatCanvas = document.createElement('canvas');
+                vw.heatCanvas.width = vw.heatCanvas.height = vw.map.width;
+                drawBase();
+                const bar = vw.el.querySelector('.db-seek');
+                bar.max = String(total());
+                renderRounds();
+                renderBody();
+                drawTicks();
+                paint(true);
+                shadowManager.markEvent();
+                gamepadController.clearNavFocus();
+                const first = vw.el.querySelector('[data-db="play"]');
+                first.focus({ preventScroll: true });
+                if (gamepadController.active) gamepadController.setNavFocus(first);
+                V30.emit('debrief.open', { matchId: r.matchId, round: r.rounds[ri].n, from: vw.from });
+                return { ok: true };
+            }
+            // quiet: something else is taking the screen, so nothing is put back in front of it
+            function close(o) {
+                if (!vw) return false;
+                postRender();
+                const v = vw;
+                vw = null;
+                document.removeEventListener('keyup', keyUp);
+                window.removeEventListener('blur', blurKeys);
+                v.el.remove();
+                document.body.classList.remove('v30-db-on');
+                renderer.domElement.classList.remove('v30-db-world');
+                scene.remove(stage);
+                v.heatCanvas.width = v.base.width = 0;
+                adaptiveSettings.drawDistance = v.drawDistance; mapVisibilityDirty = true;
+                if (game.mapPreset !== v.mapBefore) tacticalDirector.cycleMapPreset(v.mapBefore);
+                shadowManager.markEvent();
+                timingResetPending = true;
+                gamepadController.clearNavFocus();
+                if (!(o && o.quiet)) goHome(v.home);
+                V30.emit('debrief.close', {});
+                return true;
+            }
+
+            function goHome(h) {
+                if (h.result) h.result.classList.add('visible');
+                if (h.menu) {
+                    mainMenu.show(h.menu.kind);
+                    if (h.menu.view !== 'main' && !V30.openView(h.menu.view)) mainMenu.setView(h.menu.view);
+                    const hq = V30.viewContainer('hq');
+                    if (h.from === 'hq' && hq) decorate(hq);   // the page was just redrawn: put the button back before it takes focus
+                }
+                const refocus = () => {
+                    const back = h.from === 'result' && h.result ? h.result.querySelector('#v30-db-open')
+                        : h.from === 'hq' && mainMenu.el ? mainMenu.el.querySelector('[data-v30-db]') : h.opener;
+                    if (!vw && back && back.isConnected && back.focus) {
+                        back.focus({ preventScroll: true });
+                        if (gamepadController.active) gamepadController.setNavFocus(back);
+                    }
+                };
+                // Headquarters focuses its own first button after the current task: ours comes after that
+                if (h.from === 'hq') queueMicrotask(refocus); else refocus();
+            }
+
+            // ---- Practice and the way back ---------------------------------------------------------------------------------------------
+            let pending = null;
+            function retry(moment) {
+                if (!vw) return { ok: false, reason: 'not-open' };
+                const d = retryDef(vw.rec, vw.ri, moment);
+                const fail = (reason) => { vw.msg = reason; renderBody(); return { ok: false, reason }; };
+                if (!d.ok) return fail(d.reason);
+                if (live()) return fail(WHY.live);
+                const which = vw.which, ri = vw.ri, mode = currentModeId() || 'wave', home = vw.home;
+                pending = null;
+                close({ quiet: true });
+                const res = V30.scenario.start(d.def);
+                if (!res.ok) {
+                    open({ which, round: ri, tab: 'retry', home });
+                    if (vw) fail(`Practice could not start: ${res.reason}`);
+                    return res;
+                }
+                // (start has already ended any practice before it, so this cannot be answered by an earlier one)
+                // The result screen is gone with its match: from there, closing afterwards leads to the pause menu
+                pending = { id: d.def.id, which, ri, moment: d.moment.label, expect: /^(match|ranked|spikerush|custom)$/.test(mode) ? 'wave' : mode,
+                    home: { from: home.from, result: null, menu: home.menu || { kind: 'pause', view: 'main' }, opener: null } };
+                V30.emit('debrief.retry', { def: d.def });
+                return { ok: true, def: d.def };
+            }
+            V30.on('scenario.end', ({ def, won, reason }) => {
+                if (!pending || !def || def.id !== pending.id) return;
+                const r = pending.which === 'fixture' ? fixture : last;
+                if (!r) return;
+                r.practice.push({ ri: pending.ri, moment: pending.moment, won: !!won, reason: String(reason || '') });
+                if (r.practice.length > 20) r.practice.shift();
+            });
+            V30.on('scenario.exit', ({ def }) => {
+                if (!pending || !def || def.id !== pending.id) return;
+                const p = pending;
+                pending = null;
+                setTimeout(() => {
+                    // Only when practice was left for where it was started from, not for another mode
+                    if (live() || matchMode.active || dmMode.active || (currentModeId() || 'wave') !== p.expect) return;
+                    open({ which: p.which, round: p.ri, tab: 'retry', from: 'retry', home: p.home });
+                }, 0);
+            });
+
+            // ---- Ways in ------------------------------------------------------------------------------------------------------------------
+            const plainResult = () => {
+                const o = matchMode.overlay;
+                return o && o.classList.contains('visible') && o.querySelector('#v30-db-open') && !o.querySelector('#v30-career-continue') ? o : null;
+            };
+            // Nothing over it (a player profile, the hub or the scoreboard window has the keys then)
+            const onResult = () => !mainMenu.open && !game.settingsOpen && !game.agentPickerOpen && !game.buyMenuOpen
+                && !tacticalEnhancements.careerModalOpen && !document.querySelector('.v26-modal.open') && plainResult();
+            // The career headquarters: a button on the last result, when that fixture's recording is kept
+            function decorate(container) {
+                const card = container.querySelector('.hq-last');
+                if (!card || card.querySelector('.db-hq')) return;
+                const res = V30.career && V30.career.lastResult && V30.career.lastResult();
+                if (!res) return;
+                const career = V30.career.active();
+                const mine = () => !!(fixture && fixture.fixtureId === res.fixtureId && career && fixture.careerId === career.id);
+                const box = document.createElement('div');
+                box.className = 'hq-actions db-hq';
+                const fill = () => {
+                    box.innerHTML = mine() ? '<button class="hq-btn" data-v30-db="fixture" data-k="db-fixture">MATCH DEBRIEF</button>'
+                        : '<p class="hq-dim">No replay of this fixture is kept (simulated, or played before the page was reloaded with saving off).</p>';
+                };
+                fill();
+                const title = card.querySelector('.hq-rtitle');
+                card.insertBefore(box, title ? title.nextSibling : null);
+                if (!mine()) loadStored().then(() => { if (box.isConnected) fill(); });
+            }
+
+            V30.on('matchStart', ({ mode }) => { close({ quiet: true }); pending = null; begin(mode); });
+            V30.on('roundStart', ({ mode, now }) => startRound(mode, now));
+            V30.on('roundLive', ({ mode, now }) => {
+                if (!cur) return;
+                const at = now || performance.now();
+                cur.liveAt = at;
+                cur.liveSeconds = Math.round(Math.max(0, (mode.phaseEndsAt - at) / 1000));
+                cur.lastAt = 0;
+            });
+            V30.on('roundEnd', roundEnd);
+            V30.on('simStep', step);
+            V30.on('kill', onKill);
+            V27.animation.events.on('abilityActivated', onCast);
+            V27.animation.events.on('shotFired', onShot);
+            V30.on('aimind.explain', (e) => {
+                if (!rec || !e) return;
+                const list = rec.explain[e.round] || (rec.explain[e.round] = []);
+                if (list.length < 8) list.push({ team: e.team, text: String(e.text || '').slice(0, 300) });
+            });
+            V30.on('shiftTimes', (ms) => { if (cur) { if (cur.liveAt) cur.liveAt += ms; if (cur.endAt) cur.endAt += ms; if (cur.lastAt) cur.lastAt += ms; } });
+            V30.on('matchFinish', ({ mode, won, draw, surrendered, overlay, cm }) => {
+                if (!rec) return;
+                if (cm && cm.careerFixtureId) rec.fixtureId = cm.careerFixtureId;
+                const done = finalize({ us: mode.us, them: mode.them, won: !!won, draw: !!draw, surrendered: !!surrendered });
+                const actions = done && overlay && overlay.querySelector('.match-result-actions');
+                if (!actions) return;
+                const b = document.createElement('button');
+                b.id = 'v30-db-open';
+                b.textContent = 'MATCH DEBRIEF';
+                b.addEventListener('click', () => open({ which: 'last', from: 'result' }));
+                actions.appendChild(b);
+            });
+            // A match left early is kept too, marked as such (its records are V26's and the career's business)
+            V30.on('matchStop', ({ mode }) => {
+                if (rec && mode.phase !== 'over') finalize({ us: mode.us, them: mode.them, won: false, abandoned: true });
+            });
+            V30.on('wipeStorage', wipe);
+            V30.on('frame', ({ now, delta }) => {
+                if (!parked) { parked = true; if (!vw) scene.remove(stage); }
+                frame(now, delta);
+            });
+            V30.on('preRender', preRender);
+            V30.on('postRender', postRender);
+            V30.on('holdSim', () => !!vw);
+            V30.on('menu.pauseOnUnlock', () => !!vw);
+            // (on the result screens the pad is CONTROLLER's and HQ's, as before: only the open debrief is claimed)
+            V30.on('overlayRoot', () => (vw ? vw.el : undefined));
+            V30.on('overlay.close', () => {
+                if (!vw) return false;
+                if (vw.cam === 'free') setCamera('follow'); else close();
+                return true;
+            });
+            V30.on('pad.navigate', (ctx) => (vw ? viewerPad(ctx) : false));
+            V30.on('key', (e) => {
+                if (vw) return viewerKey(e);
+                const o = onResult();
+                if (!o || e.ctrlKey || e.altKey || e.metaKey) return false;
+                const buttons = Array.from(o.querySelectorAll('.match-result-actions button'));
+                const at = buttons.indexOf(document.activeElement);
+                if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+                    const d = e.code === 'ArrowLeft' ? buttons.length - 1 : 1;
+                    buttons[at < 0 ? (d === 1 ? 0 : buttons.length - 1) : (at + d) % buttons.length].focus();
+                    return true;
+                }
+                if ((e.code === 'Enter' || e.code === 'NumpadEnter') && at >= 0) { if (!e.repeat) buttons[at].click(); return true; }
+                if (e.code === 'Space' && at >= 0) return true;   // a held jump key never presses a button
+                return false;
+            });
+            V30.on('menu.init', () => {
+                const c = V30.viewContainer('hq');
+                if (c) new MutationObserver(() => decorate(c)).observe(c, { childList: true });
+            });
+            V30.on('menu.click', (b) => {
+                if (b.dataset.v30Db !== 'fixture') return false;
+                const r = open({ which: 'fixture', from: 'hq' });
+                if (!r.ok && r.text) {   // say why nothing opened (a match is still live, say)
+                    let p = b.parentNode.querySelector('.hq-dim');
+                    if (!p) { p = document.createElement('p'); p.className = 'hq-dim'; b.parentNode.appendChild(p); }
+                    p.textContent = r.text;
+                }
+                return true;
+            });
+
+            // ---- The service -------------------------------------------------------------------------------------------------------------
+            const pick = (which) => (which === 'fixture' ? fixture : last);
+            const summary = (r) => (r ? { matchId: r.matchId, mapId: r.mapId, ranked: r.ranked, variant: r.variant, fixtureId: r.fixtureId, result: r.result && Object.assign({}, r.result),
+                actors: r.actors.map((a) => Object.assign({}, a)), rounds: r.rounds.map((x) => ({ n: x.n, side: x.side, won: x.result ? x.result.won : null, reason: x.result ? x.result.reason : null,
+                    seconds: lengthOf(x), samples: x.count, events: x.events.length, called: !!x.playbook })) } : null);
+            Object.assign(DB, {
+                open, close: () => close(), isOpen: () => !!vw,
+                record: (which) => summary(pick(which)),
+                memory: (which) => measure(pick(which)),
+                coaching: (ri, which) => (pick(which) ? coaching(pick(which), ri) : null),
+                order: (ri, which) => (pick(which) ? orderOf(pick(which), ri) : null),
+                moments: (ri, which) => (pick(which) ? moments(pick(which), ri) : []),
+                retryDef: (ri, moment, which) => (pick(which) ? retryDef(pick(which), ri, moment) : { ok: false, reason: WHY['no-recording'] }),
+                retry: (moment) => retry(moment),
+                seek: (T) => seek(T), seekRound: (ri, t) => seekRound(ri, t), play: (on) => play(on), setSpeed: (s) => setSpeed(s),
+                setCamera: (m) => setCamera(m), setPlayer: (i) => setPlayer(i), setHeat: (h) => setHeat(h),
+                state: () => (vw ? { which: vw.which, from: vw.from, round: vw.ri, roundNo: round().n, t: vw.t, T: globalT(), total: total(), playing: vw.playing, speed: vw.speed,
+                    camera: vw.cam, player: vw.player, heat: vw.heat, scope: vw.scope, heatCells: vw.heatCells, tab: vw.tab,
+                    actors: vw.states.map((s) => ({ present: s.present, alive: s.alive, x: s.x, y: s.y, z: s.z, yaw: s.yaw, hp: s.hp })),
+                    eye: Object.assign({}, vw.eye) } : null),
+                recording: () => !!rec
+            });
+        })();
         // ===== END V3.0 BLOCK DEBRIEF =====
 
 
