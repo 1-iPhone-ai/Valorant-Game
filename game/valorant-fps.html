@@ -4265,6 +4265,9 @@
         .v30-hq .db-hq { margin: 6px 0 8px; }
         .match-result-actions #v30-db-open { pointer-events: auto; background: #0e7490; }
         .match-result-actions #v30-db-open:focus, .match-result-actions #v30-db-open.gp-focus { outline: 2px solid #38f6ff; outline-offset: 3px; }
+        /* a long result (ten players, ranked panels) is taller than a 720p screen: it scrolls and its buttons stay in view */
+        .match-result-card:has(#v30-db-open) { box-sizing: border-box; pointer-events: auto; max-height: calc(100% - 16px); overflow-y: auto; }
+        .match-result-card:has(#v30-db-open) .match-result-actions { position: sticky; bottom: -24px; margin: 0 -30px -24px; padding: 10px 0 14px; background: rgba(15, 23, 42, 0.98); border-top: 1px solid rgba(148, 163, 184, 0.2); }
         /* ===== END V3.0 CSS DEBRIEF ===== */
 
 

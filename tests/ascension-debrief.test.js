@@ -804,3 +804,29 @@ test('review: a damaged stored recording is not offered at headquarters', { time
     assert.equal(await evaluate(() => !!document.querySelector('.hq-last [data-v30-db]')), false, 'no button for a recording that cannot be read');
     assert.deepEqual(errors, []);
 });
+
+test('review: on a ranked result at 1280x720 the MATCH DEBRIEF button is on the screen', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate, errors } = g;
+    await evaluate(() => { mainMenu.show('pause'); mainMenu.setView('ranked'); });
+    await frames(2);
+    await evaluate(() => document.querySelector('[data-act="playranked"]').click());
+    await page.waitForFunction(() => matchMode.active && matchMode.ranked && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 1, winByTwo: false }); });
+    await loseRound(g, 4);
+    await finishMatch(g);
+    await frames(3);
+    const at = await evaluate(() => {
+        const b = document.getElementById('v30-db-open').getBoundingClientRect();
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return { top: Math.round(b.top), bottom: Math.round(b.bottom), height: innerHeight, hit: hit && hit.id };
+    });
+    assert.ok(at.top >= 0 && at.bottom <= at.height, 'the button is inside the screen: ' + JSON.stringify(at));
+    assert.equal(at.hit, 'v30-db-open', 'and nothing covers it');
+    await page.click('#v30-db-open');
+    await frames(3);
+    assert.equal((await state(g)).from, 'result');
+    await page.keyboard.press('Escape');
+    await frames(3);
+    assert.deepEqual(errors, []);
+});
