@@ -59943,6 +59943,11 @@
             actorEvents.push({ actor: actor, generation: actor.generation, at: at, action: action });
             if (at < nextActorEventAt) nextActorEventAt = at;
         }
+        // Respawns wait with the other timers while the game is held (pause menu, replay, photo mode)
+        function shiftActorEvents(ms) {
+            for (let i = 0; i < actorEvents.length; i++) actorEvents[i].at += ms;
+            nextActorEventAt += ms;
+        }
         
         const _dueEvents = [];
         function runActorEvents(now) {
@@ -75831,6 +75836,7 @@
                 if (tacticalDirector.spikeState === 'planted' && tacticalDirector.spikeDetonateAt) tacticalDirector.spikeDetonateAt += realMs;
                 if (dmMode.active && !dmMode.over) dmMode.endsAt += realMs;
                 if (typeof V25 !== 'undefined' && V25.ai) V25.ai.shiftTimes(realMs);   // V2.5
+                shiftActorEvents(realMs);
                 V30.emit && V30.emit('shiftTimes', realMs);
             },
 

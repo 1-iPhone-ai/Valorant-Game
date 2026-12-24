@@ -842,3 +842,28 @@ test('review: on a ranked result at 1280x720 the MATCH DEBRIEF button is on the 
     await frames(3);
     assert.deepEqual(errors, []);
 });
+
+test('review: a respawn waits with the other timers while the game is held', { timeout: 600000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate, errors } = g;
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    await page.waitForFunction(() => enemyObjects.some((e) => e.isActive && !e.hit), null, { timeout: 60000 });
+    // A bot is killed (its respawn is 10 s off) and the pause menu goes up for longer than that
+    const down = await evaluate(() => {
+        const i = enemyObjects.findIndex((e) => e.isActive && !e.hit);
+        damageEnemyActor(enemyObjects[i], 9999, performance.now(), Date.now(), 'Test', 'torso');
+        mainMenu.show('pause');
+        return i;
+    });
+    await frames(3);
+    const at = await evaluate((i) => [enemyObjects[i].hit, enemyObjects[i].mesh.position.x, enemyObjects[i].mesh.position.z], down);
+    assert.equal(at[0], true);
+    await page.waitForTimeout(11000);
+    await frames(3);
+    assert.deepEqual(await evaluate((i) => [enemyObjects[i].hit, enemyObjects[i].mesh.position.x, enemyObjects[i].mesh.position.z], down), at, 'still down, where it fell');
+    await evaluate(() => mainMenu.resume());
+    await frames(3);
+    assert.equal(await evaluate((i) => enemyObjects[i].hit, down), true, 'and most of the wait is still to come');
+    await page.waitForFunction((i) => !enemyObjects[i].hit, down, { timeout: 120000 });
+    assert.deepEqual(errors, []);
+});
