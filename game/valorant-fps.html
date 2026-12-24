@@ -23561,6 +23561,12 @@
                 return null;
             },
 
+            // The pinned part of a scrolling box an element belongs to (itself or a parent), or null
+            pinnedBar: function(el, box) {
+                for (let p = el; p && p !== box; p = p.parentElement) if (getComputedStyle(p).position === 'sticky') return p;
+                return null;
+            },
+
             // Move to the nearest focusable in the pressed direction. A scrolled list is walked to its end before
             // the focus leaves it, and from outside only the rows that show can be reached
             moveFocus: function(root, dx, dy) {
@@ -23597,6 +23603,10 @@
                     const along = vx * dx + vy * dy;
                     if (along <= 4) continue;
                     if (dx && (b.bottom <= a.top + 1 || b.top >= a.bottom - 1)) extra += 10000;   // left / right keeps to its row
+                    // A button pinned over a scrolling list (position: sticky) is not its next row: up and down
+                    // reach it when no row is left
+                    const bar = dy && box ? this.pinnedBar(el, box) : null;
+                    if (bar && !bar.contains(this.navFocus)) extra += 5000;
                     const across = Math.abs(vx * dy - vy * dx);
                     const score = along + across * 2.5 + extra;
                     if (level < bestLevel || score < bestScore) { bestScore = score; best = el; bestLevel = level; }
@@ -90648,15 +90658,13 @@
                 ensureHumanMapsAndAgents();
                 let loaded = null, loadedFrom = 'indexeddb';
                 try { loaded = await idbGet('main'); } catch (e) {}
-                if (!loaded) {
-                    try {
-                        const raw = localStorage.getItem(META_KEY);
-                        if (raw) {
-                            const p = JSON.parse(raw);
-                            if (p && Array.isArray(p.players)) { loaded = p; loadedFrom = 'localStorage'; }
-                        }
-                    } catch (e) {}
-                }
+                // Here localStorage normally holds only a short summary. A whole record is one IndexedDB refused to take
+                // (saveEcosystem): it is used when IndexedDB has nothing, and when it is the newer of the two
+                try {
+                    const raw = localStorage.getItem(META_KEY);
+                    const p = raw ? JSON.parse(raw) : null;
+                    if (p && Array.isArray(p.players) && (!loaded || (p.savedAt > loaded.savedAt && validateSavePayload(p).ok))) { loaded = p; loadedFrom = 'localStorage'; }
+                } catch (e) {}
                 // If main record is missing or fails strict validation, automatically recover from validated backup (§6)
                 let check = loaded ? validateSavePayload(loaded) : { ok: false };
                 if (!check.ok) {
@@ -91416,9 +91424,9 @@
                             if (el) el.textContent = r.ok ? `Backup created in ${r.backend}` : r.reason;
                         } else if (a === 'backup-restore') {
                             const r = await c.restoreLocalBackup();
+                            if (r.ok) renderHub();   // first: drawing the tab again would wipe the message
                             const el = document.getElementById('v26-save-msg');
                             if (el) el.textContent = r.ok ? `Restored backup (${r.players} players)` : r.reason;
-                            if (r.ok) renderHub();
                         } else if (a === 'export-json') {
                             const box = document.getElementById('v26-json-box');
                             if (box) { box.value = c.exportSaveJson(); box.select(); }
@@ -91427,9 +91435,9 @@
                         } else if (a === 'import-json') {
                             const box = document.getElementById('v26-json-box');
                             const r = await c.importSaveJson(box ? box.value : '');
+                            if (r.ok) renderHub();   // first: drawing the tab again would wipe the message
                             const el = document.getElementById('v26-save-msg');
                             if (el) el.textContent = r.ok ? `Imported ${r.players} players (${r.season})${r.migratedFrom ? ' • migrated from v' + r.migratedFrom : ''}` : `Import rejected: ${r.reason}${(r.errors && r.errors.length > 1) ? ' (+' + (r.errors.length - 1) + ' more)' : ''}`;
-                            if (r.ok) renderHub();
                         } else if (a === 'reset-eco') {
                             if (window.confirm('Reset the simulated AI ecosystem and start fresh? (A local backup will be created first.)')) {
                                 await c.createLocalBackup();

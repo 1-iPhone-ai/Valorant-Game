@@ -36,7 +36,9 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **Ascension, match debrief (development, not shipped):** after a Match, Ranked or career match, MATCH DEBRIEF on the result screen (and on the last fixture at career headquarters) replays it from recorded positions: seek, round markers, speed, any player's view, follow, free and top-down cameras, a tactical map with heatmaps, the order timeline, coaching notes with their time and evidence, and a practice retry of a round, labelled as reconstructed. Replay only after the match; practice writes no records.
 - **Competitive (V2.6):** a Radiant rating above 99 can be saved; a failed restore or import also rolls back your record and season; the IndexedDB copy is the one the checksum was made from; a tournament played as the second team is recorded the right way round; a match you quit is not replayed by the next one, and abandoning scores the right match.
 - **Ranked:** your Bot Skill setting is no longer replaced after a match.
+- **Competitive saves:** a save the browser database refuses, kept in local storage instead, is now the one loaded next time; before, the older database copy replaced it. The Competitive Hub now says when a backup was restored or a save imported.
 - **Controller:** View closing the career screen no longer reopens it, and Y locking in an agent no longer changes weapon.
+- **Controller, scrolling menus:** going down the MODES list no longer jumps to the BACK button between cards; a pinned button is reached once no row is left.
 - **Settings:** equipped level-reward weapon skins survive a reload; choosing Enhanced Animations Off survives a reload, and the setting shows what is on (still on by default since V2.7).
 - **Audio:** no audio context is made before the first click or key press.
 - **Benchmark:** a lost WebGL context is reported as that; a GPU step no longer ends without a time after one long stall.
