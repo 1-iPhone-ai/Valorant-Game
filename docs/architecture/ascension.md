@@ -205,7 +205,6 @@ BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squa
 Training history is `valorant_v30_training` in `localStorage` (at most 300 runs, 60 a drill, and 120 called rounds; held in memory only while saving is off, removed by wipe). `V30.training.start(id, { seed, leave })` refuses with `match-in-progress` unless `leave` is set, so ask the player first. The aim trainer emits `aim.picker`, `aim.begin`, `aim.finish`, `aim.stop` and reads its picker seed through the `aim.seed` filter (0 or unanswered: a new layout every run, the default until a seed is chosen on the picker; recorded as seed 0). MODES emits `modes.hold` just before it keeps the player's guns and loadout, so a module that lent the player a gun takes it back first. In a playbook round log, a utility entry a teammate took over has `covered: true` beside the teammate's own `code: 'cover'` entry: count one of them.
 | `V30.cosmetics.list/owns/lockText/equip/equipped/card/evaluate/training` | COSMETICS | achievements, rewards, the player card on any screen |
 
-Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`, `cosmetics.unlock` `{ id, name, rewards }`.
 
 ## Achievements and cosmetics (COSMETICS)
 
@@ -220,3 +219,13 @@ Events the services emit: `career.loaded`, `career.changed`, `career.result` (af
   `V30.cosmetics.training`), once per run; the aim trainer (when something was hit) and the range challenge are counted
   already, so an event of kind `aim` or `range` is ignored. Nothing is counted during a custom run.
 
+| `V30.access.option(name, value?)/volume(cat, value?)/voiceVolume/onboarding/search/hud/crosshair/resumeInfo/resumeNote` | ACCESS | comfort options, sound levels, the tour, HUD and crosshair profiles, the resume wording |
+
+Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.
+
+## Accessibility hooks (ACCESS)
+
+- Settings: `v30Onboarding`, `v30AbilityHints`, `v30Cues`, `v30Palette` (`default`/`safe`), `v30SoundCaptions`, `v30Vol`, `v30Hud`, `v30HudSlots`, `v30XhSlots`, `reducedMotion` (also mirrored into `V27.animation.cfg`). A module that animates should check `userSettings.reducedMotion` or live under `body.v30a-still`.
+- A new movable HUD part needs a row in the block's `HUD` table and a `body.v30a-m-<id>` / `body.v30a-o-<id>` CSS rule.
+- A new synthesised `soundFX` method is levelled as "abilities" unless listed in the block's `CATEGORY` table.
+- The game's own code calls `V30.access.radarBlip`, `radarMarks`, `voiceVolume` and (HQ) `resumeNote`, each only if the block is present.

@@ -9,6 +9,18 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **Collection** (Profile, Collection): 30 achievements in teamwork, mastery, career, competitive and training, each with its progress and what it unlocks. Rewards are player cards, banners, emblems, titles, sprays and two workshop finishes (Anodised, Pearl). Cosmetic only.
 - **Worn where you are seen:** the card (banner, emblem and title) is in the main menu, on Match, Spike Rush and Deathmatch results and in the career headquarters. Competitive Hub titles, season badges, tournament and career trophies and your team history are in the same place.
 - **Older profiles** keep every level unlock and choice; what their records already show is recognised once. Achievements are granted once, and a result handed in again counts once. Custom games count for nothing.
+## Unreleased: Ascension accessibility and onboarding (development, not shipped)
+
+- **First visit:** a six-screen tour is offered beside the start menu; it can be skipped at once and replayed from Settings. Its comfort screen has the same switches as the new Accessibility page.
+- **Settings:** a search box in the header (`/` or Ctrl+F, or FIND with a controller, which adds topic buttons and on-screen keys) goes to the option and focuses it; a ninth page, Accessibility.
+- **HUD layout:** move, resize (60 to 150%) or hide eleven parts of the match HUD with the keyboard, mouse or controller; Default, Large and Focus presets, three profiles, and checksummed `V30HUD1` codes that are checked before use.
+- **Crosshair:** three profiles and `V30XH1` codes in Crosshair Studio.
+- **Cues without colour (off by default):** triangles for enemies and a lettered square for the spike on the radar, team shapes in the kill feed and squad strip, hit direction, spike and low health in words; a blue and orange team colour scheme.
+- **Reduced motion:** also stops camera shake, slide tilt, the start screen's circling camera and menu and HUD animation.
+- **Sound:** levels for gunfire, footsteps, abilities, spike, hit feedback and spoken radio; optional captions for footsteps, gunfire, enemy abilities and the spike, with a direction. Ping, door and rope sounds now follow Master volume.
+- **Ability explanations:** optional text for your four abilities in buy time and after changing agent.
+- **Career:** the pause menu, start screen and career home say which round and score a save resumes at; a hidden tab pauses a career match.
+- Reset to Defaults keeps saved HUD and crosshair profiles.
 
 ## Unreleased: fixes to the existing game (2026-12-23)
 
