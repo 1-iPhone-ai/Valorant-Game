@@ -414,6 +414,9 @@ test('Editor with the mouse: template, rules, spawn picking, save, share, load, 
     await click('[data-a="code"]');
     await page.fill('#main-menu [data-f="in"]', code);
     await click('[data-a="import"]');
+    // A scenario's GET READY is 3 s of wall time, which a few frames on a slow machine can outlast: every start is held
+    // there, so the bots are still on their spawns when they are read
+    await evaluate(() => V30.on('roundStart', ({ mode }) => { mode.phaseEndsAt = performance.now() + 600000; }));
     await click('[data-a="play"]');
     await frames(5);
     const playing = await evaluate(() => ({ menu: mainMenu.open, map: game.mapPreset, label: V30.scenario.active().label, e: (() => { const e = V25.ai.v30.state().red[0].ref.mesh.position; return { x: e.x, z: e.z }; })() }));
@@ -423,7 +426,9 @@ test('Editor with the mouse: template, rules, spawn picking, save, share, load, 
     assert.ok(Math.hypot(playing.e.x - saved.enemies[0].spawn.x, playing.e.z - saved.enemies[0].spawn.z) < 1.5, 'the first enemy starts where it was placed');
     await page.screenshot({ path: process.env.MODES_SHOTS ? process.env.MODES_SHOTS + '/playing.png' : undefined });
 
-    // Pause: restart and exit from the custom games screen
+    // Pause: restart (from a live round, back to its start) and exit from the custom games screen
+    await live(g);
+    assert.equal(await evaluate(() => V30.scenario.active().phase), 'live');
     await page.keyboard.press('Escape');
     await frames(2);
     await click('[data-act="modes"]');
@@ -683,6 +688,9 @@ test('Modes: elimination, 1v1 and team retakes are played to a result', { timeou
     assert.deepEqual(duel.sides.sort(), ['attack', 'defend']);
 
     const retakes = await playOut('retakes', [4, 3], async () => {
+        // The spike counts down in wall time, a defuse advances by at most 0.1 s a frame: at a few frames a second the
+        // spike goes off first. This test is of the modes' rules, so the spike waits for the defuser
+        await evaluate(() => { tacticalDirector.spikeDetonateAt = performance.now() + 600000; });
         await killAll();
         await frames(2);
         await evaluate(() => {
