@@ -41,6 +41,9 @@ const ready = async (g) => {
 };
 const open = async (options) => {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', menu: true, viewport: VIEW }, options));
+    // A mouse click waits on about ten rendered frames, one for each of its round trips: at 1280x720 in software that
+    // can pass Playwright's 30 s default on a slow runner, so clicks and fills get the harness's loading budget
+    g.page.setDefaultTimeout(180000);
     await ready(g);
     return g;
 };
