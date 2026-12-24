@@ -103696,13 +103696,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 });
             }
             function persist(r) { if (mayStore()) withStore('readwrite', (s) => { s.put(r, 'fixture'); }); }
-            const usable = (r) => !!(r && r.v === 1 && Array.isArray(r.actors) && r.actors.length && Array.isArray(r.rounds) && r.rounds.length && r.grid instanceof Uint8Array
-                && r.rounds.every((x) => !x.t || (x.pos.length === x.count * r.actors.length * AP && x.att.length === x.count * r.actors.length * AA)));
+            // What comes back from storage is checked before anything reads it: every field the screens walk through
+            const usableRound = (x, na) => !!(x && Array.isArray(x.events) && x.events.every((e) => e && typeof e.type === 'string' && Number.isFinite(e.t))
+                && (!x.t || (x.t instanceof Float32Array && Number.isInteger(x.count) && x.count > 1 && x.t.length === x.count && x.pos instanceof Int16Array && x.att instanceof Uint8Array
+                    && x.pos.length === x.count * na * AP && x.att.length === x.count * na * AA)));
+            const usable = (r) => !!(r && r.v === 1 && MAP_PRESETS[r.mapId] && r.explain && typeof r.explain === 'object' && r.result && typeof r.result === 'object'
+                && Array.isArray(r.actors) && r.actors.length && r.actors.length <= MAX_ACT && r.actors.every((a) => a && (a.team === 'us' || a.team === 'them') && typeof a.name === 'string')
+                && Array.isArray(r.rounds) && r.rounds.length && r.rounds.length <= ROUND_CAP && r.rounds.every((x) => usableRound(x, r.actors.length))
+                && r.grid instanceof Uint8Array && (r.sites === null || Array.isArray(r.sites)));
             let stored = null;
             function loadStored() {
                 if (stored || fixture || !mayStore()) return stored || Promise.resolve(!!fixture);
                 stored = withStore('readonly', (s) => s.get('fixture')).then((r) => {
-                    if (!fixture && usable(r)) { r.practice = r.practice || []; fixture = r; }
+                    if (!fixture && usable(r)) { r.practice = Array.isArray(r.practice) ? r.practice : []; fixture = r; }
                     return !!fixture;
                 });
                 return stored;

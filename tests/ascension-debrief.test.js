@@ -772,3 +772,35 @@ test('review: a restarted practice still comes back, a knife in hand does not co
     assert.equal(await evaluate(() => V30.debrief.record().matchId), kept);
     assert.deepEqual(errors, []);
 });
+
+test('review: a damaged stored recording is not offered at headquarters', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { page, evaluate, errors } = g;
+    const fx = await evaluate(() => {
+        // (a manager's fixtures can be simulated, which gives a last result without playing one)
+        V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'coach', seed: 2024 });
+        const offer = V30.career.offers()[0];
+        if (offer) V30.career.accept(offer.id);
+        const sim = V30.career.simulateFixture();
+        if (!sim.ok) throw new Error('simulate: ' + sim.reason);
+        return { fixtureId: V30.career.lastResult().fixtureId, careerId: V30.career.active().id };
+    });
+    // A record of the right version for the right fixture whose round has lost its events
+    await evaluate((fx) => new Promise((resolve, reject) => {
+        const req = indexedDB.open('valorant_v30_debrief', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('rec');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+            const db = req.result, tx = db.transaction('rec', 'readwrite');
+            tx.objectStore('rec').put({ v: 1, matchId: 'x', mapId: 'ascent', variant: 'match', ranked: false, fixtureId: fx.fixtureId, careerId: fx.careerId,
+                actors: [{ key: 'player', team: 'us', you: true, name: 'You', agent: 'omen' }], sites: [], explain: {}, grid: new Uint8Array(1152), result: { us: 4, them: 1 },
+                rounds: [{ n: 1, side: 'attack', count: 2, t: new Float32Array([0, 1]), pos: new Int16Array(6), att: new Uint8Array(12) }] }, 'fixture');
+            tx.oncomplete = () => { db.close(); resolve(); };
+        };
+    }), fx);
+    await evaluate(() => { if (!mainMenu.open) mainMenu.show('pause'); V30.hq.open('home'); });
+    await page.waitForSelector('.hq-last .db-hq', { timeout: 60000 });
+    await page.waitForTimeout(1500);
+    assert.equal(await evaluate(() => !!document.querySelector('.hq-last [data-v30-db]')), false, 'no button for a recording that cannot be read');
+    assert.deepEqual(errors, []);
+});
