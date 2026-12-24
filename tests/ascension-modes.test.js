@@ -900,3 +900,27 @@ test('The map and the agent of a run cannot be changed by any way round the menu
     assert.notEqual(await evaluate(() => game.activeAgent), agent);
     noErrors(g);
 });
+
+test('Elimination: once it is time to go looking, no bot habit holds a bot back from it', { timeout: 900000 }, async () => {
+    const g = await open();
+    await pickMode(g, 'elim');
+    await live(g);
+    await g.frames(4);
+    // Every bot is given a rotation call to think about, which the habit of a patient player answers by waiting
+    const tasks = await g.evaluate(() => {
+        const ai = V25.ai.v30, S = ai.state(), now = performance.now();
+        S.liveAt = now - 200000;
+        const out = [];
+        for (const a of S.actors) {
+            if (a.kind === 'player' || !ai.isAlive(a)) continue;
+            const B = S.team[a.team];
+            a.task = ''; a.rotateTo = 'A'; B.rotateAt = now;
+            V30.claim('v25.planGoal', { a, now, side: ai.sideOf(a.team), B, P: B.plan });
+            out.push(a.team + ':' + a.task);
+        }
+        return out;
+    });
+    assert.ok(tasks.length >= 6, tasks.join(' '));
+    assert.deepEqual(tasks.filter((t) => !t.endsWith(':roam')), [], tasks.join(' '));
+    noErrors(g);
+});

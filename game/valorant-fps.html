@@ -103693,6 +103693,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const foesOf = (a) => api().state()[a.team === 'blue' ? 'red' : 'blue'];
             // A lost round with a rifle to keep: the cautious walk away from it
             function shouldSave(a, now, side, t) {
+                if (matchMode.variant === 'custom') return false;   // no next round's economy: a saved gun is worth nothing
                 if (a.carrier || !a.primary || t.risk >= 0.45 || pressure(a.team).decider) return false;
                 const ours = api().aliveOf(api().mates(a)).length, theirs = api().aliveOf(foesOf(a)).length;
                 if (!(theirs - ours >= 3 || (ours === 1 && theirs >= 3))) return false;
@@ -103707,6 +103708,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             V30.on('v25.planGoal', ({ a, now, side, B, P }) => {
                 if (!behaves(a)) return false;
+                if (V30.modes && V30.modes.roaming(now)) return false;   // no spike and time to go looking: MODES gives the order
                 const h = api(), t = tendOf(a), me = h.posOf(a), idx = h.mates(a).indexOf(a), bend = [0, 0.4, -0.4, 0.75, -0.75][idx % 5];
                 if (shouldSave(a, now, side, t)) {
                     const sp = h.spawnOf(a.team);
@@ -105110,10 +105112,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             });
             // With no spike to fight over, bots that have nothing better to do go looking (map points only:
             // what they know of the enemy still comes from what their team saw)
-            V30.on('v25.planGoal', ({ a, now }) => {
+            MD.roaming = (now) => {   // now: the squad AI's clock (performance.now)
                 if (!RUN || !RUN.def || RUN.def.spike.state !== 'none' || matchMode.variant !== 'custom') return false;
-                const after = RUN.id === 'custom' ? 20000 : PRESETS[RUN.id].roam;
-                if (V25.ai.v30.liveMs(now) < after) return false;
+                return V25.ai.v30.liveMs(now) >= (RUN.id === 'custom' ? 20000 : PRESETS[RUN.id].roam);
+            };
+            V30.on('v25.planGoal', ({ a, now }) => {
+                if (!MD.roaming(now)) return false;
                 const map = RUN.def.map, L = layoutOf(map);
                 const points = sitesOf(map).map((k) => L.sites[k]).concat([spawnOf(map, 'attack'), spawnOf(map, 'defend'), { x: 0, z: 0 }]);
                 const p = V30.rng((RUN.def.seed ^ Math.imul(a.id, 2654435761) ^ Math.floor(now / 11000)) >>> 0).pick(points);
