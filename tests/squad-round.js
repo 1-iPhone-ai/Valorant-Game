@@ -15,14 +15,18 @@ const INSTALL = () => {
     // The attacking squad is told which site to take
     V30.on('v25.plan', (p, ctx) => (state.force && ctx.team === state.force.team
         ? Object.assign({}, p, { site: state.force.site, alt: state.force.site }) : undefined));
-    // The other squad sees nothing, and neither this squad nor you can die (its mollies and ults still land): the walk,
-    // the plant and the defuse are what is checked, not the fight
+    // The other squad sees nothing, and neither this squad nor you can die (its mollies and ults still land) or run out
+    // of ammunition: the walk, the plant and the defuse are what is checked, not the fight. (A squad that emptied its
+    // pistols at a blinded bot across the map stood facing it for the rest of the round: 1 attack round in 20 on Haven A)
     V30.on('simStep', () => {
         if (game.health > 0) { game.health = 100; game.shield = 50; }
         for (const a of V25.ai._actors()) {
             if (a.kind === 'player') continue;
             if (a.team === state.blind) a.blindUntil = performance.now() + 1000;
-            else if (state.blind && a.alive) { if (a.kind === 'enemy') a.ref.health = 1e4; else a.hp = 1e4; }
+            else if (state.blind && a.alive) {
+                if (a.kind === 'enemy') a.ref.health = 1e4; else a.hp = 1e4;
+                for (const s of [a.primary, a.sidearm]) if (s) s.reserve = 90;
+            }
         }
     });
     const inWall = (p) => mapPieces.some((m) => {
