@@ -4600,8 +4600,9 @@
         body.v30a-safe .v25-board tr.r td:first-child { color: #ff9e1b; }
         body.v30a-safe #kill-feed [style*="#38f6ff"] { color: #3ea6ff !important; }
         body.v30a-safe #kill-feed [style*="#ff4655"] { color: #ff9e1b !important; }
-        /* Reduced motion: menus and the HUD change at once (the flash overlays keep their fades: Reduce Flashes owns those) */
-        body.v30a-still *:not(.screen-fx-overlay):not(#ult-cue):not(#damage-indicator),
+        /* Reduced motion: menus and the HUD change at once. Left alone: the flash overlays and washes (a flash blinds for as
+           long as it fades, and Reduce Flashes owns their strength), the reload bar and the damage arcs, which are timers */
+        body.v30a-still *:not(.screen-fx-overlay):not(#ult-cue):not(#damage-indicator):not(.v30a-keep):not(#reload-progress):not(.damage-arc),
         body.v30a-still *::before, body.v30a-still *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
         body.v30a-still #low-health-vignette.active { animation: none !important; opacity: 0.6; }
         @media (max-width: 760px) { .v30a-hudbox { width: 92vw; } .v30a-find { max-width: none; } }
@@ -110151,6 +110152,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (V27.ui && V27.ui.syncSettingsUI) V27.ui.syncSettingsUI();
                 }
             }
+            // The colour wash (flashbangs, teleports) is made in the game's code: marked so its fade is left alone
+            wrap(agentSystem, 'triggerScreenWash', (fn) => function () {
+                const r = fn.apply(this, arguments);
+                if (this._washEl) this._washEl.classList.add('v30a-keep');
+                return r;
+            });
             wrap(fxKit, 'applyShake', (fn) => function () { if (still) this.trauma = 0; return fn.apply(this, arguments); });
             wrap(slideCamera, 'update', (fn) => function () {
                 if (!still) return fn.apply(this, arguments);

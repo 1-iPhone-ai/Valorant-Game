@@ -16,7 +16,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **HUD layout:** move, resize (60 to 150%) or hide eleven parts of the match HUD with the keyboard, mouse or controller; Default, Large and Focus presets, three profiles, and checksummed `V30HUD1` codes that are checked before use.
 - **Crosshair:** three profiles and `V30XH1` codes in Crosshair Studio.
 - **Cues without colour (off by default):** triangles for enemies and a lettered square for the spike on the radar, team shapes in the kill feed and squad strip, hit direction, spike and low health in words; a blue and orange team colour scheme.
-- **Reduced motion:** also stops camera shake, slide tilt, the start screen's circling camera and menu and HUD animation.
+- **Reduced motion:** also stops camera shake, slide tilt, the start screen's circling camera and menu and HUD animation. Flash fades, the reload bar and damage arcs keep their length.
 - **Sound:** levels for gunfire, footsteps, abilities, spike, hit feedback and spoken radio; optional captions for footsteps, gunfire, ability casts and the spike, with a direction. Ping, door and rope sounds now follow Master volume.
 - **Ability explanations:** optional text for your four abilities in buy time and after changing agent.
 - **Career:** the pause menu, start screen and career home say which round and score a save resumes at; a hidden tab pauses a career match.
