@@ -313,6 +313,10 @@ test('a squad bot walks on under a practice target that hangs in its lane', { ti
             if (game.health > 0) { game.health = 100; game.shield = 50; }
             for (const a of V25.ai._actors()) if (a.kind !== 'player' && a !== bot) a.blindUntil = performance.now() + 1000;
         });
+        // The squad minds off (V3.0): their lurk, stage and wait orders take a bot's goal ahead of the hook above
+        // (V30.claim stops at the first), so whether this bot walked the lane hung on the habits of the player the
+        // matchmaker put in its seat. The walk round a hanging target is the squad's own movement either way
+        game.userSettings.v30AiMind = 'off';
         V25.ai.dev.setSeed(5);
         tacticalDirector.setGameMode('wave');
         rebuildMapPreset('lotus');   // its Torch Passage: a 4 m lane along z = 4
