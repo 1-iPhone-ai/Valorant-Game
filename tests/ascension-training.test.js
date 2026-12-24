@@ -567,6 +567,41 @@ test('Training: figures and trends wait for enough data; recommendations and ses
     noErrors(g);
 });
 
+test('Training: a play called in a real match is kept for the plan, and a round without a call is not', { timeout: 600000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate } = g;
+    const buy = async () => {
+        await page.waitForFunction(() => matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 180000 });
+        await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
+        await frames(2);
+    };
+    await evaluate(() => { game.userSettings.localStorageEnabled = true; tacticalDirector.setGameMode('match'); });
+    await buy();
+    const called = await evaluate(() => V30.playbook.call(matchMode.side === 'attack' ? 'execute:A' : 'stack:A', { mode: 'call' }));
+    assert.equal(called.ok, true, JSON.stringify(called));
+    const side = await evaluate(() => matchMode.side);
+    // A round only ends once it is live
+    const winRound = async () => {
+        await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
+        await page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 180000 });
+        await frames(2);
+        await evaluate(() => matchMode.endRound(true, 'TEST ROUND WON', performance.now()));
+        await frames(3);
+        assert.equal(await evaluate(() => matchMode.phase), 'post');
+    };
+    await winRound();
+    const calls = await evaluate(() => V30.training.data().calls);
+    assert.equal(calls.length, 1, JSON.stringify(calls));
+    assert.deepEqual([calls[0].ctx, calls[0].side, calls[0].r, calls[0].won, calls[0].arrived], ['match', side, 1, true, null], JSON.stringify(calls[0]));
+    assert.ok(calls[0].planned >= calls[0].used);
+    // The next round: nothing called, nothing kept
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+    await buy();
+    await winRound();
+    assert.equal(await evaluate(() => V30.training.data().calls.length), 1);
+    noErrors(g);
+});
+
 test('Training: a match in progress is not left without asking', { timeout: 600000 }, async () => {
     const g = await open();
     const { page, frames, evaluate } = g;
