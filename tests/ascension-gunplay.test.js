@@ -457,17 +457,45 @@ test('hit marker and damage flash settings: keyboard and controller reach them, 
     const byPad = await evaluate(() => {
         const tap = (i) => { __press(i, true); __drill.run(50, 60); __press(i, false); __drill.run(50, 60); };
         const want = document.querySelector('#setting-v30-dmgflash-pills [data-dmgflash="off"]');
-        gamepadController.clearNavFocus();
+        const gc = gamepadController;
+        gc.clearNavFocus();
         let presses = 0;
-        const reachable = gamepadController.focusables(gamepadController.menuRoot()).includes(want);
-        // down to its row, then right along it
-        while (presses < 80 && gamepadController.navFocus !== want) {
-            const at = gamepadController.navFocus;
-            const row = at && at.closest('.settings-pill-group') === want.parentElement;
-            tap(row ? GP.RIGHT : GP.DOWN);
+        const reachable = gc.focusables(gc.menuRoot()).includes(want);
+        // Which way the row lies depends on the fonts, the window and where the page is scrolled: each press is the
+        // first step of a shortest way there by the game's own rule (moveFocus). Looking ahead puts everything back
+        const WAYS = [[GP.DOWN, 0, 1], [GP.UP, 0, -1], [GP.RIGHT, 1, 0], [GP.LEFT, -1, 0]];
+        const next = () => {
+            const root = gc.menuRoot(), at = gc.navFocus;
+            const scrolls = [root, ...root.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight).map((e) => [e, e.scrollTop]);
+            const stand = (el) => {
+                gc.clearNavFocus();
+                for (const [e, top] of scrolls) e.scrollTop = top;
+                if (el && el === at) { gc.navFocus = at; at.classList.add('gp-focus'); } else if (el) gc.setNavFocus(el);
+            };
+            const first = new Map([[at, null]]), queue = [at];
+            let way = null;
+            while (queue.length && way === null) {
+                const from = queue.shift();
+                for (const [button, dx, dy] of WAYS) {
+                    stand(from);
+                    gc.moveFocus(root, dx, dy);
+                    const to = gc.navFocus;
+                    if (!to || first.has(to)) continue;
+                    first.set(to, first.get(from) === null ? button : first.get(from));
+                    queue.push(to);
+                    if (to === want) { way = first.get(to); break; }
+                }
+            }
+            stand(at);
+            return way;
+        };
+        while (presses < 40 && gc.navFocus !== want) {
+            const way = next();
+            if (way === null) break;
+            tap(way);
             presses++;
         }
-        const found = gamepadController.navFocus === want;
+        const found = gc.navFocus === want;
         if (found) tap(GP.A);
         return { reachable, found, presses };
     });
