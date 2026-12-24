@@ -21,6 +21,9 @@ const reload = async (g) => {
 };
 // Skipping a phase also skips any round-highlight replay (the post-round pause waits for it)
 const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+// Starts the fixture and holds its buy phase open: the briefing card goes when the first round goes live, which a slow
+// machine can reach before the card is read (winRound skips the buy phase)
+const playHeld = (g) => g.evaluate(() => { const r = V30.career.playFixture(); matchMode.phaseEndsAt = performance.now() + 600000; return r; });
 // Wins the round in play: out of the buy phase, then every defender is eliminated through the game's damage path
 async function winRound(g) {
     if (await g.evaluate(() => matchMode.phase === 'post')) { await skipPhase(g); await g.frames(3); }
@@ -373,7 +376,7 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.equal(start.fx.lineup.length, 4, 'four named teammates');
     assert.equal(new Set(start.fx.lineup.concat(start.fx.opposition).map((p) => p.id)).size, 9, 'nobody is on both teams');
 
-    const launched = await evaluate(() => V30.career.playFixture());
+    const launched = await playHeld(g);
     assert.deepEqual([launched.ok, launched.spectator], [true, false]);
     await frames(4);
     const field = await squads(g);
@@ -451,7 +454,7 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     await frames(4);
     const other = await evaluate(() => { mainMenu.show('pause'); return { active: matchMode.active, cm: V26.competitive.state().currentMatch.careerFixtureId }; });
     assert.deepEqual(other, { active: true, cm: null });
-    assert.equal((await evaluate(() => V30.career.playFixture())).ok, true);
+    assert.equal((await playHeld(g)).ok, true);
     await frames(4);
     const field2 = await squads(g);
     assert.equal(field2.cm, again.fx.id);
@@ -470,7 +473,7 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.deepEqual([paused.live.resumable, paused.live.fixtureId, paused.live.round, paused.live.us, paused.live.them], [true, again.fx.id, 3, 2, 0]);
     assert.equal(paused.resume.round, 3);
     assert.equal(paused.money, again.money);
-    const resumed = await evaluate(() => V30.career.playFixture());
+    const resumed = await playHeld(g);
     assert.equal(resumed.resumedFrom, 3);
     await frames(4);
     const state = await evaluate(() => ({ round: matchMode.round, us: matchMode.us, them: matchMode.them, kills: matchMode.stats.kills,
