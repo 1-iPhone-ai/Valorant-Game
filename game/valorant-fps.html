@@ -3952,6 +3952,11 @@
         .main-menu .mm-btn[data-v30-primary] { border-color: rgba(245, 185, 66, 0.55); border-left-color: #f5b942; background: rgba(70, 48, 8, 0.45); }
         .main-menu .mm-btn[data-v30-primary]:hover, .main-menu .mm-btn[data-v30-primary]:focus, .main-menu .mm-btn[data-v30-primary].gp-focus { background: rgba(120, 82, 14, 0.62); border-left-color: #ffd166; }
         .v30-live-note { margin: 0; padding: 6px 10px; font-size: 11px; line-height: 1.4; color: #ffd9a0; border-left: 3px solid #f5b942; background: rgba(70, 48, 8, 0.4); }
+        /* Career mode and the playbook make the main menu long: on a short screen a button's value sits beside its label */
+        @media (max-height: 780px) {
+            .main-menu:not(.hq) .mm-view[data-view="main"] { gap: 5px; }
+            .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; padding-top: 6px; padding-bottom: 6px; }
+        }
         .v30-hq { box-sizing: border-box; max-width: 1540px; margin: 0 auto; padding: 16px clamp(14px, 2.6vw, 36px) 20px; color: #e8edf6; font: 500 13.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: left; }
         .v30-hq h1, .v30-hq h3, .v30-hq h4, .v30-hq p, .v30-hq ul, .v30-hq dl, .v30-hq dd { margin: 0; padding: 0; }
         .v30-hq ul { list-style: none; }
@@ -101294,6 +101299,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 note.textContent = 'CAREER MATCH IN PROGRESS: switching mode or map, or loading another career, forfeits it.';
                 note.hidden = true;
                 menu.el.querySelector('.mm-view[data-view="main"]').appendChild(note);
+                // A short menu scrolls, and keyboard focus is set without scrolling: the focused button stays in view
+                menu.el.addEventListener('focusin', (e) => {
+                    if (menu.view !== 'hq' && e.target.classList.contains('mm-btn') && e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest' });
+                });
             });
             V30.on('menu.render', ({ menu }) => {
                 menu.el.classList.toggle('hq', menu.view === 'hq');

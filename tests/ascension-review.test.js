@@ -167,6 +167,30 @@ test('The career result screen shows names as plain text; an ordinary match keep
     await g.page.close();
 });
 
+test('At 1280x720 the whole pause menu is on screen, and keyboard focus stays visible on a shorter one', { timeout: 600000 }, async () => {
+    const g = await open({ menu: true, viewport: { width: 1280, height: 720 } });
+    await g.evaluate(() => mainMenu.show('pause'));
+    await g.frames(3);
+    const buttons = () => g.evaluate(() => Array.from(document.querySelectorAll('#main-menu .mm-view.active .mm-btn'))
+        .filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return { act: b.dataset.act, top: r.top, bottom: r.bottom }; }));
+    const all = await buttons();
+    assert.ok(all.length >= 12, 'the pause menu has its buttons');
+    assert.deepEqual(all.filter((b) => b.top < 0 || b.bottom > 720).map((b) => b.act), [], 'buttons off screen');
+
+    await g.page.setViewportSize({ width: 1024, height: 560 });
+    await g.frames(3);
+    // Up from the first button goes to the last, which this height cannot show without scrolling
+    await g.page.keyboard.press('ArrowDown');
+    await g.page.keyboard.press('ArrowUp');
+    await g.page.keyboard.press('ArrowUp');
+    await g.frames(2);
+    const focus = await g.evaluate(() => { const b = document.activeElement, r = b.getBoundingClientRect(); return { act: b.dataset.act, top: r.top, bottom: r.bottom }; });
+    assert.equal(focus.act, all[all.length - 1].act);
+    assert.ok(focus.top >= 0 && focus.bottom <= 560, 'the focused button is off screen: ' + JSON.stringify(focus));
+    assert.deepEqual(g.errors, []);
+    await g.page.close();
+});
+
 test('A fixture resumed after a reload gives the player the gun, armour and ult charge they held', { timeout: 900000 }, async () => {
     const g = await open();
     const skip = () => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
