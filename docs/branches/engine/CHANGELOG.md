@@ -8,6 +8,7 @@ Reference game (milestone 1.9, first step):
 - `node apexis/embed.js` copies the module into `game/valorant-fps.html`, so the game stays one file.
 - Rays that rounding decides, ties on shared faces and rays not of length one still go to Three.js, so results match ([compatibility](COMPATIBILITY.md)).
 - Fixed: a wall and an enemy or target at the same distance could be met in the other order than with Three.js, as with a target standing flush in a wall. Hits within 0.001 of one another are now re-asked of Three.js, enemies and targets included.
+- Shots against enemies and targets can also be tested by APEXIS code (`apexis/src/physics/meshray.js`), with the same numbers as Three.js to the last bit. Off for now: `window.APEXIS_ACTOR_HITS = true` turns it on.
 - Tests: `tests/apexis-migration.test.js`.
 - `node tests/tools/apexis-soak.js` plays the APEXIS drill for a long session and checks that resources stay level.
 

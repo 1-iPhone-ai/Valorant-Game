@@ -24,12 +24,32 @@ Evidence:
 - The existing suites that touch shooting, sight and abilities give the same results with the switch on as the untouched game ([known issues](KNOWN-ISSUES.md)).
 - Speed: see [benchmarks](BENCHMARKS.md).
 
+### Hit tests against enemies and targets
+
+Shots, melee, the ability beams, the sniper scope's rangefinder and the benchmark's ray kernel all ask `collectShotIntersections` which enemy and target parts a ray meets.
+
+| | |
+|---|---|
+| Before | Three.js `Mesh.raycast` on each part's mesh: boxes merged into one mesh for each body part of an enemy; a disc or box with rings or bars for a target |
+| After | `apexis/src/physics/meshray.js`: the same tests in the same order with the same arithmetic, copied into the game by `node apexis/embed.js` |
+| Behaviour | none intended. Every hit record matches to the last bit on the rays tested, except that the new records carry no texture coordinates, which nothing reads |
+| Still done by Three.js | placing the actors (their matrices) and their bounding spheres, and any mesh the code does not take: skinned, instanced, morphed, with several materials or with its own raycast (no enemy or target is one) |
+| Switch | off; `window.APEXIS_ACTOR_HITS = true` turns it on, and `window.APEXIS_HITS = false` turns every engine hit test off |
+| Rollback | leave it off, or revert the commit that added it |
+
+Evidence:
+
+- `tests/apexis-migration.test.js`: in Node, 60,000 rays against Three.js bit for bit (boxes, merged boxes, rings, discs, spheres; turned, squashed and mirrored; all three face sides); in the game, 2,500 rays in each of twelve setups (every map; wave, range, retake, deathmatch and match; high and low content tiers) with enemies turned, pitched, rolled, rescaled and moving. Deliberately broken copies fail it.
+- An adversarial review compared the module and the game's wrapper with Three.js r128 on adversarial inputs (odd attribute types and draw ranges, mirrored, sheared, singular and projective matrices, rays along edges): no record differed. It found the tie fault above and gaps in the tests, all fixed.
+- Speed: see [benchmarks](BENCHMARKS.md).
+
 | Feature | Reference (V2.8.1) | APEXIS today | Migration status |
 |---|---|---|---|
 | Offline from one file | needs Three.js from a CDN | yes | — |
 | Simulation | 60 Hz movement; shots, reloads and some timers outside the tick | 60 Hz; everything in the tick | own version |
 | Movement | hand-written, units about 10× human scale, mantle, slide, abilities | walk, run, crouch, jump, stairs, ramps | own version; no mantle, slide or abilities |
 | Hit tests against the map | Three.js triangle tests in the shot index | grid colliders in the drill; unit box and prism tests in the reference game | **moved**, with a switch back (above) |
+| Hit tests against enemies and targets | Three.js triangle tests on each body part | hit zones that follow the animation in the drill; the same triangle test, bit for bit, in the reference game | can be switched on (above) |
 | Weapons | 18 guns, knife, ultimates, wall penetration | one rifle, no penetration | not migrated |
 | Hit zones | head, torso, legs boxes | head, chest, hips, limbs that follow the animation | own version |
 | Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour; patrolling sentries with sight and hearing | not migrated |

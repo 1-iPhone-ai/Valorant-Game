@@ -45,6 +45,19 @@ JavaScript time per query of the whole shot index (grid walk, piece tests, fallb
 
 The engine path took 27–38% less time in every case. The machine's own speed varied between runs, so compare only within a run. A query takes tens of microseconds at most either way, so the saving is small in a frame; frame time was not measured, and nothing was measured on real hardware.
 
+## Enemy and target hit tests in the reference game (milestone 1.9)
+
+High content tier, wave mode, 16 enemies and targets; 2,000 rays from 3 to 30 units aimed at them, the two paths alternated for fifteen rounds after a warm-up, two runs a map. Same machine and browser as above. Medians in microseconds:
+
+| | Three.js | APEXIS |
+|---|---|---|
+| One hit-mesh test, Ascent | 1.34, 2.20 | 0.53, 0.88 |
+| One hit-mesh test, Bind | 1.14, 1.38 | 0.47, 0.58 |
+| A whole shot query (map and actors), Ascent | 16.9, 28.9 | 13.0, 20.4 |
+| A whole shot query (map and actors), Bind | 14.4, 18.9 | 10.6, 12.1 |
+
+A hit-mesh test took 58–61% less time and a whole shot query 23–36% less. A query is a few tens of microseconds either way, so this is not a change anyone would feel; frame time was not measured.
+
 ## To record on real hardware
 
 1. Open the drill and press `F3` in play to show frame timing.
