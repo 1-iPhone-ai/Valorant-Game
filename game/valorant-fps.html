@@ -16667,7 +16667,8 @@
                     const e = enemyObjects[i];
                     if (!e.renderActive || !e.mesh.visible) continue;
                     // V2.7.1: When V27.animation unified engine drives this enemy (V25.ai or unified mode), skip legacy overwrite!
-                    if (e._v27Driven && typeof V27 !== 'undefined' && V27.animation && V27.animation.cfg.unifiedEnemies !== false) continue;
+                    // (not the dead: the unified engine leaves a falling body's pose to this)
+                    if (e._v27Driven && !e.hit && typeof V27 !== 'undefined' && V27.animation && V27.animation.cfg.unifiedEnemies !== false) continue;
                     const m = e.mesh;
                     if (!e.eaV) this._initState(e, m, e.slot);
                     const th = m.rotation.y;
@@ -19318,6 +19319,7 @@
             actor.animAction = null;
             actor.animActionAt = 0;
             if (actor.eaV) enhancedAnim._initState(actor, group, actor.slot);
+            actor.v27Hit = actor.v27Elim = null;   // V2.7: no hit of a past life to react to
             enemyTactics.reset(actor);
             botMechanics.reset(actor);   // V2.2: no move left over from a past life (animAction null)
             restoreRestAppearance(actor);
@@ -20501,7 +20503,8 @@
             // this block's lean (rad, + as V2.2's v[8]); knee: its knee give (<= 0, the hit channel's buckle side). Writes the
             // guarded lean and knee give and the idle style into v; returns s
             function headGuard(e, v, style, lean, knee) {
-                const _v27Far = !!(e && e._v27Driven && e._v27Anim && (e._v27Anim.lod >= 1 || e._v27Anim.inFrustum === false));
+                // (only while V2.7 drives: with "Unified enemies" switched off its last LOD and frustum answers are stale)
+                const _v27Far = !!(e && e._v27Driven && V27.animation.cfg.unifiedEnemies !== false && e._v27Anim && (e._v27Anim.lod >= 1 || e._v27Anim.inFrustum === false));
                 if ((lean === 0 && knee === 0) || _v27Far || !guardGeo(e)) {
                     if (!(lean === 0 && knee === 0)) { v[8] += lean; if (knee < 0 && v[5] <= 0) v[5] = Math.min(v[5], knee); }
                     v[9] += 20 * style;
@@ -91897,7 +91900,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 P.aimPitch = clamp(st.aimPitch, -0.85, 0.85);
                 P.walkAmt = effWalk;
                 P.runAmt = st.runW;
-                P.moveDir = st.moveDir;
+                // turning on the spot steps sideways (V2.2), not in the last direction walked
+                P.moveDir = turnShuffle > st.walkW ? (st.turnVel > 0 ? Math.PI / 2 : -Math.PI / 2) : st.moveDir;
                 P.phase = st.phase;
                 P.idleT = st.idleT;
                 P.lean = clamp(-latNorm * ap.cant * effWalk - st.revLean - flRoll * 0.65, -0.22, 0.22);
@@ -92136,6 +92140,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
                 // If dead, let V2.2/V2.3 ground-supported topple handle mesh tip + deadBlend smoothly while preserving directional hit!
                 if (enemy.hit || (actor && !actor.alive)) {
+                    if (enhancedAnim._mine(enemy.animAction)) enemy.animAction = null;
                     if (enemy.v27Elim && !enemy.eaHitX && !enemy.eaHitZ) {
                         enemy.eaHitX = enemy.v27Elim.dx;
                         enemy.eaHitZ = enemy.v27Elim.dz;
@@ -92145,12 +92150,21 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
                 // Map unified AnimState gesture priority into GPU shader gesture codes (1..13) + independent V2.7.3 crouch & air bands!
                 let gCode = 0, gWeight = 0, gPhase = 0;
+                const wm = enemy.v23m;   // V2.3's record of this bot's ability windup
                 if (actor && (actor.task === 'plant' || actor.planting)) {
                     gCode = 3; gWeight = 0.95; gPhase = (now * 0.004) % TAU;
                 } else if (actor && (actor.task === 'defuse' || actor.defusing)) {
                     gCode = 4; gWeight = 0.95; gPhase = (now * 0.005) % TAU;
                 } else if (enemy.animAction === 'climb') {
                     gCode = 5; gWeight = 0.95; gPhase = (enemy.mesh.position.y * 2.4) % TAU;
+                } else if (enemy.animAction === 'push') {
+                    gCode = 6; gWeight = 0.95; gPhase = (now * 0.0044) % TAU;
+                } else if (wm && wm.wOn && wm.wGen === enemy.generation) {
+                    // V2.3: the windup before an ability (the first half of its gesture, from the windup's own progress)
+                    gCode = wm.wc; gWeight = 1; gPhase = 0.5 * Math.min(0.95, wm.wt) + 2 * wm.wv;
+                } else if (actor && actor.relCode && now - actor.relAt < 750) {
+                    const p = 0.5 + (now - actor.relAt) / 1500;   // ...and the follow-through at its release
+                    gCode = actor.relCode; gWeight = Math.min(1, (1 - p) * 10); gPhase = p + 2 * actor.relVar;
                 } else if (st.reloadW > 0.05) {
                     gCode = 1; gWeight = st.reloadW;
                     // V2.7.3: Encode empty-magazine bolt/slide rack variant (+2.0) cleanly in gPhase!
@@ -92162,6 +92176,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 } else if (st.switchW > 0.05) {
                     gCode = 13; gWeight = st.switchW; gPhase = clamp(st.switchProg, 0, 1);
                 }
+                // V2.2's shared field: ours while reloading, casting, planting or defusing (climb and push are the map's)
+                const act = gCode === 1 ? 'reload' : (gCode >= 7 && gCode <= 10 ? 'cast' : (gCode === 3 ? 'plant' : (gCode === 4 ? 'defuse' : null)));
+                if (act) {
+                    if (enemy.animAction !== act && (enemy.animAction == null || enhancedAnim._mine(enemy.animAction))) { enemy.animAction = act; enemy.animActionAt = gameNow(); }
+                } else if (enhancedAnim._mine(enemy.animAction)) enemy.animAction = null;
                 const crouchBand = Math.round(clamp(st.crouchW, 0, 1) * 9);
                 const airBand = Math.round(clamp(st.airW, 0, 1) * 10);
                 const baseG = gCode ? (gCode + Math.min(0.99, gWeight * 0.99)) : 0;
@@ -92170,7 +92189,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const v = enemy.eaV;
                 v[0] = P.phase;
                 v[1] = clamp(P.walkAmt, 0, 1) * (1 + clamp(P.runAmt, 0, 1));
-                v[2] = P.moveDir;
+                v[2] = -P.moveDir;   // the shader's + side is the figure's right (V2.2); the unified state measures + as left
                 v[3] = clamp(P.aimPitch, -0.88, 0.88);
                 v[4] = clamp(P.aimYaw, -1.25, 1.25);
                 v[5] = P.snap >= P.buckle ? P.snap : -P.buckle;
@@ -92674,6 +92693,40 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- 12. Pre-Pack & Post-Frame Orchestration (§6, §25, §60) -----------------------------------------
             let diagEl = null, lastDiagAt = 0, _prePackMs = 0;
 
+            // A bot outside the squad AI reports no actions of its own: give its unified state V2.2's (a reload after a
+            // magazine's worth of shots, a cast when its ability timer moves on, planting, defusing). Looks only.
+            function standaloneActions(e, sa, planter, defuser, now) {
+                if (sa.generation !== e.generation) {   // a new life in this slot: nothing carries over from the last one
+                    if (sa.generation !== undefined) e._v27Anim = createAnimState(sa, 'gpu');
+                    sa.generation = e.generation;
+                    sa.lastShotAt = sa.reloadingUntil = sa.castUntil = sa.lastCastAt = sa.relCode = 0;
+                    e._v27Shots = e._v27Rec = 0;
+                    e._v27Abil = e.nextAbilityAt || 0;
+                }
+                sa.planting = e === planter;
+                sa.defusing = e === defuser;
+                const m = e.v23m;
+                if (m && m.rel) {   // V2.3: a windup released
+                    if (!e.hit && m.wGen === e.generation) { sa.relCode = m.rel; sa.relVar = m.relV; sa.relAt = now; }
+                    m.rel = 0;
+                }
+                const abil = e.nextAbilityAt || 0;
+                if (abil !== e._v27Abil) {
+                    // (a release already shows that cast)
+                    if (e._v27Abil && !e.hit && !(sa.relCode && now - sa.relAt < 750)) { sa.lastCastAt = now; sa.lastCastSlot = 'e'; sa.castUntil = now + 750; }
+                    e._v27Abil = abil;
+                }
+                // a shot sets animRecoil to 1 and the same sim step already decays it: nothing else raises it, so any rise
+                if (!e.hit && (e.animRecoil || 0) > (e._v27Rec || 0) + 0.02) {
+                    sa.lastShotAt = now;
+                    if (++e._v27Shots >= enhancedAnim._mag(e)) {
+                        e._v27Shots = 0;
+                        sa.reloadDur = enhancedAnim._reloadSec(e) * 1000;
+                        sa.reloadingUntil = now + sa.reloadDur;
+                    }
+                }
+            }
+
             // Runs BEFORE packEnemyBatches() so BOTH Allies AND GPU-Skinned Enemies animate from unified AnimState!
             function prePackUpdate(dt, now) {
                 const t0 = performance.now();
@@ -92695,6 +92748,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 // Also unify non-V25 enemies (Wave / Deathmatch / Practice Range) when enhancedAnim is active!
                 if (cfg.unifiedEnemies && typeof enemyObjects !== 'undefined' && typeof enhancedAnim !== 'undefined' && enhancedAnim.on) {
+                    const planter = enhancedAnim._planter(), defuser = enhancedAnim._defuser();
                     for (let i = 0; i < enemyObjects.length; i++) {
                         const e = enemyObjects[i];
                         if (!e.renderActive || !e.mesh.visible || e.v25) continue;
@@ -92710,10 +92764,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             ? clamp(Math.atan2((characterController.position.y - 0.25) - (e.mesh.position.y + 1.46), Math.max(0.5, Math.hypot(characterController.position.x - e.mesh.position.x, characterController.position.z - e.mesh.position.z))), -0.82, 0.82)
                             : 0;
                         sa.v27Hit = e.v27Hit; sa.v27Elim = e.v27Elim;
-                        if (e.animRecoil > 0.85) sa.lastShotAt = now;
+                        standaloneActions(e, sa, planter, defuser, now);
                         telemetry.enemyRigs++;
                         const didEv = stepAnimState(e._v27Anim, sa, e.mesh.position, dt, now);
                         applyStateToGpuEnemy(e, e._v27Anim, sa, now, didEv);
+                        e._v27Rec = e.animRecoil || 0;
                     }
                 }
                 _prePackMs = performance.now() - t0;

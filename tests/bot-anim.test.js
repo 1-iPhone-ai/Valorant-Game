@@ -42,14 +42,24 @@ test('bots walk, flinch, recoil and topple over; hitboxes stay put; no shader co
         setIdentity('off');
         const e = enemyObjects.find((x) => x.isActive && !x.hit);
         const out = {};
-        // Walking: 1 m per second for 1 s of simulation ticks
-        for (let i = 0; i < 60; i++) { e.mesh.position.x += 1 / 60; updateEnemyAnimation(1 / 60); }
+        // Walking: 1 m per second for 1 s of simulation ticks (and, from V2.7.1, of the unified animation that the frame
+        // loop runs before packing)
+        const v27 = typeof V27 !== 'undefined' && V27.animation;
+        const t0 = performance.now();
+        for (let i = 0; i < 60; i++) {
+            e.mesh.position.x += 1 / 60;
+            updateEnemyAnimation(1 / 60);
+            if (v27) V27.animation.prePackUpdate(1 / 60, t0 + i * 1000 / 60);
+        }
         out.walkAmt = e.animAmt;
         out.phase = e.animPhase;
         packEnemyBatches();
         const page = e.page, slot = page.members.indexOf(e);
         const a = page.meshes[0].geometry.attributes.instanceAnim;
         out.attr = [a.getX(slot), a.getY(slot)];
+        // Enhanced Animations (the default from V2.7) writes its own pose values into the batch
+        out.ea = enhancedAnim.on;
+        out.state = enhancedAnim.on ? [e.eaV[0], e.eaV[1]] : [e.animPhase, e.animAmt];
         // Hit proxies keep their plain transform (identity relative to the bot)
         e.mesh.updateMatrixWorld(true);
         out.proxiesStill = e.leaves.every((l) => l.matrixWorld.equals(e.mesh.matrixWorld));
@@ -67,17 +77,23 @@ test('bots walk, flinch, recoil and topple over; hitboxes stay put; no shader co
         for (let i = 0; i < 20 && !e.animRecoil; i++) enemyShoot(e);
         out.recoil = e.animRecoil;
         game.health = 100;
-        // Death: topples backwards onto the floor, then leaves the scene
+        // Death: topples backwards onto the floor, then leaves the scene. With Enhanced Animations it falls away from
+        // the shot, so it faces you (the shooter) here; the tilt is read from the body's up axis
+        const P = characterController.position, up = new THREE.Vector3();
+        const away = new THREE.Vector3(e.mesh.position.x - P.x, 0, e.mesh.position.z - P.z).normalize();
+        e.mesh.rotation.set(0, Math.atan2(-away.x, -away.z), 0);
         e.health = 1;
         e.armor = 0;
         damageEnemyActor(e, 999, performance.now(), Date.now(), 'Test', 'torso');
-        let maxTilt = 0, minY = 1e9, ticks = 0;
+        let maxTilt = 0, minY = 1e9, ticks = 0, back = 0;
         for (; ticks < 400 && e.renderActive; ticks++) {
             stepActorAnimations();
-            maxTilt = Math.max(maxTilt, e.mesh.rotation.x);
-            if (e.mesh.rotation.x > 1.3 && ticks < 120) minY = Math.min(minY, e.mesh.position.y);
+            const tilt = Math.acos(Math.max(-1, Math.min(1, up.set(0, 1, 0).applyQuaternion(e.mesh.quaternion).y)));
+            maxTilt = Math.max(maxTilt, tilt);
+            if (tilt > 1.3 && ticks < 120) { minY = Math.min(minY, e.mesh.position.y); up.y = 0; back = up.normalize().dot(away); }
         }
         out.maxTilt = maxTilt;
+        out.back = back;
         out.lyingY = minY;
         out.deathTicks = ticks;
         out.gone = !e.renderActive;
@@ -107,12 +123,14 @@ test('bots walk, flinch, recoil and topple over; hitboxes stay put; no shader co
     });
     assert.ok(r.walkAmt > 0.2, `walk amount builds up (${r.walkAmt})`);
     assert.ok(r.phase > 0, 'walk phase advances');
-    assert.ok(Math.abs(r.attr[0] - r.phase) < 1e-5 && Math.abs(r.attr[1] - r.walkAmt) < 1e-5, 'the batch carries the animation state');
+    assert.ok(Math.abs(r.attr[0] - r.state[0]) < 1e-5 && Math.abs(r.attr[1] - r.state[1]) < 1e-5, `the batch carries the animation state (${r.attr} vs ${r.state})`);
+    if (r.ea) assert.ok(r.state[1] > 0.2, `the enhanced walk builds up (${r.state[1]})`);
     assert.ok(r.proxiesStill, 'hit proxies are not animated');
     assert.ok(r.restAmt < 0.01, 'walk fades out when standing');
     assert.ok(r.flinch > 0.5 && r.flinchAfter < 0.1, `flinch on hit, then settles (${r.flinch} -> ${r.flinchAfter})`);
     assert.ok(r.recoil > 0.5, 'rifle recoil on a shot');
     assert.ok(r.maxTilt > 1.3 && r.maxTilt < 1.5, `falls onto its back (${r.maxTilt})`);
+    if (r.ea) assert.ok(r.back > 0.9, `away from the shot (${r.back})`);
     assert.ok(r.lyingY >= 0, 'lies on the floor, not through it');
     assert.ok(r.gone && r.deathTicks > 90 && r.deathTicks < 300, `stays down for a moment, then is cleared (${r.deathTicks} ticks)`);
     assert.deepEqual(r.respawn, [0, 0, 0, 0], 'respawn resets the pose');

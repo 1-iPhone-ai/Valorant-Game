@@ -123,6 +123,9 @@ async function page() {
     G = await boot({ quality: 'medium', initScript: () => { Element.prototype.requestPointerLock = function () {}; document.exitPointerLock = function () {}; } });
     await G.page.evaluate(HELPERS);
     await G.evaluate(() => { window.updateEnemies = window.updateEnemies; __idSet('on'); enhancedAnim.set(true); });
+    // V2.7's unified animation drives the bots by default. These checks are of V2.3's bot motion, which drives them with
+    // the V2.7 panel's "Unified enemies" switched off (what V2.7 keeps of V2.3, windups and casts, is in anim.test.js)
+    await G.evaluate(() => { if (typeof V27 !== 'undefined' && V27.animation) V27.animation.cfg.unifiedEnemies = false; });
     await G.frames(3);
     return G;
 }
