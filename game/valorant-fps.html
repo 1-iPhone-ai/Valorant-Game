@@ -75253,6 +75253,7 @@
                 this.bindPillGroup('setting-showbody-pills', 'data-showbody', (val) => {
                     game.userSettings.showBody = val !== 'off';
                     this.saveToStorage();
+                    this.syncShowBody();
                 });
 
                 this.bindPillGroup('setting-slide-pills', 'data-slide', (val) => {
@@ -76040,12 +76041,20 @@
                         });
                         V30.emit && V30.emit('settingsLoaded');
                         this.applyAllSettings(true);
+                        this.syncShowBody();
                         this.syncAllUI();
                         this.drawCrosshairPreview();
                         if (keepLs) this.saveToStorage();
                         showNotification('All Settings restored to Factory Defaults', 2200);
                     });
                 }
+            },
+
+            // The V2.7 body reads its own copy of Show Body (hydrated once at boot): hand a change over at once
+            syncShowBody: function() {
+                if (!V27.animation) return;
+                V27.animation.cfg.showBody = game.userSettings.showBody !== false;
+                if (V27.ui) V27.ui.syncSettingsUI();
             },
 
             bindPillGroup: function(groupId, attrName, onSelect) {

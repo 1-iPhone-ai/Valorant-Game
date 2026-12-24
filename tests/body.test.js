@@ -11,7 +11,15 @@ test('your body: shown in play in your agent colour, hidden in menus, replays, w
     await frames(3);
     const r = await evaluate(() => {
         const out = {};
-        const vis = () => { playerBody.update(1 / 60); return playerBody.group.visible; };
+        // what the body draws into the picture: since V2.7 the body follows its frame update too, and with Show Body
+        // off keeps only an unseen copy for its shadow (materials that write no colour)
+        const vis = () => {
+            playerBody.update(1 / 60);
+            if (typeof V27 !== 'undefined' && V27.animation) V27.animation.updateFrame(1 / 60, performance.now());
+            let n = 0;
+            if (playerBody.group.visible) playerBody.group.traverseVisible((o) => { if (o.isMesh && o.material.colorWrite !== false) n++; });
+            return n > 0;
+        };
         out.play = vis();
         const c = playerBody.accentMat.color.clone().convertLinearToSRGB(), want = new THREE.Color('#ff9d2e');
         out.colour = Math.abs(c.r - want.r) + Math.abs(c.g - want.g) + Math.abs(c.b - want.b) < 0.02;
@@ -36,8 +44,11 @@ test('your body: shown in play in your agent colour, hidden in menus, replays, w
     assert.deepEqual(errors, []);
 });
 
+// the classic legs: Enhanced Animations chosen off (V2.7 turns them on by default)
+const CLASSIC = () => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.animDetail = 'off'; o.animDetailChosen = true; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} };
+
 test('walk, stand, jump and crouch poses; the body casts a shadow; no new shader programs', { timeout: 300000 }, async () => {
-    const { page, errors, evaluate } = await boot({ quality: 'high' });
+    const { page, errors, evaluate } = await boot({ quality: 'high', initScript: CLASSIC });
     const r = await evaluate(() => {
         window.updateEnemies = () => {};
         window.presentPlayerCamera = () => {};
@@ -68,6 +79,23 @@ test('walk, stand, jump and crouch poses; the body casts a shadow; no new shader
         cc.height = 1.0; camera.position.y = 1.0; step(0, 1);
         out.crouch = { scale: playerBody.group.scale.y, feet: playerBody.group.position.y };
         cc.height = 1.7; camera.position.y = 1.7; step(0, 1);
+        // Enhanced Animations' legs: their stride keeps time with your running speed; run forwards at it
+        enhancedAnim.set(true);
+        const top = cc.terminalSpeed(cc.walkSpeed * (cc.speedMultiplier || 1));
+        camera.position.set(-11, 1.7, 4); playerBody.lastX = -11; playerBody.lastZ = 4;
+        let eaSwing = 0, eaOpposite = true;
+        for (let i = 0; i < 60; i++) {
+            camera.position.z -= top; playerBody.update(1 / 60);
+            const a = playerBody.legs[0].rotation.x, b = playerBody.legs[1].rotation.x;
+            eaSwing = Math.max(eaSwing, Math.abs(a));
+            if (Math.abs(a) > 0.05 && Math.sign(a) === Math.sign(b)) eaOpposite = false;
+        }
+        out.ea = { amp: playerBody.amp, maxSwing: eaSwing, opposite: eaOpposite };
+        camera.position.set(-11, 1.7, 4); playerBody.lastX = -11; playerBody.lastZ = 4;
+        step(0, 90);
+        out.ea.stand = playerBody.amp;
+        enhancedAnim.set(false);
+        step(0, 2);
 
         // Shadow: the floor next to the body is darker with the body shown
         const rt = new THREE.WebGLRenderTarget(64, 64); rt.texture.encoding = THREE.sRGBEncoding;
@@ -97,7 +125,9 @@ test('walk, stand, jump and crouch poses; the body casts a shadow; no new shader
     assert.ok(r.walk.opposite, 'legs swing in opposite directions');
     assert.ok(r.stand < 0.05, `standing still settles (${r.stand})`);
     assert.ok(r.air[0] < -0.1 && r.air[1] < -0.05, 'legs tuck in the air');
-    assert.ok(r.crouch.scale < 0.65 && Math.abs(r.crouch.feet) < 1e-6, `crouched: shorter (${r.crouch.scale.toFixed(2)}) with feet on the floor`);
+    assert.ok(r.ea.amp > 0.8 && r.ea.maxSwing > 0.3 && r.ea.opposite && r.ea.stand < 0.05, `Enhanced Animations: running swings the legs (${JSON.stringify(r.ea)})`);
+    // (V2.7.3 stops shrinking the body at 0.68 so your knees stay in view)
+    assert.ok(r.crouch.scale <= 0.68 + 1e-9 && Math.abs(r.crouch.feet) < 1e-6, `crouched: shorter (${r.crouch.scale.toFixed(2)}) with feet on the floor`);
     assert.ok(r.shadow[0] < r.shadow[1] - 3, `the body casts a shadow (${r.shadow[0].toFixed(1)} vs ${r.shadow[1].toFixed(1)})`);
     const [programs, watermark, stalls] = await programState(page);
     assert.equal(programs, watermark);
