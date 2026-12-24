@@ -34,15 +34,18 @@ async function openTraining(g, page = 'plan') {
     await g.page.click('#main-menu [data-act="training"]');
     if (page !== 'plan') await g.page.click(tr('tab', page));
 }
-const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
 const killEnemies = (g) => g.evaluate(() => {
     for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
 });
 async function live(g) {
     for (let i = 0; i < 40; i++) {
-        const phase = await g.evaluate(() => matchMode.phase);
+        // Looked at and skipped in one call: a phase that ends between two calls would have its successor, a live round, timed out
+        const phase = await g.evaluate(() => {
+            const p = matchMode.phase;
+            if (p !== 'live' && p !== 'over') { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); }
+            return p;
+        });
         if (phase === 'live' || phase === 'over') return;
-        await skipPhase(g);
         await g.frames(2);
     }
     assert.fail('no live round');
@@ -224,9 +227,17 @@ test('Training: each aim drill runs to a score from the screen, a seed lays it o
         await startCard(g, 'reaction');
         await evaluate(() => { camera.rotation.set(1.2, 0, 0, 'YXZ'); __fire(); });
         for (let i = 0; i < 12; i++) {
-            await evaluate(() => { aimTrainer.run.nextAt = aimTrainer.t; });
-            await until(g, () => aimTrainer.targets[0].alive);
-            await evaluate(() => { __aimAt(aimTrainer.targets[0].mesh.position); __fire(); __fire(); });   // a click held for a second bullet
+            // Aimed and fired in the frame that puts the target up: a target lasts 2 s of real time, which the round
+            // trips between test and page can use up on a slow machine
+            await evaluate(() => new Promise((done) => {
+                aimTrainer.run.nextAt = aimTrainer.t;
+                const fire = () => {
+                    if (!aimTrainer.targets[0].alive) { requestAnimationFrame(fire); return; }
+                    __aimAt(aimTrainer.targets[0].mesh.position); __fire(); __fire();   // a click held for a second bullet
+                    done();
+                };
+                requestAnimationFrame(fire);
+            }));
         }
         await until(g, () => aimTrainer.state === 'done');
         return evaluate(() => aimTrainer.layout.slice());
@@ -239,6 +250,35 @@ test('Training: each aim drill runs to a score from the screen, a seed lays it o
     await backToDrills(g);
     assert.deepEqual(await react(), trials, 'the same seed gives the same twelve places');
     await backToDrills(g);
+
+    // A target too slow to hit: a shot before any frame without it has been drawn (a slow machine still shows it) is
+    // that target's shot, one well after is early
+    await startCard(g, 'reaction');
+    const late = await evaluate(() => new Promise((done) => {
+        const t = aimTrainer.targets[0];
+        const up = () => {
+            if (!t.alive) { requestAnimationFrame(up); return; }
+            t.bornAt -= 2000;   // overdue: the next frame takes it away
+            requestAnimationFrame(gone);
+        };
+        const gone = () => {
+            if (t.alive) { requestAnimationFrame(gone); return; }
+            aimTrainer.run.nextAt = Infinity;   // no next target while this is measured
+            const until = performance.now() + 300;
+            while (performance.now() < until);   // that frame takes 300 ms to reach the screen
+            __fire();
+            const first = aimTrainer.run.early, f0 = frameIndex;
+            const later = () => {
+                if (frameIndex < f0 + 2) { requestAnimationFrame(later); return; }
+                setTimeout(() => { __fire(); done([aimTrainer.run.timeouts, first, aimTrainer.run.early]); }, 300);
+            };
+            requestAnimationFrame(later);
+        };
+        aimTrainer.run.nextAt = aimTrainer.t;
+        requestAnimationFrame(up);
+    }));
+    assert.deepEqual(late, [1, 0, 1], 'timed out, then not early on the screen that still showed it, early after');
+    await openTraining(g, 'drills');
 
     // Recoil: five sprays of ten bullets
     await startCard(g, 'recoil');
