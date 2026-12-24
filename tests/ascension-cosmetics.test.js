@@ -43,6 +43,9 @@ const ready = async (g) => {
 };
 const open = async (options) => {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', menu: true, viewport: VIEW }, options));
+    // As in the headquarters tests: a mouse click waits on about ten rendered frames, which in software can pass
+    // Playwright's 30 s default on a slow runner, so clicks get the harness's loading budget
+    g.page.setDefaultTimeout(180000);
     await ready(g);
     return g;
 };
@@ -416,12 +419,18 @@ test('Training drills count once each; a custom run counts for nothing', { timeo
     await clean(g);
 });
 
-test('Controller and keyboard reach the collection, its tabs and its choices', { timeout: 900000 }, async () => {
-    const g = await open({ initScript: seedProfile, initArg: LEGACY, viewport: { width: 1920, height: 1080 } });
+test('Controller and keyboard reach the collection, its tabs and its choices', { timeout: 1800000 }, async () => {
+    // Loaded at 1280x720 and then grown to 1920x1080 with the 3D scene behind the menu at half resolution: the pages are
+    // what is checked here, and at the full size in software a slow runner took over 120 s for six frames of the load
+    const g = await open({ initScript: seedProfile, initArg: LEGACY });
     // The same page also carries the fake pad
     await g.page.addInitScript(fakePad);
     await reload(g);
     const { page, evaluate, frames } = g;
+    await evaluate(() => { game.userSettings.resolutionScale = 50; qualityController.applyPixelRatio(); });
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [innerWidth, innerHeight, renderer.getPixelRatio()]), [1920, 1080, 0.5]);
     const mm = (s) => `.mm-view[data-view="main"] ${s}`;
     await tap(g, 'DOWN');
     await press(g, mm('[data-act="career"]'));
