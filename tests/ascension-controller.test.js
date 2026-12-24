@@ -755,3 +755,33 @@ test('Xbox: start menu, agent select, buy, play, pause, results and the other sc
     assert.equal(await evaluate(() => photoMode.active), false);
     assert.deepEqual(errors, []);
 });
+
+test('Screens under the pause menu: Options still pauses from them, and the menu keeps the pad', { timeout: 900000 }, async () => {
+    const t = await open(DUALSENSE, { menu: true });
+    const { page, evaluate, frames, tap, errors } = t;
+    const state = () => evaluate(() => { const r = gamepadController.menuRoot(); return [mainMenu.open, mainMenu.kind, r ? r.id : null]; });
+
+    await evaluate(() => { mainMenu.mode = 'aim'; mainMenu.resume(); });
+    await page.waitForFunction(() => aimTrainer.active && aimTrainer.state === 'pick', null, { timeout: 60000 });
+    await frames(3);
+    await tap(BTN.MENU);
+    await frames(3);
+    assert.deepEqual(await state(), [true, 'pause', 'main-menu'], 'Options pauses, and the pad steers the menu, not the drill picker behind it');
+    await tap(BTN.B);
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, aimTrainer.active, aimTrainer.state]), [false, true, 'pick'], 'B closes the pause menu; the drill picker was not pressed');
+
+    // The same over a match result, with the pause menu opened from the keyboard or by Options
+    await evaluate(() => { window.__v26SkipBanners = true; aimTrainer.stop(); tacticalDirector.setGameMode('match'); });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy', null, { timeout: 180000 });
+    await evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; matchMode.endRound(true, 'TEST', performance.now()); });
+    await page.waitForFunction(() => { const el = document.getElementById('match-result'); return el && el.classList.contains('visible'); }, null, { timeout: 180000 });
+    await frames(3);
+    await tap(BTN.MENU);
+    await frames(3);
+    assert.deepEqual(await state(), [true, 'pause', 'main-menu'], 'Options pauses over the result');
+    await tap(BTN.B);
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, document.getElementById('match-result').classList.contains('visible')]), [false, true]);
+    assert.deepEqual(errors, []);
+});

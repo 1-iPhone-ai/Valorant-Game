@@ -104211,6 +104211,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function topScreen() {
                 const windows = document.querySelectorAll('.v26-modal.open');
                 if (windows.length) return windows[windows.length - 1];
+                if (mainMenu.open) return null;   // the menu covers (and hides) the rest: the pad steers the menu
                 for (const id of ['match-result', 'dm-result', 'range-scorecard']) {
                     const el = document.getElementById(id);
                     if (el && el.classList.contains('visible')) return el;
@@ -104219,6 +104220,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return at && at.classList.contains('visible') && !at.classList.contains('running') ? at : null;
             }
             V30.on('overlayRoot', (v) => (v ? undefined : topScreen() || undefined));
+            // Menu / Options still opens the pause menu from these screens (the career result has its own handler)
+            V30.on('pad.navigate', ({ pressed }) => {
+                if (!pressed(GP.MENU) || mainMenu.open || game.settingsOpen || game.agentPickerOpen || game.buyMenuOpen || tacticalEnhancements.careerModalOpen) return false;
+                const el = topScreen();
+                if (!el || el.classList.contains('v26-modal')) return false;
+                gp.clearNavFocus();
+                mainMenu.show('pause');
+                return true;
+            });
             // B closes a window the way its own close button does; a result waits for a choice
             V30.on('overlay.close', () => {
                 if (game.agentPickerOpen || game.buyMenuOpen || tacticalEnhancements.careerModalOpen) return false;
