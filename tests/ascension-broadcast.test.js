@@ -95,6 +95,9 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     assert.deepEqual(start.rows.slice().sort(), start.names.slice().sort(), 'both rosters are on the card');
     assert.match(start.text, /BEST OF 3/);
     assert.match(start.text, /first to 2 maps/);
+    // it stays through the buy phase however slow the frames are, and a key sends it away
+    await page.waitForTimeout(10000);
+    assert.equal(await evaluate(() => !!document.getElementById('v30-bc-intro') || matchMode.phase !== 'buy'), true, 'the card is still up in the buy phase');
     await page.keyboard.press('Space');
     await frames(2);
     assert.equal(await evaluate(() => !!document.getElementById('v30-bc-intro')), false);
@@ -381,8 +384,8 @@ test('Broadcast: a tournament series is the bracket\'s own score, and the next m
     const start = await evaluate(() => ({ se: V30.broadcast.series(), text: document.getElementById('v30-bc-intro').textContent, stage: V26.competitive.state().currentMatch.tournamentStage }));
     assert.deepEqual([start.se.kind, start.se.bestOf, start.se.blue, start.se.red, start.se.map], ['tournament', 3, 0, 0, 1]);
     assert.ok(start.text.includes(start.stage) && /BEST OF 3/.test(start.text), start.text);
-    await page.keyboard.press('Space');
     await g.live();
+    await page.waitForFunction(() => !document.getElementById('v30-bc-intro'), null, { timeout: 30000 });   // the round going live removes it
     await evaluate(FINISH_MAP, false);
     await page.waitForFunction(() => matchMode.phase === 'over' && document.getElementById('v30-bc-next'), null, { timeout: 60000 });
     const after1 = await evaluate((id) => {
