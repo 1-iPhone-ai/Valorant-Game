@@ -236,3 +236,29 @@ test('A play that browser storage refused inside a career is not reported as sav
     assert.equal(unsaved(r.full), true, JSON.stringify(r.full));
     await g.page.close();
 });
+
+test('A surrender or an abandonment never scores past the format', { timeout: 600000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate } = g;
+    // The score given to the other side, for each way a match is won
+    assert.deepEqual(await evaluate(() => {
+        const c = V26.competitive, f = c.MATCH_FORMATS;
+        return [[0, 0, f.short], [6, 2, f.short], [3, 1, { winTarget: 4, winByTwo: false }], [5, 9, f.competitive], [12, 9, f.competitive], [14, 15, f.competitive]].map((a) => c.forfeitScore.apply(null, a));
+    }), [7, 7, 4, 13, 14, 16]);
+
+    // [F10] in a short match you lead 6 : 2 ends it at 7, not 8
+    await evaluate(() => {
+        window.__v26SkipBanners = true;
+        V26.competitive.setMatchFormat('short');
+        tacticalDirector.setGameMode('match');
+        V26.competitive.evaluateSurrenderVote = () => ({ ok: true, passed: true, yesCount: 5, total: 5, votes: [] });
+    });
+    await frames(4);
+    assert.equal(await evaluate(() => matchMode.cfg.winTarget), 7);
+    await evaluate(() => { matchMode.us = 6; matchMode.them = 2; });
+    await page.keyboard.press('F10');
+    await page.click('#v26-surr-go');
+    await page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
+    assert.deepEqual(await evaluate(() => [matchMode.us, matchMode.them]), [6, 7]);
+    assert.deepEqual(g.errors, []);
+});

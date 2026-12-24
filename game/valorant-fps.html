@@ -90089,6 +90089,13 @@
                 return { rankChange, mvp, rivalryUpdates, batchInfo, summary: v25Sum, highlights: cm.highlights, v30: v30Out };
             }
 
+            // What the other side is given when you surrender or walk out: the score that wins the format. That is its
+            // target, or two clear of you where it must be won by two; never a score no played match could end on
+            function forfeitScore(us, them, format) {
+                const target = (format && format.winTarget) || 13;
+                return Math.max(them, format && format.winByTwo === false ? target : Math.max(target, us + 2));
+            }
+
             // Authoritative Ranked Abandon handler (prevents legacy rankedLadder vs V26.competitive desync, §7)
             function onRankedAbandon(info) {
                 const cm = E.currentMatch;
@@ -90098,7 +90105,7 @@
                 const res = onLiveMatchFinished({
                     won: false, draw: false,
                     us: info.us || 0,
-                    them: Math.max(info.them || 0, (info.us || 0) + 2, (cm.format && cm.format.winTarget) || 13),
+                    them: forfeitScore(info.us || 0, info.them || 0, cm.format),
                     rounds: Math.max(1, info.rounds || ((info.us || 0) + (info.them || 0))),
                     ranked: !!cm.ranked,
                     surrendered: false,
@@ -90836,7 +90843,7 @@
                 getActiveFormat, setMatchFormat,
                 findMatch, buildOrgMatch, prepareMatch,
                 makeRng, generatePopulation, toV25ActorMeta, pickAgentForAi, simulateSingleAbstractMatch, computeTeamChemistry, makeStatsBlock, ORG_TEMPLATES,   // V3.0
-                onLiveRoundEnd, onLiveMatchFinished, onRankedAbandon, evaluateSurrenderVote,
+                onLiveRoundEnd, onLiveMatchFinished, onRankedAbandon, evaluateSurrenderVote, forfeitScore,
                 simulateWorldBatch, concludeSeason,
                 getLeaderboard, getRivalsList, rivalryBadge,
                 createTournament, autoVetoMaps, findTournamentMatch, resolveTournamentMapResult, simulateTournamentMatch, simulateNonPlayerTournamentRound,
@@ -91844,7 +91851,7 @@
                         setTimeout(() => {
                             UI.els.surrender.classList.remove('open');
                             if (E().currentMatch) E().currentMatch.surrendered = true;
-                            matchMode.them = Math.max(matchMode.them + 2, matchMode.us + 2, matchMode.cfg.winTarget);
+                            matchMode.them = C().forfeitScore(matchMode.us, matchMode.them, matchMode.cfg);
                             matchMode.finish(performance.now(), { surrendered: true });
                         }, 1200);
                     }
