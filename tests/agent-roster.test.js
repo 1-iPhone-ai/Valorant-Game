@@ -1236,14 +1236,23 @@ test('agent roster: registry, lint, builds, budgets, hit volume, staged builder,
     assert.ok(staged2.built.includes('show') && staged2.built.includes('world') && staged2.fresh, 'miks has fresh show and world LODs');
 
     // the per-frame budget (design 2.5): a figure is built as units over several frames, and a frame starts a unit only
-    // while its spend is under the budget (so it overruns by at most its last unit); a tight budget makes it visible
+    // while its spend is under the budget (so it overruns by at most its last unit); a tight budget makes it visible.
+    // The builder spends wall-clock time, so on a fast machine several units fit in 0.5 ms and a show LOD took only two
+    // frames (CI): for this loop the builder reads the test's clock, which moves UNIT_MS per reading, so a unit costs at
+    // least UNIT_MS and the frame counts depend on the units alone, not on the machine
     const staged3 = await evaluate(() => {
         for (const id of ['sage', 'omen']) V23.core.define(id, JSON.parse(JSON.stringify(AGENT_LOOKS[id])));
         const q0 = V23.core.stats.queue.slice();
         const log = [];
-        const BUDGET = 0.5;
-        // V2.3 (engine prep integration): a frame per step, as above (the upload window is counted by frameIndex)
-        for (let i = 0; i < 2000 && (V23.core.stats.queue.length || V23.core.stats.job); i++) { frameIndex++; V23.core.stagedStep(BUDGET); log.push(Object.assign({}, V23.core.stats.lastStep)); }
+        const BUDGET = 0.5, UNIT_MS = 0.3;   // (one unit leaves 2 x UNIT_MS spent: over the budget, so one unit a frame)
+        let clock = performance.now();
+        performance.now = () => (clock += UNIT_MS);
+        try {
+            // V2.3 (engine prep integration): a frame per step, as above (the upload window is counted by frameIndex)
+            for (let i = 0; i < 2000 && (V23.core.stats.queue.length || V23.core.stats.job); i++) { frameIndex++; V23.core.stagedStep(BUDGET); log.push(Object.assign({}, V23.core.stats.lastStep)); }
+        } finally {
+            delete performance.now;
+        }
         const perKey = {};
         for (const l of log) perKey[l.key] = (perKey[l.key] || 0) + 1;
         return { q0, budget: BUDGET, steps: log.length, perKey, maxMs: Math.max(...log.map((l) => l.ms)), maxUnit: Math.max(...log.map((l) => l.maxUnitMs)),
