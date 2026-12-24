@@ -106610,6 +106610,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (game.weapons[h.weapon]) switchWeapon(h.weapon);
             }
             V30.on('aim.stop', unequip);
+            V30.on('modes.hold', unequip);   // a custom game must not keep the Vandal as your own gun
             V30.on('aim.begin', ({ drill, seed, hub }) => {
                 if (hub) equip(); else unequip();   // AGAIN re-equips too
                 // The line under the mode's title names the run being played
@@ -107389,6 +107390,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             function hold(mode) {
                 if (HELD) return;
+                V30.emit('modes.hold', {});   // a module that lent the player something takes it back first (TRAINING's Vandal)
                 const st = squad(), ag = agentSystem.stateByAgent[game.activeAgent] || {};
                 HELD = {
                     mode, map: ui.mapWas || game.mapPreset, agent: game.activeAgent, aiSquad: game.userSettings.aiSquad,

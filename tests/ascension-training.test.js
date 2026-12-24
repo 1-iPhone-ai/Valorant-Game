@@ -170,7 +170,7 @@ test('Training: under MODES, every drill listed and explained, nothing recommend
 test('Training: each aim drill runs to a score from the screen, a seed lays it out the same again, the gun comes back', { timeout: 900000 }, async () => {
     const g = await open();
     const { page, frames, evaluate } = g;
-    await evaluate(() => { game.userSettings.localStorageEnabled = true; switchWeapon('knife'); });
+    await evaluate(() => { game.userSettings.localStorageEnabled = true; applyGunDef('phantom'); switchWeapon('knife'); });
     const gear = await evaluate(() => [game.activeWeapon, game.primaryVariant]);
 
     // Gridshot, twice on seed 1 and once on seed 2
@@ -287,6 +287,22 @@ test('Training: each aim drill runs to a score from the screen, a seed lays it o
     await backToDrills(g);
     await startCard(g, 'movement');
     assert.deepEqual(await evaluate(() => aimTrainer.layout[0]), place);
+
+    // A custom game started from the pause menu in the middle of a drill does not keep the drill's Vandal
+    const customGames = async () => {
+        await evaluate(() => mainMenu.show('pause'));
+        await page.click('#main-menu [data-act="modes"]');
+        await page.click('#main-menu [data-act="custom"]');
+    };
+    await customGames();
+    await page.click('#v30-view-custom [data-a="new"][data-v="clutch"]');
+    await page.click('#v30-view-custom [data-a="play"]');
+    await frames(3);
+    assert.notEqual(await evaluate(() => V30.scenario.active()), null);
+    await customGames();
+    await page.click('#v30-view-custom [data-a="exit"]');
+    await frames(3);
+    assert.equal(await evaluate(() => V30.scenario.active()), null);
 
     // Leaving the range gives back the gun you held
     await evaluate(() => tacticalDirector.setGameMode('wave'));
