@@ -217,6 +217,9 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     assert.equal((await t.current()).armed, true);
     assert.equal((await t.current()).state, 'setup');
     await t.goLive();
+    // The waits below can outlast a round on a slow machine (its clock, a plant or a wipe ends it, and the wheel does
+    // not open between rounds): hold this one open
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; matchMode.endRound = () => {}; });
     await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 50 });
     // With the squad order wheel up (L), 6 is its ROTATE order, not the play's fall back
     await key('KeyL');
