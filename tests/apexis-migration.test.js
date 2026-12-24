@@ -67,6 +67,85 @@ test('box and prism rays match Three.js front-face triangle tests', async () => 
 });
 
 /**
+ * Rays nearly along a face, aimed at its edges, corners and diagonals: the flatter the ray, the
+ * further rounding can put a distance, and a margin that does not grow with it calls hits wrong.
+ */
+test('rays skimming a face answer like Three.js or not at all', async () => {
+    const THREE = require('three');
+    const [{ rayUnitBox, rayUnitPrism }, { Rng }] = await Promise.all([load('apexis/src/physics/unitrays.js'), load('apexis/src/core/rng.js')]);
+    const rng = new Rng(31);
+    const pick = (list) => list[Math.floor(rng.next() * list.length)];
+    const small = (lo, hi) => 10 ** -(lo + rng.next() * (hi - lo));
+    const raycaster = new THREE.Raycaster(), material = new THREE.MeshBasicMaterial();
+    const geometries = new Map([[0, new THREE.BoxGeometry(1, 1, 1)], ...[8, 16, 32].map((n) => [n, new THREE.CylinderGeometry(1, 1, 1, n)])]);
+    // the game's fallback when a box is missed by a ray that plainly passes through it
+    const entry = (o, d, min, max) => {
+        let near = -Infinity, far = Infinity, axis = null;
+        for (const a of ['x', 'y', 'z']) {
+            if (Math.abs(d[a]) < 1e-12) { if (o[a] <= min[a] || o[a] >= max[a]) return null; continue; }
+            const [t1, t2] = [(min[a] - o[a]) / d[a], (max[a] - o[a]) / d[a]].sort((x, y) => x - y);
+            if (t1 > near) { near = t1; axis = a; }
+            far = Math.min(far, t2);
+        }
+        return axis === null || near <= 1e-6 || far - near <= 1e-4 || near > 110 ? null : near;
+    };
+    let answered = 0, rays = 0;
+    const differences = [];
+    for (let i = 0; i < 120000; i++) {
+        const sides = pick([0, 0, 0, 0, 8, 16, 32]);
+        const scale = sides ? [pick([0.5, 1, 2, 3]), pick([1, 2, 3, 9]), 0] : [pick([0.4, 1, 2.5, 4, 9, 17, 36]), pick([0.4, 1, 2, 3, 9]), pick([0.4, 1, 2, 4, 6, 36])];
+        if (sides) scale[2] = scale[0];
+        const position = [pick([-35.5, -5.5, 0, 7, 41.35]), scale[1] / 2 + pick([0, 0.3]), pick([-46, -4, 0, 3.5, 16])];
+        const half = sides ? [scale[0], scale[1] / 2, scale[2]] : scale.map((v) => v / 2);
+        // a point on an edge of face a, or a hair inside or outside it
+        const a = pick([0, 1, 2]), b = pick([0, 1, 2].filter((x) => x !== a)), c = 3 - a - b;
+        const s = pick([-1, 1]), t = pick([-1, 1]);
+        const aim = [...position];
+        aim[a] += s * half[a];
+        aim[b] += t * half[b] + pick([-1, 0, 1]) * small(2, 14);
+        const where = rng.next();
+        if (where < 0.2) aim[c] += pick([-1, 1]) * half[c] + pick([-1, 0, 1]) * small(2, 14); // a corner
+        else if (where < 0.35) aim[c] += (aim[b] - position[b]) / half[b] * half[c] * pick([-1, 1]); // a diagonal
+        else aim[c] += (rng.next() * 2 - 1) * half[c];
+        const turn = rng.next() * 2 * Math.PI, away = [0, 0, 0];
+        away[b] = Math.cos(turn);
+        away[c] = Math.sin(turn);
+        away[a] = s * small(1, 11);
+        const reach = rng.next() < 0.15 ? small(0, 3) : 0.5 + rng.next() * 108;
+        const origin = new THREE.Vector3(...aim.map((v, k) => v + away[k] * reach));
+        const direction = new THREE.Vector3(...aim).sub(origin).normalize();
+        const mesh = new THREE.Mesh(geometries.get(sides), material);
+        mesh.position.set(...position);
+        mesh.scale.set(...scale);
+        mesh.updateMatrixWorld(true);
+        const e = mesh.matrixWorld.elements, out = { t: 0, nx: 0, ny: 0, nz: 0 };
+        const local = [(origin.x - e[12]) / e[0], (origin.y - e[13]) / e[5], (origin.z - e[14]) / e[10],
+            direction.x / e[0], direction.y / e[5], direction.z / e[10], out];
+        const hit = sides ? rayUnitPrism(sides, ...local) : rayUnitBox(...local);
+        rays++;
+        if (hit === null) continue;
+        answered++;
+        raycaster.set(origin, direction);
+        raycaster.far = 110;
+        const three = raycaster.intersectObject(mesh);
+        let was = three.length ? three[0].distance : null, is = hit && out.t <= 110 ? out.t : null;
+        const normal = was !== null && is !== null ? three[0].face.normal : null;
+        if (!sides) {
+            const min = { x: position[0] - half[0], y: position[1] - half[1], z: position[2] - half[2] };
+            const max = { x: position[0] + half[0], y: position[1] + half[1], z: position[2] + half[2] };
+            was = was ?? entry(origin, direction, min, max);
+            is = is ?? entry(origin, direction, min, max);
+        }
+        if ((was === null) !== (is === null) || (was !== null && Math.abs(was - is) > 5e-4)
+            || (normal && Math.abs(out.nx - normal.x) + Math.abs(out.ny - normal.y) + Math.abs(out.nz - normal.z) > 1e-6)) {
+            differences.push({ sides, position, scale, origin: origin.toArray(), direction: direction.toArray(), three: was, engine: is });
+        }
+    }
+    assert.deepEqual(differences.slice(0, 3), [], `${differences.length} of ${answered} answers differ`);
+    assert.ok(answered > rays / 4, `only ${answered} of ${rays} answered: the margin now turns too much away`);
+});
+
+/**
  * Rays between points on the shapes' own planes, axes and spokes, so that they graze edges, start
  * on surfaces and hit triangle diagonals, where Three.js's answer depends on rounding. Boxes are
  * compared as the game uses them: Three.js, then its fallback for a box it lets a ray through.

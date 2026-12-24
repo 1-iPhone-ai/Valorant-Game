@@ -13,14 +13,14 @@ Shots, melee, beams, ability placement, camera and sight checks all ask the game
 | Before | Three.js `Mesh.raycast` on each piece's box or 8-, 16- or 32-sided cylinder proxy, then a box-entry fallback for rays that slip between a face's two triangles |
 | After | `apexis/src/physics/unitrays.js`, slab and prism tests without triangles, copied into the game by `node apexis/embed.js` |
 | Behaviour | none intended. Hits, their order and normals match on the rays tested |
-| Still answered by Three.js | rays that rounding decides (grazes, edges, face diagonals, cap spokes, starting on or running along or nearly along a surface), hits within 0.001 of another hit (pieces that share a face, or an enemy or target standing in one), rays whose direction is not of length one (some ability and bot sight checks), and pieces outside the map list with their own geometry (Lotus doors, breakable wall, ice wall) |
+| Still answered by Three.js | rays that rounding decides (grazes, edges, face diagonals, cap spokes, starting on or running along or nearly along a surface; the flatter the ray lies to a face, the wider that margin), hits within 0.001 of another hit (pieces that share a face, or an enemy or target standing in one), rays whose direction is not of length one (some ability and bot sight checks), and pieces outside the map list with their own geometry (Lotus doors, breakable wall, ice wall) |
 | Switch | on by default; `window.APEXIS_HITS = false` in the browser console goes back to Three.js |
 | Rollback | switch it off, or revert the commit that turned it on (leaving it in the game, off) |
 
 Evidence:
 
 - `tests/apexis-migration.test.js`: unit shapes against Three.js on random rays and on rays built to touch edges, diagonals and faces; the game carries the source unchanged; and in the game, 6,000 rays a map on all seven maps, a quarter aimed into shared faces and some of odd length, give the same hits in the same order. Deliberately broken copies fail it.
-- An adversarial review ran about two and a half million rays against Three.js r128 with the game's own shot-index code. It found two differences, both fixed: ties on shared faces could give a shot another surface, and one drone could lose sight of a target through a drum.
+- An adversarial review ran about two and a half million rays against Three.js r128 with the game's own shot-index code. It found two differences, both fixed: ties on shared faces could give a shot another surface, and one drone could lose sight of a target through a drum. A later probe aimed at face edges with the ray almost flat to the face found a third, also fixed: within about 0.00001 radians of flat, a ray could hit on one path and miss on the other.
 - The existing suites that touch shooting, sight and abilities give the same results with the switch on as the untouched game ([known issues](KNOWN-ISSUES.md)).
 - Speed: see [benchmarks](BENCHMARKS.md).
 

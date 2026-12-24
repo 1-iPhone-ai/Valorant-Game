@@ -7,6 +7,7 @@ Reference game (milestone 1.9, first step):
 - The reference game's map hit tests run on APEXIS code by default: rays against map boxes and cylinders are tested by `apexis/src/physics/unitrays.js` instead of Three.js triangle tests. `window.APEXIS_HITS = false` goes back. Nothing else in the game changes.
 - `node apexis/embed.js` copies the module into `game/valorant-fps.html`, so the game stays one file.
 - Rays that rounding decides, ties on shared faces and rays not of length one still go to Three.js, so results match ([compatibility](COMPATIBILITY.md)).
+- Fixed: a shot skimming almost flat along a wall and past its edge could hit with the engine code where it misses with Three.js, or the other way round. Such rays now go to Three.js.
 - Fixed: a wall and an enemy or target at the same distance could be met in the other order than with Three.js, as with a target standing flush in a wall. Hits within 0.001 of one another are now re-asked of Three.js, enemies and targets included.
 - Shots against enemies and targets can also be tested by APEXIS code (`apexis/src/physics/meshray.js`), with the same numbers as Three.js to the last bit. Off for now: `window.APEXIS_ACTOR_HITS = true` turns it on.
 - Tests: `tests/apexis-migration.test.js`.
