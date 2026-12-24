@@ -404,3 +404,59 @@ test('Reads in play: orders from last round, both squads\' wording, the retake, 
     });
     assert.deepEqual(g.errors, []);
 });
+
+test('Career: a resumed fixture keeps what they had seen; a forfeit in the buy phase adds no round; a damaged entry does not stop the saving', { timeout: 900000 }, async () => {
+    const g = await open();
+    // Two rounds in which your side plants at B
+    const twoRounds = () => g.evaluate(() => __run((step) => {
+        for (let r = 0; r < 2; r++) { __live(step); __plant(step, 'B'); __next(step); }
+        const m = V30.aimind.memory('red');
+        return { round: matchMode.round, phase: matchMode.phase, rounds: m.rounds.length, hits: +(m.hits.B || 0).toFixed(2) };
+    }));
+    const quit = () => g.evaluate(() => {
+        const opp = V26.competitive.state().currentMatch && V30.career.nextFixture().opponent.id;
+        tacticalDirector.setGameMode('wave');
+        const data = V30.career.data('aimind'), kept = data && data.opp[opp];
+        return { history: V30.career.active().history.length, saved: !!kept, hits: kept ? kept.hits.B : null, damaged: !!data && 'az_bad' in data.opp };
+    });
+
+    const first = await g.evaluate(() => {
+        localStorage.clear();
+        game.userSettings.aiSquad = 'on';
+        V25.ai.dev.setSeed(31);
+        const made = V30.career.create({ slot: 1, name: 'Mara', path: 'coach', region: 'verd', seed: 9, org: { name: 'PALE HARBOR', tag: 'PLH', color: '#22c55e', accent: '#14532d', emblem: 'wave' } });
+        return { ok: made.ok, played: V30.career.playFixture() };
+    });
+    assert.ok(first.ok && first.played.ok, JSON.stringify(first));
+    await g.frames(3);
+    const before = await twoRounds();
+    assert.deepEqual(before, { round: 3, phase: 'buy', rounds: 2, hits: 1.75 });
+    // Leaving in the buy phase of round three: the round nobody played does not fade what was seen
+    const forfeit = await quit();
+
+    const second = await g.evaluate(() => V30.career.playFixture());
+    assert.ok(second.ok, JSON.stringify(second));
+    await g.frames(3);
+    assert.deepEqual(await twoRounds(), before);
+    // The page is closed; the fixture resumes at the start of round three
+    await g.page.reload();
+    await g.page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted, null, { timeout: 180000 });
+    await g.evaluate(() => setQualitySettings('low'));
+    await g.frames(6);
+    const resumed = await g.evaluate(() => V30.career.playFixture());
+    assert.equal(resumed.resumedFrom, 3, JSON.stringify(resumed));
+    await g.frames(3);
+    const after = await g.evaluate(() => {
+        matchMode.phaseEndsAt = performance.now() + 600000;   // the round stays in its buy phase
+        const m = V30.aimind.memory('red');
+        V30.career.mutate((c) => { c.ext.aimind.opp.az_bad = null; });   // as a hand-edited save code could leave it
+        return { rounds: m.rounds.length, hits: +(m.hits.B || 0).toFixed(2), blueRounds: V30.aimind.memory('blue').rounds.length };
+    });
+    const last = await quit();
+    assert.deepEqual({ forfeit, after, last }, {
+        forfeit: { history: 1, saved: true, hits: 1.75, damaged: false },
+        after: { rounds: 2, hits: 1.75, blueRounds: 2 },
+        last: { history: 2, saved: true, hits: 1.75, damaged: false }
+    });
+    assert.deepEqual(g.errors, []);
+});

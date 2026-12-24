@@ -102995,6 +102995,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const team of ['blue', 'red']) {
                     const B = S.team[team], cur = live.team[team].cur;
                     if (!B || !cur) continue;
+                    cur.played = true;
                     // Once you have planted, defenders come to retake: that is not how they set up
                     if (cur.side === 'attack' && S.spike && S.spike.plantedSite) continue;
                     for (const c of B.contacts.values()) {
@@ -103074,17 +103075,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const m = live;
                 if (!m || !m.opp || m.recorded || !result || result.fixtureId !== m.fixtureId) return;
                 m.recorded = true;
-                if (api().state().active) commit('red');   // a forfeit ends inside a round
+                // A forfeit or surrender ends inside a round; one still in its buy phase has shown nothing
+                const open = m.team.red.cur;
+                if (api().state().active && open && open.played) commit('red');
                 const mem = memoryOf('red');
                 const keep = (map) => { const out = {}; for (const k in map) if (map[k] >= 0.05) out[k] = +Math.min(4, map[k]).toFixed(2); return out; };
-                V30.career.mutate((c) => {
+                const saved = V30.career.mutate((c) => {
                     const d = c.ext.aimind && c.ext.aimind.opp ? c.ext.aimind : (c.ext.aimind = { opp: {} });
+                    for (const id in d.opp) if (!d.opp[id] || typeof d.opp[id] !== 'object') delete d.opp[id];   // damaged entries must not stop the saving
                     const met = d.opp[m.opp] ? d.opp[m.opp].met || 0 : 0;
                     d.opp[m.opp] = { hits: keep(mem.hits), def: keep(mem.def), fast: +mem.fast.toFixed(2), slow: +mem.slow.toFixed(2), met: met + 1, at: c.world.season * 100 + c.world.week };
                     const ids = Object.keys(d.opp).sort((a, b) => d.opp[a].at - d.opp[b].at);
                     while (ids.length > OPPONENTS) delete d.opp[ids.shift()];
                 }, 'aimind');
-                V30.emit('aimind.remembered', { opponentId: m.opp, fixtureId: m.fixtureId });
+                if (saved.ok) V30.emit('aimind.remembered', { opponentId: m.opp, fixtureId: m.fixtureId });
             });
 
             // ---- Pressure: public facts only, and it changes choices only -----------------------------------------
@@ -103127,6 +103131,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('roundEnd', () => {
                 if (!current()) return;
                 commit('blue'); commit('red');
+                keepRounds();
                 const S = api().state();
                 for (const e of explains) {
                     if (e.done || e.match !== live.id) continue;
@@ -103143,6 +103148,30 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (e.team === 'blue' && !e.done && e.match === live.id) explains.splice(i, 1);
                 }
             });
+
+            // ---- A fixture resumed after the page closed: what both squads had seen is kept in CAREER's checkpoint --
+            function checkpointNow() {
+                const st = V30.store, cr = V30.career;
+                const cp = live.fixtureId && st && st.loadLive && cr ? st.loadLive(cr.slot()) : null;
+                return cp && cp.fixtureId === live.fixtureId ? cp : null;
+            }
+            function keepRounds() {   // after CAREER has written the round's checkpoint (its listener runs first)
+                const cp = checkpointNow();
+                if (!cp) return;
+                const of = (T) => ({ rounds: T.rounds, sites: T.sites });
+                cp.aimind = { blue: of(live.team.blue), red: of(live.team.red) };
+                V30.store.saveLive(V30.career.slot(), cp);
+            }
+            const okRound = (r) => !!r && (r.side === 'attack' || r.side === 'defend') && !!r.def && typeof r.def === 'object' && [null, 'fast', 'slow'].indexOf(r.pace) >= 0;
+            function restoreRounds() {
+                const lf = V30.career.liveFixture(), cp = lf && lf.resumedFrom ? checkpointNow() : null, kept = cp && cp.aimind;
+                for (const team of ['blue', 'red']) {
+                    const from = kept && kept[team], T = live.team[team];
+                    if (!from || !Array.isArray(from.rounds)) continue;
+                    T.rounds = from.rounds.filter(okRound).slice(-KEEP);
+                    if (Array.isArray(from.sites)) T.sites = from.sites.filter((k) => typeof k === 'string').slice(-8);
+                }
+            }
 
             // ---- Match lifecycle ----------------------------------------------------------------------------------
             V30.on('v25.matchStart', ({ S }) => {
@@ -103161,6 +103190,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!fx || fx.id !== cm.careerFixtureId) return;
                 live.fixtureId = fx.id; live.opp = fx.opponent.id;
                 live.team.red.prior = priorFor(fx.opponent.id);
+                restoreRounds();
             });
             V30.on('matchStart', () => {
                 if (!api().state().active) live = null;
