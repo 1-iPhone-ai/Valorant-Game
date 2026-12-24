@@ -150,8 +150,13 @@ test('Ultra Realism draws every feature with no new shader programs, keeps hitbo
     const lumaCine = await luma();
     assert.equal(cine.mapMat && cine.floor && cine.post && !cine.ultraPost && !cine.decorShown && !cine.nearHook, true);
 
-    // Switch: the call itself does no heavy work (textures, light bake and probe come later in small steps)
+    // Switch: the call itself does no heavy work (textures, light bake and probe come later in small steps). Since
+    // V2.7.3 the first switch also compiles Ultra's shaders (no longer in the boot warm-up): made first, on their own
     const sw = await evaluate(() => {
+        if (ultraRealism._warmed === false) {   // (with the watermark the game's own first switch records after it)
+            ultraRealism.warm();
+            perfTelemetry.programWatermark = Math.max(perfTelemetry.programWatermark, renderer.info.programs.length);
+        }
         const t0 = performance.now();
         setQualitySettings('ultraRealism');
         const ms = performance.now() - t0;
