@@ -12,3 +12,4 @@ Build reports and repository reports. Reports written before December 2026 name 
 | [Repository audit](2026-12-21-repository-audit.md) | State before the reorganization |
 | [Branch cleanup](2026-12-21-branch-cleanup.md) | Recommendations; nothing deleted |
 | [Reorganization and verification](2026-12-21-verification.md) | What changed and what was tested |
+| [Ascension demonstrations](ascension-demonstrations.md) | What the demonstrations of the V3.0 work show, and what they do not |
