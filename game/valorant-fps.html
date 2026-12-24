@@ -100661,7 +100661,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     wages: p.path === 'coach' ? wages(C) : null, tally: clone(C.season), totals: clone(C.totals) };
             };
 
-            // ---- The briefing card over the fixture (fades by itself) ---------------------------------------------
+            // ---- The briefing card over the fixture (stays for the first buy phase) --------------------------------
             let briefTimer = 0;
             function hideBrief() {
                 if (briefTimer) { clearTimeout(briefTimer); briefTimer = 0; }
@@ -100675,8 +100675,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 el.className = 'v30-cr-brief';
                 el.innerHTML = `<b>${V30.esc(info.title)}</b><i>${V30.esc(info.sub)}</i>${info.notes.map((n) => `<span>${V30.esc(n)}</span>`).join('')}`;
                 document.getElementById('ui-root').appendChild(el);
-                briefTimer = setTimeout(hideBrief, 9000);
+                briefTimer = setTimeout(hideBrief, 45000);   // fallback only: the first round going live removes it
             }
+            V30.on('roundLive', hideBrief);
 
             // ---- Playing a fixture --------------------------------------------------------------------------------
             const newFacts = () => ({ mates: {}, calls: 0, callWins: 0 });
