@@ -24,14 +24,21 @@ const BTN = { A: 0, B: 1, LB: 4, RB: 5, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const open = async (options) => {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', viewport: { width: 1280, height: 720 } }, options));
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    // A tap: held for exactly one game frame, released inside the page (a slow software frame would otherwise let a
+    // held direction repeat before the release arrives)
     g.press = async (name) => {
-        await g.evaluate((i) => __press(i, true), BTN[name]);
-        await g.frames(1);
-        await g.evaluate((i) => __press(i, false), BTN[name]);
+        await g.evaluate((i) => new Promise((done) => {
+            const f0 = frameIndex;
+            __press(i, true);
+            const tick = () => { if (frameIndex > f0) { __press(i, false); done(); } else requestAnimationFrame(tick); };
+            requestAnimationFrame(tick);
+        }), BTN[name]);
         await g.frames(2);
     };
     return g;
 };
+// The bots' shots do nothing (the game's own intangibility window), so a slow run cannot get the player killed midway
+const shielded = (g, on = true) => g.evaluate((on) => { agentSystem.reynaDismissUntil = on ? 1e12 : 0; }, on);
 const reload = async (g) => {
     await g.page.reload();
     await g.page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted, null, { timeout: 180000 });
@@ -159,8 +166,9 @@ test('The tour is offered once, skippable and replayable, and settings search fi
 test('Options: cues without colour, reduced motion, sound levels, sound captions and ability text work in a match', { timeout: 900000 }, async () => {
     const g = await open();
     const { page, errors, frames, evaluate } = g;
-    await evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); game.godMode = true; });
+    await evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); });
     await frames(4);
+    await shielded(g);
     // (the clicks below take seconds under software rendering: the buy phase is held open)
     await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
     assert.deepEqual(await evaluate(() => [matchMode.phase, !!document.getElementById('v30a-abil'), !!document.getElementById('v30a-spike'), /v30a-/.test(document.body.className),
@@ -202,10 +210,11 @@ test('Options: cues without colour, reduced motion, sound levels, sound captions
     assert.ok(parseFloat(still.anim) <= 0.001, 'HUD transitions are instant: ' + still.anim);
 
     // Damage from the right says so; low health and the spike are words; the feed names teams with shapes
+    await shielded(g, false);
     await evaluate(() => {
-        game.godMode = false;
         const a = -camera.rotation.y + Math.PI / 2;
         takeDamage(1, { x: characterController.position.x + Math.sin(a) * 8, y: 1.7, z: characterController.position.z - Math.cos(a) * 8 });
+        agentSystem.reynaDismissUntil = 1e12;
         game.health = 22;
         tacticalDirector.matchBotPlant('A', performance.now());
         addCustomKillFeedMessage('<span style="color:#38f6ff">Ally</span> [Vandal] <span style="color:#ff4655">Foe</span>');
@@ -216,6 +225,7 @@ test('Options: cues without colour, reduced motion, sound levels, sound captions
         ally: Array.from(document.querySelectorAll('#kill-feed .v30a-ally')).map((e) => e.textContent), foe: Array.from(document.querySelectorAll('#kill-feed .v30a-enemy')).map((e) => e.textContent),
         foeColour: getComputedStyle(Array.from(document.querySelectorAll('#kill-feed .v30a-enemy')).pop()).color }));
     assert.match(words.spike, /SPIKE PLANTED · SITE A · \d+s/);
+    assert.ok(await evaluate(() => document.getElementById('v30a-spike').getBoundingClientRect().top >= document.getElementById('notification').getBoundingClientRect().bottom), 'the spike words sit under the announcement, not on it');
     assert.match(words.low, /LOW HEALTH 22/);
     assert.ok(words.ally.includes('Ally') && words.foe.includes('Foe'), JSON.stringify(words));
     assert.equal(words.foeColour, 'rgb(255, 158, 27)', 'enemies are orange in the blue and orange scheme');
@@ -259,7 +269,7 @@ test('Options: cues without colour, reduced motion, sound levels, sound captions
     assert.deepEqual([voices.master, voices.voice], [100, 1]);
 
     // Reset to defaults turns all of it off again (the palette gives the enemy colour back) and keeps saved profiles
-    await evaluate(() => { game.godMode = true; V30.access.onboarding.skip(); V30.access.crosshair.saveSlot(1); V30.access.hud.saveSlot(2); settingsManager.toggleSettings(true); });
+    await evaluate(() => { V30.access.onboarding.skip(); V30.access.crosshair.saveSlot(1); V30.access.hud.saveSlot(2); settingsManager.toggleSettings(true); });
     await page.click('#settings-reset-btn');
     await frames(2);
     assert.deepEqual(await evaluate(() => [V30.access.onboarding.state(), !!game.userSettings.v30XhSlots[1], !!game.userSettings.v30HudSlots[2]]), ['skipped', true, true]);
@@ -271,8 +281,10 @@ test('Options: cues without colour, reduced motion, sound levels, sound captions
 test('HUD and crosshair profiles: edited by keyboard, mouse and controller, shared as checked codes, readable when wide', { timeout: 900000 }, async () => {
     const g = await open({ initScript: fakePad });
     const { page, errors, frames, evaluate, press } = g;
-    await evaluate(() => { tacticalDirector.setGameMode('match'); game.godMode = true; matchMode.phaseEndsAt = performance.now() + 60000; });
+    await evaluate(() => { tacticalDirector.setGameMode('match'); });
     await frames(4);
+    await shielded(g);
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
     const IDS = ['#minimap-container', '.hud .vitals-panel', '#ability-bar', '.hud .ammo-display', '#weapon-selector', '#tactical-top-bar'];
     const rects = () => evaluate((ids) => ids.map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }), IDS);
     const original = await rects();
@@ -448,7 +460,8 @@ test('Career: the pause menu and the start screen say exactly which round and sc
     assert.equal(await cardText(), null);
 
     await winRound(g);
-    await evaluate(() => { game.godMode = true; mainMenu.show('pause'); });
+    // (the round highlight that follows is ended first: the menu is opened on the match, not on a replay)
+    await evaluate(() => { replayDirector.stop(); mainMenu.show('pause'); });
     await frames(2);
     text = await cardText();
     assert.match(text, /resumes at the start of round 2, score 1 : 0/);

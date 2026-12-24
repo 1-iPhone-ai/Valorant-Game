@@ -4580,7 +4580,7 @@
         /* Captions for sounds, the spike and low-health words, damage direction words */
         #v30a-sounds { position: absolute; left: 0; right: 0; bottom: 104px; width: max-content; max-width: 70vw; margin: 0 auto; z-index: 19; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
         #v30a-sounds div { padding: 2px 9px; background: rgba(0, 0, 0, 0.82); color: #fff; font-weight: 700; font-size: 12px; line-height: 1.4; border-radius: 3px; white-space: nowrap; }
-        #v30a-spike { position: absolute; left: 50%; top: calc(var(--topbar-bottom, 88px) + 48px); transform: translateX(-50%); z-index: 19; padding: 3px 12px; background: rgba(0, 0, 0, 0.86); border: 2px solid #fff; color: #fff; font-weight: 900; font-size: 12px; line-height: 1.4; letter-spacing: 2px; white-space: nowrap; pointer-events: none; }
+        #v30a-spike { position: absolute; left: 50%; top: max(190px, calc(var(--topbar-bottom, 88px) + 48px)); transform: translateX(-50%); z-index: 19; padding: 3px 12px; background: rgba(0, 0, 0, 0.86); border: 2px solid #fff; color: #fff; font-weight: 900; font-size: 12px; line-height: 1.4; letter-spacing: 2px; white-space: nowrap; pointer-events: none; }
         #v30a-lowhp { position: absolute; left: 20px; bottom: calc(14px + 112px * var(--v30a-vitals-s, 1)); z-index: 19; padding: 3px 10px; background: rgba(0, 0, 0, 0.86); border: 2px solid #fff; color: #fff; font-weight: 900; font-size: 12px; line-height: 1.4; letter-spacing: 2px; pointer-events: none; }
         #v30a-spike[hidden], #v30a-lowhp[hidden] { display: none; }
         .v30a-dmg { position: absolute; z-index: 19; transform: translate(-50%, -50%); padding: 2px 8px; background: rgba(0, 0, 0, 0.8); color: #fff; font-weight: 900; font-size: 12px; line-height: 1.3; letter-spacing: 1.5px; white-space: nowrap; pointer-events: none; }
@@ -109964,12 +109964,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 feedback: ['hitTick', 'heartbeat', 'kill', 'killConfirm', 'headshotDink', 'bullseyeDing', 'buySuccess', 'buyDeny', 'shieldHit', 'orbCapture']
             };
             const categoryOf = (name) => Object.keys(CATEGORY).find((c) => CATEGORY[c].indexOf(name) >= 0) || 'abilities';
-            const SOUND_WORDS = { enemyStep: 'Footsteps', enemyGunshot: 'Gunfire', spikePlant: 'Spike planted', spikeBeep: 'Spike beeping', spikeDefuse: 'Defusing', spikeDetonate: 'Spike explodes' };
+            const SOUND_WORDS = { enemyStep: 'Footsteps', enemyGunshot: 'Gunfire', spikePlant: 'Spike planted', spikeBeep: 'Spike beeping', spikeDefuse: 'Spike defuse', spikeDetonate: 'Spike explodes' };
             for (const name of Object.keys(soundFX)) {
                 if (typeof soundFX[name] !== 'function' || HELPERS.indexOf(name) >= 0) continue;
                 const cat = categoryOf(name), word = SOUND_WORDS[name];
                 wrap(soundFX, name, (fn) => function () {
-                    if (word) heard(name, word, arguments[0]);
+                    if (word) heard(name, word);
                     return levelled(cat, fn, this, arguments);
                 });
             }
@@ -109987,7 +109987,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (enemy && enemy.mesh && typeof kind === 'string') {
                         const before = from;
                         from = { x: enemy.mesh.position.x, z: enemy.mesh.position.z };
-                        heard('cue', 'Enemy ability', false);
+                        heard('cue', 'Ability');
                         from = before;
                     }
                     return levelled('abilities', fn, this, arguments);
@@ -110024,15 +110024,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const sideWord = (rel) => (Math.abs(rel) < Math.PI / 4 ? ['▲', 'ahead'] : Math.abs(rel) > Math.PI * 3 / 4 ? ['▼', 'behind'] : rel > 0 ? ['▶', 'right'] : ['◀', 'left']);
             const lines = [], lastHeard = new Map();
             let soundBox = null;
-            function heard(key, word, flag) {
+            // (the words name the sound, not the side: both teams' shots, steps and casts play through these)
+            function heard(key, word) {
                 if (!U() || !U().v30SoundCaptions || !soundFX.ctx) return;
-                let text = key === 'spikeDefuse' && flag ? 'Defusing, past half' : word, where = '';
+                let where = '';
                 if (from) {
                     const d = Math.hypot(from.x - camera.position.x, from.z - camera.position.z);
                     if (d > 40) return;
                     if (d > 1.5) { const [arrow, side] = sideWord(bearing(from.x, from.z)); where = ` ${arrow} ${side}${d < 10 ? ', close' : ''}`; }
                 } else if (key === 'enemyStep' || key === 'enemyGunshot') where = ' · nearby';
-                const full = text + where, now = performance.now();
+                const full = word + where, now = performance.now();
                 const gap = key === 'spikeBeep' ? 6000 : 1400;
                 const id = key === 'spikeBeep' ? key : full;
                 if (now - (lastHeard.get(id) || -1e9) < gap) return;
@@ -110742,8 +110743,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const home = window.innerWidth >= 1000 && window.innerHeight >= 560 ? mainMenu.el : $('.mm-view[data-view="main"]', mainMenu.el);
                 if (pauseCard.parentElement !== home) home.appendChild(pauseCard);
                 const forfeit = info.round > 1 || info.us + info.them > 0;
-                pauseCard.innerHTML = `<b>CAREER MATCH PAUSED</b><span>Round ${info.round} · you ${info.us} : ${info.them} them</span>`
-                    + (info.saved ? `<span>If you close or reload the page: ${savedSentence(info.saved)}</span>`
+                pauseCard.innerHTML = `<b>CAREER MATCH PAUSED</b><span>Round ${info.round}${matchMode.phase === 'post' ? ' is over' : ''} · you ${info.us} : ${info.them} them</span>`
+                    + (info.saved ? `<span class="v30a-small">If you close or reload the page now:</span><span>${savedSentence(info.saved)}</span>`
                         : '<span class="warn">NOT SAVED: this browser is not keeping the match. Closing or reloading the page loses it.</span>')
                     + (info.saved && info.blocked ? '<span class="warn">Saving is off: rounds from now on are not kept.</span>' : '')
                     + `<span class="v30a-small">${forfeit ? 'Leaving for another mode, map or career forfeits the fixture.' : 'No round is finished yet: leaving now only cancels the match.'}</span>`;
