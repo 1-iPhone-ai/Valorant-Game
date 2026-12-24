@@ -100366,12 +100366,28 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     for (const k of ACTOR_FIELDS) if (a[k] !== undefined) rec[k] = a[k];
                     actors[a.kind === 'player' ? 'you' : a.playerId] = rec;
                 }
+                // The player's own gear as the next round finds it: guns and armour go with a death, ult charge does not
+                const dead = mode.playerDead || game.health <= 0;
+                const gear = { primary: dead ? null : loadout.primary, sidearm: dead ? 'classic' : loadout.sidearm, shield: dead ? 0 : game.shield, ult: game.ultPoints };
                 st.saveLive(slot, {
-                    careerId: live.careerId, fixtureId: live.fixtureId, teamId: live.teamId, playing: live.playing, winTarget: live.winTarget,
+                    careerId: live.careerId, fixtureId: live.fixtureId, teamId: live.teamId, playing: live.playing, winTarget: live.winTarget, gear,
                     round, us: mode.us, them: mode.them, lossStreak: mode.lossStreak, creds: game.creds, stats: Object.assign({}, mode.stats),
                     roundLog: (mode.roundLog || []).slice(-60), ai: { lossStreak: Object.assign({}, S.lossStreak), actors },
                     facts: live.facts, observed: live.observed, squadWas: live.squadWas || null, squadForced: live.squadForced || null, decided: !!decided, t: Date.now()
                 });
+            }
+            function restoreGear(mode, gear) {
+                const half = mode.cfg.halfRounds;
+                if (!gear || !live.playing) return;
+                loadout.reset();   // what another match left in your hands is not this one's
+                if (mode.round === half + 1 || mode.round > half * 2) return;   // a new half starts everyone fresh
+                if (GUN_DEFS[gear.primary]) loadout.primary = gear.primary;
+                if (gear.sidearm === null || GUN_DEFS[gear.sidearm]) loadout.sidearm = gear.sidearm;
+                loadout.onRoundStart(false, false);   // in hand, with full ammunition
+                loadout.syncHud();
+                game.shield = gear.shield | 0;
+                game.ultPoints = gear.ult | 0;
+                tacticalDirector.updateVitalsHUD();
             }
             // Resuming: the squads first (their money, guns and stats), then the scoreboard, before the first round starts
             V30.on('v25.matchStart', ({ S }) => {
@@ -100409,8 +100425,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 // What was already known about you before this session's first round (seeded memory is not new)
                 const S = V25.ai.v30.state();
                 if (!live.seenStart) live.seenStart = Object.assign({}, S.active && S.adapt && S.adapt.observedBy.red);
-                if (live.resume && mode.round === live.resume.round) showNotification(`RESUMED FROM ROUND ${mode.round} START — ${mode.us} : ${mode.them}`, 3500);
-                else if (mode.round === 1) checkpoint(mode, 1, false);
+                if (live.resume && mode.round === live.resume.round) {
+                    restoreGear(mode, live.resume.gear);
+                    showNotification(`RESUMED FROM ROUND ${mode.round} START — ${mode.us} : ${mode.them}`, 3500);
+                } else if (mode.round === 1) checkpoint(mode, 1, false);
             });
             V30.on('roundEnd', ({ mode, won }) => {
                 if (!isLiveMatch()) return;

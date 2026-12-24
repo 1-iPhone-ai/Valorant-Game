@@ -135,3 +135,31 @@ test('A fixture gives back the map and the agent, and a forgotten career gives b
     await g.page.close();
 });
 
+test('A fixture resumed after a reload gives the player the gun, armour and ult charge they held', { timeout: 900000 }, async () => {
+    const g = await open();
+    const skip = () => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+    await trialCareer(g);
+    await launch(g);
+    assert.equal(await g.evaluate(() => matchMode.phase), 'buy');
+    await g.evaluate(() => { game.creds = 9000; tacticalDirector.buyGun('phantom'); game.shield = 50; game.ultPoints = 3; });
+    await skip();
+    await g.frames(3);
+    for (let i = 0; i < 12 && !(await g.evaluate(() => matchMode.us > 0)); i++) {
+        await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
+        await g.frames(3);
+    }
+    const held = await g.evaluate(() => ({ primary: loadout.primary, shield: game.shield, ult: game.ultPoints, us: matchMode.us, dead: matchMode.playerDead }));
+    assert.deepEqual({ primary: held.primary, us: held.us, dead: held.dead }, { primary: 'phantom', us: 1, dead: false });
+
+    await g.page.reload();
+    await g.page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted, null, { timeout: 180000 });
+    await g.evaluate(() => setQualitySettings('low'));
+    await g.frames(6);
+    await g.evaluate(() => { loadout.sidearm = 'frenzy'; });   // left in hand by some other match
+    await launch(g);
+    assert.deepEqual(await g.evaluate(() => ({ round: matchMode.round, primary: loadout.primary, sidearm: loadout.sidearm, inHand: loadout.primarySlot() === game.activeWeapon, shield: game.shield, ult: game.ultPoints })),
+        { round: 2, primary: 'phantom', sidearm: 'classic', inHand: true, shield: held.shield, ult: held.ult });
+    assert.deepEqual(g.errors, []);
+    await g.page.close();
+});
+
