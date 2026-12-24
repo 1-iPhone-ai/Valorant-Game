@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Work branch | `work/engine/apexis`, from `engine` at `0efb8d5`; not merged |
-| Last verified commit | `822f083` |
+| Last verified commit | `26ce7a2` |
 | Runnable file | `tests/out/apexis/arena.html` (generated, not in Git) |
-| Milestones | 1.1–1.6 done with simulated input and software GPUs; [roadmap](ROADMAP.md) |
+| Milestones | 1.1–1.7 done with simulated input and software GPUs; [roadmap](ROADMAP.md) |
 
 ## Build and play
 
@@ -29,7 +29,9 @@ Needs the packages in `tests/` (`npm ci`) and a Chromium that Playwright can sta
 
 ## Evidence at this commit
 
-- 102 APEXIS tests pass: build rules, logic, both arenas opened from disk with all non-file requests blocked, a regression for each fault found in review, the two renderers (each drawn element compared, fallback, device loss, switching), senses and drums, and switching arenas without leaking resources.
+- 146 APEXIS tests pass: build rules, logic, both arenas opened from disk with all non-file requests blocked, regressions for faults found in review, the two renderers (each drawn element compared, fallback, device loss, switching), senses, drums and fallen sentries, switching arenas without leaking resources, profiling, graphics profiles, calibration and the background worker.
+- The settings-survive-a-restart test once timed out waiting for Chromium to write its profile, and passed 4 of 4 times alone.
+- The replay-check worker is [measured](BENCHMARKS.md) against the single thread.
 - Keyboard and mouse and a simulated DualSense each played movement, aiming, firing, a blocked shot, damage both ways, reload, pause, completion and restart. In those runs a test hook places the player and aims; the shots and buttons go through the real input path.
 - Renderers reported: WebGL 2 and WebGPU, both on SwiftShader (software).
 - The game build's SHA-256 is unchanged.
@@ -41,4 +43,4 @@ Physical controller, real GPU, performance, latency, Firefox, Safari. See [known
 ## Next
 
 1. Play on real hardware with a physical controller, tune the Night Yard, and compare WebGL 2 with WebGPU there.
-2. Milestone 1.7: profile both arenas, move useful work to workers, and measure it against the single thread.
+2. Milestone 1.8: asset pipeline and the first Studio workflow (create a scene, edit, play, save, reopen, export one HTML file).
