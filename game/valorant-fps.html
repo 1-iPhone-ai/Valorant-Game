@@ -102522,6 +102522,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (!c.ok) continue;
                     const entry = { want: item.type, ability: c.ab.name, target: item.log.target, status: 'planned', code: 'cover', reason: 'covering ' + nm(m.a), at: null };
                     o.log.utility.push(entry);
+                    item.log.covered = true;   // one throw with two entries: whoever counts the utility skips this one
                     const due = (item.when === 'go' && play.state === 'go') || (item.when === 'arrive' && o.arrivedAt);
                     o.util.push({ type: item.type, when: item.when, offset: item.offset, tx: item.tx, tz: item.tz, slot: c.slot, castAt: due ? now + 600 : 0, log: entry });
                     reserve(o.a, c.slot);
@@ -106674,8 +106675,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             function callSummary(rec, won, ctx) {
                 let used = 0, planned = 0;
-                // Utility nobody on the team carries ('kit') could never be cast, so it is not counted against you
-                for (const m of rec.mates || []) for (const u of m.utility || []) { if (u.code === 'kit') continue; planned++; if (u.status === 'used') used++; }
+                // Utility nobody on the team carries ('kit') could never be cast, so it is not counted against you, and a
+                // throw a teammate took over ('covered') counts once, as theirs
+                for (const m of rec.mates || []) for (const u of m.utility || []) { if (u.code === 'kit' || u.covered) continue; planned++; if (u.status === 'used') used++; }
                 const last = (rec.plays || [])[(rec.plays || []).length - 1] || {};
                 return cleanCall({ t: Date.now(), m: String(rec.matchId || ''), r: rec.round, side: rec.side, type: last.type, arrived: rec.go ? rec.go.arrived : null, expected: rec.go ? rec.go.expected : null, used, planned, won, ctx });
             }

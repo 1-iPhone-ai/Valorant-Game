@@ -439,6 +439,13 @@ test('Training: situation drills run to a score, a seed sets the same round, exe
         assert.equal(await evaluate(() => V30.playbook.current().type), 'execute');
         await live(g);
         await frames(3);
+        // The one with the flash goes down before throwing it: a teammate takes it over, and it is one throw, not two
+        await evaluate(() => {
+            const m = V30.playbook.log(matchMode.round).mates.find((x) => x.agent === 'gekko');
+            const a = V25.ai.v30.state().byId[m.actor];
+            a.alive = false; a.hp = 0; a.g.visible = false;
+        });
+        await until(g, () => V30.playbook.log(matchMode.round).mates.some((m) => m.utility.some((u) => u.covered)));
         await page.keyboard.press('Digit5');
         await frames(3);
         await killEnemies(g);
@@ -446,7 +453,7 @@ test('Training: situation drills run to a score, a seed sets the same round, exe
     const call = await evaluate(() => V30.training.data().calls.slice(-1)[0]);
     assert.deepEqual([call.ctx, call.type, call.expected > 0, call.arrived !== null], ['drill', 'execute', true, true], JSON.stringify(call));
     assert.equal(run.m.inPosition, Math.round(call.arrived / call.expected * 100));
-    assert.match(await cardText(g), /GO with \d of \d in position; \d+ of \d+ utility cast/);
+    assert.match(await cardText(g), /GO with \d of \d in position; \d+ of 3 utility cast/);
 
     // Out through the card's TRAINING button: how things were, and only training (and custom-game results) written
     await page.click('#v30-md-result [data-tr="hub"]');
