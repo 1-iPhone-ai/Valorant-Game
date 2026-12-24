@@ -20,10 +20,15 @@ const format = async (evaluate) => {
 const blindSquad = (evaluate, team) => evaluate((team) => {
     for (const a of V25.ai._actors()) if (a.kind !== 'player' && (!team || a.team === team)) a.blindUntil = performance.now() + 600000;
 }, team || null);
-const killAllies = (evaluate) => evaluate(() => {
+// Every ally taken out. One hit each is not always enough: depending on the squad the matchmaker drew, an ally may hold a
+// one-hit shield (Iso's Double Tap, cast blind once the squad executes), a revive, or be untouchable for a moment (a snap
+// back to an anchor). So whoever is left is hit again until nobody stands.
+const killAllies = (page) => page.waitForFunction(() => {
     const actors = V25.ai._actors(), src = actors.find((a) => a.team === 'red');
-    for (const a of actors) if (a.team === 'blue' && a.kind === 'ally') V25.ai.dev.hit(src.id, a.id, 9999, false);
-});
+    const left = () => actors.filter((a) => a.team === 'blue' && a.kind === 'ally' && a.alive);
+    for (const a of left()) V25.ai.dev.hit(src.id, a.id, 9999, false);
+    return !left().length;
+}, null, { timeout: 60000, polling: 100 });
 
 // Skipping a phase also skips any round-highlight replay (the post-round pause waits for it)
 const skipPhase = (evaluate) => evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
@@ -246,7 +251,7 @@ test('Match with Squad AI: your death leaves the round to your team, with no res
     await page.waitForTimeout(3600);
     assert.deepEqual(await evaluate(() => [game.health, matchMode.phase]), [0, 'live'], 'no respawn mid-round in a match');
 
-    await killAllies(evaluate);
+    await killAllies(page);
     await page.waitForFunction(() => matchMode.phase === 'post', null, { timeout: 60000 });
     assert.deepEqual(await evaluate(() => [matchMode.us, matchMode.them, matchMode.roundLog[0].reason]), [0, 1, 'YOUR TEAM WAS ELIMINATED']);
     const card = await evaluate(() => document.getElementById('round-mvp').textContent);
@@ -258,7 +263,7 @@ test('Match with Squad AI: your death leaves the round to your team, with no res
 });
 
 test('Match with Squad AI: sides swap at half; the squad plants on its own, you defuse, and the last round wins the match', { timeout: 560000 }, async () => {
-    const { errors, frames, evaluate } = await boot({ file: ACTIVE, quality: 'low' });
+    const { page, errors, frames, evaluate } = await boot({ file: ACTIVE, quality: 'low' });
     await evaluate(() => {
         tacticalDirector.setGameMode('match');
         V30.on('simStep', () => { if (game.health > 0) { game.health = 100; game.shield = 50; } });
@@ -281,7 +286,7 @@ test('Match with Squad AI: sides swap at half; the squad plants on its own, you 
 
     // You defuse it alone (both squads out of the way): round won
     await blindSquad(evaluate);
-    await killAllies(evaluate);
+    await killAllies(page);
     await evaluate(() => {
         const p = tacticalDirector.activeSpikeSitePos;
         characterController.position.set(p.x, characterController.standHeight, p.z);
