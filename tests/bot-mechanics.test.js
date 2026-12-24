@@ -545,6 +545,10 @@ test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens
         // A round with the opposing squad attacking, live; one of its bots put at start with the goal
         window.__squadBot = (map, start, goal) => {
             game.userSettings.aiSquad = 'on';
+            // The squad minds off (V3.0): their lurk, stage and wait orders take a bot's goal ahead of the hook above
+            // (V30.claim stops at the first), so whether this bot walked to the pad hung on the habits of the player the
+            // matchmaker put in its seat. The devices are the squads' own rule and are the same either way
+            game.userSettings.v30AiMind = 'off';
             V25.ai.dev.setSeed(5);
             tacticalDirector.setGameMode('wave');
             if (game.mapPreset !== map) rebuildMapPreset(map);
