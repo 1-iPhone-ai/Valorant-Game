@@ -4895,6 +4895,9 @@
         /* Scoreboard and debrief: the same panel, whole loadout lines */
         @media (min-width: 1600px) { #v26-scoreboard .v26-box { width: min(1120px, 70vw); } #v26-scoreboard .v26-tbl { font-size: 13px; } }
         #v30-db .db-roster button small { white-space: normal; overflow: visible; text-overflow: clip; }
+        /* The squad's radio lines start under the [I] Controls pill in the left column (the pill is zoomed with HUD Size) */
+        body #v25-calls { top: max(38%, calc((var(--help-top, 256px) + 34px) * var(--hud-scale, 1))); }
+        #ui-root #v25-hud .v25-chip { letter-spacing: 0; }
         /* World markers (teammate nameplates, pings) sit under the HUD's panels and under the menu, not over them */
         #wingman-hud-layer, #tactical-pings-layer { z-index: 39; }
         @media (min-width: 1600px) { #ui-root #v25-hud .v25-chip { max-width: 96px; } }

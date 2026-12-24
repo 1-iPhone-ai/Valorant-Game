@@ -104,7 +104,7 @@ function pageHelpers() {
 }
 
 const PANELS = ['#minimap-container', '#tactical-top-bar', '#v25-hud', '#v30-md-tag', '#notification', '#kill-feed', '#v30-play',
-    '.vitals-panel', '#ability-bar', '.ammo-display', '#weapon-selector', '.score', '#fps-display', '#controls-hint-box'];
+    '.vitals-panel', '#ability-bar', '.ammo-display', '#weapon-selector', '.score', '#fps-display', '#controls-hint-box', '#controls-hint-pill', '#v25-calls'];
 
 async function open(options) {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', menu: true, viewport: { width: 1280, height: 720 }, initScript: fakePad }, options));
@@ -275,8 +275,18 @@ test('Career, match HUD, buy menu, pause, results and a custom scenario at three
         assert.equal(await evaluate(() => !!game.buyMenuOpen), false, `Escape closes the buy menu (${at})`);
         if (await evaluate(() => mainMenu.open)) await evaluate(() => mainMenu.hide());
         await frames(3);
-        const hud = await evaluate((s) => __ui.overlaps(s), PANELS);
-        assert.ok(['#tactical-top-bar', '#v25-hud', '#ability-bar', '#minimap-container'].every((s) => hud.seen.includes(s)), `${at}: the HUD is up (${hud.seen})`);
+        // the help collapsed to its pill, and a radio line in the squad's feed: both live in the left column
+        const hud = await evaluate((s) => {
+            controlsHelp.set(false);
+            const line = document.createElement('div');
+            line.className = 'v25-call';
+            line.textContent = 'Terra_Vand Execute A, go!';
+            document.getElementById('v25-calls').appendChild(line);
+            const out = __ui.overlaps(s);
+            line.remove();
+            return out;
+        }, PANELS);
+        assert.ok(['#tactical-top-bar', '#v25-hud', '#ability-bar', '#minimap-container', '#v25-calls'].every((s) => hud.seen.includes(s)), `${at}: the HUD is up (${hud.seen})`);
         assert.deepEqual(hud.bad, [], `buy-phase HUD ${at}`);
         // In a match the mode switcher is out of the way: the score, the clock and Settings only
         const bar = await evaluate(() => ({ fight: document.body.classList.contains('v30-ui-fight'),
