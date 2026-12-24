@@ -22707,7 +22707,8 @@
                 if (this.menuOpen()) {
                     if (!this._wasMenu) this.releaseAll();
                     this._wasMenu = true;
-                    this.navigate(pad, cur, pressed, sticks.left, now, sticks.right);   // V2.3: H12.1 the right stick too (the showroom turns with it)
+                    const left = sticks.left, right = sticks.right;
+                    this.navigate(pad, cur, pressed, left, now, right);   // V2.3: H12.1 the right stick too (the showroom turns with it)
                 } else {
                     if (this._wasMenu) {
                         this._wasMenu = false; this.clearNavFocus();
