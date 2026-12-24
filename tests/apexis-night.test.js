@@ -504,6 +504,46 @@ test('no jump onto a drum puts it through the shed wall, and drums fall off ledg
     assert.ok(drum.y < 0.05, `it drops to the yard (${drum.y.toFixed(2)})`);
 });
 
+test('a drum in the corner beside the dock steps falls to the yard', async () => {
+    const { createSim } = await yard();
+    // between a step face and the west container the pushes close in too slowly for four passes,
+    // which once left a drum asleep in mid-air here
+    for (const [x, y, z] of [[-10.652, 1.2, -2.247], [-10.394, 0.9, -2.303]]) {
+        const sim = quiet(createSim());
+        const [drum] = sim.props.bodies;
+        Object.assign(drum, { x, y, z });
+        sim.props.wake(drum);
+        run(sim, 3);
+        assert.ok(drum.y < 0.05, `from ${x}, ${y}, ${z} it rests at ${drum.x.toFixed(2)}, ${drum.y.toFixed(2)}, ${drum.z.toFixed(2)}`);
+    }
+});
+
+test('a sentry taken down on the dock steps does not come to rest out in the air', async () => {
+    const { createSim, world } = await yard();
+    const air = (p) => p.c.y - (world.groundAt(p.c.x, p.c.z, 0.06, p.c.y)?.y ?? -Infinity);
+    const torso = (u) => u.parts.filter((p) => /^(head|chest|pelvis)$/.test(p.name)).map(air);
+    const sim = quiet(createSim());
+    const [u] = sim.units;
+    const fell = (x, z, yaw) => {
+        put(u, x, z, yaw, world.groundAt(x, z, 0.32, 1.25).y);
+        u.health = 1;
+        u.phase = 'patrol';
+        u.takeDamage(1000, 60);
+        for (let i = 0; i < 60; i++) u.collapse(1 / 60);
+        return torso(u);
+    };
+    // mid-stairs, facing up them: backward would be out over the drop
+    assert.ok(Math.max(...fell(-12.75, -1, 0)) < 0.45, `head, chest and hips rest on something: ${fell(-12.75, -1, 0)}`);
+    // all over the staircase, the whole torso is in the air in well under a quarter of falls
+    let off = 0, all = 0;
+    for (let z = -3; z <= -0.4; z += 0.2) for (const x of [-12.75, -12, -11.25]) for (let k = 0; k < 8; k++) {
+        if (!world.groundAt(x, z, 0.32, 1.25)) continue;
+        all++;
+        if (Math.min(...fell(x, z, k * Math.PI / 4)) >= 0.25) off++;
+    }
+    assert.ok(off < all / 4, `${off} of ${all}`);
+});
+
 test('a drum knocked into another is heard whichever comes first in the list', async () => {
     const { world } = await yard();
     const { makeBody, BodySet } = await load('apexis/src/physics/rigid.js');

@@ -144,11 +144,13 @@ function fallDirection(pose) {
 }
 
 const FLAT = Object.freeze({ way: 1, amount: 1 }); // the whole way over, backward
+const HANGING = 0.45; // a head, chest or hips this far above what is under it is in mid-air
 
 /**
  * How a body comes to rest: {way, amount}, backward (1) or forward (-1) and how much of a whole
- * fall, leaving the fewest parts inside walls, crates or steps. Judged once on the finished pose,
- * so the figure turns about its feet as one and is never pulled apart.
+ * fall, leaving the fewest parts inside walls, crates or steps and keeping the body from lying
+ * out in the air over a drop. Judged once on the finished pose, so the figure turns about its
+ * feet as one and is never pulled apart.
  */
 export function layDown(pose) {
     const first = fallDirection(pose);
@@ -158,12 +160,16 @@ export function layDown(pose) {
     // (not the feet and shins: on stairs one is often inside the next step while standing)
     const buried = (part) => !/^(foot|shin)/.test(part.name)
         && (part.shape === 'capsule' ? [part.a, part.b] : [part.c]).some((p) => pose.solidAt(p.x, p.y + 0.05, p.z));
+    const hanging = (part) => /^(head|chest|pelvis)$/.test(part.name)
+        && part.c.y - (pose.groundAt(part.c.x, part.c.z, part.c.y - pose.y) ?? -Infinity) >= HANGING;
     let best = null;
     for (const way of [first, -first]) {
         for (let k = 0; k <= 3; k++) { // never less than 0.7 of a fall: it must look dead
             const lie = { way, amount: 1 - k / 10 };
-            const inside = toWorld(figures[way].map((p) => ({ ...p })), still, 1, lie).filter(buried).length;
-            if (!best || inside < best.inside || (inside === best.inside && lie.amount > best.lie.amount)) best = { lie, inside };
+            const laid = toWorld(figures[way].map((p) => ({ ...p })), still, 1, lie);
+            // a body in mid-air looks far worse than a limb in a step
+            const faults = laid.filter(buried).length + 3 * laid.filter(hanging).length;
+            if (!best || faults < best.faults || (faults === best.faults && lie.amount > best.lie.amount)) best = { lie, faults };
         }
     }
     return best.lie;

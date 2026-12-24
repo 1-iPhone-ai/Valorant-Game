@@ -19,6 +19,7 @@
 - Browsers give `file://` pages limited storage. Where it is blocked, settings and best score last only until the page is closed. Headless Chromium loses `file://` storage on reload unless it has an on-disk profile.
 - Both arenas share one weapon. Cover Fire has one opponent.
 - Night Yard's sight, hearing, light and timings have not been tuned by a person playing it.
+- A sentry taken down at the edge of the dock or the top of the steps can still lie partly over the drop when every way of falling would leave some of it there.
 - Lamps cast no shadows, so a lamp lights through walls, in the picture and for the sentries.
 - Drums slide but do not tip over or stack, and are the only loose objects. Sentries do not take cover or flank.
 - Drums pushed into a corner can box the player in until they jump out or push a free one aside.

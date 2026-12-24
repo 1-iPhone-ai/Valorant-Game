@@ -88,6 +88,7 @@ body:not(.menu-open) canvas#view { cursor: crosshair; }
 }
 @media (max-width: 860px) and (max-height: 559px) { /* too short for that: at the upper right */
     .stealth { left: auto; right: 16px; top: max(96px, 30%); bottom: auto; }
+    body:has(#menu.corner:not([hidden])) .stealth { left: 16px; right: auto; } /* a panel has the right */
     body:has(#hud:not([hidden]) .stealth:not([hidden])) .toast { bottom: 100px; }
 }
 @media (max-width: 860px) and (max-height: 300px) {

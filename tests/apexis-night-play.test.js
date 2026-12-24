@@ -291,6 +291,23 @@ test('the stealth readout covers no other part of the HUD, down to a small windo
             });
             assert.deepEqual(over, [], `${width}x${height}`);
         }
+        // a side panel (the replay's, or calibration's) takes the right: the readout moves clear
+        await page.evaluate(() => window.apexisTest.pause('test'));
+        for (const [width, height] of [[800, 450], [640, 360], [480, 270]]) {
+            await page.setViewportSize({ width, height });
+            await page.evaluate(() => window.apexisTest.startCalibration('pause'));
+            await game.until(() => window.apexisTest.state === 'calibrating' && window.apexisTest.menu.screen.className === 'corner');
+            await game.frames(2);
+            const overlap = await page.evaluate(() => {
+                const mine = document.querySelector('#hud .stealth').getBoundingClientRect();
+                const panel = document.querySelector('#menu.corner .panel').getBoundingClientRect();
+                return { width: mine.width, shared: Math.max(0, Math.min(panel.right, mine.right) - Math.max(panel.left, mine.left))
+                    * Math.max(0, Math.min(panel.bottom, mine.bottom) - Math.max(panel.top, mine.top)) };
+            });
+            assert.ok(overlap.width > 0 && overlap.shared === 0, `${width}x${height}: ${JSON.stringify(overlap)}`);
+            await page.evaluate(() => window.apexisTest.cancelCalibration());
+        }
+
         // Cover Fire has no readout, so its messages stay where they always were
         await page.setViewportSize({ width: 800, height: 600 });
         const messageBottom = () => page.evaluate(() => getComputedStyle(document.querySelector('.toast')).bottom);

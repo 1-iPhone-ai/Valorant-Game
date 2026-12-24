@@ -49,6 +49,7 @@ Fixed after a review of Night Yard and a second review of those fixes:
 - Sentries keep their footing at ledges, and fallen ones lie in one piece, clear of walls, crates and steps.
 - The shot inspector no longer measures a miss against a sentry that was behind you or completely hidden, the shed's echo stops when a mission is left, and the stealth readout covers neither the health plate nor the messages in small windows.
 - Tests cover what the reviews showed could break unnoticed: the senses, noise, reactions, shouting, patrols and fire, the drums, the fallen sentries and switching arenas.
+- A third check of those fixes found three faults, now fixed: a drum could hang in mid-air in the corner beside the dock steps, a sentry taken down on the steps could come to rest out over the drop, and in short windows the replay and calibration panels hid the stealth readout.
 
 Fixed after a review of the drill, before release:
 

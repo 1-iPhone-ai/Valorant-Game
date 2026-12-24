@@ -126,8 +126,8 @@ export class BodySet {
      * Pushes a body out of static geometry it overlaps, deepest first. A falling one is eased out
      * a little each tick, so leaving a ledge does not snap it sideways.
      */
-    settle(b) {
-        for (let i = 0; i < 4; i++) {
+    settle(b, passes = 4) {
+        for (let i = 0; i < passes; i++) {
             const found = this.world.overlaps(b.x, b.z, b.radius, b.y, b.height, STEP);
             if (!found.length) return;
             const worst = found.reduce((a, o) => (o.depth > a.depth ? o : a));
@@ -141,7 +141,8 @@ export class BodySet {
     /** Whether the body has room at height y, here or pushed just clear of what it overlaps. */
     fits(b, y) {
         const probe = { x: b.x, y, z: b.z, radius: b.radius, height: b.height, grounded: true };
-        this.settle(probe);
+        // between two faces the pushes alternate and close in slowly, so give them room to
+        this.settle(probe, 24);
         return !this.world.overlaps(probe.x, probe.z, b.radius, y, b.height, STEP).length;
     }
 
