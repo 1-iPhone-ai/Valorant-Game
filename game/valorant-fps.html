@@ -107299,10 +107299,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const d = DRILLS[id];
                 if (!run) return '<p>Nothing was measured, so this run was not recorded.</p>';
                 const t = trend(id, seed, gun), p = d.metrics.find((x) => x.k === d.primary);
-                return `<p><b>${esc(p.name)} ${show(id, run.v)}</b> on ${seed ? 'seed ' + seed : 'a random layout'}${gun ? ' with the ' + esc(gunName(gun)) : ''}. ${esc(p.help)}</p>
+                return `<p><b>${esc(p.name)} ${show(id, run.v)}</b> on ${seed ? 'seed ' + seed : 'a random layout'}${gun === 'mixed' ? ' with more than one gun' : gun ? ' with the ' + esc(gunName(gun)) : ''}. ${esc(p.help)}</p>
                     <p>Best ${show(id, t.best)}, ${t.n} run${t.n === 1 ? '' : 's'} recorded. ${esc(verdictText(t))}.</p>${note ? `<p>${esc(note)}</p>` : ''}`;
             }
-            const gunName = (g) => (own(GUN_DEFS, g) ? GUN_DEFS[g].name : g);
+            const gunName = (g) => (own(GUN_DEFS, g) ? GUN_DEFS[g].name : g === 'mixed' ? 'mixed guns' : g);
             const button = (act, v, label, cls) => `<button type="button" class="${cls || 'v30-tr-btn'}" data-tr="${act}" data-v="${esc(v)}">${esc(label)}</button>`;
             function resultButtons(cls) {
                 const next = nextItem(), out = [];
@@ -107356,7 +107356,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 b.focus({ preventScroll: true });
                 if (pad) gamepadController.setNavFocus(b);
             }
-            V30.on('aim.finish', ({ drill, seed, gun, metrics, el }) => {
+            // A run belongs to the gun that fired in it, not to whatever is in your hands at the end: after a switch mid-run
+            // it is kept apart as 'mixed'. With no shot (tracking) it is the gun the run started with
+            const gunNow = () => { const g = game.weapons[game.activeWeapon]; return (g && (g.gunId || (g.isMelee ? 'knife' : ''))) || ''; };
+            const fired = new Set();
+            let startGun = null;
+            const aimShot = aimTrainer.onShot;
+            aimTrainer.onShot = function () { if (this.active && this.state === 'live') fired.add(gunNow()); return aimShot.apply(this, arguments); };
+            V30.on('aim.begin', () => { fired.clear(); startGun = null; });
+            V30.on('frame', () => { if (startGun === null && aimTrainer.active && aimTrainer.state === 'live') startGun = gunNow(); });
+            V30.on('aim.finish', ({ drill, seed, gun: last, metrics, el }) => {
+                const gun = fired.size > 1 ? 'mixed' : fired.size ? fired.values().next().value : startGun !== null ? startGun : last;
                 const run = own(DRILLS, drill) && metrics ? record(drill, seed, gun, metrics) : null;
                 cardAt = performance.now();
                 const actions = el && el.querySelector('.aim-actions');

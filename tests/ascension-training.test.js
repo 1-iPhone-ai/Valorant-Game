@@ -718,3 +718,26 @@ test('Training: the controller reaches the screen, switches tabs, starts a drill
     assert.equal(await evaluate(() => mainMenu.view), 'modes');
     noErrors(g);
 });
+
+test('Training: an aim run is filed under the gun that fired in it, not the one held at the end', { timeout: 600000 }, async () => {
+    const g = await open();
+    const { frames, evaluate } = g;
+    await openTraining(g, 'drills');
+    await startCard(g, 'flick');
+    await hitAll(g, 1);
+    await evaluate(() => switchWeapon('pistol'));
+    await frames(3);
+    await timeUp(g);
+    assert.equal((await lastRun(g)).g, 'vandal', 'only the Vandal fired');
+    await backToDrills(g);
+
+    await startCard(g, 'flick');
+    await hitAll(g, 1);
+    await evaluate(() => switchWeapon('pistol'));
+    await frames(3);
+    await hitAll(g, 1);
+    await timeUp(g);
+    assert.equal((await lastRun(g)).g, 'mixed');
+    assert.match(await doneCard(g), /with more than one gun\./);
+    noErrors(g);
+});
