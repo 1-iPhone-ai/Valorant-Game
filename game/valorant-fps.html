@@ -109168,15 +109168,24 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const B = desk.rec;
                 for (let k = 0; k < B.allies.length; k++) if (B.allies[k].g) readAlly(B.allies[k], B.saved, k * ALLY_STRIDE, k * ALLY_STRIDE, 0);
             }
-            // Behind and beside the player who made the play, looking past them; through their eyes when walls are in the way
+            // Behind and beside the player who made the play, looking the way they face, or at the opponent once that one
+            // is in their sight; through their eyes when walls are in the way
             // (the camera replayRec recorded is the seat of the fallen player, not the spectator's view)
             function shoulder(c) {
                 const k = byId(c.v30.kid), v = byId(c.v30.vid);
                 if (!k) return;
                 const kp = api().posOf(k);
                 _eye.set(kp.x, kp.y + 1.55, kp.z);
-                if (v) { const vp = api().posOf(v); _tgt.set(vp.x, vp.y + 1.0, vp.z); }
-                else _tgt.set(kp.x + Math.sin(k.aimYaw || 0) * 6, kp.y + 1.0, kp.z + Math.cos(k.aimYaw || 0) * 6);
+                const facing = k.kind === 'ally' && k.g ? k.g.rotation.y : k.kind === 'enemy' && k.ref ? k.ref.mesh.rotation.y : k.aimYaw || 0;   // as posed
+                _tgt.set(kp.x + Math.sin(facing) * 6, kp.y + 1.0, kp.z + Math.cos(facing) * 6);
+                if (v) {
+                    const vp = api().posOf(v);
+                    _look.set(vp.x, vp.y + 1.0, vp.z);
+                    if (agentSystem.hasWallLineOfSight(_eye, _look, _look.distanceTo(_eye))) _tgt.copy(_look);
+                }
+                // Turn towards it rather than snap: sight comes and goes at a corner
+                const aim = c.v30.aim || (c.v30.aim = _tgt.clone());
+                _tgt.copy(aim.lerp(_tgt, 0.3));
                 let dx = _tgt.x - _eye.x, dz = _tgt.z - _eye.z;
                 const len = Math.hypot(dx, dz) || 1;
                 dx /= len; dz /= len;
