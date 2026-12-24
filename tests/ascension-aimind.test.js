@@ -66,12 +66,24 @@ const open = async (options) => {
 
 // One seeded round, logging everything red (the opponents) knows and decides twice a second. The variants differ only
 // in blue's private state: 'a' and 'b' put an unseen blue player in two places red cannot see, and in 'b' you also stand
-// somewhere else unseen, give a squad order, look around, and your squad talks among itself. 'seen' stands that player in front of a red one.
+// somewhere else unseen, give a squad order, look around, and your squad talks among itself; your squad's plan is another
+// one from the moment it is made (so red plans after it), and its money, kits and yours are other too.
+// 'seen' stands that player in front of a red one.
 async function redRound(variant, secondHalf, seconds) {
     const g = await open();
     const out = await g.evaluate(({ variant, secondHalf, seconds }) => __run((step) => {
         game.userSettings.aiSquad = 'on'; game.userSettings.aiSkill = 'advanced';
         V25.ai.dev.setSeed(7);
+        // Your squad plans first: what 'b' changes here is already on your board while red makes its own plan
+        let rewritten = 0;
+        V30.on('v25.assigned', ({ team, p }) => {
+            if (variant !== 'b' || team !== 'blue') return;
+            const keys = V25.ai.v30.siteKeys(), next = (k) => keys[(keys.indexOf(k) + 1) % keys.length];
+            p.site = next(p.site); p.alt = next(p.alt); p.stack = next(p.stack); p.commitAt += 5000;
+            for (const a of V25.ai.v30.state().blue) if (a.kind === 'ally') { a.credits = 50; a.ultPoints = 9; for (const k of ['c', 'q', 'e']) a.kit[k].charges = 0; }
+            game.creds = 8999; game.shield = 50; game.ultPoints = 7;
+            rewritten++;
+        });
         tacticalDirector.setGameMode('match');
         if (secondHalf) { matchMode.round = matchMode.cfg.halfRounds; matchMode.startRound(performance.now()); }
         __live(step);
@@ -94,6 +106,7 @@ async function redRound(variant, secondHalf, seconds) {
                 a.goal ? [+a.goal.x.toFixed(2), +a.goal.z.toFixed(2)] : 0, +p.x.toFixed(2), +p.z.toFixed(2), a.gun, a.kit.c.charges + a.kit.q.charges + a.kit.e.charges]; })
         ]);
         step(seconds, (k) => {
+            mates.forEach(__freeze);
             if (variant === 'b') {
                 if (k === 60) { V25.ai.dev.command('follow'); mates.forEach(__freeze); }   // the order alone, not them acting on it (that red could see)
                 if (k % 90 === 30) api.callout(hidden, 'spot', 'BLUE ONLY', S.red[(k / 90 | 0) % 5].id, base.x, base.z, 2, 'confirmed', performance.now());
@@ -103,7 +116,7 @@ async function redRound(variant, secondHalf, seconds) {
             if (k % 30 === 0) log.push(red());
         });
         const p = api.posOf(you);
-        return { log, saw, at, stood: [+p.x.toFixed(2), +p.z.toFixed(2)], active: V30.aimind.active(), side: matchMode.side,
+        return { log, saw, rewritten, at, stood: [+p.x.toFixed(2), +p.z.toFixed(2)], active: V30.aimind.active(), side: matchMode.side,
             blueContacts: JSON.stringify(Array.from(S.team.blue.contacts.values()).map((c) => [c.id, +c.x.toFixed(1), +c.z.toFixed(1)])),
             redMemory: JSON.stringify(V30.aimind.memory('red')) };
     }), { variant, secondHalf, seconds });
@@ -122,6 +135,7 @@ test('Paired simulations: changing only what red cannot know leaves every red de
         assert.notDeepEqual(a.at, b.at, 'the hidden player really stood elsewhere');
         assert.notDeepEqual(a.stood, b.stood, 'and so did you');
         assert.notEqual(a.blueContacts, b.blueContacts, 'and blue really knew different things');
+        assert.ok(b.rewritten >= 1 && a.rewritten === 0, 'and your squad really had another plan');
         assert.ok(a.log.length >= seconds * 2 - 1 && new Set(a.log).size > 5, 'red was busy');
         assert.equal(firstDifference(a.log, b.log), null, `${half}: red decided the same`);
         assert.equal(a.redMemory, b.redMemory);
@@ -132,6 +146,116 @@ test('Paired simulations: changing only what red cannot know leaves every red de
             assert.equal(seen.saw, true);
             assert.notEqual(firstDifference(a.log, seen.log), null, 'an observed difference does change what red does');
         }
+    }
+});
+
+// Red defends one round with its eyes shut and no abilities, then the next round is set up. Two of your squad go to B or
+// stay at spawn, in silence. What red carries forward is compared; 'open' is the same with its eyes open and them in view.
+async function carried(where) {
+    const g = await open();
+    const out = await g.evaluate((where) => __run((step) => {
+        game.userSettings.aiSquad = 'on'; game.userSettings.aiSkill = 'advanced';
+        V25.ai.dev.setSeed(7);
+        tacticalDirector.setGameMode('match');
+        __live(step);
+        const api = V25.ai.v30, S = api.state();
+        const mates = S.blue.filter((a) => a.kind === 'ally'), going = mates.slice(0, 2), site = api.sitePos('B');
+        mates.forEach(__freeze);
+        const eyes = S.red.slice(0, 2);
+        for (const a of S.red) {
+            for (const k of ['c', 'q', 'e']) a.kit[k].charges = 0;
+            a.ultPoints = 0;
+            if (where !== 'open') a.blindUntil = 1e15;
+        }
+        if (where !== 'spawn') going.forEach((a, i) => __put(a, site.x + i * 1.5, site.z));
+        if (where === 'open') eyes.forEach((eye, i) => __put(eye, site.x + i * 1.5, site.z - 6));
+        for (const a of going.concat(eyes)) { const p = api.posOf(a); a.lastX = p.x; a.lastZ = p.z; }
+        let saw = false;
+        step(3, () => {
+            mates.forEach(__freeze);
+            if (where === 'open') for (const eye of eyes) { eye.nextThink = Math.min(eye.nextThink, performance.now()); eye.goal = null; eye.yaw = eye.aimYaw = eye.ref.mesh.rotation.y = 0; }
+            if (going.some((m) => S.team.red.contacts.has(m.id) || S.red.some((a) => a.mem.has(m.id)))) saw = true;
+        });
+        const atB = going.filter((a) => { const p = api.posOf(a); return Math.hypot(p.x - site.x, p.z - site.z) < 20; }).length;
+        const defended = api.sideOf('red');
+        __next(step);
+        return { saw, atB, defended, round: matchMode.round, memory: V30.aimind.memory('red'),
+            plan: [S.team.red.plan.strat, S.team.red.plan.stack], homes: S.red.map((a) => a.home || '') };
+    }), where);
+    out.errors = g.errors;
+    return out;
+}
+
+test('What red carries into the next round is only what it observed', { timeout: 600000 }, async () => {
+    const spawn = await carried('spawn'), hiddenAtB = await carried('b'), inView = await carried('open');
+    for (const r of [spawn, hiddenAtB, inView]) { assert.equal(r.defended, 'defend'); assert.equal(r.round, 2); assert.deepEqual(r.errors, []); }
+    assert.deepEqual([spawn.atB, hiddenAtB.atB], [0, 2], 'two of yours really were at B');
+    assert.deepEqual([spawn.saw, hiddenAtB.saw, inView.saw], [false, false, true]);
+    assert.deepEqual(hiddenAtB.memory, spawn.memory, 'nobody saw them, so nothing is remembered');
+    assert.deepEqual([hiddenAtB.plan, hiddenAtB.homes], [spawn.plan, spawn.homes]);
+    assert.ok(inView.memory.hits.B > 0, 'the record does pick up what a defender saw: ' + JSON.stringify(inView.memory));
+});
+
+// The other way round: your squad's side of the boundary. The variants differ only in what your squad cannot know: where
+// an unseen opponent stands, the opponents' plan, and their money and kits. The opponents stand still and see nothing.
+async function blueRound(variant, secondHalf, seconds) {
+    const g = await open();
+    const out = await g.evaluate(({ variant, secondHalf, seconds }) => __run((step) => {
+        game.userSettings.aiSquad = 'on'; game.userSettings.aiSkill = 'advanced';
+        V25.ai.dev.setSeed(7);
+        let rewritten = 0;
+        // Their money and ultimates are other from before your squad plans; their plan from the moment it is made
+        V30.on('v25.planWeights', (w, { team }) => {
+            if (variant === 'b' && team === 'blue') for (const a of V25.ai.v30.state().red) { a.credits = 50; a.ultPoints = 9; }
+        });
+        V30.on('v25.assigned', ({ team, p }) => {
+            if (variant !== 'b' || team !== 'red') return;
+            const keys = V25.ai.v30.siteKeys(), next = (k) => keys[(keys.indexOf(k) + 1) % keys.length];
+            p.site = next(p.site); p.alt = next(p.alt); p.stack = next(p.stack); p.commitAt += 5000;
+            rewritten++;
+        });
+        tacticalDirector.setGameMode('match');
+        if (secondHalf) { matchMode.round = matchMode.cfg.halfRounds; matchMode.startRound(performance.now()); }
+        __live(step);
+        const api = V25.ai.v30, S = api.state();
+        const still = () => { for (const a of S.red) { __freeze(a); a.blindUntil = 1e15; for (const k of ['c', 'q', 'e']) a.kit[k].charges = 0; } };
+        still();
+        const hidden = S.red[0], base = api.spawnOf('red');
+        __put(hidden, base.x + (variant === 'b' ? 6 : 0), base.z + (variant === 'b' ? 2 : 0));
+        { const p = api.posOf(hidden); hidden.lastX = p.x; hidden.lastZ = p.z; }
+        const at = (() => { const p = api.posOf(hidden); return [+p.x.toFixed(2), +p.z.toFixed(2)]; })(), log = [];
+        let saw = false;
+        const blue = () => JSON.stringify([
+            S.team.blue.plan && [S.team.blue.plan.strat, S.team.blue.plan.site, S.team.blue.plan.alt, S.team.blue.plan.stack, Math.round(S.team.blue.plan.commitAt), S.team.blue.plan.tempo],
+            S.team.blue.phase,
+            Array.from(S.team.blue.contacts.values()).map((c) => [c.id, +c.x.toFixed(2), +c.z.toFixed(2), +c.conf.toFixed(3)]),
+            S.blue.filter((a) => a.kind === 'ally').map((a) => { const p = api.posOf(a); return [a.alive, a.assign, a.home || '', a.rotateTo || '', a.task, a.target ? a.target.id : 0,
+                a.goal ? [+a.goal.x.toFixed(2), +a.goal.z.toFixed(2)] : 0, +p.x.toFixed(2), +p.z.toFixed(2), a.gun, a.kit.c.charges + a.kit.q.charges + a.kit.e.charges]; }),
+            V30.comms.history().map((h) => [h.name || h.who || '', h.text])
+        ]);
+        step(seconds, (k) => {
+            still();
+            if (S.team.blue.contacts.has(hidden.id) || S.blue.some((a) => a.mem.has(hidden.id)) || (hidden.seenByBlueAt || 0) > 0) saw = true;
+            if (k % 30 === 0) log.push(blue());
+        });
+        return { log, saw, rewritten, at, active: V30.aimind.active(), side: matchMode.side, blueMemory: JSON.stringify(V30.aimind.memory('blue')) };
+    }), { variant, secondHalf, seconds });
+    out.errors = g.errors;
+    return out;
+}
+
+test('Paired simulations: changing only what your squad cannot know leaves what it does and says the same', { timeout: 900000 }, async () => {
+    for (const [half, seconds, side] of [['first half', 16, 'attack'], ['second half', 12, 'defend']]) {
+        const second = half === 'second half';
+        const a = await blueRound('a', second, seconds), b = await blueRound('b', second, seconds);
+        assert.deepEqual([a.active, b.active, a.side, b.side], [true, true, side, side]);
+        assert.deepEqual([a.saw, b.saw], [false, false], `${half}: your squad never observed the hidden opponent`);
+        assert.notDeepEqual(a.at, b.at, 'the hidden opponent really stood elsewhere');
+        assert.ok(b.rewritten >= 1 && a.rewritten === 0, 'and the opponents really had another plan');
+        assert.ok(a.log.length >= seconds * 2 - 1 && new Set(a.log).size > 5, 'your squad was busy');
+        assert.equal(firstDifference(a.log, b.log), null, `${half}: your squad did and said the same`);
+        assert.equal(a.blueMemory, b.blueMemory);
+        assert.deepEqual(a.errors.concat(b.errors), []);
     }
 });
 
