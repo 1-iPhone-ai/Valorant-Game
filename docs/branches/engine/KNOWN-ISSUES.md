@@ -43,6 +43,6 @@
 ## Reference game
 
 - No real-hardware performance baseline has been recorded.
-- With `GAME_FILE` pointing at the active build, 37 tests fail on the untouched game in the cloud container used here (headless software rendering, a Chromium other than the one `tests/` pins), and fail the same way with the engine hit tests on. Causes not investigated: `bot-motion` (6), `v23-static` (5), `bot-mechanics` (4), `audio-identity` and `match` (3 each), `bind-haven`, `cast`, `icebox-lotus` and `split-skyline` (2 each), and one each in `arena-polish`, `ascent`, `bot-identity`, `fp-identity`, `gunplay`, `replay-identity`, `showroom` and `weapon-anims`.
+- With `GAME_FILE` pointing at the active build, 37 tests fail on the untouched game in the cloud container used here (headless software rendering, a Chromium other than the one `tests/` pins), and fail the same way with the engine map hit tests on (the run with the enemy and target hit tests on has not finished). Causes not investigated: `bot-motion` (6), `v23-static` (5), `bot-mechanics` (4), `audio-identity` and `match` (3 each), `bind-haven`, `cast`, `icebox-lotus` and `split-skyline` (2 each), and one each in `arena-polish`, `ascent`, `bot-identity`, `fp-identity`, `gunplay`, `replay-identity`, `showroom` and `weapon-anims`.
 - `v281-agpe.test.js` has one failing test on this branch, as on main; see the [baseline audit](BASELINE-AUDIT.md).
 - The [main branch known issues](../main/KNOWN-ISSUES.md) apply too.

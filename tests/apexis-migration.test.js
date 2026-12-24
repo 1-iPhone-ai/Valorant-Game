@@ -702,7 +702,7 @@ function compareActorHits({ seed, rays }) {
     let asked = 0, answered = 0, strayed = 0;
     window.apexisRaycastActor = (leaf) => { const done = real(leaf); asked++; if (done) answered++; return done; };
     window.raycastLeaf = (leaf) => { // with the switch on, no enemy or target leaf may reach Three.js
-        if (window.APEXIS_ACTOR_HITS === true && shootableOwners.get(leaf).kind !== 'env') strayed++;
+        if (window.APEXIS_ACTOR_HITS !== false && window.APEXIS_HITS !== false && shootableOwners.get(leaf).kind !== 'env') strayed++;
         realLeaf(leaf);
     };
     const result = { enemies: enemies.length, targets: list.length - enemies.length, rays: 0, struck: 0, partTies: 0, actorTies: 0, wallTies: 0, differences: [] };
@@ -777,7 +777,7 @@ test('in the game, shots hit enemies and targets the same with engine code as wi
             };
             return { unset: used(undefined, undefined), on: used(undefined, true), off: used(undefined, false), allOff: used(false, true) };
         });
-        assert.equal(calls.unset, 0, 'the actor hit tests are on by default');
+        assert.ok(calls.unset > 0, 'the actor hit tests are not on by default');
         assert.ok(calls.on > 0, 'window.APEXIS_ACTOR_HITS = true does not switch them on');
         assert.deepEqual([calls.off, calls.allOff], [0, 0], 'a switch does not turn them off');
         await run('high', [...MAPS.map((map) => ['wave', map]), ['range', 'ascent'], ['retake', 'bind'], ['deathmatch', 'icebox'], ['match', 'haven']]);

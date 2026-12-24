@@ -12,7 +12,7 @@ Version numbers are proposed milestones. `engine-v1.0.0` is the recorded baselin
 | 1.6 | More physics, animation, IK, navigation, perception, behaviour, particles, decals, audio; second scene | done, tested in software only: Night Yard shows rigid drums, foot IK, head scanning, patrols, sight and hearing, scheduled thinking, dust, room echo and occlusion |
 | 1.7 | Profiling, worker jobs, hardware calibration with measured trade-offs | done in software only: `F3` profiling with CSV and JSON logs, profiles and calibration, a replay-check worker measured against one thread ([benchmarks](BENCHMARKS.md)); not yet calibrated on a GPU |
 | 1.8 | Asset pipeline and first Studio workflow with standalone export | done, tested in software only: the Studio acceptance run, image and mesh import, offline export; scripting, materials graphs and the other editors are 3.0 |
-| 1.9 | Migrate eligible reference systems one at a time ([compatibility](COMPATIBILITY.md)) | started: map hit tests moved, with a switch back |
+| 1.9 | Migrate eligible reference systems one at a time ([compatibility](COMPATIBILITY.md)) | started: hit tests against the map, enemies and targets moved, with switches back |
 | 2.0 | Fully independent runtime for the shipped game | not started; the shipped game is still on Three.js |
 | 2.5–4.0 | Advanced rendering, Studio completion, second game, multiplayer and AI assistance | not started |
 

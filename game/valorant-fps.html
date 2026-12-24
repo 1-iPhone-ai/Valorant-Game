@@ -28093,8 +28093,8 @@
         }
 
         // Hits against enemies and targets: the engine code above tests the leaf's own triangles and
-        // measures them as Three.js does, to the last bit. Off unless APEXIS_ACTOR_HITS is true;
-        // APEXIS_HITS = false turns it off too.
+        // measures them as Three.js does, to the last bit. On unless APEXIS_ACTOR_HITS or
+        // APEXIS_HITS is false.
         const _apexisMesh = { positions: null, indices: null, start: 0, end: 0, side: 0, matrix: null, sphere: null, box: null };
         const _apexisMeshHits = [];
         
@@ -28130,7 +28130,7 @@
         }
         
         function raycastActorLeaf(leaf) {
-            if (!(window.APEXIS_HITS !== false && window.APEXIS_ACTOR_HITS === true && apexisRaycastActor(leaf))) raycastLeaf(leaf);
+            if (!(window.APEXIS_HITS !== false && window.APEXIS_ACTOR_HITS !== false && apexisRaycastActor(leaf))) raycastLeaf(leaf);
         }
 
         // Static extent-aware index of map hit proxies (same key scheme as collisionIndex)

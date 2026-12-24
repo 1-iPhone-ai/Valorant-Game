@@ -1,6 +1,6 @@
 # Feature compatibility: reference game and APEXIS
 
-One system of the reference game has moved onto APEXIS code: its hit tests against the map (milestone 1.9). Everything else still runs on Three.js, and the APEXIS drill is a separate, original game. "Own version" means APEXIS has the capability but it does not reproduce the reference's behaviour or numbers.
+Two systems of the reference game have moved onto APEXIS code (milestone 1.9): its hit tests against the map, and against enemies and targets. Everything else still runs on Three.js, and the APEXIS drill is a separate, original game. "Own version" means APEXIS has the capability but it does not reproduce the reference's behaviour or numbers.
 
 ## Moved onto APEXIS code
 
@@ -34,8 +34,8 @@ Shots, melee, the ability beams, the sniper scope's rangefinder and the benchmar
 | After | `apexis/src/physics/meshray.js`: the same tests in the same order with the same arithmetic, copied into the game by `node apexis/embed.js` |
 | Behaviour | none intended. Every hit record matches to the last bit on the rays tested, except that the new records carry no texture coordinates, which nothing reads |
 | Still done by Three.js | placing the actors (their matrices) and their bounding spheres, and any mesh the code does not take: skinned, instanced, morphed, with several materials or with its own raycast (no enemy or target is one) |
-| Switch | off; `window.APEXIS_ACTOR_HITS = true` turns it on, and `window.APEXIS_HITS = false` turns every engine hit test off |
-| Rollback | leave it off, or revert the commit that added it |
+| Switch | on by default; `window.APEXIS_ACTOR_HITS = false` in the browser console goes back to Three.js for enemies and targets, and `window.APEXIS_HITS = false` for every hit test |
+| Rollback | switch it off, or revert the commit that turned it on (leaving it in the game, off) |
 
 Evidence:
 
@@ -49,7 +49,7 @@ Evidence:
 | Simulation | 60 Hz movement; shots, reloads and some timers outside the tick | 60 Hz; everything in the tick | own version |
 | Movement | hand-written, units about 10× human scale, mantle, slide, abilities | walk, run, crouch, jump, stairs, ramps | own version; no mantle, slide or abilities |
 | Hit tests against the map | Three.js triangle tests in the shot index | grid colliders in the drill; unit box and prism tests in the reference game | **moved**, with a switch back (above) |
-| Hit tests against enemies and targets | Three.js triangle tests on each body part | hit zones that follow the animation in the drill; the same triangle test, bit for bit, in the reference game | can be switched on (above) |
+| Hit tests against enemies and targets | Three.js triangle tests on each body part | hit zones that follow the animation in the drill; the same triangle test, bit for bit, in the reference game | **moved**, with a switch back (above) |
 | Weapons | 18 guns, knife, ultimates, wall penetration | one rifle, no penetration | not migrated |
 | Hit zones | head, torso, legs boxes | head, chest, hips, limbs that follow the animation | own version |
 | Opponents | squads, modes, agent abilities | one sparring unit with cover behaviour; patrolling sentries with sight and hearing | not migrated |
