@@ -64,10 +64,12 @@ fixture), `active`, `offseason`, `retired`.
 ## Rules the results follow
 
 - One fixture, one result: keyed by the fixture id (`career.applied`), from `matchResult`, a forfeit or a simulation.
+- A fixture moves none of the profile's ranked or unranked totals (matches, K/D, maps, agents, MVPs); it is listed
+  in the match history, tagged with its fixture id.
 - Leaving a fixture after a round has been played is a forfeit; before that, nothing happens.
 - A closed page resumes at the start of the next round from the checkpoint beside the slot (scores, loss streaks,
-  money, kept guns, your own armour and ult charge, stats, call and trade facts). Positions, ability charges and the
-  round in progress are not kept. If the deciding
+  money, kept guns, your own armour, ability charges and ult charge, the squads' bought and unused abilities, stats,
+  call and trade facts). Positions and the round in progress are not kept. If the deciding
   round had already been played, the result is recorded when the career loads.
 - Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards, and so are
   the map and agent the fixture changed (unless something else has changed them since).

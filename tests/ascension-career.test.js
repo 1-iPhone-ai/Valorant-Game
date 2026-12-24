@@ -44,6 +44,12 @@ async function finishMatch(g) {
     await g.page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
     await g.frames(2);
 }
+// The player's V26 profile totals (ranked and unranked statistics): career fixtures stay out of them
+const profileTotals = (g) => g.evaluate(() => {
+    const E = V26.competitive.state(), H = E.human, sum = (o) => Object.values(o || {}).reduce((s, x) => s + x.matches, 0);
+    const of = (s) => [s.matches, s.wins, s.losses, s.rounds, s.kills, s.deaths, s.mvps];
+    return { career: of(H.careerStats), season: of(H.seasonStats), maps: sum(H.mapStats), agents: sum(H.agentStats), played: E.season.matchesPlayed };
+});
 // The squads on the field as the match engine holds them
 const squads = (g) => g.evaluate(() => {
     const S = V25.ai.v30.state();
@@ -376,6 +382,7 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.equal(start.fx.lineup.length, 4, 'four named teammates');
     assert.equal(new Set(start.fx.lineup.concat(start.fx.opposition).map((p) => p.id)).size, 9, 'nobody is on both teams');
 
+    const totals = await profileTotals(g);
     const launched = await playHeld(g);
     assert.deepEqual([launched.ok, launched.spectator], [true, false]);
     await frames(4);
@@ -417,6 +424,8 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.equal(after1.standings.reduce((s, x) => s + x[1], 0), 3, 'the whole region played the week');
     assert.equal(after1.rival.met, 1);
     assert.ok(after1.text.includes('CAREER') && after1.go && !after1.again, 'career result panel, no rematch button');
+    assert.deepEqual(await profileTotals(g), totals, 'a career fixture adds nothing to the profile totals');
+    assert.equal(await evaluate(() => V26.competitive.state().human.matchHistory[0].careerFixtureId), start.fx.id, 'it is still in the match list, marked as the career\'s');
 
     // The same result cannot be recorded again, by the engine or by a second event
     const twice = await evaluate(() => {
@@ -512,6 +521,7 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.deepEqual([left.res.fixtureId, left.res.forfeit, left.res.won, left.res.us, left.res.them, left.history], [signed.fx.id, true, false, 1, 7, 3]);
     assert.ok(left.res.relations.every((x) => x.d < 0), 'walking out costs trust');
     assert.deepEqual([left.live, left.squad, left.cm], [null, 'spectate', null]);
+    assert.deepEqual(await profileTotals(g), totals, 'nor does a fixture played through, resumed or forfeited');
 
     // The page closes after the deciding round but before the result screen: recorded once on the next load
     const last = await evaluate(() => {
@@ -536,6 +546,7 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.deepEqual([twiceLoaded.history, twiceLoaded.money], [4, once.money], 'loading again awards nothing');
 
     // Ordinary play afterwards leaves the career alone
+    const unranked = await profileTotals(g);
     const quick = await evaluate(() => {
         const snapshot = JSON.stringify(V30.career.active());
         game.userSettings.aiSquad = 'off';
@@ -549,6 +560,61 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
         return { same, actors };
     });
     assert.deepEqual(quick, { same: true, actors: 0 });
+    const counted = await profileTotals(g);
+    assert.deepEqual([counted.career[0], counted.season[0], counted.played], [unranked.career[0] + 1, unranked.season[0] + 1, unranked.played + 1], 'an ordinary match still counts');
+    assert.deepEqual(g.errors, []);
+});
+
+test('Career: a resumed fixture keeps ability charges and ult points, also in overtime', { timeout: 900000 }, async () => {
+    const g = await open({ menu: true });
+    const { evaluate, frames } = g;
+    await evaluate(() => {
+        V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
+        V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
+    });
+    assert.equal((await playHeld(g)).ok, true);
+    await frames(4);
+    // Halves of one round, so the third round is overtime
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { halfRounds: 1 }); });
+    await winRound(g);
+    await skipPhase(g);
+    await g.page.waitForFunction(() => matchMode.phase === 'buy' && matchMode.round === 2, null, { timeout: 60000 });
+    // Utility spent (its charges a long way off) and ult charge earned, by you and by the squads
+    await evaluate(() => {
+        for (const k of ['c', 'c', 'e']) agentSystem.consumeCharge(k, gameNow());
+        for (const k of ['c', 'e']) agentSystem.stateByAgent.omen[k].rechargeEnd = gameNow() + 600000;
+        game.ultPoints = 3;
+        V30.on('roundEnd', () => {
+            const utilOf = (a) => [a.playerId, ['c', 'q', 'e'].map((k) => a.kit[k].charges)];
+            window.__atEnd = {
+                charges: ['c', 'q', 'e'].map((k) => agentSystem.stateByAgent.omen[k].charges), ult: game.ultPoints,
+                util: Object.fromEntries(V25.ai.v30.state().actors.filter((a) => a.kind !== 'player').map(utilOf))
+            };
+        });
+    });
+    await winRound(g);
+    const kept = await evaluate(() => window.__atEnd);
+    assert.ok(kept.ult >= 3, 'ult points: ' + kept.ult);
+    assert.equal(kept.charges[0], 0, 'both Shrouded Step charges are spent');
+    assert.ok(Object.values(kept.util).some((u) => u.some((n) => n === 0)) && Object.values(kept.util).some((u) => u.some((n) => n > 0)), 'the squads hold a mix: ' + JSON.stringify(kept.util));
+
+    await reload(g);
+    await evaluate(() => {
+        V30.on('matchStart', ({ mode }) => { mode.cfg = Object.assign({}, mode.cfg, { halfRounds: 1 }); });
+        // (registered after the career's own, so this is what the buy phase starts from)
+        V30.on('v25.matchStart', ({ S }) => {
+            window.__util = Object.fromEntries(S.actors.filter((a) => a.kind !== 'player').map((a) => [a.playerId, ['c', 'q', 'e'].map((k) => a.kit[k].charges)]));
+        });
+    });
+    assert.equal((await playHeld(g)).resumedFrom, 3);
+    await frames(4);
+    const back = await evaluate(() => ({ round: matchMode.round, ult: game.ultPoints, charges: ['c', 'q', 'e'].map((k) => agentSystem.stateByAgent.omen[k].charges), util: window.__util,
+        wait: agentSystem.stateByAgent.omen.c.rechargeEnd - gameNow(), shown: document.getElementById('ability-bar').textContent }));
+    assert.equal(back.round, 3);
+    assert.equal(back.ult, kept.ult, 'your ult points, in overtime');
+    assert.deepEqual(back.charges, kept.charges, 'your charges');
+    assert.ok(back.wait > 500000, 'the charge is still as far off: ' + back.wait);
+    assert.deepEqual(back.util, kept.util, 'the squads come back with the utility they had left');
     assert.deepEqual(g.errors, []);
 });
 

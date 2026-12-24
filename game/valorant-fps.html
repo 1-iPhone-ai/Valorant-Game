@@ -89971,7 +89971,8 @@
                 };
 
                 let rankChange = null;
-                if (!cm.spectator) {
+                // A career fixture stays out of the profile's ranked and unranked totals: the career keeps its own
+                if (!cm.spectator && !cm.careerFixtureId) {
                     const H = E.human;
                     const agentId = (typeof game !== 'undefined' && game.activeAgent) || 'jett';
                     for (const sb of [H.seasonStats, H.careerStats]) {
@@ -90055,7 +90056,7 @@
                 // Compute Match MVP
                 const mvp = allRecs.slice().sort((a, b) => (b.acs || 0) - (a.acs || 0))[0] || null;
                 if (mvp && mvp.playerId && E.byId[mvp.playerId]) { E.byId[mvp.playerId].seasonStats.mvps++; E.byId[mvp.playerId].careerStats.mvps++; }
-                else if (mvp && mvp.kind === 'player') { E.human.seasonStats.mvps++; E.human.careerStats.mvps++; }
+                else if (mvp && mvp.kind === 'player' && !cm.careerFixtureId) { E.human.seasonStats.mvps++; E.human.careerStats.mvps++; }
 
                 // Store human match history record (deduplicated by match id)
                 if (!cm.spectator && !E.human.matchHistory.some((m) => m.id === cm.id)) {
@@ -101540,6 +101541,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             };
 
             // ---- Match events --------------------------------------------------------------------------------------
+            const SLOTS = ['c', 'q', 'e'];
             const ACTOR_FIELDS = ['kills', 'deaths', 'assists', 'dmg', 'headshots', 'plants', 'defuses', 'firstBloods', 'trades', 'utilHits', 'clutchAttempts', 'clutchWins', 'ultPoints', 'credits', 'keptPrimary', 'keptSidearm', 'keptArmor'];
             // What the next round starts from
             function checkpoint(mode, round, decided) {
@@ -101548,11 +101550,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const a of S.actors) {
                     const rec = { team: a.team, rounds: round - 1 };
                     for (const k of ACTOR_FIELDS) if (a[k] !== undefined) rec[k] = a[k];
+                    if (a.kit && a.kind !== 'player') rec.util = SLOTS.map((k) => a.kit[k].charges);   // bought and unused
                     actors[a.kind === 'player' ? 'you' : a.playerId] = rec;
                 }
                 // The player's own gear as the next round finds it: guns and armour go with a death, ult charge does not
                 const dead = mode.playerDead || game.health <= 0;
                 const gear = { primary: dead ? null : loadout.primary, sidearm: dead ? 'classic' : loadout.sidearm, shield: dead ? 0 : game.shield, ult: game.ultPoints };
+                const mine = agentSystem.stateByAgent[game.activeAgent];   // charges, and how long the one coming back still needs
+                if (mine) gear.abil = { agent: game.activeAgent, slots: SLOTS.map((k) => [mine[k].charges, Math.max(0, Math.round(mine[k].rechargeEnd - gameNow()))]) };
                 st.saveLive(slot, {
                     careerId: live.careerId, fixtureId: live.fixtureId, teamId: live.teamId, playing: live.playing, winTarget: live.winTarget, gear,
                     round, us: mode.us, them: mode.them, lossStreak: mode.lossStreak, creds: game.creds, stats: Object.assign({}, mode.stats),
@@ -101564,13 +101569,22 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const half = mode.cfg.halfRounds;
                 if (!gear || !live.playing) return;
                 loadout.reset();   // what another match left in your hands is not this one's
-                if (mode.round === half + 1 || mode.round > half * 2) return;   // a new half starts everyone fresh
+                // Your charges and ult points run on into a new half and into overtime (halftime alone clears the points)
+                const kept = gear.abil, mine = kept && kept.agent === game.activeAgent && agentSystem.stateByAgent[kept.agent];
+                if (mine) SLOTS.forEach((k, i) => {
+                    const [n, ms] = kept.slots[i];
+                    mine[k].charges = clamp(n | 0, 0, mine[k].maxCharges);
+                    mine[k].rechargeEnd = mine[k].charges < mine[k].maxCharges ? gameNow() + (ms | 0) : 0;
+                });
+                if (mine) agentSystem.syncHud(gameNow(), true);
+                if (mode.round !== half + 1) game.ultPoints = gear.ult | 0;
+                tacticalDirector.updateVitalsHUD();
+                if (mode.round === half + 1 || mode.round > half * 2) return;   // a new half starts with fresh guns and armour
                 if (GUN_DEFS[gear.primary]) loadout.primary = gear.primary;
                 if (gear.sidearm === null || GUN_DEFS[gear.sidearm]) loadout.sidearm = gear.sidearm;
                 loadout.onRoundStart(false, false);   // in hand, with full ammunition
                 loadout.syncHud();
                 game.shield = gear.shield | 0;
-                game.ultPoints = gear.ult | 0;
                 tacticalDirector.updateVitalsHUD();
             }
             // Resuming: the squads first (their money, guns and stats), then the scoreboard, before the first round starts
@@ -101583,6 +101597,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const a of S.actors) {
                     const rec = cp.ai.actors[a.kind === 'player' ? 'you' : a.playerId];
                     if (rec) for (const k of ACTOR_FIELDS) if (rec[k] !== undefined) a[k] = rec[k];
+                    if (rec && rec.util && a.kit) SLOTS.forEach((k, i) => { a.kit[k].charges = clamp(rec.util[i] | 0, 0, a.kit[k].maxCharges); });
                 }
                 // What the opposition had already worked out in this match stays with them
                 for (const site in cp.observed.seen) S.adapt.observedBy.red[site] = (S.adapt.observedBy.red[site] || 0) + cp.observed.seen[site];
@@ -111218,7 +111233,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- The achievements ---------------------------------------------------------------------------------------
             // value(x): x.p progression, x.h the competitive human record (or null), x.hs its career stats, x.c the loaded
             // career (or null), x.n counters kept here, x.best aim trainer bests
-            const tStat = (k) => (x) => x.hs[k] || 0;
+            // Match and Ranked games, and career matches, which the profile's totals leave out (counted here as fx_ counters)
+            const tStat = (k) => (x) => (x.hs[k] || 0) + (x.n['fx_' + k] || 0);
             const careerTrophies = (x, kind) => (x.c ? x.c.trophies.filter((t) => t.kind === kind).length : 0);
             const trustPeak = (x) => (x.c && x.c.profile.path === 'player' ? Object.values(x.c.relations).reduce((m, r) => Math.max(m, r.trust || 0), 0) : 0);
             // A win against a team that had beaten you earlier (history is newest first)
@@ -111447,7 +111463,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (changed) save();
                 evaluate(false);
             });
-            V30.on('matchFinish', ({ mode, won, overlay, cm }) => {
+            V30.on('matchFinish', ({ mode, won, overlay, cm, v26Post }) => {
+                if (counts(mode) && cm && cm.careerFixtureId && !cm.spectator && count('fxMatch', idOf(mode, cm))) {
+                    const me = ((v26Post && v26Post.summary && v26Post.summary.blue) || []).find((a) => a.kind === 'player') || {};
+                    const mvp = v26Post && v26Post.mvp && v26Post.mvp.kind === 'player';
+                    const c = S().counters, got = { wins: won ? 1 : 0, assists: me.assists, trades: me.trades, clutchWins: me.clutchWins, mvps: mvp ? 1 : 0 };
+                    for (const k in got) if (got[k] > 0) c['fx_' + k] = (c['fx_' + k] || 0) + got[k];
+                    save();
+                }
                 if (counts(mode) && !(cm && cm.spectator) && won) {
                     // How far behind the match ever was (the start of a resumed fixture is what the log does not hold)
                     const log = mode.roundLog || [];
