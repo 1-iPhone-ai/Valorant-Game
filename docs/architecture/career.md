@@ -11,6 +11,8 @@ in `game/valorant-fps.html`; the tests are `tests/ascension-career.test.js`.
   objects, so never keep a reference to `career.world`, `career.ext.x` and so on across a change.
 - Change the career only through the actions below, or through `mutate(fn, reason)`.
 - Player and team names can come from an imported save code or from the user: escape them with `V30.esc` in HTML.
+- `validate` refuses a career with `<` in any string outside `ext`, so no career field can carry markup into a
+  screen. Module data under `ext` is not covered: each module validates and escapes its own.
 
 ## Events
 

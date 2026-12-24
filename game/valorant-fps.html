@@ -99324,6 +99324,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             let C = null, slot = 0, seq = 0, live = null, resume = null;
 
             // ---- Schema (what STORE checks before anything becomes live) ----------------------------------------
+            // A save code can come from anyone and the screens build HTML. Names are cleaned when they are made and no
+            // other career text holds markup, so a '<' marks a tampered save. Module data is each module's to check.
+            function hasMarkup(c) {
+                const todo = Object.keys(c).filter((k) => k !== 'ext').map((k) => c[k]);
+                while (todo.length) {
+                    const v = todo.pop();
+                    if (typeof v === 'string') { if (v.includes('<')) return true; }
+                    else if (v && typeof v === 'object') for (const k of Object.keys(v)) todo.push(k, v[k]);
+                }
+                return false;
+            }
+            const record = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+            const numberOrNone = (v) => v === null || v === undefined || Number.isFinite(v);
             function validate(c) {
                 const errs = [];
                 const bad = (m) => { if (errs.length < 40) errs.push(m); };
@@ -99333,6 +99346,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const map = (v, max) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= max;
                 if (!c || typeof c !== 'object') return ['not a career'];
                 if (c.v !== SCHEMA) bad('career version ' + c.v);
+                if (hasMarkup(c)) return ['markup in the save'];
                 if (!/^car_[a-z0-9]{1,16}$/.test(c.id)) bad('career id');
                 const p = c.profile;
                 if (!p || !str(p.name, 24) || !W.ROLES.includes(p.role) || !str(p.agent, 24) || !W.REGIONS.some((r) => r.id === p.region)
@@ -99349,6 +99363,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!map(c.relations, 120) || !Object.values(c.relations).every((r) => r && int(r.trust, 0, 100) && list(r.hist, 6) && str(r.n, 32))) bad('relations');
                 if (!map(c.rivals, 40) || !Object.values(c.rivals).every((r) => r && int(r.met, 0, 1e5) && r.sites && r.seen)) bad('rivals');
                 for (const [key, max] of [['history', 80], ['seasons', 40], ['milestones', 200], ['trophies', 100], ['applied', 60]]) if (!list(c[key], max)) bad(key + ' list');
+                // What the screens read field by field: a wrong shape would leave a page that cannot draw
+                for (const key of ['history', 'seasons', 'milestones', 'trophies']) if (Array.isArray(c[key]) && !c[key].every(record)) bad(key + ' entry');
+                if (Array.isArray(c.history) && !c.history.every((h) => !h || numberOrNone(h.r))) bad('history rating');
+                if (Array.isArray(c.seasons) && !c.seasons.every((x) => !x || numberOrNone(x.rating))) bad('season rating');
+                if (record(c.relations) && !Object.values(c.relations).every((r) => !r || !Array.isArray(r.hist) || r.hist.every(record))) bad('relation history');
                 if (!map(c.scouting, 400) || !Object.values(c.scouting).every((v) => int(v, 0, 3))) bad('scouting');
                 for (const t of [c.season, c.totals]) if (!t || !int(t.m, 0, 1e6) || !int(t.w, 0, 1e6)) bad('tally');
                 if (!map(c.ext, 24) || Object.values(c.ext).some((v) => JSON.stringify(v === undefined ? null : v).length > 200000)) bad('module data');
@@ -99360,7 +99379,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (me) bad('a manager career has no player record');
                     if (!I.teams.has(ORG) || (k && k.teamId !== ORG)) bad('the organisation is missing');
                 }
-                if (c.lastResult !== null && typeof c.lastResult !== 'object') bad('last result');
+                const L = c.lastResult;
+                if (L !== null && !(record(L) && record(L.opponent) && record(L.money) && list(L.relations, 10) && L.relations.every((r) => record(r) && Array.isArray(r.why))
+                    && Number.isFinite(L.chem) && Number.isFinite(L.chemAfter) && numberOrNone(L.rating))) bad('last result');
                 return errs;
             }
             cr.validate = validate;
