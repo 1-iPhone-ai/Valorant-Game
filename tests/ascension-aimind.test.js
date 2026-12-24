@@ -38,6 +38,20 @@ const HELPERS = () => {
     window.__freeze = (a) => { a.nextThink = 1e15; a.goal = null; a.target = null; };
     // The buy phase skipped; true once the round is live
     window.__live = (step) => { if (matchMode.phase === 'buy') matchMode.phaseEndsAt = performance.now(); return step(40, () => matchMode.phase === 'live'); };
+    // The spike goes down at a site (the game's own state, as a plant leaves it); V25 notes it on its next steps
+    window.__plant = (step, k) => {
+        const td = tacticalDirector;
+        td.activeSpikeSiteKey = k; td.activeSpikeSitePos.copy(td.spikeSites[k].pos);
+        td.spikeState = 'planted'; td.spikeDetonateDurationMs = 40000; td.spikeDetonateAt = performance.now() + 40000;
+        step(0.5);
+    };
+    // The round in play is ended and the next one set up; the score is held at nil so the match never runs out
+    window.__next = (step, meanwhile) => {
+        matchMode.us = matchMode.them = 0;
+        matchMode.endRound(true, 'TEST', performance.now());
+        if (meanwhile) meanwhile();
+        step(30, () => matchMode.phase === 'buy');
+    };
     // Every opponent eliminated through the game's damage path, then on until the round is over
     window.__wipeRed = (step) => {
         for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
@@ -309,5 +323,84 @@ test('A playbook play is never overridden', { timeout: 600000 }, async () => {
     assert.equal(r.active, true);
     assert.ok(r.samples > 10, 'the play ran: ' + r.samples);
     assert.equal(r.blueMind, 0, 'no teammate was moved off the play');
+    assert.deepEqual(g.errors, []);
+});
+
+// Each test below gathers every check before comparing, so one run shows all that is wrong
+test('Reads in play: orders from last round, both squads\' wording, the retake, a round sat out, a called play', { timeout: 900000 }, async () => {
+    const g = await open();
+    const got = await g.evaluate(() => __run((step) => {
+        game.userSettings.aiSquad = 'on'; game.userSettings.aiSkill = 'advanced';
+        V25.ai.dev.setSeed(13);
+        V30.on('v25.planWeights', (w) => { if (w.stack !== undefined) w.stack = 0; });   // a read then shows as defenders moved
+        tacticalDirector.setGameMode('match');
+        const api = V25.ai.v30, S = api.state(), out = {};
+        const mates = S.blue.filter((a) => a.kind === 'ally'), you = S.blue.find((a) => a.kind === 'player');
+        mates.forEach(__freeze);
+        try { out.describeYou = V30.aimind.describe(V30.aimind.tendencies(you.id)); } catch (e) { out.describeYou = 'threw'; }
+        // A teammate calls two of them at a site
+        const callOut = (site) => {
+            const s = api.sitePos(site);
+            for (const e of S.red.slice(0, site === 'A' ? 1 : 2)) api.callout(mates[0], 'spot', 'SEEN', e.id, s.x, s.z, 1, 'confirmed', performance.now());
+            step(3);
+        };
+        const seenAt = (site) => Array.from(S.team.blue.contacts.values()).filter((c) => Math.hypot(c.x - api.sitePos(site).x, c.z - api.sitePos(site).z) < 8).length;
+        // Round 1: you plant at B, and only then are two defenders seen there (the retake)
+        __live(step); __plant(step, 'B'); callOut('B');
+        out.retakeContacts = seenAt('B');
+        __next(step);
+        // Round 2: one defender seen at A before the plant; afterwards the opposition still has a rotation order to A
+        __live(step); callOut('A'); __plant(step, 'B');
+        __next(step, () => { for (const a of S.red) a.rotateTo = 'A'; });
+        const noted = V30.aimind.memory('blue').rounds;
+        out.retakeNoted = noted[0].def.B || 0;
+        out.setupNoted = noted[1].def.A || 0;
+        // Round 3: they expect B. Whoever was given B holds it, whatever they were ordered last round
+        out.staleOrders = S.red.filter((a) => a.rotateTo).length;
+        __live(step); step(5);
+        const atB = S.red.filter((a) => a.home === 'B' && a.assign === 'anchor' && a.hold);
+        out.anchorsAtB = atB.length >= 1;
+        out.anchorsElsewhere = atB.filter((a) => !a.hold.key.endsWith('B')).length;
+        const third = matchMode.round;
+        __next(step);
+        const theirs = V30.aimind.explanations({ round: third }).filter((e) => e.team === 'red' && e.kind === 'stack');
+        out.theirReason = theirs.length === 1 && /^They stacked B: .*\byour\b/.test(theirs[0].text);
+        // Round 4: the setting goes off in the middle of it, and is back on in the middle of a second-half round
+        __live(step);
+        game.userSettings.v30AiMind = 'off';
+        const kept = V30.aimind.memory('red').rounds.length;
+        __next(step);
+        matchMode.round = matchMode.cfg.halfRounds; matchMode.startRound(performance.now());
+        __live(step);
+        game.userSettings.v30AiMind = 'on';
+        step(1);
+        __next(step);
+        out.satOutRecorded = V30.aimind.memory('red').rounds.length - kept;
+        // Second half: they hit B three times, and your squad reads it
+        for (let r = 0; r < 2; r++) { __live(step); __plant(step, 'B'); __next(step); }
+        const read = matchMode.round;
+        __live(step); __plant(step, 'B'); __next(step);
+        const ours = V30.aimind.explanations({ round: read }).filter((e) => e.team === 'blue');
+        out.ourReasons = ours.length > 0;
+        out.ourReasonsAboutYou = ours.filter((e) => /\b(you|your)\b/.test(e.text)).map((e) => e.text);
+        // Next round you call your own play: the plan your squad was given is replaced, so its reason is not told
+        const called = matchMode.round, near = V30.playbook._map().callouts[0];
+        out.called = V30.playbook.call({ name: 'HOLD A', map: game.mapPreset, side: 'defend', site: 'A', mode: 'call', deadline: 45, fallback: 'other',
+            roles: [0, 1, 2, 3].map(() => ({ role: 'anchor', via: '', stage: near.name, util: 'none', target: 'entrance', when: 'go' })) }).ok;
+        __live(step); __next(step);
+        out.replacedReasons = V30.aimind.explanations({ round: called }).filter((e) => e.team === 'blue').length;
+        // Reasons belong to the last match played, not to an older one that happened to have some
+        tacticalDirector.setGameMode('wave');
+        out.lastMatch = V30.aimind.explanations().length > 0;
+        tacticalDirector.setGameMode('match');
+        __live(step);
+        tacticalDirector.setGameMode('wave');
+        out.afterAQuietMatch = V30.aimind.explanations().length;
+        return out;
+    }));
+    assert.deepEqual(got, {
+        describeYou: [], retakeContacts: 2, retakeNoted: 0, setupNoted: 1, staleOrders: 0, anchorsAtB: true, anchorsElsewhere: 0,
+        theirReason: true, satOutRecorded: 0, ourReasons: true, ourReasonsAboutYou: [], called: true, replacedReasons: 0, lastMatch: true, afterAQuietMatch: 0
+    });
     assert.deepEqual(g.errors, []);
 });

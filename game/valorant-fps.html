@@ -102929,7 +102929,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.defineSettings({ v30AiMind: 'on' }, (u) => { if (u.v30AiMind !== 'off') u.v30AiMind = 'on'; });
 
             let live = null;        // the match in progress with minds on
-            let matches = 0;
+            let matches = 0, lastMatch = 0;   // lastMatch: the last one started (0: it had no minds)
             const explains = [];    // why a team changed its plan; shown once the round is over
             const current = () => (live && on() && api().state().active ? live : null);
             const playing = () => { const p = V30.playbook && V30.playbook.current(); return !!p && p.state !== 'done'; };
@@ -102970,6 +102970,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             function describe(t) {
                 const out = [];
+                if (!t) return out;   // you, or an unknown id
                 if (t.aggression > 0.62) out.push('aggressive'); else if (t.aggression < 0.38) out.push('passive');
                 if (t.patience > 0.62) out.push('patient'); else if (t.patience < 0.38) out.push('impatient');
                 if (t.risk > 0.62) out.push('takes risks'); else if (t.risk < 0.38) out.push('cautious');
@@ -102994,6 +102995,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const team of ['blue', 'red']) {
                     const B = S.team[team], cur = live.team[team].cur;
                     if (!B || !cur) continue;
+                    // Once you have planted, defenders come to retake: that is not how they set up
+                    if (cur.side === 'attack' && S.spike && S.spike.plantedSite) continue;
                     for (const c of B.contacts.values()) {
                         if (c.conf < 0.4) continue;
                         const site = siteNear(c.x, c.z);
@@ -103093,8 +103096,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
 
             // ---- Explanations -------------------------------------------------------------------------------------
+            // Worded from your seat: their reasons are about you, your squad's are about the enemy
             const who = (team) => (api().state().spectator ? team.toUpperCase() : (team === 'red' ? 'They' : 'Your squad'));
-            const you = () => (api().state().spectator ? 'the other side' : 'you');
+            function about(team) {
+                if (api().state().spectator) return { name: 'the other side', whose: "the attackers'" };
+                return team === 'red' ? { name: 'you', whose: 'your' } : { name: 'the enemy', whose: "the enemy's" };
+            }
             function explain(team, kind, site, text) {
                 explains.push({ match: live.id, round: matchMode.round, team, kind, site: site || null, text, done: false });
                 if (explains.length > EXPLAIN_MAX) explains.shift();
@@ -103105,7 +103112,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 let streak = 0;
                 for (let i = faced.length - 1; i >= 0 && faced[i].hit === site; i--) streak++;
                 const recent = faced.slice(-5), n = recent.filter((r) => r.hit === site).length;
-                const whose = api().state().spectator ? "the attackers'" : 'your';
+                const whose = about(team).whose;
                 if (streak >= 2) return `${who(team)} stacked ${site}: they saw ${whose} last ${streak} ${site} hits.`;
                 if (n) return `${who(team)} stacked ${site}: they saw ${site} hit in ${n} of ${whose} last ${recent.length} attack${recent.length > 1 ? 's' : ''}.`;
                 return `${who(team)} stacked ${site}: they remember ${whose} ${site} hits from past matches.`;
@@ -103113,8 +103120,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function defText(team, avoided, went) {
                 const recent = live.team[team].rounds.filter((r) => r.side === 'attack').slice(-5);
                 const n = recent.filter((r) => r.def[avoided] > 0).length;
-                const seen = n ? `they saw ${you()} defending ${avoided} in ${n} of the last ${recent.length} round${recent.length > 1 ? 's' : ''}`
-                    : `they remember ${you()} stacking ${avoided} in past matches`;
+                const seen = n ? `they saw ${about(team).name} defending ${avoided} in ${n} of the last ${recent.length} round${recent.length > 1 ? 's' : ''}`
+                    : `they remember ${about(team).name} stacking ${avoided} in past matches`;
                 return `${who(team)} went ${went}: ${seen}.`;
             }
             V30.on('roundEnd', () => {
@@ -103126,6 +103133,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     e.done = true;
                     V30.emit('aimind.explain', { round: e.round, team: e.team, kind: e.kind, site: e.site, text: e.text });
                     if (e.team === 'red' || S.spectator) addCustomKillFeedMessage(`<span style="color:#c4b5fd;font-weight:900;">[READ]</span> ${V30.esc(e.text)}`);
+                }
+            });
+
+            // Your play replaces your squad's plan: the reason for the plan it replaced is not told
+            V30.on('playbook.call', () => {
+                for (let i = explains.length - 1; live && i >= 0; i--) {
+                    const e = explains[i];
+                    if (e.team === 'blue' && !e.done && e.match === live.id) explains.splice(i, 1);
                 }
             });
 
@@ -103147,12 +103162,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 live.fixtureId = fx.id; live.opp = fx.opponent.id;
                 live.team.red.prior = priorFor(fx.opponent.id);
             });
-            V30.on('matchStart', () => { if (!api().state().active) live = null; });
+            V30.on('matchStart', () => {
+                if (!api().state().active) live = null;
+                lastMatch = live ? live.id : 0;
+            });
             V30.on('matchStop', () => { live = null; });
             V30.on('v25.roundStart', () => {
-                if (!current()) return;
-                live.round = matchMode.round;
-                for (const team of ['blue', 'red']) live.team[team].cur = { side: api().sideOf(team), seen: {}, first: {} };
+                if (!live) return;
+                const watching = !!current();
+                if (watching) live.round = matchMode.round;
+                // A round sat out (turned off mid-match) is not recorded later under an older round's side
+                for (const team of ['blue', 'red']) live.team[team].cur = watching ? { side: api().sideOf(team), seen: {}, first: {} } : null;
             });
             V30.on('simStep', () => {
                 if (!current() || matchMode.phase !== 'live') return;
@@ -103193,8 +103213,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (side === 'defend') {
                     const read = hitRead(mem, avg.adaptation), pace = paceRead(mem);
                     if (read) { T.read = { site: read.site, changed: p.strat === 'stack' && p.stack !== read.site }; p.stack = read.site; }
-                    if (pace === 'fast' && p.strat === 'aggressive') { p.strat = 'standard'; explain(team, 'hold', null, `${who(team)} stayed home: ${you()} had been hitting fast.`); }
-                    else if (pace === 'slow' && p.strat === 'standard') { p.strat = 'aggressive'; explain(team, 'push', null, `${who(team)} pushed forward: ${you()} had been hitting late.`); }
+                    if (pace === 'fast' && p.strat === 'aggressive') { p.strat = 'standard'; explain(team, 'hold', null, `${who(team)} stayed home: ${about(team).name} had been hitting fast.`); }
+                    else if (pace === 'slow' && p.strat === 'standard') { p.strat = 'aggressive'; explain(team, 'push', null, `${who(team)} pushed forward: ${about(team).name} had been hitting late.`); }
                 } else if (keys.length > 1) {
                     const read = defRead(mem, avg.adaptation);
                     if (read && p.site === read.site) {
@@ -103222,6 +103242,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (p.strat === 'default' && second && bots.length >= 4) give(second, 'lurker');
                     return;
                 }
+                // V25 keeps a rotation order into the next round, where it overrides the site a defender is given now
+                for (const a of bots) a.rotateTo = null;
                 if (!T.read) return;
                 // Move defenders to the site the team now expects, without ever leaving another site empty
                 const want = teamAvg(team).adaptation > 0.6 ? 2 : 1;
@@ -103370,7 +103392,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 describe,
                 // Reasons from finished rounds of the last match (or { round }); nothing about the round in play
                 explanations: (filter) => {
-                    const f = filter || {}, last = explains.length ? explains[explains.length - 1].match : 0, id = live ? live.id : last;
+                    const f = filter || {}, id = live ? live.id : lastMatch;
                     return explains.filter((e) => e.done && e.match === id && (!f.round || e.round === f.round)).map(copyExplain);
                 },
                 // What one team currently believes about the other, from its own observations (for debriefs and tests)

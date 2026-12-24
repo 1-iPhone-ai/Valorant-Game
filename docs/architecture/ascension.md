@@ -100,12 +100,12 @@ The career, headquarters and playbook services are described in [career.md](care
 Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptation"; turning it on applies from the next match). With it off, or with AI squads off, the squad AI behaves as before.
 
 - **Tendencies** (0..1): `aggression, positioning, patience, mechanics, risk, utility, adaptation, lurk`. Stored ratings for career and ranked players; other bots get V25 personalities hashed from their name, so they keep their habits across matches. They move holding positions (forward, deep, peeking), stage distance, execute timing, rotation delay, utility timing, lurking and saving.
-- **Team memory:** per team, one record a round, from that team's own blackboard contacts (after callout delay) plus the public plant; at most 24 rounds, older rounds weigh 0.75 per round. A defence that reads a favoured site moves one or two defenders to it; an attack that reads a stacked site goes elsewhere.
+- **Team memory:** per team, one record a round, from that team's own blackboard contacts (after callout delay) plus the public plant; at most 24 rounds, older rounds weigh 0.75 per round. An attack stops noting defenders once it has planted (that is the retake, not their set-up). A defence that reads a favoured site moves one or two defenders to it (V25's rotation orders from the round before are cleared, or they would override it); an attack that reads a stacked site goes elsewhere.
 - **Rival memory:** in career fixtures the opposition starts from `career.ext.aimind.opp[teamId]` (what it saw of you last time; falls back to `V30.career.rivalMemory(teamId)`), and saves what it saw when the result is applied (at most 30 opponents). The page-closed-and-resumed case starts from that stored data, not from the lost rounds' records.
 - **Pressure** (score, match point, loss streak, alive counts, clock) changes plan weights, the fall-back threshold and saving. It never touches weapons, accuracy, reactions or health.
 - **Director:** a `V30.rng` stream per match seed, round and team varies commit timing and repeated sites. It never reads player input and never decides an outcome.
 - **Dice:** with minds on, V25 draws each team's random numbers from its own stream, so one side's hidden activity cannot change the other side's decisions (`tests/ascension-aimind.test.js`).
-- A live playbook play keeps blue's plan, assignments and movement; squad orders keep the ordered bot.
+- A live playbook play keeps blue's plan, assignments and movement (and drops the reason for the plan it replaced); squad orders keep the ordered bot.
 
 | `V30.aimind` | |
 |---|---|
@@ -117,7 +117,7 @@ Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptatio
 | `memory(team)` | `{ hits, def, fast, slow, rounds }`: what that team currently believes (debrief and tests) |
 | `stats()` | per team counts: `forwardHolds, deepHolds, peeks, slowRotations, deepLurks, saves, utilityHeld, adapted` |
 
-Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only when memory actually changed that round's plan (the opposition's reasons also appear in the kill feed as `[READ]`); `aimind.remembered` `{ opponentId, fixtureId }` after rival memory is saved.
+Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only when memory actually changed that round's plan, worded from the viewer's seat: theirs are about you, your squad's about the enemy (the opposition's reasons also appear in the kill feed as `[READ]`); `aimind.remembered` `{ opponentId, fixtureId }` after rival memory is saved.
 
 ## Module services
 
