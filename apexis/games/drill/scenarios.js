@@ -4,7 +4,7 @@
 import { loadScene } from '../../src/framework/scene.js';
 import { CollisionWorld } from '../../src/physics/world.js';
 import { NavGrid } from '../../src/ai/navgrid.js';
-import { MATERIALS } from '../../src/render/materials.js';
+import { MATERIALS } from '../../src/framework/materials.js';
 import { TRAINING_COURT } from './arena.js';
 import { DRILL_CONFIG } from './config.js';
 import { DrillSim } from './sim.js';

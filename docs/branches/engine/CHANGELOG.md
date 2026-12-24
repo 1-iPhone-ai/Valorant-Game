@@ -1,6 +1,6 @@
 # Engine branch: changelog
 
-## Unreleased: APEXIS drill, WebGPU backend, Night Yard and measurement tools (milestones 1.1–1.7)
+## Unreleased: APEXIS drill, WebGPU backend, Night Yard, measurement tools and Studio (milestones 1.1–1.8)
 
 The reference game is unchanged.
 
@@ -72,6 +72,17 @@ Measurement, workers and calibration (milestone 1.7):
 - The replay check runs in a background worker started from the page itself, with the same work on the page when workers are off or fail. It takes longer than on the page but no longer freezes it ([measured](BENCHMARKS.md)). Building textures in workers was measured, gained nothing and was left out.
 - WebGPU now reports GPU time per pass; WebGL 2 times each pass separately.
 - Tests: `tests/apexis-perf.test.js`.
+
+Asset pipeline and first Studio workflow (milestone 1.8):
+
+- APEXIS Studio (`node apexis/build.js --game studio`, then open `tests/out/apexis/studio.html`): a project browser, the scene as a list, a 3D view with picking, dragging, turning and snapping, an inspector, prefabs, undo and redo, saved projects with earlier saves and recovery of unsaved changes, and project files in and out. It runs offline from disk.
+- Play mode runs a copy of the project inside the Studio, with pause and single-tick stepping. Nothing done while playing changes the project.
+- "Export game" writes one HTML file that plays the project offline without the Studio. `node apexis/build.js --project <file>` builds the same game from a saved project file.
+- Project format `apexis.project` version 1: rules, a scene, prefabs, materials and assets, each asset with its source and licence. A broken file is refused with what is wrong; a bare scene file is wrapped in a project.
+- Assets: a PNG, JPEG or WebP image becomes a 256×256 texture, an OBJ file a shape with its own normals.
+- The renderer takes a project's textures, materials and meshes and swaps them without a reload.
+- Exported games: walking and still targets, a time limit, a takedown goal and optional respawn, with the drill's weapon, controls, settings, shot inspector and replay.
+- Tests: `tests/apexis-project.test.js`, `tests/apexis-studio.test.js` (the Studio acceptance run through its own controls, then the exported file alone in a fresh browser profile).
 
 ## engine-v1.0.0: baseline
 

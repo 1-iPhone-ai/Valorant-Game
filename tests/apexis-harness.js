@@ -66,13 +66,16 @@ function fakeGamepad() {
 
 /**
  * Opens the built drill. options: {viewport, hash (default '#test&seed=7'), initScript (or a list),
- * gamepad: true, profile: dir}. Each call is a fresh browser context unless `profile` names a
- * directory, which keeps storage on disk across calls like a player's own browser.
+ * gamepad: true, profile: dir, file, hooks, minFrames}. Each call is a fresh browser context unless
+ * `profile` names a directory, which keeps storage on disk across calls like a player's own
+ * browser. `file` opens another built page instead of the drill; `hooks` names what its #test
+ * flag exposes on window (default 'apexisTest'), and `minFrames` how many frames to wait for
+ * (default 2; a page that draws only on change may draw once).
  * Returns page helpers plus the recorded requests and errors. `requests` are loads from anywhere
  * but memory; `blobs` are the blob: URLs the page made itself, `workers` the workers it started.
  */
 async function boot(options = {}) {
-    const artifact = await build();
+    const artifact = options.file ? { out: options.file } : await build();
     const viewport = options.viewport || { width: 480, height: 270 };
     const context = options.profile
         ? await require('playwright').chromium.launchPersistentContext(options.profile, { ...launchOptions(options.webgpu), viewport })
@@ -92,9 +95,17 @@ async function boot(options = {}) {
     for (const script of [].concat(options.initScript || [])) await page.addInitScript(script);
     if (options.gamepad) await page.addInitScript(fakeGamepad);
     const hash = options.hash === undefined ? '#test&seed=7' : options.hash;
-    await page.goto(pathToFileURL(artifact.out).href + hash);
-    const hasHooks = hash.includes('test');
-    if (hasHooks && !options.noWait) await page.waitForFunction(() => window.apexisTest && window.apexisTest.frames > 1);
+    const close = () => context.close();
+    try {
+        await page.goto(pathToFileURL(artifact.out).href + hash);
+        if (hash.includes('test') && !options.noWait) {
+            await page.waitForFunction(([name, n]) => window[name] && window[name].frames >= n, [options.hooks || 'apexisTest', options.minFrames ?? 2]);
+        }
+    } catch (error) {
+        error.message += `\nerrors: ${errors.join(' | ')}`;
+        await close(); // a failed boot must not leave a profile's browser holding the process
+        throw error;
+    }
 
     const inspect = () => page.evaluate(() => window.apexisTest.inspect());
     /** Waits until `count` more frames have been drawn. */
@@ -117,7 +128,6 @@ async function boot(options = {}) {
             throw error;
         }
     };
-    const close = () => context.close();
     return { page, context, artifact, requests, blobs, workers, errors, inspect, frames, ticks, until, close };
 }
 

@@ -10,7 +10,8 @@ import { boxMesh, wedgeMesh, sphereMesh, cylinderMesh } from './mesh.js';
 import { LIT, DEPTH, SKY, FX, LINES, FRAME_FLOATS } from './shaders-glsl.js';
 import * as WGSL from './shaders-wgsl.js';
 import { createDevice } from './device.js';
-import { MATERIALS, linearColor } from './materials.js';
+import { MATERIALS } from '../framework/materials.js';
+import { linearColor } from './materials.js';
 import { buildTextureLayers } from './textures.js';
 import { createCameraMatrices, updateCamera } from './camera.js';
 import { SpriteList } from './effects.js';
@@ -50,10 +51,10 @@ const LINE_LAYOUT = {
  * its place on a new canvas. Returns {device, renderer, canvas, attempts}; `attempts` lists what
  * failed on the way.
  */
-export async function createRenderer(canvas, { backend = 'auto', freshCanvas, scene, shadows = true, textures } = {}) {
+export async function createRenderer(canvas, { backend = 'auto', freshCanvas, scene, shadows = true, textures, materials, models } = {}) {
     let created = await createDevice(canvas, { backend, freshCanvas });
     const attempts = [...created.attempts];
-    const build = (device) => () => new Renderer(device, { scene, shadows, textures });
+    const build = (device) => () => new Renderer(device, { scene, shadows, textures, materials, models });
     try {
         const renderer = await created.device.check(build(created.device));
         return { device: created.device, renderer, canvas: created.canvas, attempts };
@@ -69,8 +70,11 @@ export async function createRenderer(canvas, { backend = 'auto', freshCanvas, sc
 }
 
 export class Renderer {
-    /** `scene` is loaded scene data (framework/scene.js). */
-    constructor(device, { scene, shadowSize = 2048, textureSize = 256, shadows = true, textures } = {}) {
+    /**
+     * `scene` is loaded scene data (framework/scene.js). `materials` names every material it uses
+     * (`textures` must have their layers) and `models` every mesh: {id: {vertices, indices}}.
+     */
+    constructor(device, { scene, shadowSize = 2048, textureSize = 256, shadows = true, textures, materials = MATERIALS, models = {} } = {}) {
         this.device = device;
         this.shadows = shadows;
         this.shadowSize = shadowSize;
@@ -79,7 +83,8 @@ export class Renderer {
         this.pixelRatio = 1;
         this.viewFovY = 50 * Math.PI / 180;
 
-        this.materials = materialTable(MATERIALS);
+        this.materials = materialTable(materials);
+        this.models = new Map();
         this.meshes = {
             box: this.createMesh('box', boxMesh()),
             wedge: this.createMesh('wedge', wedgeMesh()),
@@ -87,7 +92,8 @@ export class Renderer {
             cylinder: this.createMesh('cylinder', cylinderMesh()),
         };
         this.staticBatches = [];
-        this.actors = new PartBatch(this, 256, 'actors');
+        this.addModels(models);
+        this.actors = new PartBatch(this, 768, 'actors'); // 24 figures
         this.view = new PartBatch(this, 96, 'viewmodel');
 
         this.alphaSprites = this.createSpriteBatch('sprites-alpha', 768);
@@ -117,13 +123,38 @@ export class Renderer {
         this.environment = scene.environment;
         this.lights = scene.lights.slice(0, MAX_LIGHTS - 1); // the last slot is for muzzle flashes
         for (const batch of this.staticBatches) batch.buffer.destroy();
+        const plain = scene.boxes.filter((e) => !e.mesh);
         this.staticBatches = [
-            this.createStaticBatch('box', scene.boxes),
-            this.createStaticBatch('wedge', scene.ramps),
+            this.createStaticBatch(this.meshes.box, plain, 'box'),
+            this.createStaticBatch(this.meshes.wedge, scene.ramps, 'wedge'),
+            ...[...this.models].map(([id, mesh]) => this.createStaticBatch(mesh, scene.boxes.filter((e) => e.mesh === id), 'model')),
         ].filter(Boolean);
         this.fitShadow(scene.colliders);
         if (this.shadowUniforms) this.shadowUniforms.write(this.lightViewProjection);
         else this.shadowUniforms = this.device.createBuffer({ label: 'shadow', usage: 'uniform', data: this.lightViewProjection });
+    }
+
+    addModels(models) {
+        for (const [id, mesh] of Object.entries(models)) this.models.set(id, this.createMesh(`model-${id}`, mesh));
+    }
+
+    /**
+     * Replaces materials, textures and meshes (the editor, when a project's assets change).
+     * `scene` is then drawn with them.
+     */
+    setAssets({ materials = MATERIALS, textures, models = {}, scene }) {
+        this.materials = materialTable(materials);
+        this.actors.materials = this.materials;
+        this.view.materials = this.materials;
+        for (const mesh of this.models.values()) { mesh.vertexBuffer.destroy(); mesh.indexBuffer.destroy(); }
+        this.models.clear();
+        this.addModels(models);
+        const old = this.albedo;
+        const { width, height, layers, data } = textures || buildTextureLayers();
+        this.albedo = this.device.createTexture({ label: 'albedo', width, height, layers, data });
+        this.createBindGroups();
+        old.destroy();
+        this.setScene(scene);
     }
 
     createPipelines() {
@@ -155,6 +186,12 @@ export class Renderer {
                 depth: null, blend: null, cull: 'none', topology: 'line-list',
             }),
         };
+        this.createBindGroups();
+    }
+
+    createBindGroups() {
+        const device = this.device;
+        if (this.groups) for (const group of Object.values(this.groups)) group.destroy();
         const textures = [this.albedo, this.shadowMap];
         this.groups = {
             lit: device.createBindGroup(this.pipelines.lit, { uniforms: [this.frameUniforms], textures }),
@@ -173,7 +210,7 @@ export class Renderer {
         };
     }
 
-    createStaticBatch(mesh, entities) {
+    createStaticBatch(mesh, entities, label) {
         if (!entities.length) return null;
         const data = new Float32Array(entities.length * INSTANCE_FLOATS);
         const q = quat();
@@ -184,8 +221,8 @@ export class Renderer {
             data.set(this.materials.get(e.material), offset + 16);
         });
         return {
-            mesh: this.meshes[mesh], count: entities.length,
-            buffer: this.device.createBuffer({ label: `static-${mesh}`, usage: 'vertex', data }),
+            mesh, count: entities.length,
+            buffer: this.device.createBuffer({ label: `static-${label}`, usage: 'vertex', data }),
         };
     }
 
@@ -203,6 +240,7 @@ export class Renderer {
             minZ = Math.min(minZ, b.minZ); maxZ = Math.max(maxZ, b.maxZ);
             minY = Math.min(minY, c.minY); maxY = Math.max(maxY, c.maxY);
         }
+        if (!colliders.length) [minX, minY, minZ, maxX, maxY, maxZ] = [-10, 0, -10, 10, 0, 10]; // an empty editor scene
         maxY += 2.5; // standing figures
         const [sx, sy, sz] = this.environment.sunDirection;
         const length = Math.hypot(sx, sy, sz);

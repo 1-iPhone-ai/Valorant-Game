@@ -30,6 +30,15 @@
 - The opponent cannot see a few places from which its head can be shot: about 2% of them from the decks and 6% behind the north barrier.
 - The test that restarts the browser waits for Chromium to write storage to disk. On a loaded machine that can take over a minute and fail; it passes when run alone.
 
+## APEXIS Studio: limitations
+
+- Only tested in headless Chromium with software rendering; Firefox, Safari and a real GPU are untried, and browsers differ in what storage a page opened from disk may use.
+- Projects live in the browser's storage, a few megabytes. Imported images fill it quickly; earlier saves are dropped first, and if a project still does not fit, the console says so: export it to a file.
+- Two Studio tabs open on one project overwrite each other's drafts and saves; the earlier save is kept in the history.
+- The view has no scale handle (sizes are typed in the inspector) and turns things only about the vertical.
+- Exported games have one weapon, targets that walk but do not shoot back, and no scripting.
+- Terrain, material and shader graphs, animation timelines, particles, audio zones, navigation, interface design and visual scripting editors are not started (milestone 3.0).
+
 ## Reference game
 
 - No real-hardware performance baseline has been recorded.

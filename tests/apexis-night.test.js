@@ -8,7 +8,7 @@ let loaded = null;
 /** The yard and a way to make simulations on it. */
 function yard() {
     loaded ??= Promise.all([
-        load('apexis/src/framework/scene.js'), load('apexis/src/render/materials.js'), load('apexis/games/nightyard/scene.js'),
+        load('apexis/src/framework/scene.js'), load('apexis/src/framework/materials.js'), load('apexis/games/nightyard/scene.js'),
         load('apexis/src/physics/world.js'), load('apexis/src/ai/navgrid.js'), load('apexis/games/nightyard/sim.js'),
         load('apexis/games/nightyard/config.js'), load('apexis/src/core/input.js'),
     ]).then(([{ loadScene }, { MATERIALS }, { NIGHT_YARD }, { CollisionWorld }, { NavGrid }, { NightSim }, { NIGHT_CONFIG }, { BIT }]) => {

@@ -15,8 +15,31 @@ const MAX_ENTITIES = 4000;
 
 const isVec = (v, n = 3) => Array.isArray(v) && v.length === n && v.every(Number.isFinite);
 
-/** Returns a list of problems, empty when the scene is usable. */
-export function validateScene(scene, materials) {
+/** What is wrong with one entity, apart from its id. */
+export function entityProblems(e, materials) {
+    const problems = [];
+    const fail = (message) => problems.push(message);
+    if (!TYPES.has(e.type)) return [`unknown type "${e.type}"`];
+    if (!isVec(e.position)) fail('"position" must be three numbers');
+    if (e.yaw !== undefined && !Number.isFinite(e.yaw)) fail('"yaw" must be a number');
+    if (SOLID_TYPES.has(e.type) || e.type === 'decor') {
+        if (!isVec(e.size) || e.size.some((s) => !(s > 0))) fail('"size" must be three positive numbers');
+        if (materials && !Object.hasOwn(materials, e.material)) fail(`unknown material "${e.material}"`);
+        if (e.mesh !== undefined && (typeof e.mesh !== 'string' || !e.mesh)) fail('"mesh" must name a mesh');
+    }
+    if (e.type === 'stairs' && !(Number.isInteger(e.steps) && e.steps >= 1 && e.steps <= 64)) {
+        fail('"steps" must be a whole number from 1 to 64');
+    }
+    if (e.type === 'cover' && !isVec(e.peek)) fail('cover needs a "peek" position');
+    if (e.type === 'light' && !(isVec(e.color) && e.radius > 0)) fail('light needs "color" and a positive "radius"');
+    return problems;
+}
+
+/**
+ * Returns a list of problems, empty when the scene is usable. `draft` accepts a scene still being
+ * built, without a spawn point or anything solid.
+ */
+export function validateScene(scene, materials, { draft = false } = {}) {
     const errors = [];
     const fail = (message) => { if (errors.length < 50) errors.push(message); };
     if (!scene || typeof scene !== 'object') return ['the scene is not a JSON object'];
@@ -32,23 +55,12 @@ export function validateScene(scene, materials) {
         if (typeof e.id !== 'string' || !e.id) fail(`${where}: missing "id"`);
         else if (ids.has(e.id)) fail(`${where}: duplicate id`);
         else ids.add(e.id);
-        if (!TYPES.has(e.type)) return fail(`${where}: unknown type "${e.type}"`);
-        if (!isVec(e.position)) fail(`${where}: "position" must be three numbers`);
-        if (e.yaw !== undefined && !Number.isFinite(e.yaw)) fail(`${where}: "yaw" must be a number`);
-        if (SOLID_TYPES.has(e.type) || e.type === 'decor') {
-            if (!isVec(e.size) || e.size.some((s) => !(s > 0))) fail(`${where}: "size" must be three positive numbers`);
-            if (materials && !materials[e.material]) fail(`${where}: unknown material "${e.material}"`);
-        }
+        for (const problem of entityProblems(e, materials)) fail(`${where}: ${problem}`);
         if (SOLID_TYPES.has(e.type)) solids++;
-        if (e.type === 'stairs' && !(Number.isInteger(e.steps) && e.steps >= 1 && e.steps <= 64)) {
-            fail(`${where}: "steps" must be a whole number from 1 to 64`);
-        }
         if (e.type === 'spawn') spawns++;
-        if (e.type === 'cover' && !isVec(e.peek)) fail(`${where}: cover needs a "peek" position`);
-        if (e.type === 'light' && !(isVec(e.color) && e.radius > 0)) fail(`${where}: light needs "color" and a positive "radius"`);
     });
-    if (!spawns) fail('the scene has no spawn point');
-    if (!solids) fail('the scene has no solid geometry');
+    if (!spawns && !draft) fail('the scene has no spawn point');
+    if (!solids && !draft) fail('the scene has no solid geometry');
     return errors;
 }
 
@@ -74,8 +86,8 @@ function stairSteps(e) {
 /**
  * Builds runtime data from a validated scene. Throws with all problems listed otherwise.
  */
-export function loadScene(scene, materials) {
-    const errors = validateScene(scene, materials);
+export function loadScene(scene, materials, options) {
+    const errors = validateScene(scene, materials, options);
     if (errors.length) throw new Error(`cannot load scene "${scene && scene.name}": ${errors.join('; ')}`);
     const colliders = [], boxes = [], ramps = [], lights = [], spawns = [], covers = [], targets = [];
     const addSolid = (e) => {

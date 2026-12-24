@@ -7,18 +7,21 @@ apexis/src/core        math, fixed clock and frame limiter, seeded streams, inpu
 apexis/src/physics     shapes, grid collision world, character controller, upright rigid bodies
 apexis/src/ai          navigation grid and A*, senses and awareness, budgeted scheduler
 apexis/src/anim        two-bone inverse kinematics
-apexis/src/framework   scene format, weapon, humanoid and hit zones, unit body, combat simulation, settings, aim assist, profiles and calibration
+apexis/src/framework   scene format, material library, weapon, humanoid and hit zones, unit body, combat simulation, settings, aim assist, profiles and calibration
 apexis/src/render      device interface, WebGL 2 and WebGPU backends, renderer, procedural meshes and textures, effects
 apexis/src/platform    keyboard and mouse, gamepad, audio, storage, page lifecycle, background jobs, file download
 apexis/src/ui          menus and the failure screen
 apexis/games/drill     the application (menus, HUD, presentation, replay, inspector), Cover Fire, the arena list, the background jobs
 apexis/games/nightyard Night Yard: scene, tuning, sentry behaviour, rules
+apexis/src/project     the project format and its checks, editing commands with undo, assets, export
+apexis/games/player    the game an exported project becomes: its targets, rules and start page
+apexis/studio          APEXIS Studio: panels, 3D view, project storage and play mode
 apexis/build.js        the bundler
 ```
 
-Studio and Intelligence layers do not exist yet.
+The Intelligence layer so far is graphics calibration (`framework/calibration.js`).
 
-**Dependency rule.** `core`, `physics`, `ai`, `anim`, `framework`, the drill's `sim`, `opponent`, `config` and `arena`, and all of `nightyard` never import `render`, `platform` or `ui`, and never touch browser objects, `Math.random` or the wall clock. A test enforces this. Game rules and tuning live in `games/`, not in `src`. An arena is a scenario (`games/drill/scenarios.js`): a scene, its tuning, a simulation class and its wording.
+**Dependency rule.** `core`, `physics`, `ai`, `anim`, `framework`, `project`, the drill's `sim`, `opponent`, `config` and `arena`, all of `nightyard` and the player's `sim` and `scenario` never import `render`, `platform` or `ui`, and never touch browser objects, `Math.random` or the wall clock. A test enforces this. Game rules and tuning live in `games/`, not in `src`. An arena is a scenario (`games/drill/scenarios.js`): a scene, its tuning, a simulation class and its wording.
 
 ## Conventions
 
@@ -88,6 +91,14 @@ Colliders are yawed boxes and ramps in a uniform grid; stairs expand to boxes. D
 
 **Drill rules that depend on geometry.** Cover the opponent hides behind is 1.45 m tall, above the 1.41 m top of its crouched head. It only appears at a cover point whose whole hiding pose is out of the player's sight. On the decks it steps out past the raised cover, so it can see the places that can see it. All three are tested against the arena data.
 
+## Projects and the Studio
+
+A project is JSON, format `apexis.project` version 1: a name, rules (seconds, takedowns to win, respawn delay), a scene (`apexis.scene` version 1, which may still lack a spawn point or floor while it is edited), prefabs, materials and assets. Assets are embedded as base64 with their source and licence: images as 256×256 PNG, meshes as vertices and indices in a unit cube. A file is checked field by field when read, limited to 24 MB, 2,000 things and 20,000 triangles a mesh, and everything wrong with it is listed. A prefab instance is expanded to its parts, turned and placed, only when the scene is drawn or played.
+
+Editing commands (`project/edit.js`) return a new project and leave the old one as it was, so undo keeps whole versions (200 of them); a drag is one step. The Studio stores projects in `localStorage` under `apexis.studio.*`: each project, five earlier saves and a draft of unsaved changes, written within half a second of a change and when the page is hidden. Exported games keep their settings and scores under `apexis.game.*`.
+
+Play mode builds a game from a deep copy of the project on a canvas and renderer of its own, and destroys both on stop. Export fills the player page, which the Studio carries inside it, with the project as JSON with `<` escaped; the game checks the project again when it starts. A game is exported only if it has a spawn point, something solid, a target, and a takedown goal it can reach.
+
 ## Build
 
-`node apexis/build.js` writes `tests/out/apexis/arena.html` (ignored by Git). The bundler accepts only relative, named imports and exports, rejects cycles, and fails on `THREE.`, Three.js file names, `http(s)` or `ws` URLs, `eval` and `new Function`. The output is deterministic, carries a source hash and has a Content-Security-Policy that blocks network connections and `eval`. The policy allows workers only from `blob:` URLs, and workers inherit the page's policy.
+`node apexis/build.js` writes `tests/out/apexis/arena.html` (ignored by Git); `--game studio` writes `studio.html`, and `--project <file>` builds an exported project file into its game. The bundler accepts only relative, named imports and exports, rejects cycles, and fails on `THREE.`, Three.js file names, `http(s)` or `ws` URLs, `eval` and `new Function`. The output is deterministic, carries a source hash and has a Content-Security-Policy that blocks network connections and `eval`. The policy allows workers only from `blob:` URLs, and workers inherit the page's policy.

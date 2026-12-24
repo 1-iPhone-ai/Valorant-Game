@@ -38,9 +38,9 @@ const describeUnit = (u) => ({
 });
 
 /** The player's storage, settings and any problem found reading them. */
-export function loadSettings(win) {
+export function loadSettings(win, key = 'apexis.drill.settings') {
     const { storage, persistent } = browserStorage(win);
-    const store = new JsonStore('apexis.drill.settings', { storage, persistent });
+    const store = new JsonStore(key, { storage, persistent });
     const loaded = store.load();
     const { settings, problems } = sanitizeSettings(loaded.value);
     if (problems.length && loaded.raw) store.backup(loaded.raw);
@@ -59,11 +59,11 @@ export function lastScenario(win, asked) {
 export class App {
     /**
      * `renderer` draws on `canvas` through `device` (see createRenderer). `scenario` is one of
-     * SCENARIOS and `scene` its loaded scene.
+     * `scenarios` and `scene` its loaded scene. `content` ({materials, models}) is what a
+     * renderer needs besides, for scenes with their own.
      */
-    constructor({ win, doc, canvas, device, renderer, scenario, scene, scenarioStore, saved = loadSettings(win), attempts = [], options = {}, jobs, textures, onFatal = () => {} }) {
-        Object.assign(this, { win, doc, canvas, device, renderer, scenario, scene, config: scenario.config, scenarioStore, options, jobs, textures, onFatal });
-        this.scenarios = SCENARIOS;
+    constructor({ win, doc, canvas, device, renderer, scenario, scene, scenarios = SCENARIOS, content = {}, scenarioStore, saved = loadSettings(win), attempts = [], options = {}, jobs, textures, onFatal = () => {} }) {
+        Object.assign(this, { win, doc, canvas, device, renderer, scenario, scene, scenarios, content, config: scenario.config, scenarioStore, options, jobs, textures, onFatal });
         this.scope = new Scope('drill');
         const arena = arenaFor(scenario, scene);
         this.world = arena.world;
@@ -196,7 +196,7 @@ export class App {
     }
 
     attachDevice(device) {
-        const current = (f) => (value) => { if (device === this.device) f(value); };
+        const current = (f) => (value) => { if (device === this.device && !this.destroyed) f(value); };
         device.onLost(current(() => { this.interrupt('the graphics device was lost'); this.menu.refresh(); }));
         device.onRestored(current(() => { this.hud.showToast('Graphics restored'); this.menu.refresh(); }));
         device.onFailed(current((error) => this.recoverRenderer(error)));
@@ -230,7 +230,7 @@ export class App {
         try {
             const next = await createRenderer(this.canvas.cloneNode(false), {
                 backend, freshCanvas: () => this.canvas.cloneNode(false), scene: this.scene, shadows: this.settings.video.shadows,
-                textures: this.textures,
+                textures: this.textures, ...this.content,
             });
             const old = this.device;
             this.canvas.replaceWith(next.canvas);
@@ -268,6 +268,7 @@ export class App {
     }
 
     destroy() {
+        this.destroyed = true;
         this.win.cancelAnimationFrame(this.frameHandle);
         this.scope.dispose();
         this.audio.destroy();
@@ -400,6 +401,17 @@ export class App {
         this.clock.resume(this.now());
         this.audio.resume();
         this.captureMouse(fromClick);
+    }
+
+    /** One simulation tick while paused, with nothing pressed (Studio's step button). */
+    stepOnce() {
+        if (this.state !== 'paused' || !this.sim || this.sim.phase !== 'playing' || this.device.lost) return false;
+        this.clock.tick++;
+        const command = this.input.command(this.clock.tick, this.now());
+        this.sim.step(command);
+        this.recorder.record(command, this.sim);
+        this.presentation.afterTick(this.sim);
+        return true;
     }
 
     waitForDevice() {

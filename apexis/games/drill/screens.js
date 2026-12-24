@@ -38,7 +38,9 @@ export function titleScreen(app) {
         title: arena.title,
         subtitle: arena.subtitle(app.config),
         items: [
-            { kind: 'choice', label: 'Arena', get: () => app.scenario.id, set: (v) => app.selectScenario(v), options: app.scenarios.map((s) => [s.id, s.title]) },
+            ...(app.scenarios.length > 1
+                ? [{ kind: 'choice', label: 'Arena', get: () => app.scenario.id, set: (v) => app.selectScenario(v), options: app.scenarios.map((s) => [s.id, s.title]) }]
+                : []),
             button(`Start ${arena.mode}`, () => app.startDrill({ fromClick: true }), { primary: true }),
             button('Settings', () => app.showSettings('title')),
             button('Controls', () => app.showControls('title')),

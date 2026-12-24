@@ -2,6 +2,8 @@
 // Builds one offline HTML file from the APEXIS sources. No dependencies.
 //
 //   node apexis/build.js [--game drill] [--out tests/out/apexis/arena.html]
+//   node apexis/build.js --game studio           (holds the player page it exports with)
+//   node apexis/build.js --game player --project my.apexis.json
 //
 // The sources are ES modules restricted to named imports/exports (no default exports, no
 // side-effect imports, no cycles). Each module becomes a function in a single classic script, so
@@ -13,6 +15,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { exportGame } from './src/project/export.js';
+import { readProject } from './src/project/format.js';
 
 export const APEXIS_ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.dirname(APEXIS_ROOT);
@@ -113,14 +117,22 @@ export function bundle(entry) {
     return { code, modules };
 }
 
-export function buildPage({ game = 'drill', entry } = {}) {
-    const gameRoot = path.join(APEXIS_ROOT, 'games', game);
+/** Where a game's page lives: games/<name>, or the named folder beside them. */
+const gameFolder = (game) => (game === 'studio' ? path.join(APEXIS_ROOT, 'studio') : path.join(APEXIS_ROOT, 'games', game));
+
+export function buildPage({ game = 'drill', entry, project } = {}) {
+    const gameRoot = gameFolder(game);
     const template = fs.readFileSync(path.join(gameRoot, 'index.html'), 'utf8');
-    const style = fs.readFileSync(path.join(gameRoot, 'style.css'), 'utf8');
+    // a page may share another's style sheet: <meta name="apexis-styles" content="a.css b.css">
+    const listed = template.match(/<meta name="apexis-styles" content="([^"]*)">/);
+    const style = (listed ? listed[1].split(/\s+/) : ['style.css'])
+        .map((file) => fs.readFileSync(path.join(gameRoot, file), 'utf8')).join('\n');
     const { code, modules } = bundle(entry || path.join(gameRoot, 'main.js'));
+    // the Studio carries the player page, so that it can export games without a build step
+    const player = template.includes('__APEXIS_PLAYER__') ? buildPage({ game: 'player' }) : null;
 
     const hash = crypto.createHash('sha256');
-    for (const part of [template, style, ...modules.map((m) => `${m.id}\n${m.source}`)]) hash.update(part).update('\0');
+    for (const part of [template, style, ...modules.map((m) => `${m.id}\n${m.source}`), player ? player.sourceHash : '']) hash.update(part).update('\0');
     const sourceHash = hash.digest('hex');
 
     for (const [name, text] of [['style.css', style], ...modules.map((m) => [m.id, m.source])]) {
@@ -143,11 +155,14 @@ export function buildPage({ game = 'drill', entry } = {}) {
     let html = fill(template, '__APEXIS_BUILD__', sourceHash.slice(0, 16));
     html = fill(html, '/*__APEXIS_STYLE__*/', style);
     html = fill(html, '/*__APEXIS_SCRIPT__*/', script);
+    if (player) html = fill(html, '__APEXIS_PLAYER__', JSON.stringify(player.html).replace(/</g, '\\u003c'));
+    if (project !== undefined) html = exportGame(html, project);
     return { html, sourceHash, modules };
 }
 
 export function writeBuild(options = {}) {
-    const out = path.resolve(options.out || DEFAULT_OUT);
+    const named = options.game && options.game !== 'drill' ? path.join(path.dirname(DEFAULT_OUT), `${options.game}.html`) : DEFAULT_OUT;
+    const out = path.resolve(options.out || named);
     const result = buildPage(options);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     // swap the file in whole, so a browser or test reading it never sees half a build
@@ -161,7 +176,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const args = process.argv.slice(2);
     const value = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
     try {
-        const result = writeBuild({ game: value('--game'), out: value('--out') });
+        const file = value('--project');
+        const project = file ? readProject(fs.readFileSync(file, 'utf8')).project : undefined;
+        // a project file builds into the player, the game the Studio exports
+        const result = writeBuild({ game: value('--game') || (project && 'player'), out: value('--out'), project });
         console.log(`Built ${path.relative(process.cwd(), result.out)} (${(result.bytes / 1024).toFixed(0)} KiB, `
             + `${result.modules.length} modules, source ${result.sourceHash.slice(0, 16)})`);
     } catch (error) {

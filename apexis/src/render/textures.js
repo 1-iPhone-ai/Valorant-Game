@@ -1,7 +1,7 @@
 // Procedural texture array: RGB multiplies the material tint, alpha nudges roughness (0.5 = no
 // change). Built from an integer hash, never Math.random, so captures are reproducible.
 
-import { TEXTURE_LAYERS } from './materials.js';
+import { TEXTURE_LAYERS } from '../framework/materials.js';
 
 export const TEXTURE_SIZE = 256;
 

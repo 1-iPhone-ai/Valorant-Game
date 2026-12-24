@@ -10,7 +10,7 @@
 import { createRenderer } from '../../src/render/renderer.js';
 import { buildTextureLayers } from '../../src/render/textures.js';
 import { loadScene } from '../../src/framework/scene.js';
-import { MATERIALS } from '../../src/render/materials.js';
+import { MATERIALS } from '../../src/framework/materials.js';
 import { showFatal } from '../../src/ui/diagnostics.js';
 import { Jobs, serveJobs } from '../../src/platform/jobs.js';
 import { App, loadSettings, lastScenario } from './app.js';

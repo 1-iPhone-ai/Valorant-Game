@@ -11,7 +11,7 @@ const near = (actual, expected, tolerance = 1e-6, label = '') =>
 
 async function court() {
     const [{ loadScene }, { MATERIALS }, { TRAINING_COURT }, { CollisionWorld }, { NavGrid }, { DrillSim }, { DRILL_CONFIG }] = await Promise.all([
-        load('apexis/src/framework/scene.js'), load('apexis/src/render/materials.js'), load('apexis/games/drill/arena.js'),
+        load('apexis/src/framework/scene.js'), load('apexis/src/framework/materials.js'), load('apexis/games/drill/arena.js'),
         load('apexis/src/physics/world.js'), load('apexis/src/ai/navgrid.js'), load('apexis/games/drill/sim.js'),
         load('apexis/games/drill/config.js'),
     ]);
@@ -347,7 +347,7 @@ test('weapon: exact cadence, magazine, reload commit, cancel and recovery', asyn
 
 test('collision: no tunnelling, wall slide, stairs, ramps, ledges, headroom and spawn recovery', async () => {
     const [{ CollisionWorld }, { CharacterController }, { loadScene }, { MATERIALS }] = await Promise.all([
-        load('apexis/src/physics/world.js'), load('apexis/src/physics/character.js'), load('apexis/src/framework/scene.js'), load('apexis/src/render/materials.js')]);
+        load('apexis/src/physics/world.js'), load('apexis/src/physics/character.js'), load('apexis/src/framework/scene.js'), load('apexis/src/framework/materials.js')]);
     const box = (id, position, size) => ({ id, type: 'box', position, size, material: 'concrete' });
     const scene = loadScene({ format: 'apexis.scene', version: 1, name: 'test', environment: {}, entities: [
         box('floor', [0, -0.5, 0], [40, 1, 40]),
@@ -524,9 +524,10 @@ test('simulation modules never reach for the browser, the renderer or Three.js',
     };
     walk(path.join(ROOT, 'apexis', 'src'));
     walk(path.join(ROOT, 'apexis', 'games'));
+    walk(path.join(ROOT, 'apexis', 'studio'));
     const relative = (f) => path.relative(path.join(ROOT, 'apexis'), f).split(path.sep).join('/');
-    const simulation = files.filter((f) => /^(src\/(core|physics|ai|anim|framework)\/|games\/drill\/(sim|opponent|config|arena)\.js$|games\/nightyard\/)/.test(relative(f)));
-    assert.ok(simulation.length >= 26, `${simulation.length} simulation modules`);
+    const simulation = files.filter((f) => /^(src\/(core|physics|ai|anim|framework|project)\/|games\/drill\/(sim|opponent|config|arena)\.js$|games\/nightyard\/|games\/player\/(sim|scenario)\.js$)/.test(relative(f)));
+    assert.ok(simulation.length >= 32, `${simulation.length} simulation modules`);
     for (const file of simulation) {
         const code = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
         assert.doesNotMatch(code, /from\s+'[^']*(render|platform|ui)\//, `${relative(file)} imports a presentation layer`);

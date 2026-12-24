@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apexis-build" content="__APEXIS_BUILD__">
+<meta name="apexis-styles" content="../games/drill/style.css style.css">
+<link rel="icon" href="data:,">
+<title>APEXIS Studio</title>
+<style>/*__APEXIS_STYLE__*/</style>
+</head>
+<body class="studio">
+<div id="editor">
+  <header id="toolbar">
+    <b class="brand">APEXIS Studio</b>
+    <button type="button" data-action="projects">Projects</button>
+    <span id="project-name"></span>
+    <button type="button" data-action="save" title="Ctrl+S">Save</button>
+    <button type="button" data-action="undo" title="Ctrl+Z">Undo</button>
+    <button type="button" data-action="redo" title="Ctrl+Y">Redo</button>
+    <span class="group">
+      <button type="button" data-tool="move" aria-pressed="true" title="1">Move</button>
+      <button type="button" data-tool="rotate" aria-pressed="false" title="2">Turn</button>
+      <label>Snap <select id="snap"><option value="0">off</option><option value="0.25">0.25 m</option><option value="0.5" selected>0.5 m</option><option value="1">1 m</option></select></label>
+    </span>
+    <span class="spacer"></span>
+    <button type="button" data-action="play" class="primary" title="Ctrl+Enter">▶ Play</button>
+    <button type="button" data-action="export-game">Export game</button>
+    <button type="button" data-action="export-project">Export project</button>
+    <button type="button" data-action="help" title="Controls">?</button>
+  </header>
+  <aside id="left">
+    <div class="add" role="group" aria-label="Add">
+      <h2>Add</h2>
+      <button type="button" data-add="floor">Floor</button>
+      <button type="button" data-add="wall">Wall</button>
+      <button type="button" data-add="cover">Cover</button>
+      <button type="button" data-add="crate">Crate</button>
+      <button type="button" data-add="ramp">Ramp</button>
+      <button type="button" data-add="stairs">Stairs</button>
+      <button type="button" data-add="decor">Floor line</button>
+      <button type="button" data-add="light">Light</button>
+      <button type="button" data-add="spawn">Spawn point</button>
+      <button type="button" data-add="mover">Moving target</button>
+      <button type="button" data-add="target">Still target</button>
+    </div>
+    <div id="hierarchy"></div>
+  </aside>
+  <main id="view-area">
+    <canvas id="editor-view" tabindex="0" aria-label="3D view"></canvas>
+  </main>
+  <aside id="right">
+    <div id="inspector"></div>
+    <div id="assets"></div>
+  </aside>
+  <ul id="console" aria-label="Console" aria-live="polite"></ul>
+</div>
+<div id="dialog" hidden></div>
+<div id="play" hidden>
+  <div id="hud" hidden></div>
+  <div id="menu" hidden></div>
+  <div id="play-bar">
+    <button type="button" data-play="pause">Pause (F9)</button>
+    <button type="button" data-play="step">Step (F10)</button>
+    <button type="button" data-play="stop">Stop (F8)</button>
+  </div>
+</div>
+<div id="boot-error" hidden role="alert"></div>
+<noscript><p>APEXIS Studio needs JavaScript.</p></noscript>
+<script type="application/json" id="apexis-player">__APEXIS_PLAYER__</script>
+<script>/*__APEXIS_SCRIPT__*/</script>
+</body>
+</html>
