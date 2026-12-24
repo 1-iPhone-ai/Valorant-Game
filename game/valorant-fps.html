@@ -111212,8 +111212,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('kill', later);
 
             // ---- Training -------------------------------------------------------------------------------------------------
-            function trained(kind, runId) {
-                if (runActive() || !runId || !count('drill', runId)) return false;
+            function trained(kind, runId, asked) {
+                if ((!asked && runActive()) || !runId || !count('drill', runId)) return false;
                 if (kind === 'range') count('range', runId);
                 save();
                 evaluate(false);
@@ -111222,6 +111222,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             CS.training = (info) => !!info && trained(String(info.kind || 'drill'), info.runId);
             // The aim trainer and the range are counted by the wrappers below, not a second time from an event
             V30.on('training.result', (info) => { if (info && info.kind !== 'aim' && info.kind !== 'range') CS.training(info); });
+            // TRAINING's situation drills (its aim drills run in the aim trainer and are counted by that wrapper). The run is
+            // still the active custom run here, so the unlock itself is evaluated once it has closed
+            V30.on('training.run', ({ run }) => {
+                const d = run && V30.training.drills().find((x) => x.id === run.d);
+                if (d && d.kind === 'scenario') trained('training', 'training:' + run.d + ':' + run.t, true);
+            });
+            V30.on('scenario.exit', () => later());
             let runNo = 0;
             const newRun = (kind) => kind + ':' + Date.now().toString(36) + '-' + (++runNo);
             const aimFinish = aimTrainer.finish;

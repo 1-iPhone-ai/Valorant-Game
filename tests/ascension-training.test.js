@@ -460,7 +460,12 @@ test('Training: situation drills run to a score, a seed sets the same round, exe
     await page.click('#v30-md-result [data-tr="hub"]');
     assert.deepEqual(await evaluate(() => [V30.scenario.active(), mainMenu.view, currentModeId()]), [null, 'training', 'wave']);
     await frames(20);
-    assert.deepEqual(strip(await stored(g)), strip(before));
+    // The four finished situation drills count toward the drill achievements (too few to unlock one), and only there
+    const after = await stored(g), cosmetics = (s) => JSON.parse(s.ls.valorant_v30_cosmetics || '{"counters":{}}');
+    assert.equal(cosmetics(after).counters.drill, (cosmetics(before).counters.drill || 0) + 4);
+    assert.deepEqual(cosmetics(after).earned, cosmetics(before).earned || {});
+    const rest = (s) => { delete s.ls.valorant_v30_cosmetics; return strip(s); };
+    assert.deepEqual(rest(after), rest(before));
     assert.equal(await evaluate(() => progression.xp), xp);
     noErrors(g);
 });
