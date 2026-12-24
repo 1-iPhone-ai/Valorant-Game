@@ -119,3 +119,50 @@ test('Team marks: a blinded radar enemy stays yellow, a free-for-all bot in the 
     assert.deepEqual(errors, []);
 });
 
+test('HUD layout: a part moved while empty stays on screen, a bigger HUD is not shrunk, wheel and lost drags do nothing', { timeout: 600000 }, async () => {
+    const g = await openMatch();
+    const { page, errors, frames, evaluate } = g;
+    await evaluate(() => {
+        V30.access.option('soundCaptions', 'on');
+        V30.access.hud.set('feed', { x: 60 });
+        V30.access.hud.set('sounds', { y: 60 });
+        addCustomKillFeedMessage('<span style="color:#38f6ff">Ally</span> [Vandal] <span style="color:#ff4655">Foe</span>');
+        soundFX.ensureContext();
+        soundFX.at(camera.position.x + 8, 1, camera.position.z, () => soundFX.enemyStep());
+    });
+    await page.waitForFunction(() => ['#kill-feed', '#v30a-sounds'].every((s) => {
+        const b = document.querySelector(s).getBoundingClientRect();
+        return b.width > 2 && b.height > 2 && b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1;
+    }), null, { timeout: 30000 });
+    // Large and Focus do not shrink a HUD Size that was set bigger; Default puts it back
+    assert.deepEqual(await evaluate(() => {
+        game.userSettings.hudScale = 130; hudScale.apply();
+        return ['large', 'focus', 'default'].map((p) => { V30.access.hud.preset(p); return game.userSettings.hudScale; });
+    }), [130, 130, 100]);
+    // The ability explanations sit above a weapon list that was made bigger
+    await evaluate(() => { V30.access.option('abilityHints', 'on'); V30.access.hud.set('weapons', { s: 150, y: -6 }); });
+    await page.waitForFunction(() => {
+        const a = document.getElementById('v30a-abil');
+        return a && !a.hidden && a.getBoundingClientRect().bottom <= document.getElementById('weapon-selector').getBoundingClientRect().top;
+    }, null, { timeout: 30000 });
+
+    // The editor: the wheel does not switch guns behind it, and a drag whose pointer is taken away is over
+    await evaluate(() => { tacticalDirector.setGameMode('wave'); });
+    await frames(3);
+    await evaluate(() => { agentSystem.reynaDismissUntil = 1e12; V30.access.hud.preset('default'); V30.access.hud.edit(); });
+    await frames(2);
+    const gun = await evaluate(() => game.activeWeapon);
+    await page.mouse.move(640, 360);
+    await page.mouse.wheel(0, 200);
+    await frames(2);
+    assert.equal(await evaluate(() => game.activeWeapon), gun);
+    const box = await page.locator('.v30a-handle[data-hud="abilities"]').boundingBox();
+    await page.mouse.move(box.x + 20, box.y + box.height - 10);
+    await page.mouse.down();
+    await evaluate(() => document.querySelector('.v30a-handle[data-hud="abilities"]').releasePointerCapture(1));
+    await page.mouse.move(box.x - 120, box.y - 60, { steps: 2 });
+    await page.mouse.up();
+    assert.deepEqual(await evaluate(() => V30.access.hud.get('abilities')), { x: 0, y: 0, s: 100, on: true });
+    assert.deepEqual(errors, []);
+});
+

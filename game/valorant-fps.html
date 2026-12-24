@@ -109862,8 +109862,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const n = $(h.sel), r = n && n.getBoundingClientRect();
                 return r && r.width > 2 && r.height > 2 ? r : null;
             };
+            // How far (px) each moved part has been pushed back onto the screen since its variables were last set
+            let pushed = {};
             function applyHud() {
                 if (!U()) return;
+                pushed = {};
                 for (const h of HUD) {
                     const r = U().v30Hud[h.id];
                     const moved = !!r && (r[0] !== 0 || r[1] !== 0 || r[2] !== 100);
@@ -109876,7 +109879,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 clampHud();
             }
-            // Nothing is left off the screen: a part pushed past an edge is brought back to it
+            // Nothing is left off the screen: a part pushed past an edge is brought back to it. Parts with nothing in them
+            // yet (the kill feed, captions) have no box to measure, so the frame tick asks again once they do
             function clampHud() {
                 const W = window.innerWidth, H = window.innerHeight;
                 for (const h of HUD) {
@@ -109885,7 +109889,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (!rect) continue;
                     const dx = rect.left < 0 ? -rect.left : rect.right > W ? Math.max(-rect.left, W - rect.right) : 0;
                     const dy = rect.top < 0 ? -rect.top : rect.bottom > H ? Math.max(-rect.top, H - rect.bottom) : 0;
-                    if (dx || dy) body.style.setProperty(`--v30a-${h.id}-t`, `calc(${r[0]}vw + ${Math.round(dx)}px) calc(${r[1]}vh + ${Math.round(dy)}px)`);
+                    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) continue;
+                    const p = pushed[h.id] || (pushed[h.id] = [0, 0]);
+                    p[0] += Math.sign(dx) * Math.ceil(Math.abs(dx));
+                    p[1] += Math.sign(dy) * Math.ceil(Math.abs(dy));
+                    body.style.setProperty(`--v30a-${h.id}-t`, `calc(${r[0]}vw + ${p[0]}px) calc(${r[1]}vh + ${p[1]}px)`);
                 }
             }
             function setHudSize(size) {
@@ -109922,7 +109930,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 get: (id) => (hudDef(id) ? entry(id) : null),
                 set: hudSet,
                 reset: (id) => { if (id) return hudSet(id, { x: 0, y: 0, s: 100, on: true }); A.hud.preset('default'); return true; },
-                preset: (name) => { const p = HUD_PRESETS[name]; if (!p) return false; hudUse({ els: p.els, radar: p.radar ? 1 : 0, hints: p.hints ? 1 : 0, size: p.size }); return true; },
+                preset: (name) => {
+                    const p = HUD_PRESETS[name];
+                    if (!p) return false;
+                    // (only Default puts HUD Size back to 100: Large and Focus never shrink what was made bigger)
+                    const size = name === 'default' ? p.size : clamp(Math.max(p.size, Math.round(U().hudScale || 100)), 80, 130);
+                    hudUse({ els: p.els, radar: p.radar ? 1 : 0, hints: p.hints ? 1 : 0, size });
+                    return true;
+                },
                 code: () => encode('V30HUD1', hudData()),
                 import: (text) => { const r = decode('V30HUD1', text, checkHud); if (r.ok) hudUse(r.data); return r.ok ? { ok: true } : r; },
                 saveSlot: (i) => { if (!int(i, 0, 2)) return false; U().v30HudSlots[i] = A.hud.code(); save(); return true; },
@@ -110484,6 +110499,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 el.addEventListener('keydown', (e) => { onLayerKey(e); e.stopPropagation(); });
                 el.addEventListener('mousedown', (e) => e.stopPropagation());
                 el.addEventListener('click', (e) => e.stopPropagation());
+                el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });   // (no weapon switching behind it)
                 gamepadController.clearNavFocus();
                 card();
             }
@@ -110718,7 +110734,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const at = entry(picked);
                     if (x !== at.x || y !== at.y) { hudSet(picked, { x, y }); renderEditor(); }
                 });
+                // (a drag also ends when the pointer is cancelled or taken away, not only on release)
                 el.addEventListener('pointerup', () => { drag = null; });
+                el.addEventListener('lostpointercapture', () => { drag = null; });
                 slotNote = '';
                 applyHud();
                 renderEditor();
@@ -110735,6 +110753,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!show) { if (abil) abil.hidden = true; return; }
                 if (!abil) { abil = mk('div'); abil.id = 'v30a-abil'; $('#ui-root').appendChild(abil); }
                 abil.hidden = false;
+                // (it sits above the weapon list, which may have been made bigger or moved up)
+                const list = $('#weapon-selector'), r = list && list.getBoundingClientRect();
+                const bottom = r && r.height > 2 && r.top > window.innerHeight / 2 && r.right > window.innerWidth - 266 ? Math.max(182, Math.round(window.innerHeight - r.top + 8)) : 182;
+                if (abil.style.bottom !== `${bottom}px`) abil.style.bottom = `${bottom}px`;
                 const keys = ['c', 'q', 'e', 'x'].map((s) => { const k = abilitySlots[s] && $('.ability-key', abilitySlots[s]); return k ? k.textContent : s.toUpperCase(); });
                 const id = lastAgent + keys.join();
                 if (id === abilKey) return;
@@ -110857,6 +110879,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 tick = now;
                 statusChips(now);
                 hints(now);
+                clampHud();
             });
             V30.on('roundStart', () => { applyHud(); });
             V30.on('matchStop', () => { for (const l of lines.splice(0)) l.el.remove(); for (const h of hits.splice(0)) h.el.remove(); lastHeard.clear(); });
