@@ -764,3 +764,76 @@ test('Leaving a ranked match or a career fixture asks first', { timeout: 900000 
     assert.deepEqual(await evaluate(() => [currentModeId(), !!(V30.career.liveFixture() && V30.career.liveFixture().inMatch)]), ['tdm', false]);
     noErrors(g);
 });
+
+// A match with one round on the board, so leaving it is an abandonment that gets scored
+async function oneRound(g) {
+    await live(g);
+    const us = await g.evaluate(() => matchMode.us);
+    await killEnemies(g);
+    await until(g, (us) => matchMode.us > us, us);
+}
+
+test('Leaving a match for a scenario: the left match stays ended and the Squad AI setting stays the player\'s', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { frames, evaluate } = g;
+    const scenarioAndBack = async () => {
+        assert.deepEqual(await evaluate((d) => V30.scenario.start(d, { leave: true }), RETAKE), { ok: true });
+        await frames(4);
+        await evaluate(() => V30.scenario.exit());
+        await frames(4);
+    };
+
+    // A ranked match: left for a scenario, it is scored once and never handed to the next match
+    await evaluate(() => { game.userSettings.aiSquad = 'off'; tacticalDirector.setGameMode('ranked'); });
+    await oneRound(g);
+    const left = await evaluate(() => matchMode.v26Cm.id);
+    await scenarioAndBack();
+    assert.equal(await evaluate(() => V26.competitive.state().currentMatch), null);
+    await evaluate(() => tacticalDirector.setGameMode('ranked'));
+    await frames(3);
+    const next = await evaluate(() => ({ id: matchMode.v26Cm.id, processed: !!matchMode.v26Cm._processed, listed: V26.competitive.state().processedMatchIds.includes(matchMode.v26Cm.id) }));
+    assert.notEqual(next.id, left);
+    assert.deepEqual([next.processed, next.listed], [false, false]);
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    await frames(3);
+
+    // A career fixture forces Squad AI for its own length only: the player had it off and gets it back
+    assert.deepEqual(await evaluate(() => {
+        game.userSettings.localStorageEnabled = true;
+        game.userSettings.aiSquad = 'off';
+        const made = V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
+        const accepted = V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
+        return [made.ok, accepted.ok, V30.career.playFixture().ok];
+    }), [true, true, true]);
+    await until(g, () => matchMode.active && V30.career.liveFixture() && V30.career.liveFixture().inMatch);
+    await evaluate(() => { if (mainMenu.open) mainMenu.resume(); });
+    await oneRound(g);
+    await scenarioAndBack();
+    assert.deepEqual(await evaluate(() => [game.userSettings.aiSquad, V26.competitive.state().currentMatch]), ['off', null]);
+    noErrors(g);
+});
+
+test('A match started from the Competitive Hub during a custom run keeps the picks made for it', { timeout: 900000 }, async () => {
+    const g = await open({ viewport: { width: 1280, height: 800 } });
+    const { page, frames, evaluate } = g;
+    await evaluate(() => { tacticalDirector.cycleMapPreset('haven'); agentSystem.selectAgent('sage'); });
+    assert.deepEqual(await evaluate((d) => V30.scenario.start(d), RETAKE), { ok: true });
+    await frames(5);
+    await page.keyboard.press('o');
+    await page.click('[data-act="play-comp"]');
+    await page.click('[data-pickag]:not(.taken):not([data-pickag="sage"]):not([data-pickag="omen"])');
+    const agent = await evaluate(() => document.querySelector('.v26-ag-btn.sel').dataset.pickag);
+    await page.click('#v26-lobby-lock');
+    await frames(6);
+    const got = await evaluate(() => {
+        const cm = V26.competitive.state().currentMatch, r = V25.ai.v30.state().externalRoster;
+        return { run: V30.scenario.active(), mode: currentModeId(), map: game.mapPreset, wantMap: cm.map, agent: game.activeAgent,
+            roster: !!r && !r.exact && r.red === cm.mm.red };
+    });
+    assert.equal(got.run, null);
+    assert.equal(got.mode, 'match');
+    assert.equal(got.map, got.wantMap);
+    assert.equal(got.agent, agent);
+    assert.equal(got.roster, true, 'the matchmade players are the ones fielded');
+    noErrors(g);
+});

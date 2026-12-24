@@ -103870,7 +103870,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const st = squad(), ag = agentSystem.stateByAgent[game.activeAgent] || {};
                 HELD = {
                     mode, map: ui.mapWas || game.mapPreset, agent: game.activeAgent, aiSquad: game.userSettings.aiSquad,
-                    devSeed: st.devSeed, devTiers: st.devTiers, roster: st.externalRoster, cm: V26.competitive.state().currentMatch,
+                    devSeed: st.devSeed, devTiers: st.devTiers, roster: st.externalRoster,
                     guns: [game.primaryVariant, game.sniperVariant, game.pistolVariant], weapon: game.activeWeapon,
                     loadout: { primary: loadout.primary, sidearm: loadout.sidearm, atPhaseStart: Object.assign({}, loadout.atPhaseStart), bought: Object.assign({}, loadout.bought) },
                     creds: game.creds, health: game.health, shield: game.shield, ult: game.ultPoints, round: game.roundNumber,
@@ -103882,13 +103882,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const h = HELD;
                 if (!h) return;
                 HELD = null;
-                if (game.userSettings.aiSquad === 'on') game.userSettings.aiSquad = h.aiSquad;   // (a choice made during the run stays)
+                // A run keeps no match of its own, so one here was prepared while it was up (the Competitive Hub prepares,
+                // then switches mode): its players, its map and the agent picked for it stand
+                const next = V26.competitive.state().currentMatch;
+                if (game.userSettings.aiSquad === 'on') {   // (a choice made during the run stays)
+                    game.userSettings.aiSquad = next && !next.spectator && h.aiSquad === 'spectate' ? 'on' : h.aiSquad;
+                }
                 const st = squad();
                 st.devSeed = h.devSeed; st.devTiers = h.devTiers; st.noUtil = false;
-                V25.ai.setExternalRoster(h.roster);
-                if (h.cm && !V26.competitive.state().currentMatch) V26.competitive.state().currentMatch = h.cm;
-                if (game.mapPreset !== h.map) tacticalDirector.cycleMapPreset(h.map);
-                if (game.activeAgent !== h.agent) agentSystem.selectAgent(h.agent);
+                if (!next) {
+                    V25.ai.setExternalRoster(h.roster);
+                    if (game.mapPreset !== h.map) tacticalDirector.cycleMapPreset(h.map);
+                }
+                if ((!next || next.spectator) && game.activeAgent !== h.agent) agentSystem.selectAgent(h.agent);
                 for (const id of h.guns) if (id && GUN_DEFS[id]) applyGunDef(id);
                 switchWeapon(h.weapon);
                 Object.assign(loadout, { primary: h.loadout.primary, sidearm: h.loadout.sidearm, atPhaseStart: h.loadout.atPhaseStart, bought: h.loadout.bought });
@@ -103955,7 +103961,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (game.mapPreset !== before) tacticalDirector.cycleMapPreset(before);
                     return { ok: false, reason: ground[0], errors: ground };
                 }
-                if (!HELD) { const was = ui.mapWas; ui.mapWas = was || before; hold(/^(match|ranked|spikerush|custom)$/.test(mode) || own(PRESETS, mode) ? 'wave' : mode); }
+                if (!HELD) {
+                    // A match being left ends first: its own teardown (ranked loss, career forfeit and its Squad AI) is not kept
+                    if (matchMode.active || dmMode.active) tacticalDirector.setGameMode('wave');
+                    const was = ui.mapWas; ui.mapWas = was || before;
+                    hold(/^(match|ranked|spikerush|custom)$/.test(mode) || own(PRESETS, mode) ? 'wave' : mode);
+                }
                 NEXT = newRun('custom', v.def, opts && opts.fromEditor);
                 closeLayers();
                 mainMenu.started = true;
