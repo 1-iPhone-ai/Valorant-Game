@@ -601,3 +601,61 @@ test('from the result screen the world is restored exactly, and a 13-12 match st
     assert.equal(await worldState(g), world, 'live bots, weapon, spike, fog and draw distance are as they were');
     assert.deepEqual(errors, []);
 });
+
+test('a defence round: the retake and the round start can be practised, and what the opponents drew on is shown', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate, errors } = g;
+    await evaluate(() => {
+        V30.on('simStep', () => { if (matchMode.active && matchMode.variant === 'match' && game.health > 0) { game.health = 100; game.shield = 50; } });
+        document.getElementById('mode-match-btn').click();
+    });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    // Sides swap after the first round: the second is defended
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 3, halfRounds: 1 }); });
+    await loseRound(g, 5);
+    await toLive(g);
+    assert.equal(await evaluate(() => matchMode.side), 'defend');
+    // Your squad sees nothing, so the attackers get to plant; a line from the opponents' memory arrives as AIMIND sends it
+    const planted = await evaluate(() => {
+        for (const a of V25.ai._actors()) if (a.kind !== 'player' && a.team === 'blue') a.blindUntil = performance.now() + 600000;
+        V30.emit('aimind.explain', { round: matchMode.round, team: 'red', kind: 'stack', site: 'A', text: 'TEST READ about your defence.' });
+        for (let i = 0; i < 100 && tacticalDirector.spikeState !== 'planted' && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+        return tacticalDirector.spikeState;
+    });
+    assert.equal(planted, 'planted');
+    await evaluate(() => {
+        V25.ai.dev.fast(4000);
+        if (matchMode.phase === 'live') matchMode.endRound(false, 'SPIKE DETONATED', performance.now());
+        V25.ai.dev.fast(1500);
+    });
+    await loseRound(g, 5);
+    await finishMatch(g);
+
+    const moments = await evaluate(() => V30.debrief.moments(1).map((m) => m.id));
+    assert.ok(moments.includes('start') && moments.includes('plant'), moments.join());
+    const start = await evaluate(() => V30.debrief.retryDef(1, 'start'));
+    assert.equal(start.ok, true, start.reason);
+    assert.deepEqual([start.def.side, start.def.objective, start.def.spike.state], ['defend', 'defuse', 'carried']);
+    const retake = await evaluate(() => V30.debrief.retryDef(1, 'plant'));
+    assert.equal(retake.ok, true, retake.reason);
+    assert.deepEqual([retake.def.side, retake.def.objective, retake.def.spike.state, retake.def.note], ['defend', 'retake', 'planted', 'reconstructed']);
+    assert.deepEqual(await evaluate(() => V30.debrief.order(1).rivals), ['TEST READ about your defence.']);
+
+    const before = await records(g);
+    assert.equal((await evaluate(() => V30.debrief.open({ round: 1, tab: 'order' }))).ok, true);
+    await frames(3);
+    assert.ok(await evaluate(() => /TEST READ/.test(document.querySelector('#v30-db .db-body').textContent)));
+    await page.click('#v30-db [data-db="tab"][data-v="retry"]');
+    await page.click('#v30-db [data-db="retry"][data-v="plant"]');
+    await page.waitForFunction(() => V30.scenario.active() && (matchMode.phase === 'buy' || matchMode.phase === 'live'), null, { timeout: 180000 });
+    await toLive(g);
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [V30.scenario.active().id, tacticalDirector.spikeState]), ['debrief.r2.plant', 'planted']);
+    await shot(g, 'retake-practice');
+    await evaluate(() => V30.scenario.exit());
+    await page.waitForFunction(() => V30.debrief.isOpen(), null, { timeout: 120000 });
+    await evaluate(() => V30.debrief.close());
+    await frames(3);
+    sameRecords(before, await records(g), 'after practising a retake');
+    assert.deepEqual(errors, []);
+});
