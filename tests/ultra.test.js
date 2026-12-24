@@ -167,6 +167,9 @@ test('Ultra Realism draws every feature with no new shader programs, keeps hitbo
     await frames(6);
     await evaluate(() => ultraPrep.finish());
     await frames(4);
+    // The exposure's brightness read-back arrives once the GPU has done the frame it was queued in (a pixel buffer and a
+    // fence, never a stall): on a slow GPU that can be later than the frames above, so wait for it (asserted below)
+    await page.waitForFunction(() => ultraPost.haveLum, null, { timeout: 120000, polling: 50 });
     const u = await evaluate(() => {
         const live = [];
         for (const chunk of enemyChunks.values()) for (const page of chunk.pages) live.push(page);
