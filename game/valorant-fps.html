@@ -4791,6 +4791,9 @@
             .main-menu .mm-view[data-view="modes"] > .mm-btn:not(.mm-back) small { margin-top: 0; line-height: 1.25; }
             .main-menu .mm-view[data-view="modes"] > .mm-back { padding-top: 6px; padding-bottom: 6px; box-shadow: 0 -12px 12px -3px rgba(6, 10, 18, 0.92); }
         }
+        /* The Competitive Hub button carries a cyan edge of its own (set inline): beside the focus ring it read as a second
+           focused item, so it keeps that colour only while the pointer or the focus is on it */
+        #mm-v26-hub-btn:not(:hover):not(:focus):not(.gp-focus) { border-color: rgba(148, 163, 184, 0.25) !important; border-left-color: transparent !important; }
         /* A tall screen gives the two main actions more weight still */
         @media (min-width: 761px) and (min-height: 900px) {
             .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"], .main-menu:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"] { min-height: 78px; font-size: 26px; }
@@ -4802,6 +4805,13 @@
             .main-menu.pause:not(.hq) .mm-view[data-view="main"] { gap: 4px; }
             .main-menu.pause:not(.hq) .mm-sub { margin: 4px 0 8px; }
             .main-menu.pause:not(.hq) .mm-foot { display: none; }
+        }
+        /* Shorter still (900 x 600): the pause menu gives up the version line and some padding rather than lose its last rows */
+        @media (min-width: 761px) and (min-height: 481px) and (max-height: 640px) {
+            .main-menu.pause:not(.hq):not(.md-wide) .mm-sub { display: none; }
+            .main-menu.pause:not(.hq):not(.md-wide) .mm-logo { margin-bottom: 8px; }
+            .main-menu.pause:not(.hq) .mm-view[data-view="main"] { gap: 3px; }
+            .main-menu.pause:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="play"], .main-menu.pause:not(.hq) .mm-view[data-view="main"] .mm-btn[data-act="hq"] { min-height: 46px; padding-top: 3px; padding-bottom: 3px; }
         }
         .mm-career small { font-size: 10.5px; }
         .v30-hq .hq-btn.path small { font-size: var(--asc-t1); }
@@ -4905,6 +4915,9 @@
             body.v30a-m-captions #v30-captions { transform-origin: left top; }
         }
         #ui-root #v25-hud .v25-chip { letter-spacing: 0; }
+        /* The mode list keeps BACK, and the results card its way back, stuck to the bottom: a focused row scrolls clear of them */
+        .main-menu .mm-view[data-view="modes"] { scroll-padding-bottom: 44px; }
+        .match-result-card { scroll-padding-bottom: 64px; }
         /* Reduced motion leaves every element a 1 ms transition. The boxes the HUD is fitted by (hudScale.fitTopBar) must move
            at once, or they are measured where they were (the three ids outweigh that rule's own) */
         body.v30a-still :is(#tactical-top-bar, #v25-hud, #kill-feed):not(#_):not(#__):not(#___) { transition: none !important; }
@@ -111865,7 +111878,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (s.status === 'deciding') return 'Next: choose your contract';
                 if (s.status === 'offseason') return `Next: season ${s.season} review`;
                 if (!fx) return 'Next: no match for you this week';
-                return `Next: ${vs}${fx.playing ? '' : ' · you are on the bench'}`;
+                const res = fx.resume;
+                if (res) return res.decided ? `Next: record the result ${vs}` : `Resume round ${res.round} (${res.us} : ${res.them}) ${vs}`;
+                // a manager is never in the five, so only a player can be on the bench
+                return `Next: ${vs}${fx.playing || s.path !== 'player' ? '' : ' · you are on the bench'}`;
             };
             const say = (el, line) => {
                 if (!el) return;
@@ -111889,6 +111905,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const s = squad.getBoundingClientRect(), k = feed.getBoundingClientRect();
                 if (k.right > s.left && k.left < s.right + 8 && k.top < s.bottom + 8) feed.style.top = Math.ceil((s.bottom + 8) / this.value()) + 'px';
             };
+
+            // Tab stays inside the open Settings panel: what is behind it is covered, so a focus ring there cannot be seen
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Tab' || !game.settingsOpen) return;
+                const panel = document.getElementById('settings-panel');
+                const items = panel ? Array.from(panel.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'))
+                    .filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden') : [];
+                if (!items.length) return;
+                const at = items.indexOf(document.activeElement), last = items.length - 1;
+                const next = at < 0 ? items[e.shiftKey ? last : 0] : e.shiftKey && at === 0 ? items[last] : !e.shiftKey && at === last ? items[0] : null;
+                if (next) { e.preventDefault(); next.focus(); }
+            }, true);
 
             let fight = false, watch = null, squadSeen = false;
             V30.on('frame', () => {

@@ -1,6 +1,7 @@
 // Ascension UI (V3.0 CSS UI + V3.0 BLOCK UI): at 1280x720, 1920x1080 and 2560x1080 the start menu's two main actions
 // come first and are named, every control of the main screens can be reached (on screen, not cut off, not covered), no
-// text is cut off or smaller than 10 px, the HUD's panels do not overlap, focus is visible and nothing traps it.
+// text is cut off or smaller than 10 px, the HUD's panels do not overlap, focus is visible and nothing traps it. What runs
+// out of room first (the pause menu's rows, the kill feed beside the squad strip) is also checked at 900x600.
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -104,7 +105,7 @@ function pageHelpers() {
 }
 
 const PANELS = ['#minimap-container', '#tactical-top-bar', '#v25-hud', '#v30-md-tag', '#notification', '#kill-feed', '#v30-play',
-    '.vitals-panel', '#ability-bar', '.ammo-display', '#weapon-selector', '.score', '#fps-display', '#controls-hint-box', '#controls-hint-pill', '#v25-calls'];
+    '.vitals-panel', '#ability-bar', '.ammo-display', '#weapon-selector', '.score', '#fps-display', '#controls-hint-box', '#controls-hint-pill', '#v25-calls', '#v30-captions'];
 
 async function open(options) {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', menu: true, viewport: { width: 1280, height: 720 }, initScript: fakePad }, options));
@@ -226,6 +227,17 @@ test('Start menu and menu screens at three sizes: two main actions first, nothin
 test('Career, match HUD, buy menu, pause, results and a custom scenario at three sizes', { timeout: 1500000 }, async () => {
     const g = await open();
     const { page, errors, frames, evaluate } = g;
+    // A manager has a next match but is never in the five
+    const manager = await evaluate(() => {
+        const r = V30.career.create({ slot: 2, name: 'Mara', path: 'coach', region: 'verd', seed: 9, org: { name: 'PALE HARBOR', tag: 'PLH', color: '#22c55e', accent: '#14532d', emblem: 'wave' } });
+        if (!r.ok) return r;
+        mainMenu.setView('main');
+        return { ok: true, playing: V30.career.nextFixture().playing, sub: document.querySelector('#main-menu [data-act="hq"]').dataset.sub };
+    });
+    assert.equal(manager.ok, true, 'a manager career');
+    assert.equal(manager.playing, false);
+    assert.match(manager.sub, /^Next: vs \S.* · \S/, 'a manager is told the opponent and map');
+    assert.doesNotMatch(manager.sub, /bench/, 'and not that they are on the bench');
     const created = await evaluate(() => {
         const r = V30.career.create({ slot: 1, name: 'Ashfall', role: 'DUELIST', agent: 'jett', region: 'north', path: 'player', difficulty: 'rookie', format: 'short', seed: 12345 });
         return r.ok && V30.career.accept(V30.career.offers()[0].id).ok;
@@ -264,6 +276,23 @@ test('Career, match HUD, buy menu, pause, results and a custom scenario at three
         if (intro) intro.click();
     });
     await frames(6);
+    // a kill with two long names: the feed starts under the squad strip where they would share space
+    const feedClear = async (at) => {
+        const feed = await evaluate(() => {
+            addCustomKillFeedMessage('<span>Maximiliana Wintermere-Q</span> [Vandal] <span>Dagger_Dusk_Longname</span>');
+            document.querySelectorAll('#kill-feed .kill-message').forEach((e) => { e.style.transition = 'none'; e.classList.add('visible'); });
+            hudScale.apply();
+            const k = document.querySelector('#kill-feed .kill-message').getBoundingClientRect(), s = document.getElementById('v25-hud').getBoundingClientRect();
+            document.querySelectorAll('#kill-feed .kill-message').forEach((e) => e.remove());
+            return { kill: [k.left, k.top, k.right, k.bottom].map(Math.round), squad: [s.left, s.top, s.right, s.bottom].map(Math.round), w: innerWidth };
+        });
+        assert.ok(feed.squad[2] > feed.squad[0] && feed.kill[2] <= feed.w + 1 && (feed.kill[0] >= feed.squad[2] || feed.kill[1] >= feed.squad[3]), `${at}: the kill feed is clear of the squad strip (${JSON.stringify(feed)})`);
+    };
+    // the pause menu's own rows (a career's resume card under them may still scroll): none is left below the fold
+    const pauseRows = async (at) => {
+        const rows = await evaluate(() => { const side = document.querySelector('#main-menu .mm-side'); side.scrollTop = 0; const list = Array.from(side.querySelectorAll('.mm-view[data-view="main"] > .mm-btn')).filter((b) => b.offsetParent); return { n: list.length, last: list[list.length - 1].getBoundingClientRect().bottom, fold: Math.min(innerHeight, side.getBoundingClientRect().bottom) }; });
+        assert.ok(rows.n >= 12 && rows.last <= rows.fold + 1, `${at}: every row of the pause menu is in view (${JSON.stringify(rows)})`);
+    };
     for (const [w, h] of SIZES) {
         await g.size(w, h);
         const at = `${w}x${h}`;
@@ -275,19 +304,17 @@ test('Career, match HUD, buy menu, pause, results and a custom scenario at three
         assert.equal(await evaluate(() => !!game.buyMenuOpen), false, `Escape closes the buy menu (${at})`);
         if (await evaluate(() => mainMenu.open)) await evaluate(() => mainMenu.hide());
         await frames(3);
-        // the help collapsed to its pill, and a radio line in the squad's feed: both live in the left column
-        const hud = await evaluate((s) => {
+        // the help collapsed to its pill, and a squad radio line as the player gets it (the COMMS captions): both live in the
+        // left column
+        const hud = await evaluate(([s, tag]) => {
             controlsHelp.set(false);
-            const line = document.createElement('div');
-            line.className = 'v25-call';
-            line.textContent = 'Terra_Vand Execute A, go!';
-            document.getElementById('v25-calls').appendChild(line);
-            const out = __ui.overlaps(s);
-            line.remove();
-            return out;
-        }, PANELS);
-        assert.ok(['#tactical-top-bar', '#v25-hud', '#ability-bar', '#minimap-container', '#v25-calls'].every((s) => hud.seen.includes(s)), `${at}: the HUD is up (${hud.seen})`);
+            const mate = V25.ai.v30.state().blue.find((a) => a.kind === 'ally');
+            V30.comms.say({ who: mate, text: `Execute A, go! ${tag}`, kind: 'info', priority: 3, v25: true });
+            return __ui.overlaps(s);
+        }, [PANELS, at]);
+        assert.ok(['#tactical-top-bar', '#v25-hud', '#ability-bar', '#minimap-container', '#controls-hint-pill', '#v30-captions'].every((s) => hud.seen.includes(s)), `${at}: the HUD is up (${hud.seen})`);
         assert.deepEqual(hud.bad, [], `buy-phase HUD ${at}`);
+        await feedClear(at);
         // In a match the mode switcher is out of the way: the score, the clock and Settings only
         const bar = await evaluate(() => ({ fight: document.body.classList.contains('v30-ui-fight'),
             pills: Array.from(document.querySelectorAll('#tactical-top-bar .mode-pill-btn')).filter((b) => b.offsetParent).map((b) => b.id), bottom: document.getElementById('v25-hud').getBoundingClientRect().bottom, h: innerHeight }));
@@ -302,9 +329,43 @@ test('Career, match HUD, buy menu, pause, results and a custom scenario at three
         await evaluate(() => mainMenu.show('pause'));
         await frames(2);
         await screenIsClean(g, '#main-menu', `pause menu ${at}`);
+        await pauseRows(at);
         await evaluate(() => mainMenu.hide());
         await frames(2);
     }
+
+    // Where the room runs out: a small window, and a large HUD Size on a 720p screen
+    await g.size(900, 600);
+    await frames(3);
+    await feedClear('900x600');
+    // (reduced motion too: its 1 ms transitions once left the feed measured where it had been)
+    await evaluate(() => V30.access.option('reducedMotion', 'on'));
+    await frames(3);
+    await feedClear('900x600 with reduced motion');
+    await evaluate(() => V30.access.option('reducedMotion', 'off'));
+    await evaluate(() => mainMenu.show('pause'));
+    await frames(3);
+    await pauseRows('900x600');
+    await evaluate(() => mainMenu.hide());
+    await g.size(1280, 720);
+    await evaluate(() => { game.userSettings.hudScale = 130; hudScale.apply(); });
+    await frames(3);
+    await feedClear('1280x720 at HUD Size 130');
+    await evaluate(() => { game.userSettings.hudScale = 100; hudScale.apply(); });
+    await frames(2);
+
+    // Tab does not walk out of the open Settings panel into the menu behind it
+    await g.size(1280, 720);
+    await evaluate(() => { mainMenu.show('pause'); settingsManager.toggleSettings(true); });
+    await frames(3);
+    const inPanel = () => evaluate(() => document.getElementById('settings-panel').contains(document.activeElement));
+    await evaluate(() => { const items = Array.from(document.querySelectorAll('#settings-panel button, #settings-panel input, #settings-panel select')).filter((e) => !e.disabled && e.getClientRects().length); items[items.length - 1].focus(); });
+    await page.keyboard.press('Tab');
+    assert.equal(await inPanel(), true, 'Tab past the last control stays in Settings');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await inPanel(), true, 'Shift+Tab before the first control stays in Settings');
+    await evaluate(() => { settingsManager.toggleSettings(false); mainMenu.hide(); });
+    await frames(2);
 
     // Results: the three ways on are on screen and the HUD is out of the way
     await g.size(1280, 720);
@@ -325,7 +386,7 @@ test('Career, match HUD, buy menu, pause, results and a custom scenario at three
         const res = await evaluate(() => {
             const b = Array.from(document.querySelectorAll('#match-result .match-result-actions button')).filter((x) => x.offsetParent);
             return { n: b.length, bad: b.filter((x) => { const r = x.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.bottom > innerHeight || r.right > innerWidth || !hit || !x.contains(hit); }).map((x) => x.textContent.trim()),
-                hud: __ui.overlaps(['#kill-feed', '#v25-hud', '#tactical-top-bar', '#minimap-container']).seen };
+                hud: __ui.overlaps(['#kill-feed', '#v25-hud', '#tactical-top-bar', '#minimap-container', '#wingman-hud-layer', '#tactical-pings-layer']).seen };
         });
         assert.ok(res.n >= 2, `${at}: the result offers where to go next`);
         assert.deepEqual(res.bad, [], `${at}: every result button is on screen`);

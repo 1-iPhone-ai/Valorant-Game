@@ -10,6 +10,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **One look:** the same panels, buttons, type and focus ring (keyboard and controller) across the menus, agent select, buy menu, scoreboard, results, settings and career screens; Settings has its sections down the side on wide screens.
 - **In a match:** the top bar keeps the score, the clock and Settings; the squad strip sits under it with whole names, teammate nameplates pass behind HUD panels, and the custom scenario banner no longer overlaps the strip.
 - **Readability:** clipped and very small labels enlarged or wrapped (ability names, buy cards, telemetry, results, crosshair import); the result screen puts the HUD away behind it.
+- **Review fixes:** radio lines no longer cover the Controls pill, the kill feed starts under the squad strip where they would collide, teammate nameplates are gone from the result screen, Tab stays inside Settings, a focused row is not left under a sticky Back button, the pause menu fits 900x600, and a manager's start menu no longer says "on the bench".
 
 ## Unreleased (development, not shipped): achievements and cosmetics
 

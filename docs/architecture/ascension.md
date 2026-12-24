@@ -233,10 +233,13 @@ The V3.0 CSS UI block is last in the sheet. It restyles the older screens by CSS
 - Focus: one ring for `:focus-visible` and `.gp-focus`. Do not remove an outline without another ring; inside a scrolling column draw it inward (negative `outline-offset`).
 - Text a player is asked to read is at least 10px; the one exception is a long ability name (9px).
 - Rules added at run time by V25 and V26 `<style>` elements come after the sheet: override them with `#ui-root` and `!important`.
-- World markers (`#wingman-hud-layer`, `#tactical-pings-layer`) are at z-index 39, under HUD panels (40 and up) and the menu.
+- World markers (`#wingman-hud-layer`, `#tactical-pings-layer`) are at z-index 39, under HUD panels (40 and up) and the menu; the result screen hides them with the rest of the HUD.
+- Radio lines are COMMS captions (`#v30-captions`): they start under the Controls pill (above 560px of window height).
+- The kill feed starts under the squad strip where the two would share space (V3.0 BLOCK UI wraps `hudScale.fitTopBar`). A feed or strip moved in the HUD layout editor is left alone. Reduced motion's 1 ms transition is switched off on the boxes `fitTopBar` measures.
 - `body.v30-ui-fight` is set while a match or deathmatch is on: the top bar keeps the score, the clock and Settings; the F-keys and the pause menu still switch modes. A touch screen keeps the mode buttons.
-- V3.0 BLOCK UI only reads: `data-sub` on the menu's `play` and `hq` buttons (drawn by `::after`, so `textContent` is unchanged), the fight class, and a refit of the top bar when its width changes.
-- `tests/ascension-ui.test.js` checks the main screens at 1280x720, 1920x1080 and 2560x1080.
+- V3.0 BLOCK UI writes no game state: `data-sub` on the menu's `play` and `hq` buttons (drawn by `::after`, so `textContent` is unchanged), the fight class, a refit of the HUD when the top bar or squad strip changes size, and Tab kept inside the open Settings panel.
+- `tests/ascension-ui.test.js` checks the main screens at 1280x720, 1920x1080 and 2560x1080, and the pause menu and kill feed at 900x600.
+- Known gaps: at 900x600 the pause menu's career card still scrolls; the buy menu has no Tab navigation (Tab cycles the agent there, as before).
 
 ## Accessibility hooks (ACCESS)
 
