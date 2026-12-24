@@ -70,7 +70,7 @@ Calibration first watches the display with nothing drawn, to learn its refresh i
 
 ## Background jobs
 
-The page starts workers from its own script (a `blob:` URL, so a double-clicked file works), and a script without a page only answers jobs (`games/drill/jobs.js`). Two jobs exist: generating the procedural texture layers at start, and replaying the last round to check it. Workers are optional: turned off with `#workers=off`, missing, refused, failed or silent for 30 s, each job runs on the page instead, after a turn of the event loop. Payloads are copied, so a job can still be run here if its worker dies. Verification gives the same result on either path, and says which one ran.
+The page starts workers from its own script (a `blob:` URL, so a double-clicked file works), and a script without a page only answers jobs (`games/drill/jobs.js`). One job exists: replaying the last round to check it. (Building the procedural textures in workers was tried and measured: it took longer than building them on the page.) Workers are optional: turned off with `#workers=off`, missing, refused, failed or silent for 30 s, each job runs on the page instead, after a turn of the event loop. Payloads are copied, so a job can still be run here if its worker dies. Verification gives the same result on either path, and says which one ran.
 
 ## Renderer
 

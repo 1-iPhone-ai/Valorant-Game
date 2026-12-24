@@ -2,7 +2,7 @@
 
 Method: [benchmarking](../../development/benchmarking.md).
 
-**No performance results exist.** Nothing has been measured on real hardware, for APEXIS or for the reference build. The reference build's [benchmark report](../../reports/V2.8.1-benchmark-calibration-report.md) was measured in software rendering. A frame-rate comparison between the drill and the full game would not be meaningful anyway: the drill is a far smaller scene.
+**No frame-rate results exist.** Nothing has been measured on real hardware, for APEXIS or for the reference build. The reference build's [benchmark report](../../reports/V2.8.1-benchmark-calibration-report.md) was measured in software rendering. A frame-rate comparison between the drill and the full game would not be meaningful anyway: the drill is a far smaller scene.
 
 ## Workload size (not speed)
 
@@ -13,7 +13,25 @@ These counts do not depend on hardware. Start of a round, 1280×720, shadows on,
 | Cover Fire | 14 | 18,777 | 23 | 0.48 MB | 19.9 MB (albedo array and 2048² shadow map, estimated) |
 | Night Yard | 12 | 53,561 | 22 | 0.48 MB | 19.9 MB |
 
-The one build with both arenas is 451 KiB. A simulation tick of the Night Yard averaged under 0.2 ms in Node on the build machine (no rendering), which says nothing about other hardware.
+The one build with both arenas is 505 KiB. A simulation tick of the Night Yard averaged 0.06 ms over two-minute rounds in Node on the build machine (no rendering), which says nothing about other hardware.
+
+## APEXIS workers, in software rendering (milestone 1.7)
+
+These compare two paths on one cloud machine drawing in software. They say nothing about frame rates on real hardware.
+
+Build: source `9d14d8a202361155`. Machine: Intel Xeon 2.10 GHz (4 cores), 15 GB, Linux 6.18; Node 22.24.0; Chrome for Testing 159.0.8154.112, headless, SwiftShader, 480×270. Tool: `node tests/tools/apexis-measure.js 7`, which alternates the two paths.
+
+Checking the replay of a whole Night Yard mission (14,400 ticks), medians and ranges of 7 rounds:
+
+| | In a worker | On the page (`#workers=off`) |
+|---|---|---|
+| Time to check | 880 ms (842–958) | 706 ms (548–887) |
+| Longest stall of the page while checking | 94 ms (87–105) | 748 ms (593–931) |
+| Longest stall with nothing else running | 88 ms (82–125) | 104 ms (84–129) |
+
+The worker takes about a quarter longer, and the page keeps drawing: its longest stall is what software drawing causes anyway. Every check found the replay identical. The check stays in a worker.
+
+Building the procedural textures in three workers was also tried (commit `4c49aa2`, 5 rounds): 181 ms (168–195) against 154 ms (148–190) on the page, and the first frame at 554 ms (526–582) against 575 ms (521–619). Nothing was gained on this machine, so they are built on the page.
 
 ## To record on real hardware
 

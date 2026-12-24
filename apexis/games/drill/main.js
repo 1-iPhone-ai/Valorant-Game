@@ -8,7 +8,7 @@
 // The background workers run this same script: without a page, it only answers their jobs.
 
 import { createRenderer } from '../../src/render/renderer.js';
-import { TEXTURE_SIZE, joinTextureLayers } from '../../src/render/textures.js';
+import { buildTextureLayers } from '../../src/render/textures.js';
 import { loadScene } from '../../src/framework/scene.js';
 import { MATERIALS } from '../../src/render/materials.js';
 import { showFatal } from '../../src/ui/diagnostics.js';
@@ -33,17 +33,11 @@ function flags(hash) {
     return options;
 }
 
-/** The procedural textures, built in workers where possible. */
-async function buildTextures(jobs) {
+/** The procedural textures. Built here: starting workers for them cost more than it saved. */
+function buildTextures() {
     const started = performance.now();
-    const where = new Set();
-    const textures = await joinTextureLayers(async (name) => {
-        const done = await jobs.run('textureLayer', { size: TEXTURE_SIZE, name });
-        where.add(done.where);
-        return done.result;
-    });
-    jobs.release();
-    textures.timing = { ms: performance.now() - started, where: [...where].join('+') };
+    const textures = buildTextureLayers();
+    textures.timing = { ms: performance.now() - started, where: 'main' };
     return textures;
 }
 
@@ -51,13 +45,12 @@ async function boot() {
     const canvas = document.getElementById('view');
     const options = flags(location.hash);
     const jobs = new Jobs({ win: window, source: options.workers === false ? null : SOURCE, handlers: JOBS });
-    const texturesReady = buildTextures(jobs);
     const saved = loadSettings(window);
     const { store: scenarioStore, scenario } = lastScenario(window, options.arena);
     const scene = loadScene(scenario.scene, MATERIALS);
-    let created, textures;
+    const textures = buildTextures();
+    let created;
     try {
-        textures = await texturesReady;
         created = await createRenderer(canvas, {
             backend: options.backend || saved.settings.video.backend, freshCanvas: () => canvas.cloneNode(false),
             scene, shadows: saved.settings.video.shadows, textures,

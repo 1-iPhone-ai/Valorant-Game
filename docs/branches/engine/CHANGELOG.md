@@ -68,7 +68,7 @@ Measurement, workers and calibration (milestone 1.7):
 - `F3` shows frame-time percentiles, the 1% low, CPU time in input, simulation and drawing, GPU time per pass where the browser can measure it, draw and upload counts, resources and dropped simulation time. Settings saves the last frames as CSV or JSON.
 - Graphics profiles (Battery Saver, Compatibility, Performance, Competitive, Balanced, Quality, Ultra, or Custom) and a frame rate limit. Profiles change only how the game is drawn.
 - Calibration plays a scripted walk under one profile at a time, recommends the most demanding one that holds the chosen target, and changes nothing until asked. A screen slower than the target, without GPU timing, gets no recommendation.
-- Texture generation at start and the replay check run in background workers started from the page itself, with the same work on the page when workers are off or fail.
+- The replay check runs in a background worker started from the page itself, with the same work on the page when workers are off or fail. It takes longer than on the page but no longer freezes it ([measured](BENCHMARKS.md)). Building textures in workers was measured, gained nothing and was left out.
 - WebGPU now reports GPU time per pass; WebGL 2 times each pass separately.
 - Tests: `tests/apexis-perf.test.js`.
 

@@ -186,16 +186,15 @@ const checkBoth = (page) => page.evaluate(async () => {
     return { background: [background.ok, background.ticks, background.where], here: [here.ok, here.ticks], status: a.replayStatus };
 });
 
-test('textures and replay checks run in workers made from the page itself, loading nothing else', async () => {
+test('replay checks run in a worker made from the page itself, loading nothing else', async () => {
     const game = await boot({ viewport: SMALL });
     try {
-        const timing = await game.page.evaluate(() => window.apexisTest.textures.timing);
-        assert.equal(timing.where, 'worker', JSON.stringify(timing));
         await playAndPause(game);
+        assert.equal(game.workers.length, 0, 'no worker is started before there is work for one');
         const results = await checkBoth(game.page);
         assert.deepEqual(results.background, [true, results.here[1], 'worker'], JSON.stringify(results));
         assert.equal(results.here[0], true);
-        assert.ok(game.workers.length >= 2, `${game.workers.length} workers`);
+        assert.equal(game.workers.length, 1);
         assert.deepEqual(game.blobs.filter((u) => !game.workers.includes(u)), [], 'the only things made in memory are workers');
         assert.equal(game.requests.length, 1, `only the page itself is loaded: ${game.requests.join(', ')}`);
         assert.deepEqual(game.errors, []);
@@ -211,9 +210,7 @@ test('with workers turned off or refused, the same work runs on the page', async
     ]) {
         const game = await boot({ viewport: SMALL, ...options });
         try {
-            const info = await game.page.evaluate(() => ({ where: window.apexisTest.textures.timing.where, triangles: window.apexisTest.device.lastFrame.triangles }));
-            assert.equal(info.where, 'main');
-            assert.ok(info.triangles > 1000);
+            assert.ok(await game.page.evaluate(() => window.apexisTest.device.lastFrame.triangles) > 1000);
             await playAndPause(game);
             const results = await checkBoth(game.page);
             assert.deepEqual(results.background, [true, results.here[1], 'main'], JSON.stringify(results));

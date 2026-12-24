@@ -134,11 +134,3 @@ export function buildTextureLayers(size = TEXTURE_SIZE, names = TEXTURE_LAYERS) 
     }
     return { width: size, height: size, layers: names.length, data };
 }
-
-/** All layers, each built by `buildLayer(name)` (perhaps in a worker), joined in order. */
-export async function joinTextureLayers(buildLayer, size = TEXTURE_SIZE) {
-    const parts = await Promise.all(TEXTURE_LAYERS.map((name) => buildLayer(name)));
-    const data = new Uint8Array(size * size * 4 * parts.length);
-    parts.forEach((part, i) => data.set(part, i * size * size * 4));
-    return { width: size, height: size, layers: parts.length, data };
-}
