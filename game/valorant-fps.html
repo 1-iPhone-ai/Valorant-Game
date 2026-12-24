@@ -103865,6 +103865,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 try { return saveSettings.apply(this, arguments); } finally { game.userSettings.aiSquad = now; }
             };
 
+            // The map and the agent are part of a run: the armory cards, [Tab], the agent strip, the HUD button, touch and the
+            // controller's View hold are held off too ([G], F4 and the menu's buttons say the same further down)
+            const fixed = (what) => showNotification(`The ${what} is fixed while a custom game is on`, 1800);
+            const buyItem = tacticalDirector.purchaseItem, pickAgent = tacticalDirector.toggleAgentPicker, nextAgent = agentSystem.cycleAgent;
+            tacticalDirector.purchaseItem = function (id) {
+                if (RUN && (id === 'cycle_map' || id === 'open_agent_picker')) { fixed(id === 'cycle_map' ? 'map' : 'agent'); return undefined; }
+                return buyItem.apply(this, arguments);
+            };
+            tacticalDirector.toggleAgentPicker = function (on) {
+                if (RUN && (typeof on === 'boolean' ? on : !game.agentPickerOpen)) { fixed('agent'); return undefined; }
+                return pickAgent.apply(this, arguments);
+            };
+            agentSystem.cycleAgent = function () {
+                if (RUN) { fixed('agent'); return undefined; }
+                return nextAgent.apply(this, arguments);
+            };
+
             function hold(mode) {
                 if (HELD) return;
                 const st = squad(), ag = agentSystem.stateByAgent[game.activeAgent] || {};
@@ -104148,10 +104165,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             V30.on('roundLive', ({ mode, now }) => {
                 if (!RUN || mode.variant !== 'custom') return;
-                RUN.liveAt = now;
+                if (!RUN.liveAt) RUN.liveAt = now;
                 if (RUN.def.spike.state === 'planted') plant(RUN.site, RUN.def.spike.secondsLeft);
                 if (!RUN.def.abilities) setCharges(false);
             });
+
+            V30.on('shiftTimes', (ms) => { if (RUN && RUN.liveAt) RUN.liveAt += ms; });
 
             // ---- The engine's rules for a run --------------------------------------------------------------------------
             V30.on('match.cfg', (cfg, { mode }) => {
@@ -104189,6 +104208,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (timeUp) conclude(RUN.kills.us > RUN.kills.them, 'TIME', RUN.kills.us === RUN.kills.them);
                     return true;
                 }
+                if (timeUp && RUN.id === 'custom' && RUN.def.objective === 'elim') c.won = false;   // defending too: the enemy still stands
                 if (timeUp && (RUN.id === 'elim' || RUN.id === 'duel')) {
                     const who = standing();
                     if (who === 0) {   // dead even: the round is replayed
@@ -104296,6 +104316,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- Gun Game (Deathmatch with a weapon ladder) --------------------------------------------------------------
             function startGunGame() {
                 dmMode.start();
+                RUN.liveAt = performance.now();
                 if (killFeed) killFeed.innerHTML = '';
                 giveGun(0);
                 showNotification(`GUN GAME — every kill brings the next gun; finish with the knife`, 3200);

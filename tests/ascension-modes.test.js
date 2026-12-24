@@ -199,6 +199,11 @@ test('Scenario: post-plant, clutch and plant drills reach their ends; a match in
     await killEnemies(g);
     assert.deepEqual(await ended(), { won: true, reason: 'ALL DEFENDERS ELIMINATED' });
 
+    // The same drill defending: running the clock out leaves the enemy standing, so it is not won
+    await run({ map: 'split', side: 'defend', objective: 'elim', team: [{}], enemies: [{}], timeLimit: 30 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now(); });
+    assert.deepEqual(await ended(), { won: false, reason: 'TIME RAN OUT' });
+
     // Carried spike: the clock runs out on the attackers
     await run({ map: 'haven', side: 'attack', objective: 'plant', team: [{}], enemies: [{}], spike: { state: 'carried' } });
     assert.equal(await evaluate(() => matchMode.canPlayerPlant()), true);
@@ -630,6 +635,8 @@ test('Modes: team deathmatch and gun game are played to a result', { timeout: 90
         if (!at.over && at.kills < ladder.length) assert.equal(at.gun, ladder[at.kills], 'weapon after ' + at.kills + ' kills');
     }
     assert.match(await result(g), /VICTORY.*10 \/ 10 weapons/);
+    const seconds = await evaluate(() => __events.filter((x) => x.n === 'modes.end' && x.e.mode === 'gungame')[0].e.stats.seconds);
+    assert.ok(seconds >= 1, 'gun game time ' + seconds);
     await frames(3);
     assert.equal(await evaluate(() => mainMenu.open), false, 'letting go of the mouse does not put the pause menu over the card');
     assert.deepEqual(await evaluate(() => [progression.xp, dmMode.over]), [xp, true], 'no profile XP');
@@ -835,5 +842,33 @@ test('A match started from the Competitive Hub during a custom run keeps the pic
     assert.equal(got.map, got.wantMap);
     assert.equal(got.agent, agent);
     assert.equal(got.roster, true, 'the matchmade players are the ones fielded');
+    noErrors(g);
+});
+
+test('The map and the agent of a run cannot be changed by any way round the menu', { timeout: 900000 }, async () => {
+    const g = await open({ viewport: { width: 1280, height: 800 } });
+    const { page, frames, evaluate } = g;
+    const picks = () => evaluate(() => [game.mapPreset, game.activeAgent, game.agentPickerOpen]);
+    assert.deepEqual(await evaluate((d) => V30.scenario.start(d), RETAKE), { ok: true });
+    await frames(5);
+    // The armory's cards, in the buy phase
+    await page.keyboard.press('b');
+    await until(g, () => game.buyMenuOpen);
+    await page.click('.buy-card[data-buy="cycle_map"]');
+    await page.click('.buy-card[data-buy="open_agent_picker"]');
+    assert.deepEqual(await picks(), ['bind', 'omen', false]);
+    await page.keyboard.press('b');
+    // [Tab], the agent strip, the HUD button and the call the controller's View hold makes
+    await page.keyboard.press('Tab');
+    assert.deepEqual(await picks(), ['bind', 'omen', false]);
+    await evaluate(() => { document.getElementById('agent-switcher-bar').click(); document.getElementById('open-agents-btn').click(); tacticalDirector.toggleAgentPicker(true); });
+    await frames(2);
+    assert.deepEqual(await picks(), ['bind', 'omen', false]);
+    // Out of the run the same key works again
+    await evaluate(() => V30.scenario.exit());
+    await frames(3);
+    const agent = await evaluate(() => game.activeAgent);
+    await page.keyboard.press('Tab');
+    assert.notEqual(await evaluate(() => game.activeAgent), agent);
     noErrors(g);
 });
