@@ -104836,6 +104836,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 hide(weaponGroup);
                 hide(playerBody.group);
                 hide(spikeRush.group);
+                hide(progression.sprayMesh);   // your spray on a wall belongs to the live world, not the replay
             }
             function showLive() {
                 for (const o of hidden) o.visible = true;
