@@ -19,5 +19,6 @@
 - The floating practice targets stay in Matches. Squad bots walk under them; with Squad AI off (and in Wave mode) a bot can still catch on one that hangs low (the walk grid does not include them), as since V2.1.
 - Enhanced Animations: someone who chose Off before 2026-12-23 gets the quality tier's default (on) until choosing Off again.
 - Since V2.7 the unified animation drives the bots, so V2.3's ready dip, aim spring, mass-scaled stagger and idle styles do not show on Wave, Deathmatch and Range bots unless Settings > "Unified enemies" is off. Windups, casts, reloads, plant and defuse, door pushes and death poses show either way.
+- Below 10 frames a second a spike plant or defuse takes longer than its stated time (progress advances by at most 0.1 s a frame), while the round and spike clocks keep wall time, so a spike can go off on a defuse that would have made it. In `main` as well. With frames delayed by 1.2 s, every Team Retakes round ended "SPIKE DETONATED" (2026-12-24).
 
 Other game bugs are not tracked anywhere yet. Add them here or as GitHub issues.
