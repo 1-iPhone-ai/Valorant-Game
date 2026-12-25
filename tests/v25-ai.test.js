@@ -634,6 +634,9 @@ test('the carrier gets past a teammate that has it wedged against a box corner',
         for (const a of blue) V25.ai.dev.hit(holder.id, a.id, 1e6);
         V25.ai.dev.fast(50);
         S.team.red.plan.site = 'A'; S.team.red.phase = 'execute';
+        // (the game moves the plant spot with the plan's site; with only the plan moved, a match planned for B left the
+        // carrier standing on A for good)
+        matchMode.plantSiteKey = 'A';
         V25.ai.dev.place(holder.id, at.x, at.z);
         V25.ai.dev.place(carrier.id, -2.1, -35.02);
         for (const a of [holder, carrier]) { a.goal = null; a.trade = null; a.blindUntil = 0; }
