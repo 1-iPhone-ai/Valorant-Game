@@ -105,6 +105,9 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
 
     await g.live();
     await evaluate(CALM);
+    // The round stays live until the kills below end it: its 100 s of wall clock can run out first on a software-rendered
+    // runner, and the replay cut is then of whatever had happened by that time
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
     const programs = await programState(page);
 
     // ---- the director: two players trading the action must not make the picture flicker; a plant takes it at once

@@ -24,6 +24,9 @@ const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.
 const killEnemies = (g) => g.evaluate(() => {
     for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
 });
+// A custom run's GET READY is 3 s of wall clock, which a few software-rendered frames can outlast: the next one is held
+// open until the test ends it (live() below)
+const holdBuy = (g) => g.evaluate(() => { const off = V30.on('roundStart', ({ mode }) => { mode.phaseEndsAt = performance.now() + 900000; off(); }); });
 // Into the live part of the round that is about to start or is in its pause
 async function live(g) {
     for (let i = 0; i < 40; i++) {
@@ -143,6 +146,7 @@ test('Scenario: no ranked, career, competitive or profile records, and everythin
 
     // R restarts the same scenario from its start
     await armed(g);
+    await holdBuy(g);
     await page.keyboard.press('r');
     await frames(5);
     const again = await evaluate(() => ({ a: V30.scenario.active(), health: game.health, spike: tacticalDirector.spikeState }));
@@ -350,7 +354,9 @@ test('Share codes: a round trip keeps the scenario; damaged and crafted codes ar
 test('Editor with the mouse: template, rules, spawn picking, save, share, load, play, restart, exit', { timeout: 900000 }, async () => {
     const g = await open({ menu: true, viewport: { width: 1100, height: 680 } });
     const { page, frames, evaluate } = g;
-    const click = async (sel) => { await page.click('#main-menu ' + sel); await frames(1); };
+    // A click here costs several software-rendered frames of the 3D scene behind the menu (the map step also rebuilds
+    // the map), and one has passed Playwright's 30 s on CI (KNOWN-ISSUES)
+    const click = async (sel) => { await page.click('#main-menu ' + sel, { timeout: 180000 }); await frames(1); };
     const text = () => evaluate(() => V30.viewContainer('custom').textContent.replace(/\s+/g, ' '));
     await evaluate(() => { game.userSettings.localStorageEnabled = true; });
     await click('[data-act="modes"]');

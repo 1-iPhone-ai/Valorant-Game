@@ -12,13 +12,14 @@
 - On CI run 51619647217 the three `ascension-cosmetics` failures were wall-clock limits: two mouse clicks on the collection's titles tab passed Playwright's 30 s, and six frames of the 1920x1080 load passed 120 s. Not reproduced on Chromium 159 (all five tests pass unchanged, 2026-12-24), and no cost was traced to the cosmetics code: a menu frame takes the same as on `main` (about 400 ms at 1280x720 and 800 ms at 1920x1080 in software), with the collection open 360-400 ms at 1280x720. Clicks now get 180 s, and the controller test loads at 1280x720 and draws the 3D scene at half size at 1920x1080.
 - The squad walk, plant and defuse rounds (`tests/squad-round.js`) use random agents, so a rare case can still fail: in 200 local Haven A attack rounds, one ran out of time with a bot still trading pistol shots with a blinded one across the map, and one counted a stuck hunter (2026-12-24).
 - `v25-ai` "rounds with you in them" failed once locally (the round still live after every teammate was hit for 999) and passed six reruns; an agent's shield or untouchable state is the suspected cause (2026-12-24).
+- On the CI run of `f4dd481` a mouse click on the custom game editor's map step (`ascension-modes`) passed Playwright's 30 s while waiting for the button to be visible and still. Unexplained and not reproduced: locally nothing in the editor moved, re-rendered or animated over 30 s of watching, and a click there takes 3 to 8 s at about 300 ms a frame (the map step also rebuilds the map in its handler, about 4.5 s). That test's clicks now get 180 s (2026-12-25).
 - **Most of the suite tests V2.4, not the current build** (the harness default). Set `GAME_FILE=game/valorant-fps.html`.
 - V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tests and no reports.
 
 ## Runtime
 
-- Three.js r128 is loaded from `cdnjs.cloudflare.com`; the game does not start offline unless the browser has it cached.
 - With a controller, the rows of Settings > Controls & Aim above the controller's own pages are not walked line by line: up from those pages' tabs goes up the keyboard bindings' left column, past the stick sliders and switches, which are reached from the right-hand column (2026-12-25).
+- Three.js r128 is loaded from `cdnjs.cloudflare.com`; the game does not start offline unless the browser has it cached.
 
 - The competitive record is written a moment after a match, off the combat frames; a write still waiting is flushed on `pagehide`. A crashed or killed tab can still lose it.
 - Squad AI bots do not plan routes through Bind's teleporters or Lotus's standing wall: they take a pad they walk onto, and shoot the wall only while next to it. The "Bots Use Map Mechanics" setting governs the other bots only.

@@ -100,7 +100,12 @@ function pageHelpers() {
             const s = getComputedStyle(el);
             return { el: label(el), style: s.outlineStyle, width: parseFloat(s.outlineWidth), color: s.outlineColor };
         },
-        view() { const v = document.querySelector('#main-menu .mm-view.active'); return v ? v.dataset.view : null; }
+        view() { const v = document.querySelector('#main-menu .mm-view.active'); return v ? v.dataset.view : null; },
+        // a menu page slides in over 0.16 s (4 px up): boxes are measured where they come to rest
+        settle(root) {
+            const base = document.querySelector(root);
+            for (const a of base ? base.getAnimations({ subtree: true }) : []) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish();
+        }
     };
 }
 
@@ -130,6 +135,7 @@ async function open(options) {
 
 // The screen as it is now: every control usable, no text cut off or tiny
 async function screenIsClean(g, root, what) {
+    await g.evaluate((r) => __ui.settle(r), root);
     assert.deepEqual(await g.evaluate((r) => __ui.unusable(r), root), [], `${what}: every control can be used`);
     assert.deepEqual(await g.evaluate((r) => __ui.badText(r), root), [], `${what}: no text cut off or under 10 px`);
 }
@@ -290,7 +296,7 @@ test('Career, match HUD, buy menu, pause, results and a custom scenario at three
     };
     // the pause menu's own rows (a career's resume card under them may still scroll): none is left below the fold
     const pauseRows = async (at) => {
-        const rows = await evaluate(() => { const side = document.querySelector('#main-menu .mm-side'); side.scrollTop = 0; const list = Array.from(side.querySelectorAll('.mm-view[data-view="main"] > .mm-btn')).filter((b) => b.offsetParent); return { n: list.length, last: list[list.length - 1].getBoundingClientRect().bottom, fold: Math.min(innerHeight, side.getBoundingClientRect().bottom) }; });
+        const rows = await evaluate(() => { __ui.settle('#main-menu'); const side = document.querySelector('#main-menu .mm-side'); side.scrollTop = 0; const list = Array.from(side.querySelectorAll('.mm-view[data-view="main"] > .mm-btn')).filter((b) => b.offsetParent); return { n: list.length, last: list[list.length - 1].getBoundingClientRect().bottom, fold: Math.min(innerHeight, side.getBoundingClientRect().bottom) }; });
         assert.ok(rows.n >= 12 && rows.last <= rows.fold + 1, `${at}: every row of the pause menu is in view (${JSON.stringify(rows)})`);
     };
     for (const [w, h] of SIZES) {
