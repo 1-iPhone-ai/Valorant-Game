@@ -100,7 +100,9 @@ test('Demonstration 5: quick play, every added mode, spectating, AI off, control
     const { evaluate, frames, errors, page } = g;
     const out = {};
 
-    // The old quick play: QUICK PLAY, the agent picker, waves of bots
+    // The old quick play: Wave (picked in MODES: a fresh start's QUICK PLAY is a 5v5 Match), the agent picker, waves of bots
+    await choose(g, '[data-act="modes"]');
+    await choose(g, '[data-mode="wave"]');
     await choose(g, '[data-act="play"]');
     await frames(3);
     if (await evaluate(() => game.agentPickerOpen)) await tap(g, 'Y');

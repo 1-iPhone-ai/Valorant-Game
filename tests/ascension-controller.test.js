@@ -643,7 +643,10 @@ test('Xbox: start menu, agent select, buy, play, pause, results and the other sc
     const { page, evaluate, frames, tap, hold, go, choose, errors } = t;
     assert.deepEqual(await evaluate(() => __unreachable()), [], 'start menu');
 
-    // Play from the start screen goes through agent select
+    // Play from the start screen goes through agent select. Wave is picked first: a fresh start's QUICK PLAY is a Match,
+    // and the match below is started from the pause menu
+    await choose('[data-act="modes"]');
+    await choose('[data-mode="wave"]');
     await choose('[data-act="play"]');
     await page.waitForFunction(() => game.agentPickerOpen, null, { timeout: 60000 });
     await frames(3);
