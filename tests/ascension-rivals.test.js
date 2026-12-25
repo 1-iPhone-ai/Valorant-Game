@@ -310,6 +310,45 @@ test('The rival who saw you hit A says so before the rematch, and the report say
     assert.deepEqual(g.errors, []);
 });
 
+test('Hitting away from their stack and losing is not called beating it; a resume that never carried reads claims none', { timeout: 900000 }, async () => {
+    const g = await open();
+    const worded = await g.evaluate(() => {
+        __signed({ region: 'north', seed: 8 });
+        __play(3, 7);
+        V30.career.mutate((c) => { c.lastResult.reads = [{ r: 1, k: 'stack', s: 'A', to: 'B', won: false }]; }, 'test');
+        if (!mainMenu.open) mainMenu.show();
+        V30.hq.open('home');
+        return document.querySelector('.v30-hq .hq-reads').textContent;
+    });
+    assert.match(worded, /You hit away from their stack in round 1, but lost\./);
+    assert.doesNotMatch(worded, /beat it/);
+
+    // A checkpoint as an earlier build left it: rounds on the board, nothing about reads
+    const played = await g.evaluate(() => V30.career.playFixture());
+    assert.ok(played.ok, JSON.stringify(played));
+    await g.frames(3);
+    const resumed = await g.evaluate(() => {
+        const st = V30.store, slot = V30.career.slot(), cp = st.loadLive(slot);
+        const fresh = Array.isArray(cp.facts.reads);
+        tacticalDirector.setGameMode('wave');   // left before a round was played: the checkpoint is put back below
+        delete cp.facts.reads;
+        Object.assign(cp, { round: 3, us: 1, them: 1 });
+        st.saveLive(slot, cp);
+        V30.career.load(slot);
+        return { fresh, play: V30.career.playFixture() };
+    });
+    assert.equal(resumed.fresh, true, 'a fixture carries their reads from its first round');
+    assert.equal(resumed.play.resumedFrom, 3, JSON.stringify(resumed.play));
+    await g.frames(3);
+    const after = await g.evaluate(() => {
+        __run((step) => __attack(step, 'A'));
+        __finish(7, 2);
+        return { reads: V30.career.lastResult().reads, block: !!document.querySelector('.match-result-card .hq-reads') };
+    });
+    assert.deepEqual(after, { reads: null, block: false });
+    assert.deepEqual(g.errors, []);
+});
+
 test('A transfer asked for in the season\'s last week is still on the table when the season ends', { timeout: 900000 }, async () => {
     const g = await open();
     const season = await g.evaluate(() => {

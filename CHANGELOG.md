@@ -27,6 +27,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - A transfer asked for in the season's last week is no longer lost when the season ends.
 - While the fixture brief is up, radio lines and the playbook box move below it on windows where it would cover them; on a phone on its side it shows what changed only.
 - A bought report keeps the controller focus and can be folded away.
+- Hitting away from a stack and losing is not reported as beating it, and a fixture resumed from an older build's save claims nothing about their reads.
 
 ## Unreleased: Ascension career review fixes (development, not shipped)
 

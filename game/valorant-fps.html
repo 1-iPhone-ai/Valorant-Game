@@ -100871,7 +100871,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (fast + slow) out.seen.push(`Plants against them: ${fast} fast (first 35 s), ${slow} later.`);
                 const on = !!(V30.aimind && V30.aimind.enabled());
                 const mind = V30.aimind && V30.aimind.outlook ? V30.aimind.outlook(teamId, opp.st.map((id) => traitsOf(W.playerOf(c.world, id))), mapId) : null;
-                if (!on) out.expect.push(`Tendencies & Adaptation is off: they will not plan around ${you}.`);
+                if (!on) out.expect.push(`Tendencies & Adaptation is off: they carry nothing over from earlier meetings.`);
                 else if (mind) {
                     if (mind.stack) out.expect.push(`Expect ${mind.stack}-heavy holds.`);
                     if (mind.avoid) out.expect.push(`They have seen ${you} hold ${mind.avoid}: expect their attacks elsewhere.`);
@@ -100879,7 +100879,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (!out.expect.length) out.expect.push('Nothing they have seen is strong enough to plan around yet.');
                 }
                 const n = mind && mind.stack ? Math.round((rv.seen && rv.seen[mind.stack]) || (rv.sites && rv.sites[mind.stack]) || 0) : 0;
-                if (!on) out.headline = attacks || plants ? `They have seen ${you} hit ${attacks || plants}.` : `Tendencies & Adaptation is off: they will not plan around ${you}.`;
+                if (!on) out.headline = attacks || plants ? `They have seen ${you} hit ${attacks || plants}.` : `Tendencies & Adaptation is off: they carry nothing over from earlier meetings.`;
                 else if (mind && mind.stack) out.headline = `They ${n ? `have seen ${you} hit ${mind.stack} ${times(n)}` : `remember ${your} ${mind.stack} hits`}; expect ${mind.stack}-heavy holds.`;
                 else if (mind && mind.avoid) out.headline = `They have seen ${you} hold ${mind.avoid}; expect their attacks elsewhere.`;
                 else if (mind && mind.pace) out.headline = `They have seen ${your} ${mind.pace === 'fast' ? 'fast' : 'late'} hits; expect them to ${mind.pace === 'fast' ? 'hold back early' : 'push forward'}.`;
@@ -101924,6 +101924,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 live.deaths = [];
                 // What was already known about you before this session's first round (seeded memory is not new)
                 const S = V25.ai.v30.state();
+                // From the match's first round the checkpoint carries their reads, even none. One saved without them (an
+                // older build) is not later reported as a match in which there were none
+                if (V30.aimind && V30.aimind.active() && !live.facts.reads && !(live.resumedFrom > 1)) live.facts.reads = [];
                 if (!live.seenStart) live.seenStart = Object.assign({}, S.active && S.adapt && S.adapt.observedBy.red);
                 if (live.resume && mode.round === live.resume.round) {
                     restoreGear(mode, live.resume.gear);
@@ -101953,7 +101956,6 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!isLiveMatch()) return;
                 const S = V25.ai.v30.state();
                 if (!S.active) return;
-                if (V30.aimind && V30.aimind.active() && !live.facts.reads) live.facts.reads = [];
                 const theirs = S.team.red && S.team.red.plan;
                 live.lastRound = { n: mode.round, won: !!won, plant: (S.spike && S.spike.plantedSite) || null, by: (S.spike && S.spike.plantedBy) || null, theirs: (theirs && theirs.site) || null };
             });
@@ -102497,7 +102499,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!res.reads.length) return '<div class="hq-reads"><h4>THEIR READ</h4><p>What they had seen changed none of their plans in this match.</p></div>';
                 const own = res.playing, You = own ? 'You' : 'Your side', you = own ? 'you' : 'your side', your = own ? 'your' : "your side's";
                 const reads = res.reads.slice().sort((a, b) => (a.r | 0) - (b.r | 0));
-                const beat = reads.filter((x) => x.k === 'stack' && x.to && x.s && x.to !== x.s);
+                const away = reads.filter((x) => x.k === 'stack' && x.to && x.s && x.to !== x.s), beat = away.filter((x) => x.won);
                 const rounds = (list) => { const n = Array.from(new Set(list.map((x) => x.r | 0))); return `round${n.length > 1 ? 's' : ''} ${n.join(', ')}`; };
                 const line = (x) => {
                     const end = x.won ? 'round won' : 'round lost';
@@ -102507,8 +102509,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         : `they ${x.to ? `went ${x.to}, ` : 'went '}away from ${your} ${x.s} defence: ${end}.`;
                     return `they ${x.k === 'push' ? 'pushed forward' : 'held back'} because ${your} hits had come ${x.k === 'push' ? 'late' : 'fast'}: ${end}.`;
                 };
-                const stacked = reads.some((x) => x.k === 'stack');
-                return `<div class="hq-reads"><h4>THEIR READ</h4><p>Used against ${you} in ${rounds(reads)}.${beat.length ? ` ${You} beat it in ${rounds(beat)}.` : (stacked ? ` ${You} never hit away from their stack.` : '')}</p>`
+                // Beating it takes the round as well: hitting away from the stack and losing is said as that
+                const dodged = beat.length ? ` ${You} beat it in ${rounds(beat)}.` : (away.length ? ` ${You} hit away from their stack in ${rounds(away)}, but lost.`
+                    : (reads.some((x) => x.k === 'stack') ? ` ${You} never hit away from their stack.` : ''));
+                return `<div class="hq-reads"><h4>THEIR READ</h4><p>Used against ${you} in ${rounds(reads)}.${dodged}</p>`
                     + `<ul>${reads.map((x) => `<li><b>R${x.r | 0}</b> ${esc(line(x))}</li>`).join('')}</ul></div>`;
             }
             const resultTitle = (res) => `<b class="${res.won ? 'up' : 'down'}">${res.won ? 'WIN' : 'LOSS'} ${res.us} : ${res.them}</b> vs ${esc(res.opponent.name)} · ${esc(res.stageName)}${res.forfeit ? ' · FORFEIT' : (res.simulated ? ' · SIMULATED' : '')}`;
@@ -102630,7 +102634,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     + card('TROPHIES', trophies.length ? `<ul class="hq-news">${trophies.map((x) => `<li><small>SEASON ${x.s}</small> ${x.kind === 'intl' ? 'Ascension Cup' : 'Regional title'} with ${esc(x.team)}</li>`).join('')}</ul>` : '<p class="hq-dim">The cabinet is empty.</p>')
                     + (seasons.length ? card('SEASONS', table(['SEASON', 'TEAM', 'FINISH', 'W / L', 'RATING'], seasons.map((x) => `<tr><td>${x.s}</td><td>${esc(x.team || '—')}</td><td>${x.pos ? ordinal(x.pos) : '—'}${x.champion ? ' · CHAMPION' : ''}${x.intl ? ' · CUP' : ''}</td><td>${x.w} / ${x.l}</td><td>${x.rating != null ? x.rating.toFixed(2) : '—'}</td></tr>`))) : '')
                     + card('MATCH HISTORY', hist.length ? table(['SEASON', 'OPPONENT', 'RESULT', 'K / D / A', 'RATING'], hist.slice(0, 20).map((h) => `<tr><td>S${h.s} W${h.w}</td><td>${esc(h.opp)}${h.st === 'league' ? '' : ` <small>${esc(W.stageName(h.st))}</small>`}</td><td><i class="${h.us > h.them ? 'up' : 'down'}">${h.us > h.them ? 'W' : 'L'} ${h.us}-${h.them}</i>${h.ff ? ' <small>forfeit</small>' : (h.sim ? ' <small>sim</small>' : '')}</td><td>${h.k} / ${h.d} / ${h.a}</td><td>${h.r != null ? h.r.toFixed(2) : '—'}</td></tr>`)) : '<p class="hq-dim">No matches yet.</p>')
-                    + (rivals.length ? card('RIVALS', table(['TEAM', 'MET', 'W / L', 'ROUNDS', 'WHAT THEY HAVE READ'], rivals.slice(0, 8).map((r) => { const read = cr.rivalRead(r.id); return `<tr><td>${esc(r.name)}${r.rival ? ' <i class="down">RIVAL</i>' : ''}</td><td>${r.met}</td><td>${r.w} / ${r.l}</td><td>${r.rw}-${r.rl}</td><td>${esc(read ? read.short : '—')}</td></tr>`; })) + '<p class="hq-dim">Read from what their own players saw of you. It is what they plan around when you next meet.</p>') : '')
+                    + (rivals.length ? card('RIVALS', table(['TEAM', 'MET', 'W / L', 'ROUNDS', 'WHAT THEY HAVE READ'], rivals.slice(0, 8).map((r) => { const read = cr.rivalRead(r.id); return `<tr><td>${esc(r.name)}${r.rival ? ' <i class="down">RIVAL</i>' : ''}</td><td>${r.met}</td><td>${r.w} / ${r.l}</td><td>${r.rw}-${r.rl}</td><td>${esc(read ? read.short : '—')}</td></tr>`; })) + `<p class="hq-dim">Read from what their own players saw of you.${s.status === 'retired' ? '' : ' It is what they plan around when you next meet.'}</p>`) : '')
                     + card('MILESTONES', `<ul class="hq-news">${miles.slice(0, 30).map((m) => `<li><small>S${m.s} W${m.w}</small> ${esc(m.t)}</li>`).join('')}</ul>`)
                     + card('HALL OF FAME', hof.length ? table(['PLAYER', 'ROLE', 'MATCHES', 'WON', 'KILLS', 'MVPS', 'TITLES'], hof.slice(0, 25).map((h) => `<tr class="${h.human ? 'you' : ''}"><td><b>${esc(h.n)}</b><small>retired season ${h.s}${h.team ? `, ${esc(h.team)}` : ''}</small></td><td>${esc(h.role)}</td><td>${h.m}</td><td>${h.w}</td><td>${h.k}</td><td>${h.mvp | 0}</td><td>${(h.ti | 0) + (h.it | 0)}</td></tr>`)) : '<p class="hq-dim">Players who retire with a great career are remembered here.</p>');
             }
