@@ -3947,6 +3947,10 @@
         .v30-cr-brief.v30-cr-compact { font-size: 12px; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; }
         .v30-cr-brief.v30-cr-compact .v30-cr-cols { grid-template-columns: minmax(0, 1fr); }
         .v30-cr-brief.v30-cr-compact .v30-cr-side { display: none; }
+        /* ...and when that is not enough (a narrow window with lines in the kill feed, wide fonts) */
+        .v30-cr-brief.v30-cr-tight { font-size: 11px; line-height: 1.18; padding-top: 4px; padding-bottom: 4px; gap: 2px; }
+        .v30-cr-brief.v30-cr-tight b { font-size: 12px; }
+        .v30-cr-brief.v30-cr-tight i { font-size: 11px; }
         @keyframes v30CrBrief { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
         .v30-cr-result { pointer-events: auto; margin: 10px 0; padding: 8px 12px; border: 1px solid rgba(255, 209, 102, 0.35); border-radius: 6px; text-align: left; font-size: 12px; max-height: 22vh; overflow-y: auto; }
         /* The result screen sits in the HUD layer, which takes no pointer input: the career's button asks for it */
@@ -101801,7 +101805,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 el.innerHTML = `<b>${V30.esc(info.title)}</b><i>${V30.esc(info.sub)}</i><div class="v30-cr-cols"><div>${info.notes.map((n) => `<span>${V30.esc(n)}</span>`).join('')}${info.report ? `<span class="v30-cr-intel">${V30.esc(info.report)}</span>` : ''}</div>`
                     + `${side('YOUR SIDE', info.lineup)}${side(info.tag, info.opposition)}</div>`;
                 document.getElementById('ui-root').appendChild(el);
-                briefTimer = setTimeout(hideBrief, 45000);   // fallback only: the first round going live removes it
+                briefTimer = setTimeout(expireBrief, 45000);   // fallback only: the first round going live removes it
+            }
+            // ...and it never takes the card from a buy phase that is still on (a pause holds the phase, not this clock)
+            function expireBrief() {
+                if (matchMode.active && matchMode.phase === 'buy') briefTimer = setTimeout(expireBrief, 1000);
+                else hideBrief();
             }
             V30.on('roundLive', hideBrief);
 
@@ -113135,7 +113144,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 document.body.style.removeProperty('--v30-vitals-lift');   // the low-health badge sits above a lifted panel
                 const card = document.getElementById('v30-cr-brief');
-                if (card) card.classList.remove('v30-cr-compact');
+                if (card) card.classList.remove('v30-cr-compact', 'v30-cr-tight');
                 if (window.innerWidth < 761 || window.innerHeight < 481) return;   // the small-screen layouts are left as they are
                 const byId = (id) => document.getElementById(id);
                 const zoom = hudScale.value(), mid = window.innerWidth / 2;
@@ -113173,10 +113182,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const [el, z] of [[byId('v30-md-tag'), 1], [card, 1], [byId('notification'), zoom], [byId('v30a-spike'), 1]]) {
                     let at = place(el, z);
                     // The career briefing must end above the crosshair: squeezed this far, it says what changed and
-                    // leaves who is who to headquarters
-                    if (at && el === card && at.bottom > window.innerHeight / 2 - 4) {
+                    // leaves who is who to headquarters; still too tall, its type comes down too
+                    for (const step of ['v30-cr-compact', 'v30-cr-tight']) {
+                        if (!at || el !== card || at.bottom <= window.innerHeight / 2 - 4) break;
                         for (let i = undo.length - 1; i >= 0; i--) if (undo[i][0] === el) { el.style[undo[i][1]] = ''; undo.splice(i, 1); }
-                        el.classList.add('v30-cr-compact');
+                        el.classList.add(step);
                         at = place(el, z);
                     }
                     if (at) taken.push(at);

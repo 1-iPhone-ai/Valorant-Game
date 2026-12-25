@@ -182,15 +182,16 @@ const brief = (g) => g.evaluate(() => {
 
 // A teammate's radio line and the playbook box stay readable while the brief is up
 const clearOfBrief = async (g, label) => {
-    await g.evaluate((label) => V30.comms.say({ who: 'Ember', text: `Save it: I cannot buy this round (${label}).`, priority: 3, public: true }), label);
     await g.frames(3);
-    assert.deepEqual(await g.evaluate(() => {
+    assert.deepEqual(await g.evaluate((label) => {
+        // said in the step that measures it: a line stays up for 5 s, which three slow frames can outlast
+        V30.comms.say({ who: 'Ember', text: `Save it: I cannot buy this round (${label}).`, priority: 3, public: true });
         const b = document.getElementById('v30-cr-brief').getBoundingClientRect();
         return ['#v30-captions .v30-line', '#v30-play'].map((s) => {
             const r = document.querySelector(s).getBoundingClientRect();
             return r.width === 0 ? `${s} not shown` : (r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom ? `${s} under the brief` : null);
         }).filter(Boolean);
-    }), [], label);
+    }, label), [], label);
 };
 
 test('The rival who saw you hit A says so before the rematch, and the report says when you beat their read', { timeout: 1500000 }, async () => {
@@ -257,10 +258,21 @@ test('The rival who saw you hit A says so before the rematch, and the report say
     await shot(g, '02-report');
 
     // The rematch: the brief, then one attack into their stack and one away from it
-    const played = await g.evaluate(() => { V25.ai.dev.setSeed(77); return V30.career.playFixture(); });
+    const played = await g.evaluate(() => {
+        V25.ai.dev.setSeed(77);
+        const later = window.setTimeout;   // the card's own expiry is kept, to be run below
+        window.setTimeout = function (fn, ms) {
+            const id = later.apply(window, arguments);
+            if (ms === 45000) window.__briefExpiry = () => { clearTimeout(id); fn(); };
+            return id;
+        };
+        try { return V30.career.playFixture(); } finally { window.setTimeout = later; }
+    });
     assert.ok(played.ok, JSON.stringify(played));
     await g.evaluate(() => { matchMode.phaseEndsAt = performance.now() + 600000; });
     await g.frames(3);
+    // Its 45 s run on while the first buy phase is held (a pause, or a slow machine's frames): the card stays for that phase
+    assert.equal(await g.evaluate(() => { window.__briefExpiry(); return matchMode.phase; }), 'buy');
     const card = await brief(g);
     assert.match(card.text, /They have seen you hit A twice; expect A-heavy holds\./);
     assert.match(card.text, /Report: /);
@@ -268,6 +280,8 @@ test('The rival who saw you hit A says so before the rematch, and the report say
     await shot(g, '03-brief');
     assert.ok(card.bottom < card.middle, `the brief stays above the crosshair: ${card.bottom} of ${card.middle}`);
     await clearOfBrief(g, '1280x720');
+    // with a line in the kill feed, as in a fixture's first seconds: the card is narrowest (and so tallest) then
+    await g.evaluate(() => addCustomKillFeedMessage('[MATCH] First to 7 rounds. You attack first; sides swap after round 6.'));
     await g.page.setViewportSize({ width: 900, height: 600 });
     await g.frames(3);
     const small = await brief(g);
