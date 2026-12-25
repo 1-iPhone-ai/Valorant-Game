@@ -197,5 +197,5 @@ async function backToHq(g) {
 }
 
 module.exports = {
-    GAME, PAD, XBOX, report, padInit, open, reload, until, shot, tap, go, choose, k, padFocus, hq, skipFrom, toBuy, toLive, winLive, winRest, playStarted, backToHq
+    GAME, PAD, XBOX, report, padInit, drawSmall, open, reload, until, shot, tap, go, choose, k, padFocus, hq, skipFrom, toBuy, toLive, winLive, winRest, playStarted, backToHq
 };

@@ -5,13 +5,19 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser } = require('./harness');
+const { drawSmall } = require('./ascension-demos-kit');
 
 after(closeBrowser);
 
 const GAME = 'game/valorant-fps.html';
+// A click, a fill or a screenshot waits on software-rendered frames, and Playwright's 30 s default for them has run out
+// on CI: they get the harness's loading budget. Most of a frame is the 3D scene's pixels, which nothing here looks at,
+// so it is drawn small (not for screenshots)
 const open = async (options) => {
     const g = await boot(Object.assign({ file: GAME, quality: 'low' }, options));
+    g.page.setDefaultTimeout(180000);
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    if (!process.env.MODES_SHOTS) await drawSmall(g);
     await g.evaluate(() => {
         window.__events = [];
         for (const n of ['scenario.start', 'scenario.end', 'scenario.exit', 'modes.start', 'modes.end']) V30.on(n, (e) => window.__events.push({ n, e }));

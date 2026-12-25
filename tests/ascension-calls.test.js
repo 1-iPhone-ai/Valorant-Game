@@ -85,6 +85,9 @@ const records = (g) => g.evaluate(async () => {
 
 test('the calls of a fixture: what they are credited with, what the debrief finds, and the lost one practised again', { timeout: 1800000 }, async () => {
     const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, menu: true });
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    g.page.setDefaultTimeout(180000);
     const { page, frames, evaluate, errors } = g;
     await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
     await frames(3);
@@ -344,6 +347,9 @@ test('the calls of a fixture: what they are credited with, what the debrief find
 
 test('a play of your own, called in defence, is practised again as it was, also once its slot is gone', { timeout: 900000 }, async () => {
     const g = await boot({ file: GAME, quality: 'low', viewport: VIEW });
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    g.page.setDefaultTimeout(180000);
     const { page, frames, evaluate, errors } = g;
     await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
     // An unranked match cut to two rounds: the second is a defence

@@ -23,6 +23,9 @@ const BTN = { A: 0, B: 1, LB: 4, RB: 5, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 
 const open = async (options) => {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', viewport: { width: 1280, height: 720 } }, options));
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    g.page.setDefaultTimeout(180000);
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
     // A tap: held for exactly one game frame, released inside the page (a slow software frame would otherwise let a
     // held direction repeat before the release arrives)

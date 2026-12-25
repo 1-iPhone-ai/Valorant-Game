@@ -60,6 +60,9 @@ const HELPERS = () => {
 };
 const open = async (options) => {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', initScript: HELPERS }, options));
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    g.page.setDefaultTimeout(180000);
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
     return g;
 };

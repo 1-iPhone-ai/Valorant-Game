@@ -26,6 +26,9 @@ const VIEWPORT = { width: 640, height: 360 };
 
 async function open(options = {}) {
     const ctx = await boot(Object.assign({ file: GAME, viewport: VIEWPORT, quality: 'low' }, options));
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    ctx.page.setDefaultTimeout(180000);
     const { page, evaluate, frames } = ctx;
     const startMatch = async () => {
         await evaluate(() => document.getElementById('mode-match-btn').click());

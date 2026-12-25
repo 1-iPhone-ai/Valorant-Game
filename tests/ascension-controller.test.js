@@ -109,6 +109,9 @@ function installRoute() {
 
 async function open(id, options = {}) {
     const ctx = await boot(Object.assign({ file: GAME, viewport: { width: 960, height: 540 }, quality: 'low', initScript: fakePad, initArg: { id, buttons: options.buttons } }, options));
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    ctx.page.setDefaultTimeout(180000);
     const { page, evaluate, frames } = ctx;
     await evaluate(installRoute);
     const tap = (i) => page.evaluate((i) => __tap(i), i);
@@ -693,8 +696,12 @@ test('Xbox: start menu, agent select, buy, play, pause, results and the other sc
     await page.waitForFunction(([g, a]) => game.weapons[g].ammo < a, [gun, ammo], { timeout: 60000, polling: 10 });
     await evaluate(() => __press(7, false));
     await frames(2);
+    // A reload is over in a couple of seconds of wall time, which the frames of one tap can outlast on a slow runner:
+    // its start is caught as it happens rather than looked for afterwards
+    assert.equal(await evaluate(() => game.reloading), false, 'nothing is reloading before X');
+    await evaluate(() => { window.__reloads = 0; V27.animation.events.on('reloadStarted', (e) => { if (e.data.actorId === 'player') window.__reloads++; }); });
     await tap(BTN.X);
-    await page.waitForFunction(() => game.reloading, null, { timeout: 60000 });
+    assert.equal(await evaluate(() => window.__reloads), 1, 'X reloads');
 
     // Pause, settings, back and resume
     await tap(BTN.MENU);

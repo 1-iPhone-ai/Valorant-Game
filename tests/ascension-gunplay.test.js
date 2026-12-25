@@ -79,6 +79,9 @@ const spread = (values) => Math.max(...values) - Math.min(...values);
 
 before(async () => {
     ctx = await boot({ file: FILE, quality: 'medium', initScript: fakePad });
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    ctx.page.setDefaultTimeout(180000);
     await installDrill(ctx.page);
     await evaluate(PAGE);
 }, { timeout: 300000 });

@@ -23,6 +23,9 @@ const PAD = { A: 0, B: 1, Y: 3, LB: 4, RB: 5, UP: 12, DOWN: 13 };
 
 async function open(options) {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', menu: true, viewport: { width: 960, height: 540 } }, options));
+    // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
+    // they get the harness's loading budget
+    g.page.setDefaultTimeout(180000);
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
     g.press = async (i) => {
         await g.evaluate((i) => __press(i, true), i);
