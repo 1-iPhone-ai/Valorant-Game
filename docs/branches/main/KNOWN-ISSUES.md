@@ -22,6 +22,7 @@
 
 - With a controller, the rows of Settings > Controls & Aim above the controller's own pages are not walked line by line: up from those pages' tabs goes up the keyboard bindings' left column, past the stick sliders and switches, which are reached from the right-hand column (2026-12-25).
 - Three.js r128 is loaded from `cdnjs.cloudflare.com`; the game does not start offline unless the browser has it cached.
+- A reviewer's tab crashed after about 560 career matches in one page. Not reproduced (2026-12-25, software rendering): 300 matches simulated from headquarters kept nodes and listeners flat and the heap within 61-65 MB; 40 manager and 30 player career matches launched in 3D and forced to a result, kept nodes and listeners flat with the heap at 72 MB and the renderer process near 500 MB. A full 560 launched matches was not run. A test harness that keeps element handles (Playwright `waitForSelector`) holds every old result card.
 
 - The competitive record is written a moment after a match, off the combat frames; a write still waiting is flushed on `pagehide`. A crashed or killed tab can still lose it.
 - Squad AI bots do not plan routes through Bind's teleporters or Lotus's standing wall: they take a pad they walk onto, and shoot the wall only while next to it. The "Bots Use Map Mechanics" setting governs the other bots only.
