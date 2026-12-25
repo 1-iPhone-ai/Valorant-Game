@@ -77146,6 +77146,13 @@
                     lsToggleBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         if (game.userSettings.localStorageEnabled) {
+                            // V3.0: the saved careers are cleared too and cannot be brought back, so that takes a second click
+                            if (V30.store.list().some((x) => !x.empty) && !(performance.now() < this.eraseArmed)) {
+                                this.eraseArmed = performance.now() + 6000;
+                                showNotification('This also deletes your saved careers. Click again to confirm.', 6000);
+                                return;
+                            }
+                            this.eraseArmed = 0;
                             game.userSettings.localStorageEnabled = false;
                             this.wipeStorage();
                             if (lsConfirmBanner) lsConfirmBanner.classList.remove('visible');
@@ -99736,6 +99743,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             };
             st.blocked = blocked;
             const hex = (s) => V30.hash(s).toString(16).padStart(8, '0');
+            // Tells one stored copy from another: the sequence alone restarts when a slot is deleted and filled again
+            st.stamp = (header) => (header ? `${header.seq}:${header.sum}` : '');
             // Keys that could reach an object's prototype never come out of a stored or imported save
             const safeParse = (s) => JSON.parse(s, (k, v) => {
                 if (k === '__proto__' || k === 'constructor' || k === 'prototype') throw new Error('unsafe key ' + k);
@@ -99865,7 +99874,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return res;
             }
 
-            // opts.baseSeq: the sequence the caller's data came from; a newer stored copy is a conflict, not overwritten
+            // opts.baseSeq: the sequence the caller's data came from. opts.seen: the stored copy (st.stamp) as the caller
+            // last saw it. A copy written since is a conflict, not overwritten
             st.save = (slot, data, opts) => {
                 if (!okSlot(slot)) return { ok: false, reason: 'bad-slot' };
                 const why = blocked();
@@ -99876,7 +99886,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const curRaw = read(key(slot));
                 const cur = intact(curRaw);
                 if (cur.newer) return { ok: false, reason: 'newer' };
-                if (opts && opts.baseSeq != null && cur.ok && cur.seq > opts.baseSeq) return { ok: false, reason: 'conflict', seq: cur.seq };
+                if (opts && cur.ok && (opts.seen != null ? st.stamp(cur.header) !== opts.seen : opts.baseSeq != null && cur.seq > opts.baseSeq)) return { ok: false, reason: 'conflict', seq: cur.seq };
                 const seq = Math.max(cur.seq || 0, intact(read(key(slot, 'prev'))).seq || 0, intact(read(key(slot, 'staging'))).seq || 0, (opts && opts.baseSeq) || 0) + 1;
                 let raw;
                 try { raw = encode(data, seq); } catch (e) { return { ok: false, reason: 'invalid', errors: [String(e && e.message || e)] }; }
@@ -100466,9 +100476,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!world || typeof world !== 'object') { bad('world missing'); return errs; }
                 if (!int(world.seed, 0, 4294967295) || !int(world.season, 1, 9999) || !int(world.week, 1, SEASON_WEEKS)) bad('world calendar out of range');
                 if (!['league', 'playoffs', 'international', 'offseason'].includes(world.phase)) bad('world phase unknown');
+                if (!Object.prototype.hasOwnProperty.call(W.DIFFICULTY, world.difficulty)) bad('world difficulty unknown');
                 for (const k of ['regions', 'teams', 'players', 'fixtures', 'news', 'records', 'hof']) if (!Array.isArray(world[k])) { bad('world.' + k + ' is not a list'); return errs; }
                 if (world.teams.length > 40 || world.players.length > 400 || world.fixtures.length > 200 || world.news.length > 120 || world.records.length > 30 || world.hof.length > 100) bad('world list over its bound');
                 if (!int(world.nextId, 1, 999999)) bad('world.nextId out of range');
+                for (const k of ['news', 'records', 'hof']) if (!world[k].every((x) => !!x && typeof x === 'object')) bad('world.' + k + ' entry');
+                // The season's schedule and brackets are built from these
+                if (world.regions.length !== W.REGIONS.length || !W.REGIONS.every((r) => {
+                    const n = world.teams.filter((t) => t && t.region === r.id).length;
+                    return world.regions.includes(r.id) && n >= 4 && n % 2 === 0;
+                })) bad('world regions');
                 const players = new Map(), teams = new Map();
                 for (const p of world.players) {
                     if (!p || !/^az_(\d{4,6}|you)$/.test(p.id)) { bad('bad player id'); continue; }
@@ -100478,7 +100495,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (!Array.isArray(p.ag) || !p.ag.length || !Array.isArray(p.ag2)) bad('player ' + p.id + ' agents');
                     if (!Array.isArray(p.sk) || p.sk.length !== SKILLS.length || !p.sk.every((v) => int(v, 0, 1000))) bad('player ' + p.id + ' skills');
                     if (!Array.isArray(p.pe) || p.pe.length !== PERS.length || !p.pe.every((v) => int(v, 0, 1000))) bad('player ' + p.id + ' personality');
-                    if (!int(p.mmr, 200, 3000) || !int(p.rd, 0, 400) || !int(p.fo, 800, 1200) || !int(p.age, 14, 60)) bad('player ' + p.id + ' rating or age');
+                    if (!int(p.mmr, 200, 3000) || !int(p.rd, 0, 400) || !int(p.fo, 800, 1200) || !int(p.age, 14, 60) || !int(p.pot, 0, 1000)) bad('player ' + p.id + ' rating or age');
                     for (const s of [p.s, p.c]) if (!Array.isArray(s) || s.length !== 8 || !s.every((v) => int(v, 0, 1e6))) bad('player ' + p.id + ' stats');
                     if (!int(p.ti, 0, 999) || !int(p.it, 0, 999)) bad('player ' + p.id + ' titles');
                 }
@@ -100489,7 +100506,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (!str(t.name, 40) || !str(t.tag, 4) || !/^#[0-9a-f]{6}$/i.test(t.color) || !/^#[0-9a-f]{6}$/i.test(t.accent)) bad('team ' + t.id + ' name or colour');
                     if (!world.regions.includes(t.region)) bad('team ' + t.id + ' region');
                     if (!Array.isArray(t.st) || !Array.isArray(t.bn) || t.st.length !== 5 || t.bn.length > 3) bad('team ' + t.id + ' roster size');
-                    if (!(t.chem >= 0.9 && t.chem <= 1.1)) bad('team ' + t.id + ' chemistry');
+                    if (typeof t.chem !== 'number' || !(t.chem >= 0.9 && t.chem <= 1.1)) bad('team ' + t.id + ' chemistry');
                 }
                 const seat = new Map();
                 for (const t of world.teams) for (const id of (t.st || []).concat(t.bn || [])) {
@@ -100543,6 +100560,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             cr.money = (n) => `${Math.round(n || 0).toLocaleString('en-US')} ${cr.CURRENCY}`;
 
             let C = null, slot = 0, seq = 0, live = null, resume = null;
+            let seen = '', unsaved = false;   // the stored copy as this tab last saw it; whether the last save failed
 
             // ---- Schema (what STORE checks before anything becomes live) ----------------------------------------
             // A save code can come from anyone and the screens build HTML. Names are cleaned when they are made and no
@@ -100571,7 +100589,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!/^car_[a-z0-9]{1,16}$/.test(c.id)) bad('career id');
                 const p = c.profile;
                 if (!p || !str(p.name, 24) || !W.ROLES.includes(p.role) || !str(p.agent, 24) || !W.REGIONS.some((r) => r.id === p.region)
-                    || !['player', 'coach'].includes(p.path) || !W.DIFFICULTY[p.difficulty] || !['short', 'competitive'].includes(p.format)) bad('profile');
+                    || !['player', 'coach'].includes(p.path) || !Object.prototype.hasOwnProperty.call(W.DIFFICULTY, p.difficulty) || !['short', 'competitive'].includes(p.format)) bad('profile');
                 if (!STATUSES.includes(c.status)) bad('status');
                 if (!int(c.money, -1e9, 1e9) || !int(c.coachTrust, 0, 100) || !int(c.trialLeft, 0, 5)) bad('money, coach trust or trial');
                 W.validate(c.world, errs);
@@ -100580,7 +100598,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const k = c.contract;
                 if (k !== null && !(k && I.teams.has(k.teamId) && ['trial', 'starter', 'bench', 'manager'].includes(k.role) && int(k.salary, 0, 1e6)
                     && int(k.bonus, 0, 1e6) && int(k.until, 1, 9999) && int(k.guarantee, 0, 99) && int(k.played, 0, 1e5))) bad('contract');
-                if (!list(c.offers, 8) || !c.offers.every((o) => o && str(o.id, 60) && I.teams.has(o.teamId) && int(o.salary, 0, 1e6))) bad('offers');
+                if (!list(c.offers, 8) || !c.offers.every((o) => o && str(o.id, 60) && I.teams.has(o.teamId) && int(o.salary, 0, 1e6)
+                    && Number.isFinite(o.fit) && Array.isArray(o.pros) && Array.isArray(o.cons))) bad('offers');
                 if (!map(c.relations, 120) || !Object.values(c.relations).every((r) => r && int(r.trust, 0, 100) && list(r.hist, 6) && str(r.n, 32))) bad('relations');
                 if (!map(c.rivals, 40) || !Object.values(c.rivals).every((r) => r && int(r.met, 0, 1e5) && r.sites && r.seen)) bad('rivals');
                 for (const [key, max] of [['history', 80], ['seasons', 40], ['milestones', 200], ['trophies', 100], ['applied', 60]]) if (!list(c[key], max)) bad(key + ' list');
@@ -100590,7 +100609,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (Array.isArray(c.seasons) && !c.seasons.every((x) => !x || numberOrNone(x.rating))) bad('season rating');
                 if (record(c.relations) && !Object.values(c.relations).every((r) => !r || !Array.isArray(r.hist) || r.hist.every(record))) bad('relation history');
                 if (!map(c.scouting, 400) || !Object.values(c.scouting).every((v) => int(v, 0, 3))) bad('scouting');
-                for (const t of [c.season, c.totals]) if (!t || !int(t.m, 0, 1e6) || !int(t.w, 0, 1e6)) bad('tally');
+                for (const t of [c.season, c.totals]) if (!t || !int(t.m, 0, 1e6) || !int(t.w, 0, 1e6) || !Object.keys(tally()).every((key) => Number.isFinite(t[key]))) bad('tally');
                 if (!map(c.ext, 24) || Object.values(c.ext).some((v) => JSON.stringify(v === undefined ? null : v).length > 200000)) bad('module data');
                 const me = I.players.get(YOU);
                 if (p.path === 'player') {
@@ -100635,22 +100654,41 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const k of Object.keys(C)) if (!(k in next)) delete C[k];
                 Object.assign(C, next);
             }
-            // Another tab saved a newer copy of this career: adopt it before changing anything
+            // False when the slot now holds a different career that this tab has not seen (another tab replaced this one).
+            // The copy this career was created over, when that save failed, is still this career's to write
+            const owns = () => { const h = st.peek(slot); return !h || !h.s || h.s.id === C.id || st.stamp(h) === seen; };
+            cr.ownsSlot = () => !!C && owns();
+            // Another tab saved this career since: adopt its copy before changing anything
             function sync() {
                 const h = st.peek(slot);
-                if (!h || h.seq <= seq || !h.s || h.s.id !== C.id) return;
+                if (!h || st.stamp(h) === seen || !h.s || h.s.id !== C.id) return;
                 const r = st.load(slot);
-                if (r.ok) { replace(r.data); seq = r.seq; }
+                if (r.ok) { replace(r.data); seq = r.seq; seen = st.stamp(st.peek(slot)); }
             }
             cr.commit = (reason) => {
                 if (!C) return { ok: false, reason: 'no-career' };
                 C.updated = Date.now();
-                const r = st.save(slot, C, { baseSeq: seq });
-                if (r.ok) seq = r.seq;
-                else if (r.reason === 'conflict') sync();
+                const r = st.save(slot, C, { baseSeq: seq, seen });
+                if (r.ok) { seq = r.seq; seen = st.stamp(st.peek(slot)); }
+                else if (r.reason === 'conflict') { if (owns()) sync(); else r.reason = 'replaced'; }
+                unsaved = !r.ok;
                 V30.emit('career.changed', { career: C, reason: reason || '', saved: r.ok, saveReason: r.ok ? null : r.reason });
                 return r;
             };
+            // The checkpoint of this fixture as stored now (another tab may have played it since the career loaded), else
+            // the one read at load
+            function checkpointOf(fx) {
+                const cp = st.loadLive(slot);
+                if (cp && cp.careerId === C.id && cp.fixtureId === fx.id) return cp;
+                return resume && resume.fixtureId === fx.id ? resume : null;
+            }
+            // A decided result the career could not save stays in the checkpoint, to be applied on the next load, until a
+            // save succeeds: a later fixture goes on without one
+            function holdsUnsaved(fixtureId) {
+                if (!unsaved) return false;
+                const cp = st.loadLive(slot);
+                return !!(cp && cp.decided && cp.careerId === C.id && cp.fixtureId !== fixtureId);
+            }
             const refuse = (reason) => ({ refused: reason });
             // fn changes a draft; it returns refuse('why') to leave everything as it was
             cr.mutate = (fn, reason) => {
@@ -100660,6 +100698,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 let out;
                 try { out = fn(draft); } catch (e) { console.error('[V30] career ' + reason + ': ' + ((e && e.stack) || e)); return { ok: false, reason: 'error' }; }
                 if (out && out.refused) return { ok: false, reason: out.refused };
+                if (Number.isFinite(draft.money)) draft.money = clamp(draft.money, -1e9, 1e9);   // pay cannot pass what a save holds
                 const errors = validate(draft);
                 if (errors.length) { console.error('[V30] career ' + reason + ' refused: ' + errors[0]); return { ok: false, reason: 'invalid', errors }; }
                 replace(draft);
@@ -100671,11 +100710,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (live && matchMode.active) return { ok: false, reason: 'live' };
                 const r = st.load(n);
                 if (!r.ok) return r;
-                C = r.data; slot = n; seq = r.seq; live = null;
+                C = r.data; slot = n; seq = r.seq; seen = st.stamp(st.peek(n)); unsaved = false; live = null;
                 ensureData(C);
                 const cp = st.loadLive(n);
-                const fx = cp && cp.careerId === C.id ? C.world.fixtures.find((f) => f.id === cp.fixtureId) : null;
-                resume = fx && !fx.done && !C.applied.includes(fx.id) ? cp : null;
+                // Only the fixture that is due now can be resumed: the calendar moves one week at a time
+                const due = pendingFixture(C);
+                resume = cp && cp.careerId === C.id && due && due.id === cp.fixtureId && !C.applied.includes(due.id) ? cp : null;
                 if (cp && !resume) st.clearLive(n);
                 // A page closed mid-fixture may have saved the squad setting the fixture forced
                 if (cp && cp.squadForced && game.userSettings.aiSquad === cp.squadForced) { game.userSettings.aiSquad = cp.squadWas; settingsManager.saveToStorage(); }
@@ -100877,6 +100917,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             cr.offers = () => (C ? C.offers.slice() : []);
             cr.accept = (offerId) => {
                 if (live && matchMode.active) return { ok: false, reason: 'live' };
+                // Signing elsewhere with a fixture half played would walk away from it without the forfeit
+                if (C) {
+                    sync();
+                    const fx = pendingFixture(C), cp = fx && checkpointOf(fx);
+                    if (cp && (cp.decided || cp.round > 1)) return { ok: false, reason: 'live' };   // 0-0 leaves nothing behind
+                }
                 return cr.mutate((c) => {
                     const o = c.offers.find((x) => x.id === offerId);
                     if (!o || c.status === 'retired' || c.profile.path !== 'player') return refuse('no-offer');
@@ -100966,10 +101012,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 ensureData(c);
                 const errors = validate(c);
                 if (errors.length) return { ok: false, reason: 'invalid', errors };
-                C = c; slot = n; seq = 0; live = null; resume = null;
+                const over = st.peek(n);   // the copy this career replaces, if any
+                C = c; slot = n; seq = over ? over.seq : 0; seen = st.stamp(over); unsaved = false; live = null; resume = null;
                 st.clearLive(n);
                 const r = st.save(n, C);   // the slot's previous copy, if any, is kept as the last-known-good one
-                if (r.ok) { seq = r.seq; st.setActive(n); }
+                if (r.ok) { seq = r.seq; seen = st.stamp(st.peek(n)); st.setActive(n); }
+                unsaved = !r.ok;
                 V30.emit('career.loaded', { career: C, slot: n, recovered: null, quarantined: false });
                 return { ok: true, career: C, saved: r.ok, reason: r.ok ? null : r.reason };
             };
@@ -101285,8 +101333,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const r = cr.mutate(change, 'result');
                 if (!r.ok) return r;
                 resume = null;
-                if (r.saved || r.saveReason === 'storage-off') st.clearLive(slot);
-                else if (outcome) st.saveLive(slot, { careerId: C.id, fixtureId, round: outcome.rounds + 1, us: outcome.us, them: outcome.them, decided: true, outcome });
+                if (owns()) {   // another career's checkpoint is not this one's to touch
+                    if (r.saved || r.saveReason === 'storage-off') st.clearLive(slot);
+                    else if (outcome && !holdsUnsaved(fixtureId)) st.saveLive(slot, { careerId: C.id, fixtureId, round: outcome.rounds + 1, us: outcome.us, them: outcome.them, decided: true, outcome });
+                }
                 V30.emit('career.result', { career: C, fixtureId, result: C.lastResult });
                 return { ok: true, saved: r.saved, saveReason: r.saveReason, result: C.lastResult };
             }
@@ -101514,10 +101564,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!V26.competitive.state().booted) return { ok: false, reason: 'loading' };
                 if (benching()) return { ok: false, reason: 'benchmark' };
                 sync();
+                if (!owns()) return { ok: false, reason: 'replaced' };   // nothing played here could be saved
+                if (unsaved) cr.commit('retry');   // room may have been made since a save failed
                 const fx = pendingFixture(C);
                 if (!fx) return { ok: false, reason: 'no-fixture' };
                 if (C.status === 'deciding') return { ok: false, reason: 'decide' };
-                const cp = resume && resume.fixtureId === fx.id ? resume : null;
+                const cp = checkpointOf(fx);
+                if (cp) resume = cp;
                 if (cp && cp.decided) {   // the match ended before the page closed: apply what it decided
                     const o = outcomeFromCheckpoint(cp);
                     const r = finalize(fx.id, (c) => applyResult(c, o), o);
@@ -101589,6 +101642,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (a.kit && a.kind !== 'player') rec.util = SLOTS.map((k) => a.kit[k].charges);   // bought and unused
                     actors[a.kind === 'player' ? 'you' : a.playerId] = rec;
                 }
+                if (!owns() || holdsUnsaved(live.fixtureId)) return;
                 // The player's own gear as the next round finds it: guns and armour go with a death, ult charge does not
                 const dead = mode.playerDead || game.health <= 0;
                 const gear = { primary: dead ? null : loadout.primary, sidearm: dead ? 'classic' : loadout.sidearm, shield: dead ? 0 : game.shield, ult: game.ultPoints };
@@ -101787,11 +101841,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 restoreSquad();
                 const l = live;
                 if (!l.applied && mode.phase !== 'over' && !benching() && C && C.id === l.careerId) {
-                    if (mode.round > 1 || mode.us + mode.them > 0) {
+                    // Left after the deciding round, before the result screen: the match was played out and counts as
+                    // played, as it does when the page is closed there
+                    const decided = mode.phase === 'post' && mode.isMatchDecided();
+                    if (decided || mode.round > 1 || mode.us + mode.them > 0) {
                         const sum = V25.ai.getMatchSummary ? V25.ai.getMatchSummary() : null;
-                        const o = outcomeFrom({ us: mode.us, them: mode.them, rounds: Math.max(1, mode.us + mode.them), abandoned: true }, sum, null);
+                        const o = outcomeFrom({ us: mode.us, them: mode.them, rounds: Math.max(1, mode.us + mode.them), abandoned: !decided }, sum, null);
                         finalize(o.fixtureId, (c) => applyResult(c, o), o);
-                    } else { st.clearLive(slot); resume = null; }
+                    } else { if (owns() && !holdsUnsaved(l.fixtureId)) st.clearLive(slot); resume = null; }
                 }
                 const state = V26.competitive.state();
                 if (state.currentMatch && state.currentMatch.careerFixtureId === l.fixtureId) state.currentMatch = null;
@@ -101823,6 +101880,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 corrupt: 'That save is damaged and no good copy exists. Nothing was deleted.', newer: 'That save was written by a newer version of the game.',
                 'you-are-playing': 'You are in the five: play it.', 'storage-off': 'Saving is switched off (Settings, Storage).', quota: 'Browser storage is full.',
                 conflict: 'A newer copy was saved in another tab and has been loaded.', 'not-a-code': 'That is not a career code (they start with ASC1.).',
+                replaced: 'Another tab put a different career in this slot. It was not written over.',
                 'too-large': 'That code is too large.', damaged: 'That code is damaged.', checksum: 'That code is damaged (its checksum does not match).',
                 invalid: 'The save did not pass the integrity check. Nothing changed.', error: 'Something went wrong. Nothing changed.', retired: 'This career has ended.',
                 'fixture-due': 'There is a match to play first.'
@@ -101985,8 +102043,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     else body = `<p class="hq-warn">${esc(why(x.reason))}</p>`;
                     const can = !x.empty && (x.ok || x.recoverable);
                     const acts = [];
-                    if (n === active) acts.push(btn('resume', n, 'CONTINUE', { primary: true, cls: 'wide' }));
-                    else if (can) acts.push(btn('load', n, 'LOAD', { primary: !active, cls: 'wide', off: !!busy }));
+                    // Another tab may have put a different career in the active slot: that one is loaded, not continued
+                    const mine = n === active && cr.ownsSlot();
+                    if (mine) acts.push(btn('resume', n, 'CONTINUE', { primary: true, cls: 'wide' }));
+                    else if (can) acts.push(btn('load', n, 'LOAD', { primary: !active || n === active, cls: 'wide', off: !!busy }));
                     acts.push(btn('new', n, x.empty ? 'NEW CAREER' : 'REPLACE…', { primary: !active && x.empty && first && first.slot === n && !list.some((y) => !y.empty && (y.ok || y.recoverable)), off: !!busy, cls: x.empty ? 'wide' : '' }));
                     acts.push(btn('import', n, 'IMPORT', { off: !!busy }));
                     if (can) acts.push(btn('export', n, 'EXPORT'));
@@ -102537,7 +102597,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const b = menu.el.querySelector('[data-act="hq"]');
                 if (b) b.firstChild.nodeValue = cr.active() ? 'CONTINUE CAREER ' : 'CAREER MODE ';
                 const live = cr.liveFixture(), note = menu.el.querySelector('.v30-live-note');
-                if (note) note.hidden = !(live && live.inMatch && (live.round > 1 || live.us + live.them > 0));
+                if (note) note.hidden = !(live && live.inMatch && (live.round > 1 || live.us + live.them > 0) && !(matchMode.phase === 'post' && matchMode.isMatchDecided()));
             });
 
             // ---- Keeping up with the career -------------------------------------------------------------------------------
@@ -103417,7 +103477,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 registered = true;
                 V30.career.registerData('playbook', { create: () => ({ v: 1, slots: [] }), validate: cleanStore });
             }
-            let store = null, storeOwner = null;
+            let store = null, storeOwner = null, storeRaw = null;   // storeRaw: the stored text last read or written
+            function readRaw() {
+                try { return typeof settingsManager !== 'undefined' && settingsManager.lsEnabled ? localStorage.getItem(KEY) : null; } catch (e) { return null; }
+            }
+            // Before a change outside a career: another tab may have saved a play since these were read
+            function reread() { if (storeOwner === 'local' && readRaw() !== storeRaw) store = null; }
             function loadStore() {
                 registerCareer();
                 const c = careerNow();
@@ -103425,7 +103490,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (store && storeOwner === 'local') return store;
                 storeOwner = 'local';
                 let raw = null;
-                try { if (typeof settingsManager !== 'undefined' && settingsManager.lsEnabled) raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
+                try { raw = JSON.parse((storeRaw = readRaw()) || 'null'); } catch (e) { raw = null; }
                 return (store = cleanStore(raw));
             }
             function writeStore() {
@@ -103435,7 +103500,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (c) { const next = JSON.parse(JSON.stringify(store)); const r = V30.career.mutate((d) => { d.ext.playbook = next; }, 'playbook'); return r.ok && r.saved; }
                 try {
                     if (typeof settingsManager === 'undefined' || !settingsManager.lsEnabled) return false;
-                    localStorage.setItem(KEY, JSON.stringify(store));
+                    const text = JSON.stringify(store);
+                    localStorage.setItem(KEY, text);
+                    storeRaw = text;
                     return true;
                 } catch (e) { return false; }
             }
@@ -103474,11 +103541,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!(slot >= 0 && slot < SLOTS)) return { ok: false, errors: ['no such slot'], warnings: [] };
                 const v = validate(p);
                 if (!v.ok) return v;
+                reread();
                 loadStore().slots[slot] = clean(p);
                 if (!writeStore()) v.warnings.push('Saved for this session only: browser storage is off or full');
                 return v;
             }
-            function remove(slot) { if (slot >= 0 && slot < SLOTS && loadStore().slots[slot]) { store.slots[slot] = null; writeStore(); } }
+            function remove(slot) { reread(); if (slot >= 0 && slot < SLOTS && loadStore().slots[slot]) { store.slots[slot] = null; writeStore(); } }
             // A preset (or a saved play) as an editable draft: its points become the nearest named callouts
             function draftFrom(id, side) {
                 const spec = resolve(side ? { id, side } : id);
@@ -106914,10 +106982,22 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 return mem;
             }
+            // Another tab may have added runs and calls since this one read them: they stay, oldest first
+            function join(from) {
+                const add = (list, more, id) => {
+                    const have = new Set(list.map(id)), extra = more.filter((x) => !have.has(id(x)));
+                    return extra.length ? list.concat(extra).sort((a, b) => a.t - b.t) : list;
+                };
+                mem.runs = add(mem.runs, from.runs, (r) => `${r.t}|${r.d}|${r.s}|${r.v}`);
+                mem.calls = add(mem.calls, from.calls, (c) => `${c.t}|${c.m}|${c.r}`);
+                mem.seeds = Object.assign(from.seeds, mem.seeds);   // a seed chosen here counts over a stored one
+                trim();
+            }
             function save() {
                 store();
                 stored = false;
                 if (!canStore()) return false;
+                try { join(clean(JSON.parse(localStorage.getItem(KEY) || 'null'))); } catch (e) {}
                 try { localStorage.setItem(KEY, JSON.stringify(mem)); stored = true; } catch (e) {}
                 return stored;
             }
@@ -108623,7 +108703,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (RUN || !matchMode.active || matchMode.phase === 'over' || game.gameMode !== 'match') return null;
                 const live = V30.career && V30.career.liveFixture && V30.career.liveFixture();
                 const played = matchMode.round > 1 || matchMode.us + matchMode.them > 0;
-                if (live && live.inMatch) return { kind: 'career', played };
+                // A career match already decided is recorded as played: leaving it forfeits nothing
+                if (live && live.inMatch) return matchMode.phase === 'post' && matchMode.isMatchDecided() ? null : { kind: 'career', played };
                 return matchMode.ranked ? { kind: 'ranked', played } : null;
             }
             let leaveOk = false;

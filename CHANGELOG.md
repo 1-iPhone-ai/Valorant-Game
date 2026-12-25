@@ -21,6 +21,14 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **Collection** (Profile, Collection): 30 achievements in teamwork, mastery, career, competitive and training, each with its progress and what it unlocks. Rewards are player cards, banners, emblems, titles, sprays and two workshop finishes (Anodised, Pearl). Cosmetic only.
 - **Worn where you are seen:** the card (banner, emblem and title) is in the main menu, on Match, Spike Rush and Deathmatch results and in the career headquarters. Competitive Hub titles, season badges, tournament and career trophies and your team history are in the same place.
 - **Older profiles** keep every level unlock and choice; what their records already show is recognised once. Achievements are granted once, and a result handed in again counts once. Custom games count for nothing.
+## Unreleased: Ascension save safety (development, not shipped)
+
+- **Two tabs:** a career another tab put in a slot is not written over; a fixture half played in one tab is resumed, not signed away or replayed, in the other; training runs, called rounds and plays saved elsewhere are kept.
+- **Full storage:** a finished result that could not be saved is applied on the next load, even after a later fixture; a career created while storage was full can be played and saves once there is room.
+- **Forfeit:** leaving after the deciding round, before the result screen, records the match as played.
+- **Imports:** careers whose tampered values crashed the headquarters or stuck the calendar are refused, and one with the most money a save holds still plays on.
+- **Erase saved data:** with a career saved it takes a second click.
+
 ## Unreleased: Ascension accessibility and onboarding (development, not shipped)
 
 - **First visit:** a six-screen tour is offered beside the start menu; it can be skipped at once and replayed from Settings. Its comfort screen has the same switches as the new Accessibility page.

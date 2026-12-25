@@ -28,7 +28,9 @@ The `matchResult` payload's `out.career` holds `{ ok, saved, saveReason, result 
 ## V30.career
 
 Actions return `{ ok, reason?, saved?, saveReason? }`. `saved: false` means the change is live but not stored
-(`saveReason` `quota`, `storage-off`, `benchmark`, `conflict`): tell the player.
+(`saveReason` `quota`, `storage-off`, `benchmark`, `conflict`, `replaced`): tell the player. `conflict`: another tab
+saved this career since, and its copy has been loaded instead. `replaced`: another tab put a different career in the
+slot; nothing is written over it.
 
 | Call | Notes and refusal reasons |
 |---|---|
@@ -36,7 +38,7 @@ Actions return `{ ok, reason?, saved?, saveReason? }`. `saved: false` means the 
 | `load(slot)` -> `{ ok, recovered, quarantined, reason }` | reasons `empty`, `corrupt`, `newer`, `bad-slot`, `live`. The last used slot loads at boot |
 | `unload()` | leaving a live fixture first |
 | `active()`, `slot()`, `summary()` | `summary()`: name, role, agent, region, path, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, wages, tally, totals |
-| `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }` |
+| `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }`. `accept` is refused (`live`) while the due fixture is stored with a round played |
 | `nextFixture()` | `null`, or `{ id, season, week, stage, stageName, region, map, format, formatLabel, winTarget, home, myTeam, opponent, lineup[], opposition[], playing, trial, blocked: null\|'decide', resume: null\|{round, us, them, decided}, notes[] }` |
 | `playFixture()` | works from the main menu and from a pause menu mid-other-match (that match is left first). `{ ok, fixtureId, spectator, resumedFrom }`, or `{ ok, applied: true, result }` when a finished but unsaved result is applied. Reasons: `no-career`, `live`, `loading`, `benchmark`, `no-fixture`, `decide`, `lineup`, `launch` |
 | `simulateFixture()` | bench, manager or spectator fixtures only. Reasons: `no-fixture`, `decide`, `live`, `you-are-playing` |
@@ -66,14 +68,18 @@ fixture), `active`, `offseason`, `retired`.
 - One fixture, one result: keyed by the fixture id (`career.applied`), from `matchResult`, a forfeit or a simulation.
 - A fixture moves none of the profile's ranked or unranked totals (matches, K/D, maps, agents, MVPs); it is listed
   in the match history, tagged with its fixture id.
-- Leaving a fixture after a round has been played is a forfeit; before that, nothing happens.
-- A closed page resumes at the start of the next round from the checkpoint beside the slot (scores, loss streaks,
-  money, kept guns, your own armour, ability charges and ult charge, the squads' bought and unused abilities, stats,
   call and trade facts). Positions and the round in progress are not kept. If the deciding
-  round had already been played, the result is recorded when the career loads.
+- Leaving a fixture after a round has been played is a forfeit; before that, nothing happens. Leaving once the deciding
+  round is over, before the result screen, records the match as it was played.
+- A closed page resumes at the start of the next round from the checkpoint beside the slot (scores, loss streaks,
+  money, kept guns, your own armour and ult charge, stats, call and trade facts). Positions, ability charges and the
+  round in progress are not kept. If the deciding
+  round had already been played, the result is recorded when the career loads. The checkpoint as stored at play time
+  counts, so rounds played in another tab are not replayed. Only the due fixture resumes. A decided result that could
+  not be saved (storage full) stays in the checkpoint, and later fixtures go on without one until a save succeeds.
 - Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards, and so are
   the map and agent the fixture changed (unless something else has changed them since).
-- Currency is fictional (MK) and only exists inside the career.
+- Currency is fictional (MK) and only exists inside the career. It stops at the plus or minus 1e9 a save may hold.
 
 ## V30.store
 
@@ -81,7 +87,7 @@ Three slots in localStorage: `key(slot, part)` with parts `''`, `prev`, `staging
 `live`. A copy is a header line (format, schema version, sequence, length, FNV-1a checksum, summary) and the JSON body.
 
 `register({ version, validate, summary, migrations: [{ from, run }] })`, `schema()`, `blocked()`,
-`peek(slot)`, `list()`, `load(slot)`, `save(slot, data, { baseSeq })`, `remove(slot)`,
+`peek(slot)`, `list()`, `load(slot)`, `save(slot, data, { baseSeq, seen })`, `stamp(header)`, `remove(slot)`,
 `exportCode(slot)`, `importCode(slot, code)`, `saveLive / loadLive / clearLive(slot)`, `activeSlot()`,
 `setActive(slot)`.
 
@@ -89,8 +95,11 @@ Three slots in localStorage: `key(slot, part)` with parts `''`, `prev`, `staging
 Import refusals: `not-a-code`, `too-large`, `damaged`, `checksum`, `corrupt`, `invalid` (with `errors`), `newer`,
 `storage-off`, `benchmark`, `quota`.
 
+`save` refuses with `conflict` when the stored copy is not the one the caller last read (`seen`, a `stamp` of its
+header) or, without `seen`, is newer than `baseSeq`.
+
 `remove` drops every copy of a slot (ask the player first). Nothing is written while storage is switched off or a
-V27 benchmark runs. "Erase saved data" removes all slots.
+V27 benchmark runs. "Erase saved data" removes all slots; with a career saved it takes a second click.
 
 To change the career shape: raise `SCHEMA` in the CAREER block and add a migration; the old copy is kept in
 `premigration` before the upgraded one is saved.
