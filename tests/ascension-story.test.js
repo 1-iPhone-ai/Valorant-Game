@@ -2,12 +2,13 @@
 // a trial with a fictional team; a split called in the buy phase; a teammate acknowledging and then refusing the
 // utility; the call changed; the round lost; where its timing broke down in the debrief; that moment practised; the
 // same opponents met again, having adjusted to what they saw; the adjustment exploited; all of it still there after the
-// browser is closed; and a quick match that touches no career.
+// browser is closed; and a quick match, a round of it and its end, that touches no career.
 // Forced, and nothing else: the career's world seed; the wait in a buy or post-round pause; every teammate's flash
 // charges and credits emptied before the first call (the game's own rules then make one refuse); in the rounds that
 // build and exploit the pattern, nobody can be hurt until the spike is down and the player is moved onto the site to
-// plant; rounds are decided with the game's own round end or damage path; and the match seed of the rematch, so that
-// their own dice do not stack B by chance (then what they learned changes nothing, and nothing is said).
+// plant; rounds are decided with the game's own round end or damage path; the match seed of the rematch, so that
+// their own dice do not stack B by chance (then what they learned changes nothing, and nothing is said); and the
+// quick match's score, put at match point after its first round.
 // DEMO_SHOTS=<dir> saves a screenshot of each step.
 'use strict';
 const { test, after } = require('node:test');
@@ -16,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { closeBrowser, programState } = require('./harness');
-const { XBOX, padInit, open, until, shot, tap, choose, k, padFocus, hq, toBuy, toLive, winRest, playStarted,
+const { XBOX, padInit, open, until, shot, tap, choose, k, padFocus, hq, toBuy, toLive, winLive, winRest, playStarted,
     backToHq } = require('./ascension-demos-kit');
 
 const SEED = 20261;
@@ -211,9 +212,9 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
     // ---- The round is lost ---------------------------------------------------------------------------------------------
     await guard(g);
     await toLive(g);
-    // until every teammate is set where the call put them (or the play has gone by itself)
-    await until(g, () => { const c = V30.playbook.current(); return c.state !== 'setup' || c.mates.every((m) => m.status !== 'moving') || matchMode.phaseEndsAt - performance.now() < 60000; }, undefined, 600000);
-    if (await g.evaluate(() => V30.playbook.current().state) === 'setup') assert.match(await panel(g), /hold D→, then Y go/, 'the panel says how to give the go');
+    // The go is given at once, before the teammates can be where the call put them: that is the timing that breaks
+    assert.equal(await g.evaluate(() => V30.playbook.current().state), 'setup', 'the call still waits for its go');
+    assert.match(await panel(g), /hold D→, then Y go/, 'the panel says how to give the go');
     await giveGo(g);
     await snap(g, 'story-06-go');
     await plant(g, 'B');
@@ -278,6 +279,13 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
     assert.match(d.round, /WHERE THE TIMING BROKE/i);
     assert.match(d.round, new RegExp(next));
     assert.match(d.round, /B SPLIT/, 'the replaced call is in the order of the round');
+    // What broke is listed as a finding of its own, with the same count as the line about the go
+    const [, arrived, expected] = d.round.match(/Go at \S+ \(player\), (\d+) of (\d+) in position\./) || [];
+    assert.ok(+arrived < +expected, `the go went before everyone was in place: ${d.round}`);
+    const found = await g.evaluate(() => Array.from(document.querySelectorAll('#v30-db .db-find li'))
+        .filter((li) => li.getClientRects().length).map((li) => li.textContent));
+    assert.ok(found.some((f) => new RegExp(`^Went on your call at \\S+ with ${arrived} of ${expected} in position$`).test(f)),
+        `what broke at the go is listed: ${JSON.stringify(found)}`);
     await snap(g, 'story-10-timeline');
 
     // ---- Practise that moment ----------------------------------------------------------------------------------------
@@ -402,7 +410,19 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
     await tap(g, 'Y');
     await playStarted(g);
     assert.deepEqual(await g.evaluate(() => [game.gameMode, matchMode.active, (V26.competitive.state().currentMatch || {}).careerFixtureId || null]), ['match', true, null]);
-    assert.deepEqual(await careerSaves(g), saves, 'the career is untouched');
+    assert.deepEqual(await careerSaves(g), saves, 'starting it leaves the career untouched');
     await snap(g, 'story-23-quick-match');
+    // A round of it and then its end: a game writes what it keeps at both
+    await toLive(g);
+    await winLive(g);
+    assert.equal(await toBuy(g), 'buy');
+    assert.deepEqual(await g.evaluate(() => [matchMode.us, matchMode.them]), [1, 0]);
+    assert.deepEqual(await careerSaves(g), saves, 'a round of it leaves the career untouched');
+    await g.evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; });   // forced: match point
+    await winRest(g);
+    await until(g, () => !!document.querySelector('#match-result.visible'));
+    await g.frames(3);
+    assert.deepEqual(await careerSaves(g), saves, 'and so does its end');
+    await snap(g, 'story-24-quick-match-over');
     assert.deepEqual(errorsBefore.concat(g.errors), []);
 });
