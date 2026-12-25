@@ -549,7 +549,33 @@ test('Narrow windows and large sizes: nothing crosses the briefing, tag, announc
     });
     await frames(4);
     await clean('career-buy', ['#v30-cr-brief', '#notification', '#v25-hud', '#kill-feed .kill-message']);
-    await evaluate(() => { matchMode.stop(); tacticalDirector.setGameMode('wave'); if (mainMenu.open) mainMenu.hide(); });
+
+    // With a play called the playbook box is tall. A briefing that reaches across to it sends it below only where it then
+    // still ends above the weapon list, score and ammo (nothing in the kill feed: the briefing is at its widest)
+    const called = async (w, h) => {
+        await g.size(w, h);
+        await evaluate(() => { killFeed.innerHTML = ''; hudScale.apply(); });
+        await page.waitForTimeout(600);
+        const at = await evaluate(() => {
+            hudScale.apply();
+            const r = (id) => document.getElementById(id).getBoundingClientRect();
+            const card = r('v30-cr-brief'), play = r('v30-play');
+            return { card: [card.right, card.bottom].map(Math.round), play: [play.left, play.top, play.bottom].map(Math.round),
+                hud: __ui.overlaps(['#v30-play', '#weapon-selector', '#ui-root .hud .score', '.ammo-display', '#ability-bar']) };
+        });
+        assert.ok(at.card[0] > at.play[0], `${w}x${h}: the briefing reaches across to the playbook box (${JSON.stringify(at)})`);
+        assert.equal(at.hud.seen.length, 5, `${w}x${h}: the box and the bottom HUD are up (${at.hud.seen})`);
+        assert.deepEqual(at.hud.bad, [], `${w}x${h}: the playbook box is on screen and off the weapon list, score and bottom row`);
+        return at;
+    };
+    await evaluate(() => V30.playbook.call(V30.playbook.plays(matchMode.side, game.mapPreset)[0].id, {}));
+    await page.waitForFunction(() => !!document.querySelector('#v30-play.on .v30-mate'), null, { timeout: 60000 });
+    const tight = await called(1280, 520);
+    assert.ok(tight.card[1] > tight.play[1], `1280x520: there is no room below the briefing (${JSON.stringify(tight)})`);
+    await evaluate(() => { for (let i = 0; i < 3; i++) document.getElementById('v30-cr-brief').lastElementChild.remove(); });   // the later week's lines
+    const roomy = await called(1280, 520);
+    assert.ok(roomy.play[1] >= roomy.card[1], `1280x520: with the shorter briefing there is room, so the box goes under it (${JSON.stringify(roomy)})`);
+    await evaluate(() => { V30.playbook.cancel(); matchMode.stop(); tacticalDirector.setGameMode('wave'); if (mainMenu.open) mainMenu.hide(); });
     await frames(4);
     await evaluate(() => tacticalDirector.setGameMode('tdm'));
     await frames(8);

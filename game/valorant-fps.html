@@ -113158,11 +113158,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (at && el === card) briefed = at;
                 }
                 // the playbook box drops below the feed's column, and below the briefing where that reaches across to it
-                // (the stylesheet does the latter in taller windows only)
+                // (the stylesheet does the latter in taller windows only). With a play called the box is tall: it goes
+                // below the briefing only while that leaves it on screen and off the weapon list, score and bottom row;
+                // where there is no such room it stays, over a corner of the briefing
                 const play = byId('v30-play'), p = box(play);
                 if (p) {
-                    let top = p.top;
-                    for (const o of [column, briefed]) if (o && cross({ left: p.left, right: p.right, top, bottom: top + p.height }, o)) top = o.bottom + 8;
+                    const at = (top) => ({ left: p.left, right: p.right, top, bottom: top + p.height });
+                    let top = column && cross(p, column) ? column.bottom + 8 : p.top;
+                    if (briefed && cross(at(top), briefed)) {
+                        const below = at(briefed.bottom + 8);
+                        const low = [byId('weapon-selector'), byId('ability-bar'), ...document.querySelectorAll('#ui-root > .hud :is(.score, .ammo-display)')];
+                        if (below.bottom <= window.innerHeight && !low.some((el) => { const o = box(el); return o && cross(below, o); })) top = below.top;
+                    }
                     if (top !== p.top) put(play, 'top', `${top}px`);
                 }
                 const vitals = document.querySelector('#ui-root > .hud .vitals-panel');

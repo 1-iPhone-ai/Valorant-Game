@@ -74,7 +74,7 @@ reopening the browser) by scripted controller. All are in Ascension's own featur
 - A retake play keeps its utility locked if the spike is never planted. The route preview is only in the play editor.
 - Habit words are free on the cards and lineups, and the paid scouting report repeats them; what it adds is how fast they adapt, their record, their top fragger and what each habit does in a round.
 - Practice does not restore ultimate points, smokes, walls, what a side had noticed or the bots' decisions.
-- At phone size the fixture brief still overlaps the playbook box and the kill feed. On small windows the brief and announcement can reach past the crosshair in the buy phase, and at 900x600 the pause menu's career card scrolls.
+- At phone size the fixture brief still overlaps the playbook box and the kill feed. On small windows the brief and announcement can reach past the crosshair in the buy phase, and at 900x600 the pause menu's career card scrolls. In windows about 480 to 560 px tall a called play's box can lie over part of the weapon list, and where there is no room for it under the brief it covers a corner of the brief.
 - Jump cannot be bound to G (G opens agent select first). The mouse wheel still switches weapons while you are down, as on `main`.
 - QUICK PLAY pressed before the player pool has loaded starts against default bots (seen only with the browser database delayed on purpose).
 - On Bind the attackers' spawn in Team Deathmatch, Elimination and Duel faces a wall about 5 m away.
