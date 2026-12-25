@@ -13,7 +13,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 
 ## Unreleased (development, not shipped): tactics on a controller and on the map
 
-- **Single orders from the playbook** (new SQUAD tab): follow, hold, regroup, push, defend, rotate, watch flank, smoke, recon or flash and fall back, where you are looking, with the teammate's answer or the reason they cannot. A controller now has what only the keyboard's `L` wheel had.
+- **Single orders from the playbook** (new SQUAD tab): follow, hold, regroup, push, defend, rotate, watch flank, smoke, recon or flash and fall back, where you are looking, with the teammate's answer or the reason they cannot. A controller now has what only the keyboard's `L` wheel had. A GO or fall back you give a play ends the single orders still being followed.
 - **The play on the map:** the radar shows where each teammate is setting up and the way there; the play editor draws a play's routes from above.
 - Jump and crouch work with the playbook open whichever keys they are bound to.
 - A dead player cannot call, and is told so. A defence play no longer keeps utility locked to the end of the round when no go comes (45 s, the plant, or your death).

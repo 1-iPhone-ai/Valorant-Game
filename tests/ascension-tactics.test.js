@@ -337,6 +337,67 @@ test('defence: a hold nobody calls lets its utility go after a while or at the p
     assert.deepEqual(errors, []);
 });
 
+test('the newest word wins: a GO or fall back ends single orders, and a buy-phase order is answered once', { timeout: 900000 }, async () => {
+    const t = await open({ initScript: fakePad, initArg: XBOX });
+    const { page, errors, evaluate, frames, press, key } = t;
+    await t.startMatch();
+    await evaluate(HELPERS);
+    const answers = () => evaluate(() => __said('ack').filter((l) => !/^YOU/.test(l)));
+
+    // Ordered in the buy phase: answered there, and not a second time when the barriers drop
+    assert.equal((await evaluate(() => V30.playbook.order('follow'))).ok, true);
+    await page.waitForFunction(() => __said('ack').some((l) => !/^YOU/.test(l)), null, { timeout: 60000 });
+    const heard = await answers();
+    await t.goLive();
+    await evaluate(() => __noEnemy());
+    await page.waitForTimeout(1500);
+    await frames(4);
+    assert.deepEqual(await answers(), heard, 'no second answer when the round goes live');
+
+    // Hold, then the play's GO from the pad: they go
+    const positions = () => evaluate(() => __mates().map((a) => ({ x: a.g.position.x, z: a.g.position.z })));
+    const moved = (from) => page.waitForFunction((from) => __mates().every((a, i) => Math.hypot(a.g.position.x - from[i].x, a.g.position.z - from[i].z) > 1.5),
+        from, { timeout: 25000, polling: 200 });
+    const hold = async () => {
+        assert.equal((await evaluate(() => V30.playbook.order('hold'))).ok, true);
+        await frames(8);
+        assert.ok(await evaluate(() => __mates().every((a) => a.cmd && a.cmd.kind === 'hold')));
+        return positions();
+    };
+    assert.equal((await evaluate(() => V30.playbook.call('split:A', { mode: 'call' }))).ok, true);
+    let from = await hold();
+    await t.openByPad();
+    await press(await evaluate(() => gamepadController.map.wheelGo));
+    assert.equal(await evaluate(() => V30.playbook.current().state), 'go');
+    assert.deepEqual(await evaluate(() => __mates().map((a) => a.cmd)), [null, null, null, null], 'the hold is over');
+    await moved(from);
+
+    // And the same for fall back, from the keyboard
+    assert.equal((await evaluate(() => V30.playbook.call('split:B', { mode: 'call' }))).ok, true);
+    await page.waitForTimeout(3000);
+    from = await hold();
+    await key('Digit6');
+    assert.equal(await evaluate(() => V30.playbook.current().state), 'fallback');
+    assert.deepEqual(await evaluate(() => __mates().map((a) => a.cmd)), [null, null, null, null]);
+
+    // The site arrows do nothing on the SQUAD tab (it has no site): the site is as it was on PLAYS
+    await t.openByPad();
+    const site = (await t.wheel()).head.match(/SITE ([ABC])/)[1];
+    await t.toTab('SQUAD');
+    await press(BTN.RIGHT);
+    await press(BTN.LB);
+    await press(BTN.LB);
+    assert.equal((await t.wheel()).tab, 'PLAYS');
+    assert.equal((await t.wheel()).head.match(/SITE ([ABC])/)[1], site);
+
+    // Nobody left: every order says so, not that nobody carries a smoke
+    await evaluate(() => { for (const a of __mates()) { a.alive = false; a.hp = 0; } });
+    await t.toTab('SQUAD');
+    const subs = await evaluate(() => Array.from(document.querySelectorAll('#v30-wheel .v30-item small')).map((n) => n.textContent));
+    assert.deepEqual(subs, Array(10).fill('no teammate is alive'));
+    assert.deepEqual(errors, []);
+});
+
 // Gold pixels of the radar, and whether there is a marker at a world point, after drawing a fresh frame
 const radar = (points) => {
     const R = tacticalRadar;

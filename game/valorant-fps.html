@@ -103034,8 +103034,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //   V30.playbook.call(id | play, opts?) -> { ok, reason, acks:[{actor,name,text}], refusals:[{actor,name,want,code,text}] }
         //   V30.playbook.go(by?) / fallback(reason?) / cancel(reason?) -> { ok, reason }
         //   V30.playbook.order(kind) -> { ok, reason, actor?, name? }   one squad order at the crosshair, as the [L] wheel
-        //     gives it (follow, hold, regroup, push, defend, rotate, flank, smoke, recon, fallback). A dead player calls
-        //     nothing: call, go, fallback, cancel and order all answer 'you are down'
+        //     gives it (follow, hold, regroup, push, defend, rotate, flank, smoke, recon, fallback), except that smoke and
+        //     recon are thrown from where the teammate stands or refused with the reason. A player's go or fallback ends
+        //     the standing orders. A dead player calls nothing: call, go, fallback, cancel and order answer 'you are down'
         //   V30.playbook.current() -> { id, name, type, side, site, mode, state, deadlineMs, freed, mates:[...] } | null
         //   V30.playbook.log(round?) -> [LogRound] | LogRound | null     copies, this match only, rounds with a call
         //   V30.playbook.assess(round?) -> { name, site, side, outcome: 'went'|'fell-back'|'called-off'|'not-sent', landed }
@@ -103536,11 +103537,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 say('YOU', 'Forget it, play your own', 'plan', 2);
                 return { ok: true, reason: null };
             }
+            // Your newest word wins: single squad orders would otherwise keep teammates where they are through a GO
+            const heed = () => { for (const m of play.mates) m.a.cmd = null; };
             function go(by, armed) {   // armed: the go given in the buy phase, now due
                 if ((!by || by === 'player') && !armed && !playerAlive()) return { ok: false, reason: DOWN };
                 if (!play) return { ok: false, reason: 'no play is called' };
                 if (play.state !== 'setup') return { ok: false, reason: play.state === 'go' ? 'already going' : 'falling back' };
                 const now = performance.now(), how = by || 'player';
+                if (how === 'player' && !armed) heed();
                 if (matchMode.phase === 'buy') {
                     if (!play.armed) { play.armed = how; say('YOU', 'Go as the barriers drop', 'plan', 3); }
                     return { ok: true, reason: null };
@@ -103574,6 +103578,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!play) return { ok: false, reason: 'no play is called' };
                 if (play.state === 'fallback') return { ok: false, reason: 'already falling back' };
                 const now = performance.now(), md = mapData(), h = H(), why = reason || 'you called it';
+                if (!reason) heed();
                 for (const m of play.mates) {
                     for (const u of m.util) if (u.log.status === 'planned') { u.log.status = 'dropped'; u.log.code = 'fallback'; u.log.reason = 'fell back'; }
                     const s = md.sites[play.side === 'attack' ? play.site : m.site], p = play.side === 'attack' ? s.back : s.gather;
@@ -103653,8 +103658,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (THROWS[kind] && S().noUtil) return no('abilities are off in these rules');
                 say('YOU', SAID[kind], 'plan', 2);
                 if (!THROWS[kind]) {
+                    const radio = S().events, queued = radio.length;
                     H().command(kind);   // V25 answers for the squad, but its radio only runs once the round is live
-                    if (matchMode.phase === 'buy') say(list[0], phrase(list[0], 'order', {}), 'ack', 1, 350);
+                    if (matchMode.phase === 'buy') {
+                        radio.length = queued;   // answered here instead: V25's reply would be heard again at the barriers
+                        say(list[0], phrase(list[0], 'order', {}), 'ack', 1, 350);
+                    }
                     return { ok: true, reason: null };
                 }
                 const now = performance.now(), P = H().aimPoint(), t = thrower(kind, P, now);
