@@ -81,6 +81,7 @@ Also in Ascension's own features.
 - **Spawns:** a Gun Game or custom-round spawn you did not place no longer keeps facing a wall in a passage too narrow for the check (there were such spots on Haven and Bind); it looks along the passage.
 - **Career briefing:** a pause of more than 45 s in the first buy phase no longer removes the card. At 900x600, with a wide system font or a line in the kill feed, it ended just below the crosshair; its type now comes down a size.
 - **Play panel:** the round's play line goes up as the round ends; with several seconds between frames the next round could begin before it was drawn.
+- **Watched matches:** a pause that opened while the intro card was first being drawn left a buy phase of up to 45 s instead of 15, and a pause of more than 45 s removed the card. The buy clock and the card now stand still with the pause.
 
 ### Known limits and open questions
 

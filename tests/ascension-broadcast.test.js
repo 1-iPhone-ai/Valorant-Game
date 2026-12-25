@@ -442,3 +442,35 @@ test('Broadcast: a tournament series is the bracket\'s own score, and the next m
     await frames(2);
     assert.deepEqual(errors, []);
 });
+
+test('Broadcast: a pause between the intro card\'s first two frames leaves one buy phase, and the card', { timeout: 900000 }, async () => {
+    const g = await open({ menu: false });
+    const { page, frames, evaluate, errors } = g;
+    // The desk holds the buy clock at a match's first frame event and starts it at the second: the pause menu opens
+    // between the two (this listener is subscribed after the desk's own, so it runs after it)
+    await evaluate(() => {
+        const off = V30.on('frame', () => {
+            if (!V30.broadcast.watching()) return;
+            off();
+            window.__held = matchMode.phaseEndsAt - performance.now();
+            mainMenu.show('pause');
+        });
+        V30.broadcast.watch();
+    });
+    await page.waitForFunction(() => mainMenu.open, null, { timeout: 60000 });
+    await frames(3);
+    assert.equal(await evaluate(() => window.__held > matchMode.cfg.buyMs), true, 'the pause opened while the clock was held');
+    // A pause longer than the card's own 45 s fallback: the page's clock is moved a minute on rather than waited out
+    await evaluate(() => { const real = performance.now.bind(performance); performance.now = () => real() + 60000; });
+    await frames(3);
+    const back = await evaluate(() => {
+        mainMenu.resume();
+        return { left: Math.round(matchMode.phaseEndsAt - performance.now()), whole: matchMode.cfg.buyMs, phase: matchMode.phase,
+            card: !!document.getElementById('v30-bc-intro') };
+    });
+    assert.equal(back.phase, 'buy');
+    assert.ok(back.left <= back.whole, `no more than one buy phase is left after the pause: ${back.left} of ${back.whole} ms`);
+    assert.ok(back.left > back.whole - 1000, `and all of it: ${back.left} of ${back.whole} ms`);
+    assert.equal(back.card, true, 'a pause longer than the card\'s fallback leaves the card up');
+    assert.deepEqual(errors, []);
+});

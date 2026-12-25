@@ -110944,6 +110944,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (gamepadController.navFocus && i.el.contains(gamepadController.navFocus)) gamepadController.clearNavFocus();
                 i.el.remove();
             }
+            // A pause moves the match's clocks on (mainMenu._freezeTimers): the desk's note of the buy clock goes with them, or
+            // the pause reads as someone else moving that clock and the held one stays. The card's own time stops too
+            V30.on('shiftTimes', (ms) => {
+                if (!desk) return;
+                desk.buyEnds += ms;
+                if (desk.intro) desk.intro.until += ms;
+            });
             V30.on('match.intro', ({ cm }) => !!(desk && desk.intro && cm && desk.intro.cmId === cm.id));
             V30.on('overlayRoot', (v) => (v || !desk || !desk.intro || mainMenu.open || game.settingsOpen ? undefined : desk.intro.el));
             V30.on('overlay.close', () => { if (!desk || !desk.intro || mainMenu.open) return false; hideIntro(); return true; });
