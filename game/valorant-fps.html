@@ -85535,7 +85535,9 @@
                     p.credits = 0;
                 }
                 // Build BLUE AI teammates (from V2.6 external roster if provided, otherwise balanced composition from all 29 agents)
-                const usedBlue = new Set([mine]);
+                // V3.0: in a watched career match you hold no seat, so your own agent is not kept from your five (the
+                // headquarters has already named them)
+                const usedBlue = new Set(S.spectator && ext && ext.career ? [] : [mine]);
                 if (ext && Array.isArray(ext.blue) && (ext.blue.length || exact)) {
                     ext.blue.forEach((m, i) => {
                         const id = (m.agentId && AGENT_DEFS[m.agentId] && !usedBlue.has(m.agentId)) ? m.agentId : pickFreeAgent(m.role || COMP[i % COMP.length], usedBlue);
@@ -89983,7 +89985,8 @@
                         player: { displayName: E.human.name, rankStep: E.human.step, rankLabel: stepName(E.human.step) },
                         blue: mm.blue,
                         red: mm.red,
-                        teamChem: mm.teamChem
+                        teamChem: mm.teamChem,
+                        career: !!E.currentMatch.careerFixtureId   // V3.0
                     });
                 }
                 return E.currentMatch;
@@ -100873,6 +100876,36 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const chemText = (v) => `${(v * 100).toFixed(1)}%`;
             const nameOf = (c, id) => { const p = W.playerOf(c.world, id); return p ? p.n : (c.relations[id] ? c.relations[id].n : id); };
 
+            // The squads as the match engine takes them. Playing a fixture and naming agents on screen both come from
+            // here: the matchmaker gives each player one of their agents by the roles the team still lacks, never one
+            // a team mate or you hold, so it is often not the first on their record
+            function squadsFor(c, mine, opp, fixtureId) {
+                const playing = c.profile.path === 'player' && mine.st.includes(YOU);
+                const blue = mine.st.filter((id) => id !== YOU), red = opp ? opp.st.slice() : [];
+                const byId = {};
+                for (const id of blue.concat(red)) {
+                    const p = W.playerOf(c.world, id), m = W.toMatchPlayer(p), rel = c.relations[id];
+                    // A teammate who trusts you plays a little sharper, one who does not a little flatter
+                    if (rel && blue.includes(id)) m.form = clamp(m.form + (rel.trust >= 62 ? 0.02 : (rel.trust <= 38 ? -0.02 : 0)), 0.88, 1.12);
+                    if (rel) Object.assign(m.vsHuman, { together: rel.met });
+                    if (red.includes(id) && c.rivals[opp.id]) Object.assign(m.vsHuman, { against: c.rivals[opp.id].met, humanWins: c.rivals[opp.id].w, aiWins: c.rivals[opp.id].l });
+                    byId[id] = m;
+                }
+                const orgOf = (t, roster, chem) => ({ id: t.id, name: t.name, tag: t.tag, color: t.color, rosterIds: roster, chemistry: chem });
+                const me = W.playerOf(c.world, YOU);
+                return V26.competitive.buildOrgMatch(orgOf(mine, blue, chemFor(c, mine, blue)), opp ? orgOf(opp, red, opp.chem) : { rosterIds: [] },
+                    { includeHuman: playing, humanAgent: c.profile.agent, byId, humanMmr: me ? me.mmr : 1200, seed: V30.hash(`${c.world.seed}|${fixtureId}`) || 1 });
+            }
+            // Agents by player id: as the match in progress has them, else as the next one will. With no match due it is
+            // your own five as they stand
+            function fieldedAgents(c) {
+                const mine = myTeam(c);
+                if (!mine) return {};
+                const fx = pendingFixture(c);
+                const mm = isLiveMatch() ? V26.competitive.state().currentMatch.mm : squadsFor(c, mine, fx && lineupFor(c, fx).opp, fx ? fx.id : '');
+                return Object.fromEntries(mm.blue.concat(mm.red).map((a) => [a.playerId, a.agentId]));
+            }
+
             // What the last results changed that this fixture will feel: shown before it and in HQ
             function briefingNotes(c, fx) {
                 const notes = [], last = c.lastResult;
@@ -100950,10 +100983,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 c.report = fx.id;
             }, 'report');
             function reportOf(c, fx) {
-                const opp = lineupFor(c, fx).opp, S = W.STATS;
+                const opp = lineupFor(c, fx).opp, S = W.STATS, field = fieldedAgents(c);
                 const players = opp.st.map((id) => {
                     const p = W.playerOf(c.world, id), t = traitsOf(p);
-                    return { id, name: p.n, role: p.role, agent: p.ag[0], words: t ? V30.aimind.describe(t) : [], does: t ? V30.aimind.playsLike(t) : [], adaptation: t ? t.adaptation : 0.5 };
+                    return { id, name: p.n, role: p.role, agent: field[id] || p.ag[0], words: t ? V30.aimind.describe(t) : [], does: t ? V30.aimind.playsLike(t) : [], adaptation: t ? t.adaptation : 0.5 };
                 });
                 const adapt = players.reduce((s, x) => s + x.adaptation, 0) / Math.max(1, players.length);
                 const team = [adapt > 0.6 ? 'They adapt fast: two hits on one site and they can move two defenders there.'
@@ -101707,10 +101740,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!C) return [];
                 const t = teamId ? W.teamOf(C.world, teamId) : myTeam(C);
                 if (!t) return [];
-                const s = W.STATS;
+                const s = W.STATS, field = fieldedAgents(C);
                 return t.st.concat(t.bn).map((id) => {
                     const p = W.playerOf(C.world, id), rel = C.relations[id];
-                    return { id, name: p.n, role: p.role, agent: p.ag[0], age: p.age, mmr: p.mmr, starter: t.st.includes(id), isHuman: !!p.human,
+                    return { id, name: p.n, role: p.role, agent: field[id] || p.ag[0], age: p.age, mmr: p.mmr, starter: t.st.includes(id), isHuman: !!p.human,
                         habits: habitsOf(p), trust: rel ? rel.trust : null, wage: p.human ? (C.contract ? C.contract.salary : 0) : W.wage(p),
                         season: { matches: p.s[s.M], wins: p.s[s.WIN], kills: p.s[s.K], deaths: p.s[s.D], assists: p.s[s.A] },
                         career: { matches: p.c[s.M], wins: p.c[s.WIN], kills: p.c[s.K], deaths: p.c[s.D], assists: p.c[s.A], mvps: p.c[s.MVP] } };
@@ -101852,19 +101885,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 borrowed = { map: game.mapPreset, agent: game.activeAgent, was };
 
                 const fmt = Object.assign({}, formatOf(C, fx));
-                const byId = {};
-                for (const id of ids) {
-                    const p = W.playerOf(C.world, id), m = W.toMatchPlayer(p), rel = C.relations[id];
-                    // A teammate who trusts you plays a little sharper, one who does not a little flatter
-                    if (rel && L.blue.includes(id)) m.form = clamp(m.form + (rel.trust >= 62 ? 0.02 : (rel.trust <= 38 ? -0.02 : 0)), 0.88, 1.12);
-                    if (rel) Object.assign(m.vsHuman, { together: rel.met });
-                    if (L.red.includes(id) && C.rivals[L.opp.id]) Object.assign(m.vsHuman, { against: C.rivals[L.opp.id].met, humanWins: C.rivals[L.opp.id].w, aiWins: C.rivals[L.opp.id].l });
-                    byId[id] = m;
-                }
-                const orgOf = (t, roster, chem) => ({ id: t.id, name: t.name, tag: t.tag, color: t.color, rosterIds: roster, chemistry: chem });
-                const me = W.playerOf(C.world, YOU);
-                const mm = V26.competitive.buildOrgMatch(orgOf(L.mine, L.blue, chemFor(C, L.mine, L.blue)), orgOf(L.opp, L.red, L.opp.chem),
-                    { includeHuman: L.playing, humanAgent: C.profile.agent, byId, humanMmr: me ? me.mmr : 1200, seed: V30.hash(`${C.world.seed}|${fx.id}`) || 1 });
+                const mm = squadsFor(C, L.mine, L.opp, fx.id);
 
                 const desc = describe(C, fx);
                 live = {

@@ -62,6 +62,9 @@ reopening the browser) by scripted controller. All are in Ascension's own featur
 - **Debrief:** coaching covers only the round's last call, says the count in position at the go once, and a play that went in full without some utility says that, not "Why the call failed".
 - **Round end:** the ROUND WON or LOST banner sits below the MVP card (below the crosshair on short screens) and wraps in even lines.
 - **Play panel and career:** teammates' names are no longer cut off; team chemistry reads as a percentage.
+- **Career agents:** the lineup, squad page and scouting report name the agent a player is fielded on. They named the
+  first agent on the player's record, which the match often replaces (a teammate or you hold it, or the five lack a
+  role). In a match you only watch, the agent selected for your own matches is no longer kept from your five.
 - **Controller:** the halftime banner and the practice result card no longer show keyboard keys.
 - **Quick play:** the agent screen's button says PLAY AS the agent, with its button; LOCKED IN did not say how to start.
 

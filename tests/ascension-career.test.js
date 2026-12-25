@@ -386,6 +386,16 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.equal(new Set(start.fx.lineup.concat(start.fx.opposition).map((p) => p.id)).size, 9, 'nobody is on both teams');
 
     const totals = await profileTotals(g);
+    // The agents headquarters names for this match: your lineup's AGENT column, theirs in the scouting report (given the
+    // money for it here, so the pay assertions below are untouched)
+    const named = await evaluate(() => {
+        V30.career.mutate((c) => { c.money += V30.career.REPORT_COST; }, 'test');
+        V30.career.buyReport();
+        V30.openView('hq');
+        const rows = (selector, at) => Array.from(document.querySelectorAll(selector)).map((tr) => [tr.cells[0].querySelector('b').textContent, at(tr).textContent]);
+        return rows('.v30-hq .hq-home .hq-table:not(.hq-report-table) tbody tr:not(.you)', (tr) => tr.cells[2])
+            .concat(rows('.v30-hq .hq-report-table tbody tr', (tr) => tr.cells[0].querySelector('small')));
+    });
     const launched = await playHeld(g);
     assert.deepEqual([launched.ok, launched.spectator], [true, false]);
     await frames(4);
@@ -394,6 +404,9 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.equal(field.cm, start.fx.id);
     assert.deepEqual(field.blue.slice().sort(), ['you'].concat(start.fx.lineup.map((p) => p.id)).sort(), 'your side is exactly the career roster');
     assert.deepEqual(field.red.slice().sort(), start.fx.opposition.map((p) => p.id).sort(), 'the opposition is exactly theirs');
+    const fielded = await evaluate(() => V25.ai.v30.state().actors.filter((a) => a.kind !== 'player')
+        .map((a) => [V30.world.playerOf(V30.career.active().world, a.playerId).n, AGENT_DEFS[a.agentId].name]));
+    assert.deepEqual(named.sort(), fielded.sort(), 'headquarters names the agents that are fielded');
     assert.deepEqual(await evaluate(() => [mainMenu.open, matchMode.cfg.winTarget, matchMode.round, game.activeAgent, game.mapPreset, !!document.getElementById('v30-cr-brief')]),
         [false, 4, 1, 'omen', start.fx.map, true]);
 
@@ -632,6 +645,14 @@ test('Career: a manager fixture is watched with the organisation squad, or simul
     });
     assert.ok(made.ok);
     assert.deepEqual([made.fx.playing, made.fx.lineup.length, made.fx.myTeam.name], [false, 5, 'PALE HARBOR']);
+    // What headquarters names for both fives. The agent selected for your own matches is one of yours here: you only
+    // watch, so it must not be taken from your five
+    const named = await evaluate((oppId) => {
+        const five = (id) => V30.career.rosterFor(id).filter((p) => p.starter);
+        const all = five().concat(five(oppId));
+        agentSystem.selectAgent(all[0].agent);
+        return all.map((p) => [p.id, p.agent]);
+    }, made.fx.opponent.id);
     const launched = await evaluate(() => V30.career.playFixture());
     assert.deepEqual([launched.ok, launched.spectator], [true, true]);
     await frames(4);
@@ -639,6 +660,7 @@ test('Career: a manager fixture is watched with the organisation squad, or simul
     assert.equal(field.spectator, true);
     assert.deepEqual(field.blue.slice().sort(), made.fx.lineup.map((p) => p.id).sort());
     assert.deepEqual(field.red.slice().sort(), made.fx.opposition.map((p) => p.id).sort());
+    assert.deepEqual(await evaluate(() => V25.ai.v30.state().actors.map((a) => [a.playerId, a.agentId]).sort()), named.sort(), 'the watched match fields the named agents');
     // Leaving before anything happened changes nothing
     const dropped = await evaluate(() => {
         tacticalDirector.setGameMode('wave');

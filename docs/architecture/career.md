@@ -52,7 +52,7 @@ slot; nothing is written over it.
 | `train(skill)` | player path under contract, `TRAIN_COST` (1500 MK), once a week: the skill and `TRAIN_TRUST` (2) coach trust. Reasons `unknown-skill`, `no-coach`, `once-a-week`, `coach-full`, `money` |
 | `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. `setLineup` and `release` are refused (`live`) during a career match. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
 | `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), habits (from level 1), fee, wage, teamId }`; the estimate error shrinks with level |
-| `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region. A roster entry has `habits[]` (the words `V30.aimind.describe` gives that player) |
+| `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region. A roster entry has `habits[]` (the words `V30.aimind.describe` gives that player) and `agent`: for a starter, the one the match fields them on (the same pick `playFixture` makes), for a substitute the first on their record |
 | `news(n)`, `rivals()`, `rivalMemory(teamId)`, `relations()`, `history()`, `seasons()`, `milestones()`, `trophies()`, `hallOfFame()` | |
 | `money(n)`, `CURRENCY`, `FORMATS`, `TRAIN_COST`, `SCOUT_COST`, `signingFee(player)` | |
 | `mutate(fn, reason)` | `fn(draft)` edits a copy; return `{ refused: 'why' }` to cancel. Validated, swapped in, saved |
