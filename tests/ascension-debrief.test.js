@@ -46,26 +46,40 @@ async function toLive(g) {
 }
 // Lets the squads fight for some seconds of game time (stops when the round ends by itself)
 const fight = (g, seconds) => g.evaluate((s) => { for (let i = 0; i < s && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000); return matchMode.phase; }, seconds);
+// One round, from wherever the match is to its end, in a single call. The round clock runs on real time, and the CI
+// runner takes seconds to draw a frame: with calls and frames between the start of the round and its end, the clock ran
+// out first ("TIME RAN OUT" instead of the win). No frame is drawn inside a call, so only the fast-forwarded seconds pass
+const playRound = (g, seconds, win) => g.evaluate(([seconds, win]) => {
+    // (one that went live between two calls has been running on real time since: it gets its full time back)
+    if (matchMode.phase === 'live') matchMode.phaseEndsAt = performance.now() + matchMode.cfg.roundMs;
+    // (post, then buy: each ended as skipFrom ends it)
+    for (let i = 0; i < 4 && matchMode.phase !== 'live' && matchMode.phase !== 'over'; i++) {
+        matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+        V25.ai.dev.fast(50);
+    }
+    const from = matchMode.phase, before = matchMode.us;
+    for (let i = 0; i < seconds && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+    if (!win) {
+        if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now());
+    } else {
+        for (let i = 0; i < 12 && matchMode.phase === 'live'; i++) {
+            for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
+            V25.ai.dev.fast(50);
+        }
+    }
+    V25.ai.dev.fast(1500);
+    return { from, before, us: matchMode.us, phase: matchMode.phase, spike: tacticalDirector.spikeState, rounds: (matchMode.roundLog || []).map((r) => `${r.won ? 'won' : 'lost'}: ${r.reason}`) };
+}, [seconds, win]);
 // The round in play is lost: the squads fight, then the round is ended against you if it has not ended already
 async function loseRound(g, seconds) {
-    await toLive(g);
-    await fight(g, seconds);
-    await g.evaluate(() => { if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()); });
-    await g.evaluate(() => V25.ai.dev.fast(1500));
+    const r = await playRound(g, seconds, false);
+    assert.equal(r.from, 'live', 'the round went live: ' + JSON.stringify(r));
 }
 // The round in play is won through the game's damage path
 async function winRound(g, seconds) {
-    await toLive(g);
-    const before = await g.evaluate(() => matchMode.us);
-    await fight(g, seconds || 6);
-    for (let i = 0; i < 12; i++) {
-        if (await g.evaluate((b) => matchMode.us > b || matchMode.phase !== 'live', before)) break;
-        await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
-        await g.frames(3);
-    }
-    await g.evaluate(() => V25.ai.dev.fast(1500));
-    const after = await g.evaluate(() => ({ us: matchMode.us, phase: matchMode.phase, spike: tacticalDirector.spikeState, rounds: (matchMode.roundLog || []).map((r) => `${r.won ? 'won' : 'lost'}: ${r.reason}`) }));
-    assert.equal(after.us, before + 1, 'the round is won: ' + JSON.stringify(after));
+    const after = await playRound(g, seconds || 6, true);
+    assert.equal(after.from, 'live', 'the round went live: ' + JSON.stringify(after));
+    assert.equal(after.us, after.before + 1, 'the round is won: ' + JSON.stringify(after));
 }
 async function finishMatch(g) {
     await skipPhase(g);
@@ -875,9 +889,17 @@ test('review: a respawn waits with the other timers while the game is held', { t
     await page.waitForTimeout(11000);
     await frames(3);
     assert.deepEqual(await evaluate((i) => [enemyObjects[i].hit, enemyObjects[i].mesh.position.x, enemyObjects[i].mesh.position.z], down), at, 'still down, where it fell');
-    await evaluate(() => mainMenu.resume());
-    await frames(3);
-    assert.equal(await evaluate((i) => enemyObjects[i].hit, down), true, 'and most of the wait is still to come');
+    // What is left of the wait is read in the call that resumes: on a slow machine a few frames take longer than the
+    // whole 10 s, and the bot, rightly, is up again by then
+    const back = await evaluate((i) => {
+        mainMenu.resume();
+        const e = enemyObjects[i];
+        const due = actorEvents.find((x) => x.actor === e && x.generation === e.generation);
+        return { hit: e.hit, due: due ? due.at : 0, left: due ? due.at - performance.now() : 0 };
+    }, down);
+    assert.equal(back.hit, true);
+    assert.ok(back.left > 8000 && back.left <= 10000, 'and most of the wait is still to come: ' + back.left);
     await page.waitForFunction((i) => !enemyObjects[i].hit, down, { timeout: 120000 });
+    assert.ok(await evaluate((due) => performance.now() >= due, back.due), 'and it is not up before its time');
     assert.deepEqual(errors, []);
 });
