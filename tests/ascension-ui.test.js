@@ -663,3 +663,93 @@ test('Narrow windows and large sizes: nothing crosses the briefing, tag, announc
     assert.equal(await evaluate(() => document.getElementById('v26-profile-modal').classList.contains('open')), true, 'a click on a name opens the profile');
     assert.deepEqual(errors, []);
 });
+
+// In the page: the six lines a split with one refusal puts on the radio, said once and kept as markup (a line lasts
+// about five seconds, and a frame here can take longer than that)
+function sayRadio() {
+    for (const [who, text] of [['YOU', 'B SPLIT'], ['SilentLurk', "Let's go, MID COURTYARD!"], ['Terra_Vand', 'Alright, B MAIN is mine.'],
+        ['Dagger_Dusk', 'Copy: taking CISTERN.'], ['Spike_Flar', 'Copy, B MAIN.'], ['Spike_Flar', "Can't: my kit has no flash."]]) {
+        V30.comms.say({ who, text, kind: 'info', priority: 3, v25: true });
+    }
+    window.__radio = Array.from(document.querySelectorAll('#v30-captions .v30-line'), (l) => l.outerHTML);
+}
+// In the page: those lines put back and measured in one task. long: words added to each, to overfill the box
+function radioNow(long) {
+    hudScale.apply();
+    const box = document.getElementById('v30-captions');
+    box.innerHTML = __radio.join('');
+    if (long) for (const l of box.children) l.insertBefore(document.createTextNode(long), l.lastChild);
+    const r = box.getBoundingClientRect(), cx = innerWidth / 2, cy = innerHeight / 2;
+    const whole = (l) => { const q = l.getBoundingClientRect(); return q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5 && q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight; };
+    const over = (sel) => { const q = document.querySelector(sel).getBoundingClientRect(); return Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1; };
+    return {
+        lines: box.children.length, whole: Array.from(box.children).filter(whole).length, newest: whole(box.lastElementChild),
+        // the default crosshair reaches about 16 px each way from the centre
+        onCrosshair: r.right > cx - 15 && r.left < cx + 15 && r.bottom > cy - 15 && r.top < cy + 15,
+        under: ['#ability-bar', '.vitals-panel'].filter(over), box: [r.left, r.top, r.right, r.bottom].map(Math.round)
+    };
+}
+
+test('Radio captions: clear of the crosshair at short and narrow windows, all six lines of a split call where there is room', { timeout: 900000 }, async () => {
+    const g = await open({ viewport: { width: 844, height: 390 } });
+    const { page, errors, frames, evaluate } = g;
+    // A career match, for its briefing card (the card's 45 s removal is held off: frames are slow here)
+    await evaluate(() => {
+        const later = window.setTimeout;
+        window.setTimeout = (fn, ms, ...rest) => (ms === 45000 ? 0 : later(fn, ms, ...rest));
+        controlsHelp.set(false);
+        V30.career.create({ slot: 1, name: 'Ashfall', role: 'DUELIST', agent: 'jett', region: 'north', path: 'player', difficulty: 'rookie', format: 'short', seed: 12345 });
+        V30.career.accept(V30.career.offers()[0].id);
+        V30.career.playFixture();
+    });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy', null, { timeout: 180000 });
+    await evaluate(() => {
+        matchMode.phaseEndsAt = performance.now() + 900000;
+        document.querySelectorAll('.v26-banner, .v26-overlay').forEach((e) => e.classList.remove('open'));
+        const intro = document.querySelector('#v30-bc-intro .v30-bc-go');
+        if (intro) intro.click();
+    });
+    await frames(4);
+    await evaluate(sayRadio);
+    const at = async (w, h, long) => { await g.size(w, h); return evaluate(radioNow, long || ''); };
+    const readable = async (w, h, what) => {
+        const m = await at(w, h);
+        assert.equal(m.onCrosshair, false, `${w}x${h} ${what}: the radio box is clear of the crosshair (${m.box})`);
+        assert.deepEqual([m.lines, m.whole], [6, 6], `${w}x${h} ${what}: all six lines can be read (${m.box})`);
+        if (w >= 844) assert.deepEqual(m.under, [], `${w}x${h} ${what}: and lie on no health or ability panel (${m.box})`);
+    };
+    // phones on their side and upright, short desktop windows, both sides of the 560 px and 660 px steps, a usual one
+    const WINDOWS = [[640, 360], [844, 360], [667, 375], [844, 390], [932, 430], [844, 480], [1280, 540], [844, 560], [844, 561],
+        [360, 640], [640, 561], [390, 720], [480, 720], [660, 720], [661, 720], [1280, 720]];
+    for (const card of ['with the briefing card', 'without it']) {
+        assert.equal(await evaluate(() => !!document.getElementById('v30-cr-brief')), card === 'with the briefing card', card);
+        for (const [w, h] of WINDOWS) await readable(w, h, card);
+        await evaluate(() => { const c = document.getElementById('v30-cr-brief'); if (c) c.remove(); });
+    }
+    // as a touch screen has it
+    await evaluate(() => document.body.classList.add('touch-ui'));
+    for (const [w, h] of [[844, 390], [390, 720]]) await readable(w, h, 'touch');
+    await evaluate(() => document.body.classList.remove('touch-ui'));
+    // Far more than six short lines: the box still stops short of the crosshair, and the newest line is the one kept
+    for (const [w, h] of [[844, 390], [390, 360], [390, 720], [1280, 720]]) {
+        const m = await at(w, h, 'Negative, I cannot make that one: not enough credits and no charge of any kind left. ');
+        assert.deepEqual([m.onCrosshair, m.newest], [false, true], `${w}x${h} long lines (${m.box})`);
+    }
+    // The 'large' HUD preset enlarges the box by a quarter
+    await evaluate(() => V30.access.hud.preset('large'));
+    for (const [w, h] of [[844, 360], [844, 390], [844, 540], [390, 720], [720, 720], [1280, 720]]) {
+        const m = await at(w, h);
+        assert.deepEqual([m.onCrosshair, m.newest], [false, true], `${w}x${h} large preset (${m.box})`);
+        if (h >= 540) assert.equal(m.whole, 6, `${w}x${h} large preset: all six lines (${m.box})`);
+    }
+    await evaluate(() => V30.access.hud.preset('default'));
+    // Calls in a live round use the same box
+    await g.size(844, 390);
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now(); });
+    await page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 180000 });
+    await evaluate(() => { document.getElementById('v30-captions').innerHTML = ''; });
+    await evaluate(sayRadio);
+    await readable(844, 390, 'in a live round');
+    await g.shot('radio-844x390');
+    assert.deepEqual(errors, []);
+});

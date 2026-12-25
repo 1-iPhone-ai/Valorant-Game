@@ -4226,8 +4226,19 @@
         .v30-line[data-kind="refuse"] { border-left-color: #ff8b94; }
         .v30-line[data-kind="refuse"] b { color: #ff8b94; }
         .v30-line.out { opacity: 0; }
-        /* Short screens: the radar fills the left side, so captions sit above the ability bar */
-        @media (max-height: 560px) { #v30-captions { left: 50%; top: auto; bottom: 74px; transform: translateX(-50%); } .v30-line { font-size: 11px; } }
+        /* Short screens: the radar fills the left side, so captions sit above the ability bar, wholly under the crosshair.
+           The box is never taller than the room there (also when a HUD layout enlarges it); what does not fit is cut from
+           the oldest end. Under 500 px of height the lines close up so that all six have room */
+        @media (max-height: 560px) {
+            #v30-captions { left: 50%; top: auto; bottom: max(72px, calc(90px * var(--hud-scale, 1))); transform: translateX(-50%);
+                max-height: calc((50vh - 16px - max(72px, 90px * var(--hud-scale, 1))) / var(--v30a-captions-s, 1));
+                display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+            .v30-line { flex: none; font-size: 11px; }
+            /* wider where the room between the health panel and the play panel allows, so that fewer lines wrap */
+            body:not(.touch-ui) #v30-captions { width: clamp(290px, 100vw - 488px, 460px); }
+        }
+        @media (max-height: 500px) { .v30-line { margin-top: 0; padding-top: 1px; padding-bottom: 1px; line-height: 1.25; } }
+        @media (max-height: 400px) { .v30-line { padding-top: 0; padding-bottom: 0; line-height: 1.3; } }
         /* ===== END V3.0 CSS COMMS ===== */
 
 
@@ -4958,6 +4969,21 @@
             body #v30-captions { top: max(38%, calc((var(--help-top, 256px) + 34px) * var(--hud-scale, 1))); }
             /* a HUD layout that enlarges them grows them downward, not up over the pill */
             body.v30a-m-captions #v30-captions { transform-origin: left top; }
+            /* and they stay left of the crosshair */
+            body #v30-captions { width: min(290px, (50vw - 36px) / var(--v30a-captions-s, 1)); }
+        }
+        /* A narrow window has no room beside the crosshair: the radio lines go under it, and stop above the health panel */
+        @media (min-height: 561px) and (max-width: 660px) {
+            body #v30-captions, body:has(#v30-cr-brief) #v30-captions {
+                top: max(52%, 50% + 20px, (var(--help-top, 256px) + 34px) * var(--hud-scale, 1));
+                width: min(290px, (100vw - 32px) / var(--v30a-captions-s, 1)); max-height: calc((50vh - 116px) / var(--v30a-captions-s, 1));
+                display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+            body #v30-captions .v30-line { flex: none; }
+        }
+        /* on a short window they grow upward from their foot, inside the height kept for them, with the lines closed up */
+        @media (max-height: 560px) {
+            body.v30a-m-captions #v30-captions { transform-origin: left bottom; }
+            body.v30a-m-captions .v30-line { margin-top: 0; padding-top: 1px; padding-bottom: 1px; line-height: 1.25; }
         }
         #ui-root #v25-hud .v25-chip { letter-spacing: 0; }
         /* The mode list keeps BACK, and the results card its way back, stuck to the bottom: a focused row scrolls clear of them */
@@ -4990,7 +5016,7 @@
         .mm-foot, #settings-tab-system .agpe-dim, #settings-tab-system .agpe-stat em, #settings-tab-system .agpe-chk.no { color: #94a3b8; }
         /* a wrapped announcement breaks into even lines, not a score split in two */
         #notification { text-wrap: balance; }
-        /* on a short window the radio lines lie over the briefing card: one solid block there, so neither shows through */
+        /* on a short window the radio lines may lie over the briefing card: one solid block there, so neither shows through */
         @media (max-height: 560px) { body:has(#v30-cr-brief) #v30-captions { background: rgb(8, 12, 22); } }
         /* The round's announcement under the MVP card and its pose, not behind them */
         body:has(#round-mvp.visible) #notification { top: calc((9vh + 196px) / var(--hud-scale, 1)); }

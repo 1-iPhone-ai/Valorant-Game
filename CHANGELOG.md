@@ -58,7 +58,11 @@ Found by playing the whole sequence (trial, split call, refusal, new call, lost 
 reopening the browser) by scripted controller. All are in Ascension's own features.
 
 - **Practice after a career match** is built on that match's map (it could be built on your own), and closing the debrief afterwards leads to headquarters.
-- **Playbook:** the wheel marks a play that asks for utility nobody has a charge of ("no flash"); the radio keeps six lines, so the acknowledgement stays up when the refusal follows, and on a short window those lines are solid where they cross the briefing card; the pad hint says to hold D-pad right first.
+- **Playbook:** the wheel marks a play that asks for utility nobody has a charge of ("no flash"); the radio keeps six lines, so the acknowledgement stays up when the refusal follows; the pad hint says to hold D-pad right first.
+- **Radio captions:** the box stays off the crosshair. On a window up to 560 px high it sits wholly below it (lines closer
+  together under 500 px, and solid where it crosses the briefing card); on a narrow window (660 px wide or less) it moves
+  below it too. Where six lines do not fit, as with a long line on a very short window or the large HUD layout on a small
+  one, the oldest are cut off.
 - **Debrief:** coaching covers only the round's last call, says the count in position at the go once, and a play that went in full without some utility says that, not "Why the call failed".
 - **Round end:** the ROUND WON or LOST banner sits below the MVP card (below the crosshair on short screens) and wraps in even lines.
 - **Play panel and career:** teammates' names are no longer cut off; team chemistry reads as a percentage.
