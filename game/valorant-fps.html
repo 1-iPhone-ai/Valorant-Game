@@ -103982,6 +103982,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                 }
                 releaseAll(); play = null; hudKey = '';
+                // The play's line goes up as the round ends, not at the next tick: a frame that comes late finds the next
+                // round already begun
+                if (summaryUntil) drawHud(performance.now());
             });
             V30.on('shiftTimes', (ms) => {
                 if (liveAt) liveAt += ms;

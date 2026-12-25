@@ -76,6 +76,7 @@ reopening the browser) by scripted controller. All are in Ascension's own featur
 Also in Ascension's own features.
 
 - **Spawns:** a Gun Game or custom-round spawn you did not place no longer keeps facing a wall in a passage too narrow for the check (there were such spots on Haven and Bind); it looks along the passage.
+- **Play panel:** the round's play line goes up as the round ends; with several seconds between frames the next round could begin before it was drawn.
 
 ### Known limits and open questions
 

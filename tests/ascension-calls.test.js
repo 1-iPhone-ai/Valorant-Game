@@ -114,8 +114,14 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     const cast = await evaluate(people), tiers = await evaluate(level);
     await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
     assert.equal(await evaluate(() => V30.playbook.fallback().ok), true);
-    await evaluate(() => { for (let i = 0; i < 6 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000); if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()); });
+    // The line is on the HUD as the round ends, before any frame is drawn: one that comes late finds the next round begun
+    const atOnce = await evaluate(() => {
+        for (let i = 0; i < 6 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
+        if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now());
+        return (document.querySelector('#v30-play .v30-head') || {}).textContent;
+    });
     const lost = await summaryOf(g, 1);
+    assert.equal(atOnce, lost);
     // when that was depends on how soon after the go the runner got there: the report says the time the playbook noted
     const fellAt = await evaluate(() => V30.playbook.log(1).fallback.at);
     assert.equal(lost, `A SPLIT: Fell back at ${Math.floor(fellAt / 60)}:${String(Math.floor(fellAt % 60)).padStart(2, '0')}: you called it`);
