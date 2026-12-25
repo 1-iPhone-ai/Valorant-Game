@@ -13,7 +13,19 @@ const GAME = 'game/valorant-fps.html';
 const SIZES = [[1280, 720], [1920, 1080], [2560, 1080], [900, 600]];
 const SHOTS = process.env.FRONT_SHOTS || '';
 
-const booted = (page) => page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted, null, { timeout: 180000 });
+// Also draws the 3D scene at a quarter of the resolution each way (not for screenshots): under software rendering that
+// is most of a frame, and a click waits on frames. A slow runner then gets the longer default too
+const booted = async (page) => {
+    page.setDefaultTimeout(180000);
+    await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted, null, { timeout: 180000 });
+    if (!SHOTS) await page.evaluate(() => {
+        if (renderer.v30Small) return;
+        const set = renderer.setPixelRatio.bind(renderer), now = renderer.getPixelRatio();
+        renderer.setPixelRatio = (ratio) => set(ratio * 0.25);
+        renderer.setPixelRatio(now);
+        renderer.v30Small = true;
+    });
+};
 // What the start screen says QUICK PLAY will do
 const front = (g) => g.evaluate(() => ({
     sub: document.querySelector('#main-menu [data-act="play"]').dataset.sub,

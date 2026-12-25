@@ -113,7 +113,9 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     assert.equal(await evaluate(() => V30.playbook.fallback().ok), true);
     await evaluate(() => { for (let i = 0; i < 6 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000); if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()); });
     const lost = await summaryOf(g, 1);
-    assert.match(lost, /^A SPLIT: Fell back at 0:0\d: you called it$/);
+    // when that was depends on how soon after the go the runner got there: the report says the time the playbook noted
+    const fellAt = await evaluate(() => V30.playbook.log(1).fallback.at);
+    assert.equal(lost, `A SPLIT: Fell back at ${Math.floor(fellAt / 60)}:${String(Math.floor(fellAt % 60)).padStart(2, '0')}: you called it`);
     assert.doesNotMatch(lost, /worked|round won/);
 
     // ---- Round 2: the same call, but the round is won before the go ----------------------------------------------
