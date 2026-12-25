@@ -574,6 +574,9 @@ test('the one going for a dropped spike gets past a teammate that has it wedged 
             const far = mapLayout().spawns.defend, cc = characterController;
             cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
             const v30 = V25.ai.v30, spike = () => v30.state().spike;
+            // (no abilities: which agents are dealt differs from boot to boot, and one that dashes can leave the placement
+            // before the wedge forms)
+            v30.state().noUtil = true;
             const actors = V25.ai._actors(), blue = actors.filter((a) => a.team === 'blue' && a.kind !== 'player');
             const red = actors.filter((a) => a.team === 'red').sort((x, y) => x.id - y.id);
             // (who carries is picked anew each match, and whether a pair wedges depends on who is in it: the last one
