@@ -4165,7 +4165,10 @@
         #v30-play .v30-only { margin: 0; color: #94a3b8; letter-spacing: 0.08em; text-transform: uppercase; text-align: right; }
         #v30-wheel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, 92vw); max-height: 86vh; overflow-y: auto; display: none;
             z-index: 1400; background: rgba(8, 12, 22, 0.93); border: 1px solid rgba(56, 246, 255, 0.5); border-radius: 6px; padding: 10px 12px; color: #e2e8f0; font-size: 12px; }
-        #v30-wheel.on { display: block; pointer-events: auto; }
+        #v30-wheel.on { display: flex; flex-direction: column; pointer-events: auto; }
+        #v30-wheel > * { flex: 0 0 auto; }
+        #v30-wheel > .v30-items { position: relative; flex: 0 1 auto; min-height: 60px; overflow-y: auto; }
+        #v30-wheel .v30-aim { color: var(--asc-gold); }
         #v30-wheel .v30-head { display: flex; justify-content: space-between; font-weight: 800; letter-spacing: 0.12em; color: #38f6ff; }
         #v30-wheel .v30-site { cursor: pointer; color: #ffd166; }
         .v30-tabs { display: flex; gap: 4px; margin: 7px 0 6px; }
@@ -4198,6 +4201,9 @@
         .v30-warn { color: #ffd166; margin: 3px 0; }
         #v30-view-playbook .v30-msg { color: #2bf0a5; min-height: 14px; margin: 4px 0; }
         @media (max-width: 720px) { .v30-job { grid-template-columns: 80px auto; } .v30-step b { min-width: 90px; } }
+        .v30-preview { margin: var(--asc-s2) 0; text-align: center; }
+        .v30-preview canvas { width: min(100%, 340px); height: auto; aspect-ratio: 1; border: 1px solid var(--asc-line); border-radius: var(--asc-r); }
+        .v30-preview figcaption { color: var(--asc-mute); font-size: 10px; letter-spacing: 0.06em; margin-top: var(--asc-s1); }
         @media (max-height: 560px) { #v30-play { top: 128px; right: 8px; width: 204px; } }
         /* ===== END V3.0 CSS PLAYBOOK ===== */
 
@@ -88655,7 +88661,7 @@
                 setExternalRoster, getEconomySnapshot, getMatchSummary, requestPlayerDrop, buyForTeammate,
                 _actors: () => S.actors,
                 // V3.0: what the Ascension blocks use to steer the squads (the same navigation and board helpers)
-                v30: { revive: v30Revive, syncUtil: syncLegacyUtilCounts, endSpectate: restoreView, setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys: () => siteKeys(), callout, agentProfile, actorSkill, liveMs, sideOf, command, cast: castAgentAbility, state: () => S },
+                v30: { revive: v30Revive, syncUtil: syncLegacyUtilCounts, endSpectate: restoreView, setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys: () => siteKeys(), callout, agentProfile, actorSkill, liveMs, sideOf, command, cast: castAgentAbility, state: () => S, orders: CMDS, aimPoint },
                 dev, test, TIERS, GUNS, AGENT_AI_PROFILES
             };
         })();
@@ -103027,7 +103033,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //   V30.playbook.plays(side?, mapId?) -> [{ id, name, type, side, site, mode, blurb, custom, map }]
         //   V30.playbook.call(id | play, opts?) -> { ok, reason, acks:[{actor,name,text}], refusals:[{actor,name,want,code,text}] }
         //   V30.playbook.go(by?) / fallback(reason?) / cancel(reason?) -> { ok, reason }
-        //   V30.playbook.current() -> { id, name, type, side, site, mode, state, deadlineMs, mates:[...] } | null
+        //   V30.playbook.order(kind) -> { ok, reason, actor?, name? }   one squad order at the crosshair, as the [L] wheel
+        //     gives it (follow, hold, regroup, push, defend, rotate, flank, smoke, recon, fallback). A dead player calls
+        //     nothing: call, go, fallback, cancel and order all answer 'you are down'
+        //   V30.playbook.current() -> { id, name, type, side, site, mode, state, deadlineMs, freed, mates:[...] } | null
         //   V30.playbook.log(round?) -> [LogRound] | LogRound | null     copies, this match only, rounds with a call
         //   V30.playbook.assess(round?) -> { name, site, side, outcome: 'went'|'fell-back'|'called-off'|'not-sent', landed }
         //     for the round's last call, or null. landed: it reached its go or used its utility, and was not called off
@@ -103045,6 +103054,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //   Events: 'playbook.call' { play, result }, 'playbook.event' { round, t, type, who, text }
         V30.playbook = (function () {
             const KEY = 'valorant_v30_playbook', SLOTS = 6, ARRIVE = 3.2, HOLD_MS = 420, ROUNDS_MAX = 40, EVENTS_MAX = 120, CALLS_MAX = 20;
+            const HOLD_UTIL_MS = 45000;   // a defence hold keeps utility locked this long for a go that has not come
+            const DOWN = 'you are down';
             const TYPES = ['smoke', 'flash', 'recon', 'wall', 'molly'];
             const KINDS = {
                 smoke: ['smoke', 'dark_smoke', 'sky_smoke', 'toxic_smoke', 'ruse_smoke', 'nebula_smoke', 'waveform_smoke', 'cyber_cage',
@@ -103399,6 +103410,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!matchMode.active || game.gameMode !== 'match') return no('plays are called in a match');
                 if (!inSquad()) return no(S().spectator ? 'you are spectating' : 'Squad AI is off');
                 if (matchMode.phase !== 'buy' && matchMode.phase !== 'live') return no('the round is over');
+                if (!playerAlive()) return no(DOWN);
                 const spec = resolve(x);
                 if (!spec) return no('no such play');
                 if (spec.side !== matchMode.side) return no(spec.side === 'attack' ? 'that is an attack play' : 'that is a defence play');
@@ -103500,7 +103512,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     item.log.covered = true;   // one throw with two entries: whoever counts the utility skips this one
                     const due = (item.when === 'go' && play.state === 'go') || (item.when === 'arrive' && o.arrivedAt);
                     o.util.push({ type: item.type, when: item.when, offset: item.offset, tx: item.tx, tz: item.tz, slot: c.slot, castAt: due ? now + 600 : 0, log: entry });
-                    reserve(o.a, c.slot);
+                    if (!play.freed) reserve(o.a, c.slot);
                     say(o.a, phrase(o.a, 'cover', { what: item.type }), 'ack', 1, delayMs);
                     note('ack', nm(o.a), 'covering the ' + item.type, now);
                     return o;
@@ -103517,13 +103529,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 play = null; hudKey = '';
             }
             function cancel(reason) {
+                if (!reason && !playerAlive()) return { ok: false, reason: DOWN };
                 if (!play) return { ok: false, reason: 'no play is called' };
                 if (play.state !== 'done') roundRec().cancelled = true;   // a play that is over is only let go
                 stand(reason || 'called off');
                 say('YOU', 'Forget it, play your own', 'plan', 2);
                 return { ok: true, reason: null };
             }
-            function go(by) {
+            function go(by, armed) {   // armed: the go given in the buy phase, now due
+                if ((!by || by === 'player') && !armed && !playerAlive()) return { ok: false, reason: DOWN };
                 if (!play) return { ok: false, reason: 'no play is called' };
                 if (play.state !== 'setup') return { ok: false, reason: play.state === 'go' ? 'already going' : 'falling back' };
                 const now = performance.now(), how = by || 'player';
@@ -103556,6 +103570,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return { ok: true, reason: null };
             }
             function fallback(reason) {
+                if (!reason && !playerAlive()) return { ok: false, reason: DOWN };
                 if (!play) return { ok: false, reason: 'no play is called' };
                 if (play.state === 'fallback') return { ok: false, reason: 'already falling back' };
                 const now = performance.now(), md = mapData(), h = H(), why = reason || 'you called it';
@@ -103588,6 +103603,131 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (c) say(c.a, phrase(c.a, 'rotate', { site: to }), 'plan', 2);
                 }
                 play.state = 'done'; hudKey = '';
+            }
+
+            // Let a hold's charges go back to Squad AI. Its throws stay planned: they still happen if the teammate
+            // has one left when the time comes
+            function freeUtility(why, now) {
+                if (!reserved.size) return;   // nothing held: nothing to say
+                play.freed = why;
+                releaseAll();
+                note('drop', '', `held utility is free again: ${why}`, now);
+                hudKey = '';
+            }
+
+            // ---- One squad order at your crosshair: the [L] wheel's, for the playbook wheel and so for the pad ------
+            const SAID = { follow: 'Follow me', hold: 'Hold positions', regroup: 'Regroup on me', push: 'Push there', defend: 'Defend there',
+                rotate: 'Rotate', flank: 'Watch our flank', smoke: 'Smoke there', recon: 'Recon or flash there', fallback: 'Fall back' };
+            const MEANS = { follow: 'stay with me', hold: 'stand where you are', regroup: 'come to me', push: 'take that spot', defend: 'hold that spot',
+                rotate: 'to that site', flank: 'one watches behind', fallback: 'give ground' };
+            const THROWS = { smoke: ['smoke'], recon: ['recon', 'flash'] };
+            // The nearest teammate who can put it on the point now, else the nearest one's reason why not
+            function thrower(kind, P, now) {
+                const near = bots().filter(alive).sort((a, b) => dist(H().posOf(a), P) - dist(H().posOf(b), P));
+                let no = null;
+                for (const a of near) for (const type of THROWS[kind]) {
+                    if (!slotsFor(a, type).length) continue;
+                    const c = checkUtil(a, type, H().posOf(a), P, now);
+                    if (c.ok && !(a.suppressedUntil > now)) return { ok: true, a, type, slot: c.slot, ab: c.ab };
+                    no = no || { ok: false, a, text: c.ok ? "I'm suppressed" : c.text };
+                }
+                return no || { ok: false, a: near[0], text: `nobody in the squad carries a ${kind === 'recon' ? 'recon or a flash' : kind}` };
+            }
+            // Throw now, leaving a charge a play holds in the same slot held
+            function throwNow(a, slot, x, z, now) {
+                const r = reserved.get(a.id + slot), ab = a.kit[slot];
+                if (r) ab.readyAt = Math.min(r.ready, now);
+                const ok = H().cast(a, slot, x, z, now, null);
+                if (r) { if (ok) r.ready = ab.readyAt; ab.readyAt = 1e15; }
+                return ok;
+            }
+            function order(kind) {
+                const no = (reason) => ({ ok: false, reason });
+                if (!SAID[kind]) return no('no such order');
+                if (!inSquad()) return no(matchMode.active && S().spectator ? 'you are spectating' : 'Squad AI is off');
+                if (matchMode.phase !== 'buy' && matchMode.phase !== 'live') return no('the round is over');
+                if (!playerAlive()) return no(DOWN);
+                const list = bots().filter(alive);
+                if (!list.length) return no('no teammate is alive');
+                if (THROWS[kind] && matchMode.phase !== 'live') return no('wait for the barriers to drop');
+                if (THROWS[kind] && S().noUtil) return no('abilities are off in these rules');
+                say('YOU', SAID[kind], 'plan', 2);
+                if (!THROWS[kind]) {
+                    H().command(kind);   // V25 answers for the squad, but its radio only runs once the round is live
+                    if (matchMode.phase === 'buy') say(list[0], phrase(list[0], 'order', {}), 'ack', 1, 350);
+                    return { ok: true, reason: null };
+                }
+                const now = performance.now(), P = H().aimPoint(), t = thrower(kind, P, now);
+                let why = t.ok ? '' : t.text;
+                if (t.ok && !throwNow(t.a, t.slot, P.x, P.z, now)) why = `${zoneAt(P)} is already covered`;
+                if (why) {
+                    say(t.a, phrase(t.a, 'refuse', { why }), 'refuse', 2, 400);
+                    return { ok: false, reason: why, actor: t.a.id, name: nm(t.a) };
+                }
+                say(t.a, phrase(t.a, 'cover', { what: t.type }), 'ack', 1, 400);
+                V30.emit('v25.command', { kind });   // counted as the [L] wheel's orders are
+                return { ok: true, reason: null, actor: t.a.id, name: nm(t.a) };
+            }
+
+            // ---- The play on the radar: where each teammate is heading and the way there (your team only) ----------
+            // The way from a to b on foot, through via when there is one
+            function legs(a, via, b) {
+                const walk = (p, q) => navGrid.findPath(p.x, p.z, q.x, q.z) || [{ x: q.x, z: q.z }];
+                return [{ x: a.x, z: a.z }].concat(walk(a, via || b), via ? walk(via, b) : []);
+            }
+            // What is left of a route from p: { pts, off } where off is how far p is from it
+            function ahead(pts, p) {
+                let at = 0, off = dist(p, pts[0]);
+                for (let i = 1; i < pts.length; i++) {
+                    const a = pts[i - 1], dx = pts[i].x - a.x, dz = pts[i].z - a.z, l2 = dx * dx + dz * dz || 1;
+                    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2));
+                    const d = Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z);
+                    if (d < off) { off = d; at = i; }
+                }
+                return { pts: [{ x: p.x, z: p.z }].concat(pts.slice(Math.max(1, at))), off };
+            }
+            const goalOf = (m) => (m.gone || m.blocked || m.released || play.state === 'done' ? null
+                : play.state === 'fallback' ? m.regroup
+                    : play.state === 'go' && play.side === 'attack' ? (m.optional ? null : m.exec)
+                        : play.side === 'defend' && m.a.rotateTo && play.type !== 'retake' ? null : m.stage);
+            // Routes are planned when the goal changes (or a teammate is well off it), never while drawing
+            function traceRoutes(now) {
+                if (!play || !inSquad()) return;
+                for (const m of play.mates) {
+                    const goal = goalOf(m);
+                    if (!goal) { m.trace = null; continue; }
+                    const at = H().posOf(m.a);
+                    if (m.trace && m.trace.goal === goal && !(now - m.trace.t > 1500 && ahead(m.trace.pts, at).off > 6)) continue;
+                    navGrid.ensure();
+                    m.trace = { goal, t: now, pts: legs(at, play.state === 'setup' ? m.via : null, goal) };
+                }
+            }
+            // Drawn in the radar's own turned frame, after the teammates: a dashed route and a diamond where it ends
+            function radarPlay(ctx, px, pz, scale, radius) {
+                if (!play || !inSquad()) return;
+                const on = (p) => ({ x: (p.x - px) * scale, z: (p.z - pz) * scale });
+                ctx.save();
+                ctx.strokeStyle = 'rgba(245, 185, 66, 0.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+                for (const m of play.mates) {
+                    if (!m.trace) continue;
+                    ctx.beginPath();
+                    ahead(m.trace.pts, H().posOf(m.a)).pts.forEach((p, i) => { const q = on(p); if (i) ctx.lineTo(q.x, q.z); else ctx.moveTo(q.x, q.z); });
+                    ctx.stroke();
+                }
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#f5b942'; ctx.strokeStyle = '#1b1204'; ctx.lineWidth = 1;
+                for (const m of play.mates) {
+                    if (!m.trace) continue;
+                    const q = on(m.trace.goal), d = Math.hypot(q.x, q.z), edge = radius - 6, k = d > edge ? edge / d : 1;   // off the dish: at its rim
+                    const x = q.x * k, z = q.z * k;
+                    ctx.beginPath(); ctx.moveTo(x, z - 5); ctx.lineTo(x + 5, z); ctx.lineTo(x, z + 5); ctx.lineTo(x - 5, z); ctx.closePath();
+                    ctx.fill(); ctx.stroke();
+                }
+                ctx.restore();
+            }
+            if (V25.ai && V25.ai.drawRadar) {
+                const teammates = V25.ai.drawRadar;
+                V25.ai.drawRadar = function (ctx, px, pz, scale, radius) { teammates.apply(this, arguments); radarPlay(ctx, px, pz, scale, radius); };
             }
 
             // ---- Running a call ------------------------------------------------------------------------------------
@@ -103650,7 +103790,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     releaseAll(); play.state = 'done'; hudKey = '';
                     note('drop', '', 'the spike is down: the call is over', now);
                 }
-                if (play.armed && play.state === 'setup') { go(play.armed); }
+                if (play.armed && play.state === 'setup') { go(play.armed, true); }
+                // A defence hold throws on your word ("use it now"). When that word cannot come, or has not for a long
+                // while, the charges are not kept locked to the end of the round. (A retake goes by itself after the plant)
+                if (play.side === 'defend' && play.type !== 'retake' && play.state === 'setup' && !play.freed) {
+                    const why = !playerAlive() ? DOWN : tacticalDirector.spikeState === 'planted' ? 'the spike is down'
+                        : now - Math.max(liveAt, play.calledAt) >= HOLD_UTIL_MS ? 'no go was called' : '';
+                    if (why) freeUtility(why, now);
+                }
                 if (play.state === 'fallback') {
                     if (now - play.fallbackAt > 6500 || up.every((m) => dist(h.posOf(m.a), m.regroup) < 4)) afterFallback(now);
                     return;
@@ -103666,7 +103813,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             note('arrive', m.log.name, m.stageName, now);
                             for (const u of m.util) if (u.when === 'arrive' && u.log.status === 'planned') u.castAt = now + 400 + u.offset * 1000;
                             hudKey = '';
-                        } else if (!m.mark || now - m.mark.t > 6000) {
+                        } else if (m.a.cmd && m.a.cmd.until > now) m.mark = null;   // away on your squad order: not stuck
+                        else if (!m.mark || now - m.mark.t > 6000) {
                             // Stuck (not moving, not fighting): try a spot beside it, then give up on this teammate
                             if (m.mark && dist(me, m.mark) < 1.2 && !m.a.target) {
                                 if (++m.stuck === 1) m.stage = h.reachableNear(me.x, me.z, h.openNear(m.stage.x + 2.5, m.stage.z - 2.5, 0.8));
@@ -103792,6 +103940,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     id: play.id, name: play.name, type: play.type, side: play.side, site: play.site, mode: play.mode, state: play.state,
                     armed: !!play.armed, ready: play.ready,
                     deadlineMs: play.deadlineMs ? Math.max(0, play.deadlineMs - (liveAt && matchMode.phase === 'live' ? now - liveAt : 0)) : 0,
+                    freed: play.freed || '',
                     mates: play.mates.map((m) => ({
                         actor: m.a.id, name: m.log.name, agent: m.a.agentId, role: m.role, group: m.group, optional: m.optional,
                         stageName: m.stageName, stage: { x: m.stage.x, z: m.stage.z }, arrived: !!m.arrivedAt,
@@ -103922,7 +104071,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
 
             // ---- The wheel -----------------------------------------------------------------------------------------
-            const TABS = ['PLAYS', 'ORDERS', 'SAVED', 'COMMS'];
+            const TABS = ['PLAYS', 'ORDERS', 'SQUAD', 'SAVED', 'COMMS'];
             const wheel = { open: false, tab: 0, sel: 0, site: 0, via: 'key', el: null, message: '', items: [], armRight: false, repeatAt: 0, dir: '', polls: 0, drawnAt: 0 };
             const padState = { down: false, at: 0, used: false, frame: -9, polls: 0 };
             function element(id, cls) {
@@ -103940,17 +104089,24 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function wheelItems() {
                 const items = [], keys = siteKeys(), site = keys[wheel.site % keys.length];
                 const add = (label, sub, act, off) => items.push({ label, sub, act, off: !!off });
-                if (wheel.tab === 0) {
+                const tab = TABS[wheel.tab];
+                if (tab === 'PLAYS') {
                     for (const p of presets(matchMode.side, game.mapPreset)) {
                         if (p.site && p.site !== site) continue;
                         add(p.name, p.blurb, () => callFromWheel(p.id));
                     }
-                } else if (wheel.tab === 1) {
+                } else if (tab === 'ORDERS') {
                     const st = play && play.state;
                     add('GO', play ? (play.armed ? 'armed for the barriers' : 'send it now') : 'call a play first', () => orderFromWheel(go('player')), st !== 'setup');
                     add('FALL BACK', play && play.side === 'attack' ? `regroup, then ${play.fallback === 'hold' ? play.site : play.other}` : 'regroup', () => orderFromWheel(fallback()), !play || st === 'fallback' || st === 'done');
                     add('CALL OFF', 'squad plays its own', () => orderFromWheel(cancel()), !play);
-                } else if (wheel.tab === 2) {
+                } else if (tab === 'SQUAD') {
+                    const now = performance.now(), P = H().aimPoint();
+                    for (const o of H().orders) {
+                        const t = THROWS[o.kind] ? thrower(o.kind, P, now) : null;
+                        add(o.label, !t ? MEANS[o.kind] || '' : t.ok ? `${nm(t.a)} · ${t.ab.name}` : t.text, () => orderFromWheel(order(o.kind)));
+                    }
+                } else if (tab === 'SAVED') {
                     saved().forEach((p, i) => {
                         const here = p && p.map === game.mapPreset && p.side === matchMode.side;
                         add(p ? p.name : `SLOT ${i + 1}`, p ? (here ? `${p.side} ${p.site}` : `${p.side} on ${(MAP_PRESETS[p.map] || {}).name}`) : 'empty', () => callFromWheel('save:' + i), !here);
@@ -103962,6 +104118,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     add('SPOKEN CALLS: ' + (C.speech() ? 'ON' : 'OFF'), C.canSpeak() ? 'local voice, captions stay' : 'no local voice here: captions only', () => C.speech(!C.speech()));
                     for (const a of bots()) add(`${C.muted(a) ? 'UNMUTE' : 'MUTE'} ${nm(a).toUpperCase()}`, `${a.agentId} · ${C.styleOf(a)}`, () => C.mute(a, !C.muted(a)));
                 }
+                // Down: the calls are still listed, each with why it cannot be made (captions and the editor still work)
+                if (!playerAlive() && tab !== 'COMMS') for (const it of items) if (it.label !== 'EDIT PLAYS…') { it.off = true; it.why = DOWN; }
                 return items;
             }
             const glyph = (n) => gamepadController.glyph(n);
@@ -103972,14 +104130,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 wheel.sel = Math.max(0, Math.min(wheel.items.length - 1, wheel.sel));
                 const keys = siteKeys(), site = keys[wheel.site % keys.length], pad = gamepadController.active;
                 const rows = wheel.items.map((it, i) => `<button type="button" class="v30-item${i === wheel.sel ? ' sel' : ''}${it.off ? ' off' : ''}" data-i="${i}">`
-                    + `<kbd>${pad ? '' : i + 1}</kbd><b>${V30.esc(it.label)}</b><small>${V30.esc(it.sub)}</small></button>`).join('');
-                const hint = pad ? `${glyph('A')} call · ${glyph('B')} close · D↔ site · ${glyph('LB')}/${glyph('RB')} tab · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back`
-                    : 'Enter or 1–9 call · Esc close · ←→ site · [ ] tab · G go · F fall back';
-                const html = `<div class="v30-head"><span>PLAYBOOK · ${matchMode.side === 'attack' ? 'ATTACK' : 'DEFENCE'}</span><span class="v30-site">◀ SITE ${site} ▶</span></div>`
+                    + `<kbd>${pad || i > 9 ? '' : (i + 1) % 10}</kbd><b>${V30.esc(it.label)}</b><small>${V30.esc(it.sub)}</small></button>`).join('');
+                const squad = TABS[wheel.tab] === 'SQUAD';   // orders go where you look, not to a site
+                const hint = pad ? `${glyph('A')} ${squad ? 'order' : 'call'} · ${glyph('B')} close · ${squad ? '' : 'D↔ site · '}${glyph('LB')}/${glyph('RB')} tab · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back`
+                    : [squad ? 'Enter, 1–9 or 0 order' : 'Enter or 1–9 call', 'Esc close', squad ? '' : '←→ site', '[ ] tab', yours('KeyG') ? '' : 'G go', yours('KeyF') ? '' : 'F fall back'].filter(Boolean).join(' · ');
+                const where = squad ? `<span class="v30-aim">THERE: ${V30.esc(zoneAt(H().aimPoint()))}</span>` : `<span class="v30-site">◀ SITE ${site} ▶</span>`;
+                const html = `<div class="v30-head"><span>PLAYBOOK · ${playerAlive() ? (matchMode.side === 'attack' ? 'ATTACK' : 'DEFENCE') : 'YOU ARE DOWN'}</span>${where}</div>`
                     + `<div class="v30-tabs">${TABS.map((t, i) => `<span class="${i === wheel.tab ? 'on' : ''}" data-tab="${i}">${t}</span>`).join('')}</div>`
                     + `<div class="v30-items">${rows}</div>`
                     + `<div class="v30-msg">${V30.esc(wheel.message)}</div><div class="v30-hint">${hint}</div>`;
                 if (el.innerHTML !== html) el.innerHTML = html;
+                // The list scrolls on a short screen: keep the chosen line in view
+                const box = el.querySelector('.v30-items'), sel = box && box.children[wheel.sel];
+                if (sel && sel.offsetTop < box.scrollTop) box.scrollTop = sel.offsetTop;
+                else if (sel && sel.offsetTop + sel.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = sel.offsetTop + sel.offsetHeight - box.clientHeight;
             }
             const block = (e) => {
                 if (!wheel.open) return;
@@ -104022,7 +104186,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function activate() {
                 const it = wheel.items[wheel.sel];
                 if (!it) return;
-                if (it.off) { wheel.message = 'Not available now'; drawWheel(); return; }
+                if (it.off) { wheel.message = it.why ? 'Cannot call that: ' + it.why : 'Not available now'; drawWheel(); return; }
                 it.act();
                 drawWheel();
             }
@@ -104036,6 +104200,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('overlay.close', () => { if (!wheel.open) return false; closeWheel(); return true; });
             // Keyboard: the key opens and closes it; while open every key but movement belongs to the wheel
             const boundByYou = (code) => Object.values(game.userSettings.keybinds || {}).indexOf(code) >= 0;   // your binding comes first
+            const yours = (code) => { const k = game.userSettings.keybinds || {}; return code === k.jump || code === k.crouch; };
             V30.on('key', (e) => {
                 if (!matchMode.active || game.gameMode !== 'match' || mainMenu.open || game.settingsOpen || game.agentPickerOpen) return false;
                 if (typeof photoMode !== 'undefined' && photoMode.active) return false;
@@ -104043,11 +104208,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!wheel.open) {
                     if (e.code === game.userSettings.v30PlaybookKey && !boundByYou(e.code)) return !e.repeat && openWheel('key');
                     // 5 go, 6 fall back; not while V25's order wheel is up (its own 5 and 6), nor if you bound that key yourself
-                    if (play && (e.code === 'Digit5' || e.code === 'Digit6') && !S().wheel && !boundByYou(e.code)) { if (!e.repeat) { if (e.code === 'Digit5') go('player'); else fallback(); } return true; }
+                    if (play && (e.code === 'Digit5' || e.code === 'Digit6') && !S().wheel && !boundByYou(e.code)) {
+                        const r = e.repeat ? null : e.code === 'Digit5' ? go('player') : fallback();
+                        if (r && r.reason === DOWN) showNotification('Cannot call that: ' + DOWN, 2000);
+                        return true;
+                    }
                     return false;
                 }
-                if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyZ', 'F5', 'F11', 'F12'].indexOf(e.code) >= 0 || /^(Shift|Control|Alt|Meta)/.test(e.code)) return false;
-                const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+                // Moving stays yours, wherever you put jump and crouch
+                if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyZ', 'F5', 'F11', 'F12'].indexOf(e.code) >= 0 || /^(Shift|Control|Alt|Meta)/.test(e.code) || yours(e.code)) return false;
+                const n = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
                 if (e.code === 'Escape' || e.code === 'Backspace' || e.code === game.userSettings.v30PlaybookKey) closeWheel();
                 else if (e.code === 'ArrowUp') move(-1);
                 else if (e.code === 'ArrowDown') move(1);
@@ -104056,7 +104226,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 else if (e.code === 'BracketLeft') setTab(wheel.tab - 1);
                 else if (e.code === 'BracketRight' || e.code === 'Tab') setTab(wheel.tab + 1);
                 else if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter')) activate();
-                else if (!e.repeat && n) { if (+n[1] <= wheel.items.length) { wheel.sel = +n[1] - 1; activate(); } }
+                else if (!e.repeat && n) { const k = +n[1] || 10; if (k <= wheel.items.length) { wheel.sel = k - 1; activate(); } }
                 else if (!e.repeat && e.code === 'KeyG') { orderFromWheel(go('player')); drawWheel(); }
                 else if (!e.repeat && e.code === 'KeyF') { orderFromWheel(fallback()); drawWheel(); }
                 return true;
@@ -104125,7 +104295,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             : u.status === 'refused' ? `<i class="no">${u.want}: ${V30.esc(SHORT[u.code] || u.code)}</i>` : '').join('');
                         html += `<div class="v30-mate v30-m-${m.status}"><b>${V30.esc(m.name)}</b><span>${V30.esc(m.stageName)}</span><em>${MARK[m.status] || ''}</em>${uts ? `<div>${uts}</div>` : ''}</div>`;
                     }
-                    if (c.state === 'setup') html += `<div class="v30-hint">${pad ? `hold ${gamepadController.glyphFor('playbook')} · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back` : '[5] go · [6] fall back' + (keyFree ? ' · [`] playbook' : '')}</div>`;
+                    if (!playerAlive()) html += '<div class="v30-hint">you are down: no calls until next round</div>';
+                    else if (c.freed && c.state === 'setup') html += `<div class="v30-hint">held utility is free again: ${V30.esc(c.freed)}</div>`;
+                    if (c.state === 'setup' && playerAlive()) html += `<div class="v30-hint">${pad ? `hold ${gamepadController.glyphFor('playbook')} · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back` : '[5] go · [6] fall back' + (keyFree ? ' · [`] playbook' : '')}</div>`;
                 }
                 if (html !== hudKey) {
                     hudKey = html;
@@ -104140,6 +104312,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (now >= nextTick) {
                     nextTick = now + 100;
                     tick(now);
+                    traceRoutes(now);
                     drawHud(now);
                     if (wheel.open && now - wheel.drawnAt > 500) { wheel.drawnAt = now; drawWheel(); }
                 }
@@ -104152,7 +104325,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!list) return;
                 const line = document.createElement('div');
                 line.className = 'v30-controls';
-                line.textContent = 'Playbook (in a match): ` (backtick) opens it, 5 go, 6 fall back • controller: hold D-pad right, or the button you bind to it below';
+                line.textContent = 'Playbook (in a match): ` (backtick) opens it, 5 go, 6 fall back; its SQUAD tab gives single orders where you look • controller: hold D-pad right, or the button you bind to it below';
                 list.parentNode.insertBefore(line, list);
             });
 
@@ -104186,6 +104359,40 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (field === 'target') return { entrance: 'SITE ENTRANCE', site: 'SITE', flankentrance: 'FLANK ENTRANCE', corner: 'SITE CORNER' }[v] || v;
                 return String(v).toUpperCase();
             }
+            // A play's routes, top down, on the scenario editor's floor plan: from your spawn (through the route point)
+            // to where each teammate sets up, numbered, with a small diamond where their utility goes
+            const LINES = ['#38f6ff', '#f5b942', '#2bf0a5', '#c4b5fd'];
+            function drawRoutes(cv, spec) {
+                const g = cv.getContext('2d'), W = cv.width, s = W / 100, px = (v) => (v + 50) * s, said = [];
+                if (!V30.modes || !V30.modes.drawFloor(g, W, game.mapPreset)) return said;
+                const md = mapData(), site = spec.site || siteKeys()[0], other = otherSite(site), from = matchSpawn(spec.side), ends = [], marks = [];
+                g.lineJoin = 'round';
+                g.strokeStyle = '#eef2f8'; g.lineWidth = 2; g.strokeRect(px(from.x) - 9, px(from.z) - 9, 18, 18);
+                spec.roles.slice(0, 4).forEach((r, i) => {
+                    const k = r.site || site, stage = pointOf(md, r.stage, k, other);
+                    if (!stage) return;
+                    said.push(`teammate ${i + 1} to ${zoneAt(stage)}`);
+                    const via = r.via ? pointOf(md, r.via, k, other) : null;
+                    g.strokeStyle = g.fillStyle = LINES[i];
+                    g.lineWidth = 3; g.beginPath();
+                    const off = (i - 1.5) * 3;   // shared stretches run side by side instead of hiding each other
+                    legs(from, via, stage).forEach((p, j) => { if (j) g.lineTo(px(p.x) + off, px(p.z) + off); else g.moveTo(px(p.x) + off, px(p.z) + off); });
+                    g.stroke();
+                    for (const u of r.util) {
+                        const t = pointOf(md, u.target, k, other) || md.sites[k].entrance, n = marks.filter((q) => dist(q, t) < 4).length;
+                        const x = px(t.x) + n * 12, z = px(t.z);   // two throws on one spot: diamonds in a row, names in a column
+                        marks.push(t);
+                        g.beginPath(); g.moveTo(x, z - 8); g.lineTo(x + 8, z); g.lineTo(x, z + 8); g.lineTo(x - 8, z); g.closePath(); g.fill();
+                        g.font = 'bold 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(u.type.toUpperCase(), px(t.x), z + 10 + n * 15);
+                    }
+                    const near = ends.filter((q) => dist(q, stage) < 4).length;   // teammates on one spot stand side by side
+                    ends.push(stage);
+                    g.beginPath(); g.arc(px(stage.x) + near * 22, px(stage.z), 11, 0, Math.PI * 2); g.fill();
+                    g.fillStyle = '#06101c'; g.font = 'bold 15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+                    g.fillText(String(i + 1), px(stage.x) + near * 22, px(stage.z));
+                });
+                return said;
+            }
             const stepper = (field, v, i) => `<span class="v30-step"><button type="button" class="mm-btn" data-step="-1" data-f="${field}" data-i="${i}" aria-label="previous ${field}">‹</button>`
                 + `<b>${V30.esc(label(field, v))}</b><button type="button" class="mm-btn" data-step="1" data-f="${field}" data-i="${i}" aria-label="next ${field}">›</button></span>`;
             function drawEditor(box) {
@@ -104196,6 +104403,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 html += `<div class="v30-row"><span>START FROM</span><span class="v30-step"><button type="button" class="mm-btn" data-from="-1" aria-label="previous preset">‹</button>`
                     + `<b>${V30.esc(from.side === 'attack' ? 'ATK' : 'DEF')} ${V30.esc(from.name)}</b><button type="button" class="mm-btn" data-from="1" aria-label="next preset">›</button></span>`
                     + `<button type="button" class="mm-btn" data-do="load">USE AS DRAFT</button></div>`;
+                // The draft's routes, or before there is one the preset's
+                const shown = !d ? resolve({ id: from.id, side: from.side }) : d.map === game.mapPreset ? resolve(d) : null;
+                if (shown) html += `<figure class="v30-preview"><canvas class="v30-map" width="500" height="500" role="img"></canvas>`
+                    + `<figcaption>${V30.esc(shown.name)} · numbers: where each teammate sets up · diamonds: utility · square: your spawn</figcaption></figure>`;
                 if (d) {
                     if (d.map !== game.mapPreset) html += `<p class="v30-warn">This play is for ${V30.esc((MAP_PRESETS[d.map] || {}).name)}. Load that map to edit its route.</p>`;
                     else {
@@ -104215,6 +104426,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (V30.comms) html += `<div class="v30-row"><span>CAPTIONS</span><button type="button" class="mm-btn" data-do="captions">${V30.comms.captions().toUpperCase()}</button>`
                     + `<span>SPOKEN CALLS</span><button type="button" class="mm-btn" data-do="speech">${V30.comms.speech() ? 'ON' : 'OFF'}</button></div>`;
                 box.innerHTML = html;
+                const map = box.querySelector('canvas.v30-map');
+                if (map) map.setAttribute('aria-label', `Top-down routes of ${shown.name}: ${drawRoutes(map, shown).join(', ')}`);
                 const input = box.querySelector('input');
                 if (input) input.addEventListener('input', () => { if (ed.draft) ed.draft.name = input.value.slice(0, 24); });
             }
@@ -104249,7 +104462,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             });
 
             return {
-                plays, call, go, fallback, cancel, current, log, assess, save, remove, validate, saved: () => JSON.parse(JSON.stringify(saved())), draftFrom,
+                plays, call, go, fallback, cancel, order, current, log, assess, save, remove, validate, saved: () => JSON.parse(JSON.stringify(saved())), draftFrom,
                 restock: () => stock(S()),   // after a custom run has set the squad's charges itself
                 open: () => openWheel(gamepadController.active ? 'pad' : 'key'), close: closeWheel, isOpen: () => wheel.open,
                 callouts: () => mapData().callouts.map((c) => Object.assign({}, c)),
@@ -104268,7 +104481,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //     who: a V25 actor, { name, team, kind } or 'YOU'. priority 3 go / fall back (interrupts), 2 contact, refusal
         //     or plan, 1 acknowledgement or request, 0 chatter. A speaker pauses between lines: low lines are dropped,
         //     important ones wait. public: a line anyone may hear (a rival, a commentator); it must hold public facts only
-        //   V30.comms.phrase(who, kind, data) -> text in that speaker's style (ack, refuse, cover, ready, rotate, trade, save)
+        //   V30.comms.phrase(who, kind, data) -> text in that speaker's style (ack, refuse, cover, ready, rotate, trade, save, order)
         //   V30.comms.styleOf(who) -> 'terse' | 'calm' | 'hype' | 'methodical' | 'dry'
         //   V30.comms.captions(mode?) 'all' | 'important' | 'off'    V30.comms.speech(on?)    V30.comms.canSpeak()
         //   V30.comms.mute(who, on)    V30.comms.muted(who)    V30.comms.history() -> the last lines
@@ -104292,6 +104505,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 spot: { terse: '{who}, {zone}.', calm: 'Eyes on {who}, {zone}.', hype: '{who}! {zone}!', methodical: 'Confirmed {who} at {zone}.', dry: '{who} at {zone}. Shocking.' },
                 death: { terse: '{who} down, {zone}.', calm: 'We lost {who}, {zone}.', hype: "{who}'s down! {zone}!", methodical: '{who} is down at {zone}.', dry: "{who} didn't make it. {zone}." },
                 killed: { terse: '{who} down. {foe} {zone}.', calm: 'We lost {who}. {foe} is {zone}.', hype: "{who}'s down! {foe} {zone}!", methodical: '{who} is down; {foe} at {zone}.', dry: "{who} didn't make it. Ask {foe}, {zone}." },
+                order: { terse: 'Copy.', calm: 'Alright, got it.', hype: 'On it!', methodical: 'Understood.', dry: 'Sure thing.' },
                 help: { terse: 'Low. Backing off.', calm: "I'm hurt, falling back.", hype: "I'm cracked, backing up!", methodical: 'Low health, repositioning.', dry: 'Bleeding a bit. Leaving.' }
             };
             // V25 call kinds -> priority
@@ -109556,28 +109770,37 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 });
             }
 
-            // Top-down map: open floor, sites, and where everyone starts (hollow: the map's own position)
-            function drawMap(cv) {
-                const d = ui.draft, g = cv.getContext('2d'), W = cv.width, s = W / 100;
-                const px = (x) => (x + 50) * s;
+            // The floor plan and sites of the loaded map, 100 m square (the playbook's route preview draws on it too).
+            // false: map id is not the loaded one
+            function drawFloor(g, W, id, planted) {
+                const s = W / 100, px = (x) => (x + 50) * s;
                 g.fillStyle = '#070b14';
                 g.fillRect(0, 0, W, W);
-                if (game.mapPreset !== d.map) return;
+                if (game.mapPreset !== id) return false;
                 navGrid.ensure();
                 const N = navGrid.N;
                 g.fillStyle = '#263349';
                 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (!navGrid.blocked[j * N + i]) g.fillRect(i * s, j * s, s + 0.5, s + 0.5);
-                const L = layoutOf(d.map);
+                const L = layoutOf(id);
                 g.font = 'bold 20px system-ui, sans-serif';
                 g.textAlign = 'center';
                 g.textBaseline = 'middle';
-                for (const k of sitesOf(d.map)) {
-                    const p = L.sites[k], planted = d.spike.state === 'planted' && d.spike.site === k;
+                for (const k of sitesOf(id)) {
+                    const p = L.sites[k], down = planted === k;
                     g.beginPath(); g.arc(px(p.x), px(p.z), 6 * s, 0, Math.PI * 2);
-                    g.fillStyle = planted ? 'rgba(255,70,85,0.35)' : 'rgba(255,209,102,0.14)'; g.fill();
-                    g.fillStyle = planted ? '#ff8b95' : '#ffd166';
-                    g.fillText(planted ? k + ' ◆' : k, px(p.x), px(p.z));
+                    g.fillStyle = down ? 'rgba(255,70,85,0.35)' : 'rgba(255,209,102,0.14)'; g.fill();
+                    g.fillStyle = down ? '#ff8b95' : '#ffd166';
+                    g.fillText(down ? k + ' ◆' : k, px(p.x), px(p.z));
                 }
+                return true;
+            }
+            MD.drawFloor = drawFloor;
+
+            // Top-down map: open floor, sites, and where everyone starts (hollow: the map's own position)
+            function drawMap(cv) {
+                const d = ui.draft, g = cv.getContext('2d'), W = cv.width, s = W / 100;
+                const px = (x) => (x + 50) * s;
+                if (!drawFloor(g, W, d.map, d.spike.state === 'planted' ? d.spike.site : '')) return;
                 for (const [side, col] of [['attack', '#f59e0b'], ['defend', '#a78bfa']]) {
                     const p = spawnOf(d.map, side);
                     g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(px(p.x) - 9, px(p.z) - 9, 18, 18);

@@ -11,6 +11,13 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **Career:** a call counts as landed only if it reached its go or used its utility and was not called off. Rounds you won with a play that went are kept and shown in the match report and on the Record page.
 - **Practice:** a retried round brings back the same teammates and opponents (skill, difficulty, tendencies, ability charges), can call the same play in a short buy phase, and compares the match's timing with the practice.
 
+## Unreleased (development, not shipped): tactics on a controller and on the map
+
+- **Single orders from the playbook** (new SQUAD tab): follow, hold, regroup, push, defend, rotate, watch flank, smoke, recon or flash and fall back, where you are looking, with the teammate's answer or the reason they cannot. A controller now has what only the keyboard's `L` wheel had.
+- **The play on the map:** the radar shows where each teammate is setting up and the way there; the play editor draws a play's routes from above.
+- Jump and crouch work with the playbook open whichever keys they are bound to.
+- A dead player cannot call, and is told so. A defence play no longer keeps utility locked to the end of the round when no go comes (45 s, the plant, or your death).
+
 ## Unreleased (development, not shipped): interface and visual identity
 
 - **Start menu:** QUICK PLAY (it says the mode and map) and CONTINUE CAREER (it names the next opponent and map, or what the career is waiting for) are the two large actions; the pause menu says it is paused. The mode list shows all modes at once on a 720p screen.
