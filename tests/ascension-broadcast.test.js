@@ -61,6 +61,30 @@ const FINISH_MAP = (blueWins) => {
     replayDirector.stop();
     matchMode.phaseEndsAt = performance.now();
 };
+// The first buy phase, which the intro card is read in, is wall clock: on a slow machine it can run out between two steps
+// of a test. The desk starts that clock on the second frame of a match, when the card is on screen: what is left of it
+// there is noted and the phase is held open. (Subscribed after the desk's own listener, so it runs after it.)
+const HOLD_INTRO_BUY = () => {
+    let n = 0;
+    const off = V30.on('frame', ({ now }) => {
+        if (!matchMode.active || matchMode.phase !== 'buy' || ++n < 2) return;
+        window.__introBuy = { left: Math.round(matchMode.phaseEndsAt - now), whole: matchMode.cfg.buyMs };
+        matchMode.phaseEndsAt = now + 900000;
+        off();
+    });
+};
+// A slow machine: the first frame drawn of the next match takes `ms`
+const SLOW_FIRST_FRAME = (ms) => {
+    let due = false;
+    const offStart = V30.on('matchStart', () => { due = true; });
+    const offDraw = V30.on('preRender', () => {
+        if (!due) return;
+        const t = performance.now();
+        while (performance.now() - t < ms) { /* still drawing */ }
+        offStart();
+        offDraw();
+    });
+};
 const CHROME = () => ({
     watching: V30.broadcast.watching(), bar: !!document.getElementById('v30-bc-bar'), intro: !!document.getElementById('v30-bc-intro'),
     cls: document.body.classList.contains('v30-bc'), squad: game.userSettings.aiSquad
@@ -79,6 +103,10 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     await frames(1);
     assert.equal(await evaluate(() => game.userSettings.v30Broadcast.series), 3);
     assert.equal(await evaluate(() => document.activeElement.dataset.bc), 'series', 'the focus stays on the button just used');
+    // The first frame of a new map can take a slow machine longer than the whole 15 s buy phase: here it does, and the
+    // card still has to be there to read
+    await evaluate(SLOW_FIRST_FRAME, 16000);
+    await evaluate(HOLD_INTRO_BUY);
     await page.click('[data-bc="watch"]');
     await frames(3);
 
@@ -96,6 +124,8 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     assert.equal(start.mode, 7, 'the desk plays short maps unless asked');
     assert.equal(start.spec, 'auto', 'the director has the camera');
     assert.deepEqual(start.rows.slice().sort(), start.names.slice().sort(), 'both rosters are on the card');
+    const introBuy = await evaluate(() => window.__introBuy);
+    assert.equal(introBuy.left, introBuy.whole, 'the whole buy phase is still ahead of the card once it is on screen');
     assert.match(start.text, /BEST OF 3/);
     assert.match(start.text, /first to 2 maps/);
     // it stays through the buy phase however slow the frames are, and a key sends it away
@@ -246,6 +276,7 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     assert.ok(fit.top >= 0 && fit.bottom <= fit.h && fit.button <= fit.h, `the result fits the screen ${JSON.stringify(fit)}`);
     assert.equal(fit.own, 'none', 'no personal stat tiles for a watched match');
     await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'v30-bc-next', null, { timeout: 30000 });
+    await evaluate(HOLD_INTRO_BUY);   // map 2's card is read below
     await page.keyboard.press('Enter');   // the keyboard starts map 2
     await page.waitForFunction(() => matchMode.phase === 'buy' && V30.broadcast.watching(), null, { timeout: 60000 });
     await frames(2);
@@ -290,6 +321,7 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
     await press(PAD.A);
     assert.equal(await evaluate(() => mainMenu.view), 'broadcast');
     await walk('watch');
+    await evaluate(HOLD_INTRO_BUY);
     await press(PAD.A);
     await page.waitForFunction(() => V30.broadcast.watching(), null, { timeout: 60000 });
     await frames(2);
@@ -380,6 +412,7 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
 test('Broadcast: a tournament series is the bracket\'s own score, and the next map follows from the result', { timeout: 900000 }, async () => {
     const g = await open({ menu: false });
     const { page, frames, evaluate, errors } = g;
+    await evaluate(HOLD_INTRO_BUY);
     const id = await evaluate(() => {
         const T = V26.competitive.createTournament({ size: 4, bestOf: 3 });
         const m = T.rounds[0].matches[0];

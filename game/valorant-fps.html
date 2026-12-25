@@ -110650,6 +110650,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('roundStart', () => {
                 if (!desk || !watching()) return;
                 desk.round = newRound();
+                desk.buyEnds = matchMode.phaseEndsAt;
                 if (S().specMode === 'auto') resetDirector();
                 const r = matchMode.round, half = matchMode.cfg.halfRounds, us = matchMode.us, them = matchMode.them;
                 const T = matchMode.cfg.winTarget, two = !!matchMode.cfg.winByTwo;
@@ -110879,9 +110880,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 el.querySelector('button').addEventListener('click', hideIntro);
                 document.getElementById('ui-root').appendChild(el);
                 desk.intro = { el, until: performance.now() + INTRO_MS, cmId: cm ? cm.id : null };
+                desk.introClock = 2;
                 const b = el.querySelector('button');
                 if (gamepadController.active) { b.textContent = `CONTINUE [${gamepadController.glyph('A')}]`; gamepadController.setNavFocus(b); }
                 else b.focus({ preventScroll: true });
+            }
+            // The card is read during the first buy phase, so that phase counts from when the card is on screen: loading a new
+            // map can make the first frame take many seconds, which came out of the card's time, or all of it. The first frame
+            // event after showIntro comes before the card is drawn (the clock is held over that draw), the next one after it
+            function clockIntro(now) {
+                const held = --desk.introClock > 0;
+                desk.buyEnds = matchMode.phaseEndsAt = now + (held ? INTRO_MS : matchMode.cfg.buyMs);
+                if (held) return;
+                if (desk.intro) desk.intro.until = now + INTRO_MS;
+                matchMode.updateHUD(now);
             }
             function hideIntro() {
                 const i = desk && desk.intro;
@@ -110954,7 +110966,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     names: { blue: mm.teamBlueName || 'Blue', red: mm.teamRedName || 'Red' },
                     colors: { blue: mm.teamBlueColor || '#38f6ff', red: mm.teamRedColor || '#ff4655' },
                     rng: V30.rng(((S().matchSeed >>> 0) ^ V30.hash('broadcast')) >>> 0 || 1), last: {}, recent: [], lines: [], turn: 0, nextAt: 0,
-                    round: newRound(), moments: [], rec: null, recFrom: 0, posed: false, intro: null, bar: null, barKey: '', barAt: 0, armTimer: 0
+                    round: newRound(), moments: [], rec: null, recFrom: 0, posed: false, intro: null, introClock: 0, buyEnds: 0, bar: null, barKey: '', barAt: 0, armTimer: 0
                 };
                 resetDirector(true);
                 S().specMode = cfg().director === 'on' ? 'auto' : (S().specMode === 'auto' ? 'follow' : S().specMode);
@@ -110969,6 +110981,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!desk) return;
                 if (!watching()) { close(); return; }
                 record(now);
+                // Only over a clock the match set itself: whoever has moved it since keeps their time
+                if (desk.introClock && matchMode.phase === 'buy' && matchMode.phaseEndsAt === desk.buyEnds) clockIntro(now);
+                else desk.introClock = 0;
                 if (desk.intro && (now >= desk.intro.until || matchMode.phase === 'live')) hideIntro();
                 if (now >= desk.barAt) { desk.barAt = now + 250; refreshBar(); }
                 // A replay hands the viewmodel back when it ends; the watcher holds no gun
