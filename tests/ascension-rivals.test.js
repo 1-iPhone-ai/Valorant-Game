@@ -280,11 +280,17 @@ test('The rival who saw you hit A says so before the rematch, and the report say
     await shot(g, '03-brief');
     assert.ok(card.bottom < card.middle, `the brief stays above the crosshair: ${card.bottom} of ${card.middle}`);
     await clearOfBrief(g, '1280x720');
-    // with a line in the kill feed, as in a fixture's first seconds: the card is narrowest (and so tallest) then
-    await g.evaluate(() => addCustomKillFeedMessage('[MATCH] First to 7 rounds. You attack first; sides swap after round 6.'));
     await g.page.setViewportSize({ width: 900, height: 600 });
     await g.frames(3);
-    const small = await brief(g);
+    // with a line in the kill feed, as in a fixture's first seconds: the card is narrowest (and so tallest) then. A line is
+    // up for under 5 s, which a few slow frames outlast: it is posted, the HUD laid out and the card measured in one step
+    const small = await g.evaluate(() => {
+        addCustomKillFeedMessage('[MATCH] First to 7 rounds. You attack first; sides swap after round 6.');
+        hudScale.fitTopBar();
+        const r = document.getElementById('v30-cr-brief').getBoundingClientRect();
+        return { bottom: r.bottom, middle: innerHeight / 2, fed: !!document.querySelector('#kill-feed .kill-message') };
+    });
+    assert.equal(small.fed, true, 'the card is measured with a line in the kill feed');
     await shot(g, '03-brief-small');
     assert.ok(small.bottom < small.middle, `and on a small screen: ${small.bottom} of ${small.middle}`);
     await clearOfBrief(g, '900x600');
