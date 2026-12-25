@@ -1,6 +1,7 @@
 // V3.0 Ascension: the playbook and squad comms, in real matches. The controller and keyboard paths go through the
 // real input code (a scripted gamepad, page.keyboard); match state is only set directly to skip waiting (the buy
-// phase), to fix a random squad (emptied charges) or to stand in for events a test cannot wait for (a death).
+// phase), to fix a random squad (emptied charges) or to stand in for events a test cannot wait for (a death). The
+// keyboard test also holds its round open, takes the other team off the field and runs the squad ahead (where done).
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -220,6 +221,10 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     // The waits below can outlast a round on a slow machine (its clock, a plant or a wipe ends it, and the wheel does
     // not open between rounds): hold this one open
     await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; matchMode.endRound = () => {}; });
+    // What is tested from here is what the keys do to the squad's call. A fight can take that call away at any moment (two
+    // teammates down before a go and the squad falls back by itself, then leaves for the other site), so there is none:
+    // the other team is taken off the field through the damage path
+    await evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
     await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 50 });
     // With the squad order wheel up (L), 6 is its ROTATE order, not the play's fall back
     await key('KeyL');
@@ -239,7 +244,11 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     log = await evaluate(() => V30.playbook.log());
     assert.equal(log[0].fallback.reason, 'you called it');
 
-    // A new call mid-round: the squad is turned round, V25 waits for it again and they head for the new marks
+    // A new call mid-round: the squad is turned round, V25 waits for it again and they head for the new marks.
+    // A call has until 15 s before the round's time is up to be carried out, counted in real time from the barriers.
+    // Holding the round open does not hold that count: on a slow machine it has run out by now and the squad falls
+    // straight back to the other site. The barriers are announced again, which starts the count anew
+    await evaluate(() => V30.emit('roundLive', { mode: matchMode, now: performance.now() }));
     await key('Backquote');
     await key('Digit3');
     const again = await t.current();
@@ -248,6 +257,10 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     assert.equal(await evaluate(() => V25.ai.v30.state().team.blue.phase), 'setup');
     const total = async () => (await evaluate(distances)).reduce((a, b) => a + b, 0);
     const d0 = await total();
+    // 4 s of game time, run by the simulation itself: frames move the squad at most 66 ms each, so how far they get
+    // before the call's real-time limits run out (its deadline, and giving up on a teammate who has hardly moved in 6 s)
+    // depends on the runner
+    await evaluate(() => V25.ai.dev.fast(4000));
     await page.waitForFunction((d0) => {
         const c = V30.playbook.current(), h = V25.ai.v30;
         return !c || c.mates.reduce((s, m) => { const p = h.posOf(h.state().byId[m.actor]); return s + Math.hypot(p.x - m.stage.x, p.z - m.stage.z); }, 0) < d0 - 8;
@@ -268,13 +281,17 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     await key('Digit' + (list.indexOf('MUTE ' + mate.toUpperCase()) + 1));
     assert.ok((await items()).includes('UNMUTE ' + mate.toUpperCase()));
     await key('Escape');
+    // A caption goes after 5.2 s, which three slow frames can outlast: lines are collected as they are put up
     await evaluate((name) => {
+        window.__shown = [];
+        new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeType === 1 && n.classList.contains('v30-line')) window.__shown.push(n.textContent); })
+            .observe(document.getElementById('ui-root'), { childList: true, subtree: true });
         const a = V25.ai.v30.state().blue.find((x) => x.name.indexOf(name) === 0);
         V30.comms.say({ who: a, text: 'muted line', kind: 'info', priority: 2 });
         V30.comms.say({ who: 'YOU', text: 'heard line', kind: 'info', priority: 2 });
     }, mate);
     await frames(3);
-    let shown = await t.lines();
+    const shown = await evaluate(() => window.__shown);
     assert.ok(shown.some((l) => l.includes('heard line')) && !shown.some((l) => l.includes('muted line')), JSON.stringify(shown));
 
     await key('Backquote');

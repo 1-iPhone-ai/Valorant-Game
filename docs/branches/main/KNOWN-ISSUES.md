@@ -13,6 +13,7 @@
 - The squad walk, plant and defuse rounds (`tests/squad-round.js`) use random agents, so a rare case can still fail: in 200 local Haven A attack rounds, one ran out of time with a bot still trading pistol shots with a blinded one across the map, and one counted a stuck hunter (2026-12-24).
 - `v25-ai` "rounds with you in them" failed once locally (the round still live after every teammate was hit for 999) and passed six reruns; an agent's shield or untouchable state is the suspected cause (2026-12-24).
 - On the CI run of `f4dd481` a mouse click on the custom game editor's map step (`ascension-modes`) passed Playwright's 30 s while waiting for the button to be visible and still. Unexplained and not reproduced: locally nothing in the editor moved, re-rendered or animated over 30 s of watching, and a click there takes 3 to 8 s at about 300 ms a frame (the map step also rebuilds the map in its handler, about 4.5 s). That test's clicks now get 180 s (2026-12-25).
+- Two failures of the Ascension run at `f4dd481` were not reproduced, and their logs hold no state (2026-12-25). `ascension-demos` demonstration 5, "the pad fires after the reconnect": likely the player, standing still in team deathmatch, was dead at the pull (a dead player's pull leaves the magazine as it was, shown separately). `ascension-playbook` keyboard, the squad never heading for a mid-round call's marks: likely the call's real-time deadline, or a fight. Both tests no longer depend on these; demonstration 5 now prints the state if it fails.
 - **Most of the suite tests V2.4, not the current build** (the harness default). Set `GAME_FILE=game/valorant-fps.html`.
 - V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tests and no reports.
 
@@ -29,5 +30,7 @@
 - Enhanced Animations: someone who chose Off before 2026-12-23 gets the quality tier's default (on) until choosing Off again.
 - Since V2.7 the unified animation drives the bots, so V2.3's ready dip, aim spring, mass-scaled stagger and idle styles do not show on Wave, Deathmatch and Range bots unless Settings > "Unified enemies" is off. Windups, casts, reloads, plant and defuse, door pushes and death poses show either way.
 - Below 10 frames a second a spike plant or defuse takes longer than its stated time (progress advances by at most 0.1 s a frame), while the round and spike clocks keep wall time, so a spike can go off on a defuse that would have made it. In `main` as well. With frames delayed by 1.2 s, every Team Retakes round ended "SPIKE DETONATED" (2026-12-24).
+
+- A playbook call gives up on a teammate ("can't get to") who has moved less than 1.2 m in 6 s of real time. Squad movement advances at most 66 ms of game time a frame, so at a frame every couple of seconds teammates who are walking normally can be dropped; with 2.5 s added to each frame all four were (2026-12-25).
 
 Other game bugs are not tracked anywhere yet. Add them here or as GitHub issues.
