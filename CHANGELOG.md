@@ -19,7 +19,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 
 - **QUICK PLAY is a quick match:** from a fresh start it is a 5v5 Match with your squad (it was endless Wave). Afterwards it offers the mode last picked in MODES; Wave stays there.
 - The "NEW HERE?" tour is no longer offered to players who already have a saved profile.
-- V27 and V28 benchmark matches run without AI Mind, so their work matches earlier history.
+- V27 and V28 benchmark matches run without AI Mind, so the squad AI plays them as in earlier builds. Other Ascension additions (the replay debrief's recording among them) still run during one.
 - The test harness loads the active build by default.
 
 ## Unreleased (development, not shipped): interface and visual identity

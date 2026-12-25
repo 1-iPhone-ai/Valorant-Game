@@ -1,5 +1,5 @@
 // Ascension front door and long sessions (V3.0 BLOCK MODES, ACCESS, AIMIND): from a fresh start a 5v5 Match is one
-// press of QUICK PLAY and a lock-in; the next visit offers the mode last picked; the "NEW HERE" tour is offered only to
+// press of QUICK PLAY and a lock-in (by controller and by keyboard); the next visit offers the mode last picked; the "NEW HERE" tour is offered only to
 // someone without a saved profile; a benchmark's match plays without AI Mind.
 'use strict';
 const { test, after } = require('node:test');
@@ -31,6 +31,15 @@ async function lockIn(g) {
     await g.page.waitForFunction(() => !mainMenu.open, null, { timeout: 120000 });
     await g.frames(3);
 }
+// A standard pad in place of navigator.getGamepads(); __tap(i) is one press seen by one rendered frame (A 0, Y 3)
+function fakePad() {
+    const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
+    const press = (i, on) => { pad.buttons[i].pressed = on; pad.buttons[i].value = on ? 1 : 0; };
+    const after = (f, then) => requestAnimationFrame(() => (frameIndex > f ? then() : after(f, then)));
+    window.__tap = (i) => new Promise((done) => { press(i, true); after(frameIndex, () => { press(i, false); after(frameIndex, done); }); });
+    navigator.getGamepads = () => [pad, null, null, null];
+}
 
 // The start screen as it is: both main buttons whole, on screen and uncovered, and the tour's card clear of them
 const clearness = (g) => g.evaluate(() => {
@@ -51,7 +60,7 @@ const clearness = (g) => g.evaluate(() => {
 });
 
 test('a fresh start: QUICK PLAY and a lock-in are a 5v5 Match with your squad, career untouched; the next visit offers the last mode picked', { timeout: 900000 }, async () => {
-    const g = await boot({ file: GAME, menu: true, quality: 'low', viewport: { width: 1280, height: 720 } });
+    const g = await boot({ file: GAME, menu: true, quality: 'low', viewport: { width: 1280, height: 720 }, initScript: fakePad });
     const { page, evaluate, frames, errors } = g;
     await booted(page);
 
@@ -67,8 +76,13 @@ test('a fresh start: QUICK PLAY and a lock-in are a 5v5 Match with your squad, c
     const first = await front(g);
     assert.match(first.sub, /^5V5 MATCH · .+ · choose your agent$/);
     assert.deepEqual([first.mode, first.selected], ['MATCH', ['match']]);
-    await page.click('#main-menu [data-act="play"]');
-    await lockIn(g);
+    // By controller alone: A on QUICK PLAY (the first press may only take the focus), Y locks the agent in
+    for (let i = 0; i < 3 && !(await evaluate(() => game.agentPickerOpen)); i++) await evaluate(() => __tap(0));
+    await page.waitForFunction(() => game.agentPickerOpen, null, { timeout: 60000 });
+    await frames(3);
+    await evaluate(() => __tap(3));
+    await page.waitForFunction(() => !mainMenu.open, null, { timeout: 120000 });
+    await frames(3);
     assert.deepEqual(await playing(g), SQUAD_MATCH);
     assert.deepEqual(await evaluate(() => [V30.career.active(), [1, 2, 3].filter((n) => localStorage.getItem(`valorant_v30_career${n}`) !== null)]), [null, []], 'no career was made');
 
