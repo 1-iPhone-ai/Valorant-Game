@@ -38,15 +38,15 @@ slot; nothing is written over it.
 | `load(slot)` -> `{ ok, recovered, quarantined, reason }` | reasons `empty`, `corrupt`, `newer`, `bad-slot`, `live`. The last used slot loads at boot |
 | `unload()` | leaving a live fixture first |
 | `active()`, `slot()`, `summary()` | `summary()`: name, role, agent, region, path, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, wages, tally, totals |
-| `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }`. `accept` is refused (`live`) while the due fixture is stored with a round played |
+| `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }`. Signing as a substitute starts coach trust at 40 or less (the recall line is 48). `accept` is refused while the due fixture has a round played: `started` when a closed page left it that way, `live` when the stored checkpoint does |
 | `nextFixture()` | `null`, or `{ id, season, week, stage, stageName, region, map, format, formatLabel, winTarget, home, myTeam, opponent, lineup[], opposition[], playing, trial, blocked: null\|'decide', resume: null\|{round, us, them, decided}, notes[] }` |
 | `playFixture()` | works from the main menu and from a pause menu mid-other-match (that match is left first). `{ ok, fixtureId, spectator, resumedFrom }`, or `{ ok, applied: true, result }` when a finished but unsaved result is applied. Reasons: `no-career`, `live`, `loading`, `benchmark`, `no-fixture`, `decide`, `lineup`, `launch` |
-| `simulateFixture()` | bench, manager or spectator fixtures only. Reasons: `no-fixture`, `decide`, `live`, `you-are-playing` |
-| `advance()` | time without a match of yours: missed playoffs, offseason, free agency. Reasons: `fixture-due`, `decide`, `retired`, `live` |
+| `simulateFixture()` | bench, manager or spectator fixtures only. Reasons: `no-fixture`, `decide`, `live`, `you-are-playing`, `started` (a resumable fixture has a round on the board) |
+| `advance()` | time without a match of yours: missed playoffs, offseason, free agency. Reasons: `fixture-due`, `decide`, `retired`, `live`. It also stops when requested transfer offers arrive |
 | `liveFixture()` | `null`, `{ fixtureId, inMatch: true, round, us, them, resumedFrom }`, or `{ fixtureId, inMatch: false, resumable: true, round, us, them, decided }` |
 | `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial }` |
 | `requestTransfer()` (`not-now`), `retire()`, `setAgent(id)`, `setFormat(f)` | |
-| `train(skill)` | player path, `TRAIN_COST` (1500 MK), once a week. Reasons `unknown-skill`, `once-a-week`, `money` |
+| `train(skill)` | player path under contract, `TRAIN_COST` (1500 MK), once a week: the skill and `TRAIN_TRUST` (2) coach trust. Reasons `unknown-skill`, `no-coach`, `once-a-week`, `coach-full`, `money` |
 | `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
 | `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), fee, wage, teamId }`; the estimate error shrinks with level |
 | `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region |
@@ -80,6 +80,9 @@ fixture), `active`, `offseason`, `retired`.
 - Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards, and so are
   the map and agent the fixture changed (unless something else has changed them since).
 - Currency is fictional (MK) and only exists inside the career. It stops at the plus or minus 1e9 a save may hold.
+  A manager's weekly income scales with the circuit's wage level (rookie 1, pro about 2.1, elite 3.5), so a squad can
+  be paid at every strength.
+- A trial the season has no matches left for carries into the next season; its contract is not judged on the season goal.
 
 ## V30.store
 

@@ -100542,7 +100542,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         (function () {
             const W = V30.world, st = V30.store;
             const cr = V30.career = {};
-            const SCHEMA = 1, YOU = 'az_you', ORG = 'az_t_org';
+            const SCHEMA = 1, YOU = 'az_you', ORG = 'az_t_org', BENCH_TRUST = 40;
             const STATUSES = ['unsigned', 'trial', 'deciding', 'active', 'offseason', 'retired'];
             const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
             const round50 = (v) => Math.round(v / 50) * 50;
@@ -100814,7 +100814,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const tally = () => ({ m: 0, w: 0, l: 0, k: 0, d: 0, a: 0, pl: 0, df: 0, calls: 0, rsum: 0, rm: 0, earned: 0 });
             function milestone(c, kind, text) {
                 c.milestones.push({ s: c.world.season, w: c.world.week, k: kind, t: String(text).slice(0, 140) });
-                if (c.milestones.length > 200) c.milestones.shift();
+                // The one-off landmarks stay: losing one would record it a second time (has() below)
+                if (c.milestones.length > 200) c.milestones.splice(Math.max(0, c.milestones.findIndex((m) => !/^(start$|first-|kills|m50$)/.test(m.k))), 1);
             }
             const has = (c, kind) => c.milestones.some((m) => m.k === kind);
             function relationsFor(c, fit) {
@@ -100885,7 +100886,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const seasons = rank > 0.6 ? 1 : 2;
                 const guarantee = role === 'starter' && rank <= 0.6 ? 6 : 0;
                 const pros = [], cons = [];
-                if (role === 'starter') pros.push(guarantee ? `Starting place guaranteed for ${guarantee} matches` : 'Starting role'); else cons.push('Bench role: you must earn your place');
+                const earn = kind === 'trial' ? 'A good trial earns a ' : '';
+                if (role !== 'starter') cons.push('Bench role: you must earn your place');
+                else if (guarantee) pros.push(earn ? `${earn}starting place, guaranteed for ${guarantee} matches` : `Starting place guaranteed for ${guarantee} matches`);
+                else pros.push(earn ? earn + 'starting role' : 'Starting role');
                 if (rank > 0.66) { pros.push('A title contender'); cons.push('The coach expects a championship run'); }
                 else if (rank < 0.34) { pros.push('A young side: playing time and patience'); cons.push('Unlikely to win silverware soon'); }
                 if (fit >= 0.99) pros.push(`They have no ${c.profile.role.toLowerCase()}: the role is yours`);
@@ -100915,8 +100919,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return out;
             }
             cr.offers = () => (C ? C.offers.slice() : []);
+            // A fixture a closed page left part played is finished before anything can walk away from it
+            const started = () => { const fx = resume && C && pendingFixture(C); return !!(fx && fx.id === resume.fixtureId && (resume.round > 1 || resume.us + resume.them > 0)); };
             cr.accept = (offerId) => {
                 if (live && matchMode.active) return { ok: false, reason: 'live' };
+                if (started()) return { ok: false, reason: 'started' };
                 // Signing elsewhere with a fixture half played would walk away from it without the forfeit
                 if (C) {
                     sync();
@@ -100941,6 +100948,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         c.contract = { teamId: o.teamId, role: o.role, salary: o.salary, bonus: o.bonus, until: from + o.seasons - 1, guarantee: o.guarantee, goal: o.goal, fit: o.fit, promise: o.role, played: stay && c.contract ? c.contract.played : 0 };
                         if (c.status !== 'offseason') c.status = 'active';
                         c.coachTrust = stay ? c.coachTrust : clamp(Math.round(48 + (o.fit - 0.75) * 24), 30, 70);
+                        // A substitute starts under the recall line (48): otherwise the first match watched put them straight back
+                        if (o.role === 'bench') c.coachTrust = Math.min(c.coachTrust, BENCH_TRUST);
                         milestone(c, 'contract', `Signed with ${team.name} as ${o.role === 'bench' ? 'a substitute' : 'a starter'} (${cr.money(o.salary)} a week)`);
                     }
                     c.offers = [];
@@ -101240,7 +101249,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         if (res && res.coach) { res.coach.d += c.coachTrust - before; res.coach.trust = c.coachTrust; }
                     }
                 } else if (c.profile.path === 'coach') {
-                    const net = Math.round(3000 + 4000 * strengthRank(c, myTeam(c))) - wages(c);
+                    // Income follows the circuit's level as the wages do: a fixed sum left every pro and elite club in debt
+                    const level = W.wage({ mmr: W.DIFFICULTY[c.profile.difficulty] }) / W.wage({ mmr: W.DIFFICULTY.rookie });
+                    const net = Math.round((3000 + 4000 * strengthRank(c, myTeam(c))) * level) - wages(c);
                     c.money = clamp(c.money + net, -1e8, 1e8);
                     if (res) res.money.salary = net;
                 }
@@ -101258,15 +101269,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const champion = !!(t && rf && W.winner(rf) === t.id), intl = !!(t && cup && W.winner(cup) === t.id);
                 const table = t ? standingOf(c, t.id) : null;
                 const s = c.season;
-                c.seasons.push({ s: c.world.season, teamId: t ? t.id : null, team: t ? t.name : null, pos: table ? table.pos : null, w: s.w, l: s.l, m: s.m,
-                    champion, intl, rating: s.rm ? +(s.rsum / s.rm).toFixed(2) : null, k: s.k, d: s.d, a: s.a, earned: s.earned });
-                if (c.seasons.length > 40) c.seasons.shift();
+                fileSeason(c, t, table, champion, intl);
                 const prize = (amount) => { c.money += amount; c.totals.earned += amount; };
                 if (champion) { c.trophies.push({ s: c.world.season, kind: 'region', team: t.name }); prize(c.profile.path === 'coach' ? 10000 : 2000); milestone(c, 'title', `${regionName(t.region)} champion with ${t.name}`); }
                 if (intl) { c.trophies.push({ s: c.world.season, kind: 'intl', team: t.name }); prize(c.profile.path === 'coach' ? 25000 : 5000); milestone(c, 'cup', `Ascension Cup winner with ${t.name}`); }
                 while (c.trophies.length > 100) c.trophies.shift();
                 const k = c.contract;
-                if (k && c.profile.path === 'player') {
+                const auditioning = c.status === 'trial';   // the season ran out of matches before the trial did
+                if (k && c.profile.path === 'player' && k.role !== 'trial') {
                     const met = k.goal === 'title' ? champion : (k.goal === 'playoffs' ? !!(table && table.pos <= 4) : s.rm > 0 && s.rsum / s.rm >= 1);
                     c.coachTrust = clamp(c.coachTrust + (met ? 8 : -6), 0, 100);
                     if (met) prize(k.salary * 4);
@@ -101275,15 +101285,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 c.status = 'offseason';
                 if (c.profile.path === 'player') {
                     const expiring = !k || k.until <= c.world.season;
-                    c.offers = expiring ? contractOffers(c, 'renewal') : contractOffers(c, 'offseason').filter((o) => !k || o.teamId !== k.teamId).slice(0, 1);
+                    // An unfinished trial is kept, and its remaining auditions are played next season
+                    if (auditioning) { k.until = c.world.season + 1; c.offers = []; }
+                    else c.offers = expiring ? contractOffers(c, 'renewal') : contractOffers(c, 'offseason').filter((o) => !k || o.teamId !== k.teamId).slice(0, 1);
                 }
                 c.season = tally();
+            }
+            function fileSeason(c, t, table, champion, intl) {
+                const s = c.season;
+                c.seasons.push({ s: c.world.season, teamId: t ? t.id : null, team: t ? t.name : null, pos: table ? table.pos : null, w: s.w, l: s.l, m: s.m,
+                    champion, intl, rating: s.rm ? +(s.rsum / s.rm).toFixed(2) : null, k: s.k, d: s.d, a: s.a, earned: s.earned });
+                if (c.seasons.length > 40) c.seasons.shift();
             }
             function newSeason(c) {
                 W.offseason(c.world);
                 c.offers = [];
                 if (c.profile.path === 'player' && !c.contract) { c.status = 'unsigned'; c.offers = trialOffers(c); }
-                else c.status = 'active';
+                else c.status = c.contract && c.contract.role === 'trial' ? 'trial' : 'active';
                 relationsFor(c, c.contract && c.contract.fit);
                 milestone(c, 'season', `Season ${c.world.season} begins`);
             }
@@ -101304,15 +101322,22 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (c.status === 'unsigned') {   // a week passes on the circuit and new trials come up
                         W.playWeek(c.world, { winTarget: winTargetFor(c) });
                         W.endWeek(c.world);
-                        if (c.world.phase === 'offseason') W.offseason(c.world);
+                        if (c.world.phase === 'offseason') {   // the year turns over for a free agent too
+                            if (c.season.m) fileSeason(c, null, null, false, false);
+                            c.season = tally();
+                            W.offseason(c.world);
+                            milestone(c, 'season', `Season ${c.world.season} begins`);
+                        }
                         c.offers = trialOffers(c);
                         return { week: c.world.week };
                     }
                     let weeks = 0;
+                    const asked = c.transferWish;
                     for (let guard = 0; guard < 20; guard++) {
                         closeWeek(c, null);
                         weeks++;
-                        if (c.status === 'offseason' || pendingFixture(c)) break;
+                        // Offers that were asked for wait to be read: the season's end would replace them
+                        if (c.status === 'offseason' || pendingFixture(c) || (asked && !c.transferWish && c.offers.length)) break;
                     }
                     return { weeks };
                 }, 'advance');
@@ -101324,6 +101349,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!fx) return { ok: false, reason: 'no-fixture' };
                 if (C.status === 'deciding') return { ok: false, reason: 'decide' };
                 if (lineupFor(C, fx).playing) return { ok: false, reason: 'you-are-playing' };
+                // Rounds already played are not thrown away for another roll of the dice: resume the match
+                if (started()) return { ok: false, reason: 'started' };
                 if (resume && resume.fixtureId === fx.id) { resume = null; st.clearLive(slot); }
                 return finalize(fx.id, (c) => { const f = c.world.fixtures.find((x) => x.id === fx.id); return f && !f.done ? applyResult(c, simulatedOutcome(c, f)) : refuse('already-applied'); });
             };
@@ -101369,15 +101396,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             };
             cr.setAgent = (agentId) => cr.mutate((c) => { if (!AGENT_DEFS[agentId]) return refuse('unknown-agent'); c.profile.agent = agentId; }, 'agent');
             cr.setFormat = (f) => cr.mutate((c) => { if (f !== 'short' && f !== 'competitive') return refuse('unknown-format'); c.profile.format = f; }, 'format');
-            // Money buys practice time: one session a week, a small lasting gain in one simulated skill
+            // Money buys practice time: one session a week. The coach sees it, which is what moves a career: your own
+            // matches are never simulated, so the skill on the player record alone would change nothing you can feel
             cr.TRAIN_COST = 1500;
+            cr.TRAIN_TRUST = 2;
             cr.train = (skill) => cr.mutate((c) => {
                 const i = W.SKILLS.indexOf(skill), week = `${c.world.season}:${c.world.week}`;
                 if (c.profile.path !== 'player' || i < 0) return refuse('unknown-skill');
+                if (c.status === 'retired' || !c.contract) return refuse('no-coach');
                 if (c.trainedWeek === week) return refuse('once-a-week');
+                if (c.coachTrust >= 100) return refuse('coach-full');
                 if (c.money < cr.TRAIN_COST) return refuse('money');
                 const me = W.playerOf(c.world, YOU);
                 me.sk[i] = Math.min(980, me.sk[i] + 15);
+                c.coachTrust = clamp(c.coachTrust + cr.TRAIN_TRUST, 0, 100);
                 c.money -= cr.TRAIN_COST;
                 c.trainedWeek = week;
             }, 'train');
@@ -101883,7 +101915,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 replaced: 'Another tab put a different career in this slot. It was not written over.',
                 'too-large': 'That code is too large.', damaged: 'That code is damaged.', checksum: 'That code is damaged (its checksum does not match).',
                 invalid: 'The save did not pass the integrity check. Nothing changed.', error: 'Something went wrong. Nothing changed.', retired: 'This career has ended.',
-                'fixture-due': 'There is a match to play first.'
+                'fixture-due': 'There is a match to play first.', started: 'This match has rounds on the board: resume it.',
+                'no-coach': 'Training is with a club: sign with one first.', 'coach-full': 'Your coach could not trust you more.'
             };
             const why = (r) => WHY[r] || `Not possible (${r}).`;
             const GOAL = { title: 'win the regional title', playoffs: 'finish in the top four', development: 'average a 1.00 rating' };
@@ -102148,7 +102181,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         + `<div class="hq-actions">${btn('return', '', 'RETURN TO THE MATCH ▸', { primary: true, cls: 'go' })}</div>`, 'hq-next');
                 }
                 if (s.status === 'retired') {
-                    return card('CAREER COMPLETE', `<p class="hq-stakes">${plural(s.totals.m, 'match', 'matches')}, ${s.totals.w} won. ${plural(cr.trophies().length, 'trophy', 'trophies')}. Your record stays in this slot and in the Hall of Fame.</p>`
+                    return card('CAREER COMPLETE', `<p class="hq-stakes">${plural(s.totals.m, 'match', 'matches')}, ${s.totals.w} won. ${plural(cr.trophies().length, 'trophy', 'trophies')}. Your record stays in this slot${s.path === 'player' ? ' and in the Hall of Fame' : ''}.</p>`
                         + `<div class="hq-actions">${btn('open', 'record', 'SEE THE RECORD', { primary: true, cls: 'go' })}${btn('open', 'slots', 'SAVE SLOTS')}</div>`, 'hq-next');
                 }
                 if (s.status === 'unsigned') {
@@ -102162,7 +102195,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (s.status === 'offseason') {
                     const must = s.path === 'player' && cr.offers().length && (!s.contract || s.contract.until <= s.season);
                     const last = cr.seasons().slice(-1)[0];
-                    return card(`SEASON ${s.season} COMPLETE`, `${last ? `<p class="hq-stakes">${esc(last.team || 'No team')}: ${last.w}W ${last.l}L${last.pos ? `, ${ordinal(last.pos).toLowerCase()} in the league` : ''}.${last.champion ? ' Regional champions.' : ''}${last.intl ? ' Ascension Cup winners.' : ''}</p>` : ''}${sinceBlock(sinceLast(null))}`
+                    return card(`SEASON ${s.season} COMPLETE`, `${last ? `<p class="hq-stakes">${esc(last.team || 'No team')}: ${last.w}W ${last.l}L${last.pos ? `, ${ordinal(last.pos).toLowerCase()} in the league` : ''}.${last.champion ? ' Regional champions.' : ''}${last.intl ? ' Ascension Cup winners.' : ''}</p>` : ''}`
+                        + `${s.contract && s.contract.role === 'trial' ? '<p class="hq-stakes">Your trial carries into the new season.</p>' : ''}${sinceBlock(sinceLast(null))}`
                         + `<div class="hq-actions">${must ? btn('open', 'contract', 'DECIDE YOUR CONTRACT ▸', { primary: true, cls: 'go' }) : btn('advance', '', `BEGIN SEASON ${s.season + 1} ▸`, { primary: true, cls: 'go' })}`
                         + `${!must && cr.offers().length ? btn('open', 'contract', 'SEE OFFERS') : ''}</div>`, 'hq-next');
                 }
@@ -102177,7 +102211,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const agents = s.path === 'player' && fx.playing
                     ? (ui.agentPick ? `<div class="hq-agents"><h4>CHOOSE YOUR AGENT</h4>${chips('setagent', AGENT_ORDER.map((a) => [a, esc(agentName(a))]), s.agent)}</div>` : '') : '';
                 return card(`NEXT MATCH <span>${esc(eyebrow)}</span>`, `${versus(fx)}<p class="hq-stakes">${esc(stakes(fx, s))}${s.contract && s.contract.role !== 'trial' && s.path === 'player' ? ` <em>Season goal: ${GOAL[s.contract.goal] || s.contract.goal}.</em>` : ''}</p>`
-                    + `<div class="hq-actions">${btn('play', '', label, { primary: true, cls: 'go' })}${fx.playing ? '' : btn('simulate', '', 'SIMULATE RESULT')}`
+                    + `<div class="hq-actions">${btn('play', '', label, { primary: true, cls: 'go' })}${fx.playing || (res && (res.round > 1 || res.us + res.them > 0)) ? '' : btn('simulate', '', 'SIMULATE RESULT')}`
                     + `${s.path === 'player' && fx.playing ? btn('agentpick', '', `AGENT: ${esc(agentName(s.agent))} ▾`, { on: ui.agentPick }) : ''}</div>${V30.access ? V30.access.resumeNote(res) : ''}${agents}${sinceBlock(sinceLast(fx))}`, 'hq-next');
             }
             const relDelta = (id) => { const last = cr.lastResult(); const r = last && last.relations.find((x) => x.id === id); return r && r.d ? `<i class="${r.d < 0 ? 'down' : 'up'}">${signed(r.d)}</i>` : ''; };
@@ -102218,7 +102252,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (res.line) bits.push(`<b>${res.line.kills | 0} / ${res.line.deaths | 0} / ${res.line.assists | 0}</b> K/D/A`);
                 if (res.mvp) bits.push(`MVP ${esc(res.mvp.name)}`);
                 if (res.coach) bits.push(`Coach trust <b>${res.coach.trust}</b> <i class="${res.coach.d < 0 ? 'down' : 'up'}">${signed(res.coach.d)}</i>`);
-                if (res.money.bonus || res.money.salary) bits.push(`Paid <b>${money(res.money.bonus + res.money.salary)}</b>`);
+                const paid = res.money.bonus + res.money.salary;   // a manager's week can cost more than it brings in
+                if (res.money.bonus || res.money.salary) bits.push(paid < 0 ? `Wages over income <b>${money(-paid)}</b>` : `Paid <b>${money(paid)}</b>`);
                 if (res.standing) bits.push(`${esc(regionName(res.standing.region))} <b>${ordinal(res.standing.pos)}</b> (${res.standing.w}W ${res.standing.l}L)`);
                 if (res.calls) bits.push(`${res.calls} call${res.calls === 1 ? '' : 's'}, ${res.callWins} landed`);
                 const rows = res.relations.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).map((r) =>
@@ -102242,7 +102277,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- Squad and relationships ---------------------------------------------------------------------------------
             function squadPage() {
                 const s = cr.summary(), roster = cr.rosterFor(), coach = s.path === 'coach' && s.status !== 'retired';
-                if (!roster.length) return card('SQUAD', `<p class="hq-dim">${s.status === 'retired' ? 'Your playing days are over.' : 'You have no team yet.'}</p><div class="hq-actions">${btn('open', 'contract', 'SEE OFFERS', { primary: true })}</div>`);
+                if (!roster.length) return card('SQUAD', `<p class="hq-dim">${s.status === 'retired' ? (s.path === 'coach' ? 'You have stepped down.' : 'Your playing days are over.') : 'You have no team yet.'}</p><div class="hq-actions">${btn('open', 'contract', 'SEE OFFERS', { primary: true })}</div>`);
                 const swap = ui.swap && roster.find((p) => p.id === ui.swap);
                 const kd = (x) => `${x.kills}/${x.deaths}/${x.assists}`;
                 const rows = roster.map((p) => {
@@ -102311,7 +102346,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 let opts = `<div class="hq-field"><h4>MATCH LENGTH</h4>${chips('setformat', [['short', 'SHORT (FIRST TO 7)'], ['competitive', 'FULL (FIRST TO 13)']], s.format)}</div>`;
                 if (s.path === 'player') {
                     opts += `<div class="hq-field"><h4>YOUR AGENT</h4>${chips('setagent', AGENT_ORDER.map((a) => [a, esc(agentName(a))]), s.agent)}</div>`
-                        + `<div class="hq-field"><h4>EXTRA TRAINING <span>${money(cr.TRAIN_COST)}, once a week, a small lasting gain when your matches are simulated</span></h4><div class="hq-chips">${W.SKILLS.map((k2) => btn('train', k2, SKILL_NAMES[k2] || k2, { cls: 'chip', off: s.money < cr.TRAIN_COST })).join('')}</div></div>`;
+                        + `<div class="hq-field"><h4>EXTRA TRAINING <span>${money(cr.TRAIN_COST)}, once a week: your coach notices (+${cr.TRAIN_TRUST} trust)</span></h4><div class="hq-chips">${W.SKILLS.map((k2) => btn('train', k2, SKILL_NAMES[k2] || k2, { cls: 'chip', off: s.money < cr.TRAIN_COST || !k })).join('')}</div></div>`;
                 }
                 opts += `<div class="hq-actions">${s.path === 'player' && s.status === 'active' ? btn('transfer', '', 'ASK FOR A TRANSFER…') : ''}${btn('retire', '', 'RETIRE…', { cls: 'danger' })}</div>`;
                 return out + card('CAREER CHOICES', opts);
@@ -102471,12 +102506,21 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 },
                 decline: (v) => {
                     const o = cr.offers().find((x) => x.id === v);
-                    if (o) ask({ title: `DECLINE ${o.team}?`, body: cr.offers().length === 1 ? 'This is your last offer: turning it down makes you a free agent.' : 'This offer is withdrawn for good.', yes: 'DECLINE', run: () => { go('contract'); answer(cr.decline(v), 'Offer declined.'); } });
+                    if (!o) return;
+                    // Only a last offer with no contract left behind it makes you a free agent (cr.decline)
+                    const s = cr.summary(), k = s.contract, last = cr.offers().length === 1;
+                    const frees = last && (s.status === 'deciding' || (s.status === 'offseason' && !!k && k.until <= s.season));
+                    ask({ title: `DECLINE ${o.team}?`, body: frees ? 'This is your last offer: turning it down makes you a free agent.' : `This offer is withdrawn for good.${last && k ? ' Your current contract stands.' : ''}`, yes: 'DECLINE', run: () => { go('contract'); answer(cr.decline(v), 'Offer declined.'); } });
                 },
                 return: () => { mainMenu.mode = 'match'; mainMenu.resume(); },
                 play: () => playNow(false),
                 simulate: () => { const r = cr.simulateFixture(); if (!r.ok) say('bad', why(r.reason)); else go('home', { msg: { kind: r.saved ? 'ok' : 'warn', text: `Simulated: ${r.result.won ? 'won' : 'lost'} ${r.result.us}-${r.result.them}.${r.saved ? '' : ` NOT SAVED: ${why(r.saveReason)}`}` } }); },
-                advance: () => { const r = cr.advance(); if (!r.ok) say('bad', why(r.reason)); else go('home', r.saved === false ? { msg: { kind: 'warn', text: `NOT SAVED: ${why(r.saveReason)}` } } : null); },
+                advance: () => {
+                    const held = cr.offers().length, r = cr.advance();
+                    if (!r.ok) { say('bad', why(r.reason)); return; }
+                    const fresh = !held && cr.offers().length && cr.summary().status === 'active';
+                    go('home', r.saved === false ? { msg: { kind: 'warn', text: `NOT SAVED: ${why(r.saveReason)}` } } : (fresh ? { msg: { kind: 'ok', text: 'Offers are in: see CONTRACT.' } } : null));
+                },
                 agentpick: () => { ui.agentPick = !ui.agentPick; draw(); },
                 setagent: (v) => { ui.agentPick = false; if (answer(cr.setAgent(v), '')) restoreFocus(ui.page === 'home' ? 'agentpick:' : `setagent:${v}`); },
                 setformat: (v) => answer(cr.setFormat(v), 'Match length saved.'),

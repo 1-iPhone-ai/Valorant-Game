@@ -11,10 +11,18 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **In a match:** the top bar keeps the score, the clock and Settings; the squad strip sits under it with whole names, teammate nameplates pass behind HUD panels, and the custom scenario banner no longer overlaps the strip.
 - **Readability:** clipped and very small labels enlarged or wrapped (ability names, buy cards, telemetry, results, crosshair import); the result screen puts the HUD away behind it.
 - **Review fixes:** radio lines no longer cover the Controls pill, the kill feed starts under the squad strip where they would collide, teammate nameplates are gone from the result screen, Tab stays inside Settings, a focused row is not left under a sticky Back button, the pause menu fits 900x600, and a manager's start menu no longer says "on the bench".
-## Unreleased: Ascension engineering checks (development, not shipped; no game change)
 
 - **Lifecycle test** (`tests/ascension-lifecycle.test.js`): every mode entered and left five times releases its listeners, timers, observers, looping sounds, DOM and GPU objects; a 12-season career stays within its bounds. No leak was found.
 - **Comparison tool** (`tests/tools/ascension-perf.js`): the same seeded scenarios on two builds. Figures against `main`, in software rendering only, in [benchmarks](docs/branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
+## Unreleased: Ascension career review fixes (development, not shipped)
+
+- A trial accepted with no matches left in the season keeps its auditions for the next one, instead of ending unplayed.
+- A free agent's season record is filed and reset when the year turns over.
+- Pro and elite managers are no longer in debt every week: income follows the circuit's wage level.
+- Extra training now moves coach trust (+2); it did nothing you could play.
+- A substitute contract lasts longer than one watched match; requested transfer offers wait to be read.
+- A part-played match found after a closed page can only be resumed, not simulated or walked away from.
+- The decline question, a manager's retirement card and a trial offer's promises say what the career does.
 
 ## Unreleased (development, not shipped): achievements and cosmetics
 
