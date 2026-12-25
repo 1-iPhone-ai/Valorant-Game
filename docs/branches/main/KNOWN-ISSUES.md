@@ -18,6 +18,7 @@
 ## Runtime
 
 - Three.js r128 is loaded from `cdnjs.cloudflare.com`; the game does not start offline unless the browser has it cached.
+- With a controller, the rows of Settings > Controls & Aim above the controller's own pages are not walked line by line: up from those pages' tabs goes up the keyboard bindings' left column, past the stick sliders and switches, which are reached from the right-hand column (2026-12-25).
 
 - The competitive record is written a moment after a match, off the combat frames; a write still waiting is flushed on `pagehide`. A crashed or killed tab can still lose it.
 - Squad AI bots do not plan routes through Bind's teleporters or Lotus's standing wall: they take a pad they walk onto, and shoot the wall only while next to it. The "Bots Use Map Mechanics" setting governs the other bots only.

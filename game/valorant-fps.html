@@ -23607,7 +23607,11 @@
                     // reach it when no row is left
                     const bar = dy && box ? this.pinnedBar(el, box) : null;
                     if (bar && !bar.contains(this.navFocus)) extra += 5000;
-                    const across = Math.abs(vx * dy - vy * dx);
+                    let across = Math.abs(vx * dy - vy * dx);
+                    // Inside a list walked line by line (data-gp-lines) up and down take its next line, however far along
+                    // it the control sits: a slider on the right, not a left-aligned button further down
+                    const list = dy && el.closest('[data-gp-lines]');
+                    if (list && list.contains(this.navFocus)) across *= 0.01;
                     const score = along + across * 2.5 + extra;
                     if (level < bestLevel || score < bestScore) { bestScore = score; best = el; bestLevel = level; }
                 }
@@ -106757,6 +106761,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 panel = document.createElement('div');
                 panel.id = 'v30-pad';
                 panel.className = 'v30-pad';
+                panel.dataset.gpLines = '';   // the D-pad walks it line by line (moveFocus)
                 layout.replaceWith(panel);   // the fixed V1.7 layout list gives way to the live one
                 panel.addEventListener('click', onClick);
                 panel.addEventListener('input', onInput);

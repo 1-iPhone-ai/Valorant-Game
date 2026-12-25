@@ -59,6 +59,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - **Competitive saves:** a save the browser database refuses, kept in local storage instead, is now the one loaded next time; before, the older database copy replaced it. The Competitive Hub now says when a backup was restored or a save imported.
 - **Controller:** View closing the career screen no longer reopens it, and Y locking in an agent no longer changes weapon.
 - **Controller, scrolling menus:** going down the MODES list no longer jumps to the BACK button between cards; a pinned button is reached once no row is left.
+- **Controller, settings page (Ascension, not shipped):** up and down walk the controller's own settings line by line; before, down from Sticks & aim jumped past every slider to the reset button at the foot of the page.
 - **Settings:** equipped level-reward weapon skins survive a reload; choosing Enhanced Animations Off survives a reload, and the setting shows what is on (still on by default since V2.7).
 - **Audio:** no audio context is made before the first click or key press.
 - **Benchmark:** a lost WebGL context is reported as that; a GPU step no longer ends without a time after one long stall.

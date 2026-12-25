@@ -42,7 +42,10 @@ function fakePad(o) {
 }
 
 // In the page: walks the game's own focus rule over the screen, to plan D-pad presses (the presses themselves go
-// through the real poll). The picker's figure preview on focus is left out while planning: it rebuilds the figure
+// through the real poll). The picker's figure preview on focus is left out while planning: it rebuilds the figure.
+// Where a press leads depends on how far the lists are scrolled (from a pinned button only the rows that show can be
+// reached), so each step is tried with the scroll its path leaves, and the screen is put back as it was: a plan that
+// left the lists elsewhere sent the pad round in circles
 function installRoute() {
     const DIRS = [[0, -1, 12], [0, 1, 13], [-1, 0, 14], [1, 0, 15]];
     window.__graph = (walk) => {
@@ -50,23 +53,32 @@ function installRoute() {
         const items = gp.focusables(root), keep = gp.navFocus;
         const stage = V23.stage, onFocus = stage && stage.onFocus;
         if (stage) stage.onFocus = () => null;
-        const known = new Map();
+        const boxes = [document.scrollingElement, root, ...root.querySelectorAll('*')].filter((n) => n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth);
+        const where = () => boxes.map((n) => [n.scrollLeft, n.scrollTop]);
+        const scroll = (to) => boxes.forEach((n, i) => { n.scrollLeft = to[i][0]; n.scrollTop = to[i][1]; });
+        const start = where(), arrived = new Map(), known = new Map();
+        // `walk` asks in breadth-first order, so the first press that finds an element is the last one of its path
         const next = (el) => {
             if (known.has(el)) return known.get(el);
-            const out = [];
+            const out = [], here = arrived.get(el) || start;
             for (const [dx, dy, b] of DIRS) {
                 if (dx && el.matches('input[type=range], input[type=number], select')) continue;   // left / right changes it
-                gp.clearNavFocus(); gp.setNavFocus(el);
+                gp.clearNavFocus(); gp.setNavFocus(el); scroll(here);
                 gp.moveFocus(root, dx, dy);
-                if (gp.navFocus !== el) out.push([b, gp.navFocus]);
+                if (gp.navFocus === el) continue;
+                out.push([b, gp.navFocus]);
+                if (!arrived.has(gp.navFocus)) arrived.set(gp.navFocus, where());
             }
             known.set(el, out);
             return out;
         };
+        const from = keep && items.includes(keep) ? keep : null;
+        if (from) arrived.set(from, start);
         try {
-            return walk(items, next, keep && items.includes(keep) ? keep : null);
+            return walk(items, next, from);
         } finally {
             gp.clearNavFocus(); if (keep && root.contains(keep)) gp.setNavFocus(keep);
+            scroll(start);
             if (stage) stage.onFocus = onFocus;
         }
     };
@@ -274,16 +286,29 @@ test('deadzones, response curves, ADS overrides, calibration and the binding rul
 
 test('DualSense: remap with conflicts on the settings page, saved, then played, playbook included', { timeout: 1500000 }, async () => {
     const t = await open(DUALSENSE, { menu: true, buttons: 20 });
-    const { page, evaluate, frames, tap, hold, go, choose, errors, bindings } = t;
+    const { page, evaluate, frames, tap, hold, go, choose, errors, bindings, focused } = t;
     assert.equal(await evaluate(() => gamepadController.family), 'playstation');
     await evaluate(() => { game.userSettings.localStorageEnabled = true; });
     await openControls(t);
+    // Cross on an action's button, then the new button. A capture gives up after 8 s of wall clock, which the frames of
+    // two presses can outlast on a software-rendered runner: the game's clock stands still while one is open
+    const rebind = async (id, button) => {
+        await go(`[data-v30k="bind-${id}"]`);
+        await evaluate(() => { const at = performance.now(); performance.now = () => at; });
+        await tap(BTN.A);
+        await frames(2);
+        assert.equal(await evaluate(() => V30.pad.capturing()), id);
+        await tap(button);
+        await evaluate(() => { delete performance.now; });
+    };
+
+    // Down from the sub-page's tab is the first action, not the reset button under them all
+    await go('[data-v30k="tab-binds"]');
+    await tap(BTN.DOWN);
+    assert.equal(await focused(), 'bind-fire');
 
     // Jump to Circle, which crouches: offered a swap
-    await choose('[data-v30k="bind-jump"]');
-    assert.equal(await evaluate(() => V30.pad.capturing()), 'jump');
-    await frames(2);
-    await tap(BTN.B);
+    await rebind('jump', BTN.B);
     assert.equal(await evaluate(() => game.settingsOpen), true, 'the captured Circle did not also close settings');
     assert.deepEqual(await evaluate(() => V30.pad.pending()), { id: 'jump', button: 1, conflicts: ['crouch'], canSwap: true, canReplace: false });
     assert.match(await evaluate(() => document.querySelector('#v30-pad .v30-conflict').textContent), /◯ is already used by Crouch/);
@@ -292,26 +317,19 @@ test('DualSense: remap with conflicts on the settings page, saved, then played, 
     assert.deepEqual(await bindings().then((b) => [b.jump, b.crouch]), [1, 0]);
 
     // A conflict refused leaves everything as it was; Options cancels a capture and can never be bound
-    await choose('[data-v30k="bind-reload"]');
-    await frames(2);
-    await tap(BTN.RT);
+    await rebind('reload', BTN.RT);
     await choose('[data-v30k="cancel"]');
     assert.deepEqual(await bindings().then((b) => [b.reload, b.fire]), [2, 7]);
-    await choose('[data-v30k="bind-reload"]');
-    await frames(2);
-    await tap(BTN.MENU);
+    await rebind('reload', BTN.MENU);
     assert.deepEqual(await evaluate(() => [V30.pad.capturing(), game.settingsOpen, V30.pad.bindings().reload]), [null, true, 2]);
+    assert.equal(await evaluate(() => document.querySelector('#v30-pad .v30-note').textContent), 'Cancelled', 'Options ended the capture');
 
     // Essential actions offer no unbind; the ping does
     assert.deepEqual(await evaluate(() => ['jump', 'playbook', 'fire', 'ping'].map((id) => !!document.querySelector(`[data-v30un="${id}"]`))), [false, false, false, true]);
 
     // The playbook onto a back button and its go onto R3 (the pad reports 20 buttons)
-    await choose('[data-v30k="bind-playbook"]');
-    await frames(2);
-    await tap(BTN.EXTRA1);
-    await choose('[data-v30k="bind-wheelGo"]');
-    await frames(2);
-    await tap(BTN.R3);
+    await rebind('playbook', BTN.EXTRA1);
+    await rebind('wheelGo', BTN.R3);
     assert.deepEqual(await bindings().then((b) => [b.playbook, b.wheelGo, b.ping]), [18, 11, 15]);
     assert.equal(await evaluate(() => gamepadController.glyphFor('playbook')), 'Extra 1');
     await shot(page, 'controller-bindings.png');
@@ -552,7 +570,7 @@ test('DualSense: disconnect, reconnect, focus loss, keyboard and pad switching, 
 
 test('Xbox: the input test and stick calibration on the settings page', { timeout: 900000 }, async () => {
     const t = await open(XBOX, { menu: true });
-    const { page, evaluate, frames, tap, go, choose, errors } = t;
+    const { page, evaluate, frames, tap, go, choose, errors, focused } = t;
     await openControls(t);
     await choose('[data-v30k="tab-test"]');
 
@@ -601,9 +619,12 @@ test('Xbox: the input test and stick calibration on the settings page', { timeou
     await frames(2);
     assert.equal(await evaluate(() => Object.keys(game.userSettings.v30Pad.cal).length), 0);
 
-    // Sticks and aim page: a slider moved with the D-pad is stored
+    // Sticks and aim page: down alone takes it line by line (the sliders sit on the right; the next left-aligned button
+    // is at the foot of the page, and down used to jump there), and a slider moved with the D-pad is stored
     await choose('[data-v30k="tab-sticks"]');
-    await go('[data-v30k="s-curve"]');
+    const lines = [];
+    for (let i = 0; i < 7; i++) { await tap(BTN.DOWN); lines.push(await focused()); }
+    assert.deepEqual(lines, ['s-moveIn', 's-moveOut', 's-lookIn', 's-lookOut', 's-sensY', 't-invX', 's-curve']);
     await tap(BTN.RIGHT);
     await tap(BTN.RIGHT);
     assert.ok(Math.abs((await evaluate(() => game.userSettings.v30Pad.curve)) - 2) < 1e-9);
