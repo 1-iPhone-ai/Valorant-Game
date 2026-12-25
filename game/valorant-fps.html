@@ -103754,15 +103754,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('overlayRoot', () => (wheel.open && !mainMenu.open && !game.settingsOpen ? wheel.el : undefined));
             V30.on('overlay.close', () => { if (!wheel.open) return false; closeWheel(); return true; });
             // Keyboard: the key opens and closes it; while open every key but movement belongs to the wheel
+            const boundByYou = (code) => Object.values(game.userSettings.keybinds || {}).indexOf(code) >= 0;   // your binding comes first
             V30.on('key', (e) => {
                 if (!matchMode.active || game.gameMode !== 'match' || mainMenu.open || game.settingsOpen || game.agentPickerOpen) return false;
                 if (typeof photoMode !== 'undefined' && photoMode.active) return false;
                 if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return false;
                 if (!wheel.open) {
-                    if (e.code === game.userSettings.v30PlaybookKey) return !e.repeat && openWheel('key');
+                    if (e.code === game.userSettings.v30PlaybookKey && !boundByYou(e.code)) return !e.repeat && openWheel('key');
                     // 5 go, 6 fall back; not while V25's order wheel is up (its own 5 and 6), nor if you bound that key yourself
-                    if (play && (e.code === 'Digit5' || e.code === 'Digit6') && !S().wheel
-                        && Object.values(game.userSettings.keybinds || {}).indexOf(e.code) < 0) { if (!e.repeat) { if (e.code === 'Digit5') go('player'); else fallback(); } return true; }
+                    if (play && (e.code === 'Digit5' || e.code === 'Digit6') && !S().wheel && !boundByYou(e.code)) { if (!e.repeat) { if (e.code === 'Digit5') go('player'); else fallback(); } return true; }
                     return false;
                 }
                 if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyZ', 'F5', 'F11', 'F12'].indexOf(e.code) >= 0 || /^(Shift|Control|Alt|Meta)/.test(e.code)) return false;
@@ -103831,8 +103831,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const show = inSquad() && (play || now < summaryUntil || matchMode.phase === 'buy');
                 if (!show) { const el = document.getElementById('v30-play'); if (el && hudKey !== 'off') { el.classList.remove('on'); el.textContent = ''; } hudKey = 'off'; return; }
                 let html;
+                const keyFree = !boundByYou(game.userSettings.v30PlaybookKey);
                 if (!play) html = now < summaryUntil ? `<div class="v30-head">${V30.esc(summaryText)}</div>`
-                    : `<div class="v30-hint v30-only">${gamepadController.active ? 'hold ' + gamepadController.glyphFor('playbook') : '[`]'} · playbook</div>`;
+                    : gamepadController.active || keyFree ? `<div class="v30-hint v30-only">${gamepadController.active ? 'hold ' + gamepadController.glyphFor('playbook') : '[`]'} · playbook</div>` : '';
                 else {
                     const c = current(), pad = gamepadController.active;
                     const state = c.armed && matchMode.phase === 'buy' ? 'GO AT BARRIERS' : c.state === 'setup' && c.ready ? 'IN POSITION' : matchMode.phase === 'buy' ? 'CALLED' : STATE[c.state];
@@ -103843,13 +103844,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             : u.status === 'refused' ? `<i class="no">${u.want}: ${V30.esc(SHORT[u.code] || u.code)}</i>` : '').join('');
                         html += `<div class="v30-mate v30-m-${m.status}"><b>${V30.esc(m.name)}</b><span>${V30.esc(m.stageName)}</span><em>${MARK[m.status] || ''}</em>${uts ? `<div>${uts}</div>` : ''}</div>`;
                     }
-                    if (c.state === 'setup') html += `<div class="v30-hint">${pad ? `hold ${gamepadController.glyphFor('playbook')} · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back` : '[5] go · [6] fall back · [`] playbook'}</div>`;
+                    if (c.state === 'setup') html += `<div class="v30-hint">${pad ? `hold ${gamepadController.glyphFor('playbook')} · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back` : '[5] go · [6] fall back' + (keyFree ? ' · [`] playbook' : '')}</div>`;
                 }
                 if (html !== hudKey) {
                     hudKey = html;
                     const el = element('v30-play');
                     el.innerHTML = html;
-                    el.classList.add('on');
+                    el.classList.toggle('on', !!html);   // nothing to say: no empty box
                 }
             }
             V30.on('frame', ({ now }) => {
@@ -104076,6 +104077,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const s = line && speakerOf(line.who);
                 if (!s || !line.text) return false;
                 if (s.team !== 'blue' && !line.public) return false;   // the other team is only heard when the line is public
+                if (U().aiCallouts === 'off' && !s.player && !line.public) return false;   // Teammate Callouts off: your own and public lines only
                 const now = performance.now(), priority = Math.max(0, Math.min(3, line.priority === undefined ? 1 : line.priority | 0));
                 const item = { key: s.key, name: s.name, player: s.player, text: String(line.text).slice(0, 140), kind: line.kind || 'info', priority, at: now + Math.max(0, line.delayMs || 0) };
                 for (let i = history.length - 1; i >= 0 && i >= history.length - 8; i--) if (history[i].key === item.key && history[i].text === item.text && now - history[i].at < 3000) return false;
