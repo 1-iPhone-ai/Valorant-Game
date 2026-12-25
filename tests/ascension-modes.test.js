@@ -1026,3 +1026,44 @@ test('A preset mode leaves back to where it was opened from; a run is left for a
     assert.equal(await evaluate(() => game.userSettings.aiSquad), 'off');
     noErrors(g);
 });
+
+test('Added modes: nobody from the mode just left comes back, and a spawn nobody chose looks into open space', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { frames, evaluate } = g;
+    const up = () => evaluate(() => enemyObjects.filter((e) => e.isActive && !e.hit).length);
+    // Bots that fell in the wave game wait ten seconds to respawn: a 1v1 started meanwhile stays one against one
+    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    await frames(6);
+    const fallen = await evaluate(() => {   // every one of them; a 1v1 only stands up the first again
+        let n = 0;
+        for (let i = 0; i < enemyObjects.length; i++) { const e = enemyObjects[i]; if (e.isActive && !e.hit) { damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); if (i > 0) n++; } }
+        return n;
+    });
+    assert.ok(fallen >= 1, `wave bots down and waiting: ${fallen}`);
+    await pickMode(g, 'duel');
+    await live(g);
+    assert.equal(await up(), 1);
+    await evaluate(() => { for (const ev of actorEvents) ev.at = 0; nextActorEventAt = 0; });   // their ten seconds are over
+    await frames(4);
+    assert.equal(await up(), 1, 'the duel stays one against one');
+
+    // No wall close up: nothing within 4 m straight ahead at a round start or after a Gun Game respawn
+    const blocked = () => evaluate(() => {
+        const eye = characterController.position.clone(), yaw = camera.rotation.y;
+        return !agentSystem.hasWallLineOfSight(eye, new THREE.Vector3(eye.x - Math.sin(yaw) * 4, eye.y, eye.z - Math.cos(yaw) * 4), 4);
+    });
+    assert.equal(await blocked(), false, 'the 1v1 opens looking into the map');
+    for (const map of ['haven', 'bind']) {
+        await evaluate((m) => { tacticalDirector.setGameMode('wave'); if (game.mapPreset !== m) tacticalDirector.cycleMapPreset(m); }, map);
+        await frames(4);
+        await pickMode(g, 'gungame');
+        assert.equal(await blocked(), false, `${map}: Gun Game opens looking into the map`);
+        let facingWall = 0;
+        for (let i = 0; i < 40; i++) {
+            await evaluate(() => dmMode.respawnPlayer());
+            if (await blocked()) facingWall++;
+        }
+        assert.ok(facingWall <= 2, `${map}: ${facingWall} of 40 respawns look at a wall`);
+    }
+    noErrors(g);
+});

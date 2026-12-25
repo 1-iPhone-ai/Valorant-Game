@@ -120,6 +120,8 @@ A run is the Match engine's `'custom'` variant: no V26 prepared match, no ladder
 
 The added modes (`tdm`, `gungame`, `elim`, `duel`, `retakes`) are `setGameMode` ids; `V30.modes.has(id)`, `current()`, `active()`, `results()`, events `modes.start { mode, def }` and `modes.end { mode, won, draw, reason, stats }`.
 
+Launching a mode drops respawns still pending from the mode being left (bots that fell in Waves would otherwise return to a 1v1). A spawn the set-up did not choose, and every Gun Game spawn, faces open space: the heading it was given when there are 8 m clear ahead, else the nearest that has them.
+
 The modes before V3.0, as audited: Wave (endless, no result), Match, Retake (solo against six guards, endless, no rounds or result), Practice Range, Deathmatch (free-for-all, first to 40 or 6 minutes), Spike Rush, Aim Trainer, Ranked. There was no team deathmatch, weapon progression, spikeless elimination, 1v1 or team retake.
 
 ## Rules
