@@ -75975,7 +75975,9 @@
                 if (this.open) { this.kind = kind || this.kind; this.render(); return; }
                 this.kind = kind || (this.started ? 'pause' : 'start');
                 this.open = true;
-                this._lastNow = performance.now();
+                // Something else may be keeping the clocks already (the match replay, an access panel): the menu rising under
+                // it takes them on from that one's last frame, so the time since is not dropped
+                if (V30.holdSim && V30.holdSim()) this._freezeTimers(performance.now()); else this._lastNow = performance.now();
                 this.view = 'main';
                 this.mode = currentModeId() || 'wave';
                 this.savedLook = { x: camera.rotation.x, y: camera.rotation.y, fov: camera.fov };
@@ -105443,8 +105445,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (live()) { close({ quiet: true, keepMap: true }); return; }
                 // A pause menu raised underneath (controller unplugged, window left) is put away: closing lands on it
                 if (mainMenu.open) { vw.home.menu = vw.home.menu || { kind: 'pause', view: 'main' }; mainMenu.hide(); }
-                // Whatever is paused behind the replay keeps its clocks, as it does behind the pause menu
-                mainMenu._freezeTimers(now);
+                // Whatever is paused behind the replay keeps its clocks, as it does behind the pause menu (read on the same clock as
+                // the hand-overs: a frame's own timestamp can be older than one of those, and that time would count twice)
+                mainMenu._freezeTimers(performance.now());
                 if (replayDirector.clip) replayDirector.stop();
                 const dt = Math.min(0.1, Math.max(0, delta || 0));
                 if (vw.playing) {
@@ -105611,13 +105614,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const menu = mainMenu.open ? { kind: mainMenu.kind, view: mainMenu.view } : null;
                 if (result) result.classList.remove('visible');
                 if (menu) mainMenu.hide();
+                // What is paused stays paused from here on: rebuilding the recorded map can take seconds on a slow machine
+                const heldFrom = performance.now();
                 if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* already free */ } }
                 if (game.keys) for (const k in game.keys) game.keys[k] = false;
                 game.mouseDown = false;
                 // Looking at another map rebuilds this one: what stands on it (a paused wave, retake or range) is noted first
                 const mapBefore = game.mapPreset, held = mapBefore !== r.mapId ? standing() : null;
                 if (held) tacticalDirector.cycleMapPreset(r.mapId);
-                mainMenu._lastNow = 0;
+                mainMenu._lastNow = heldFrom;   // the first frame pushes the paused clocks by all the time since
                 const offs = [0];
                 for (const x of r.rounds) offs.push(offs[offs.length - 1] + lengthOf(x));
                 // Open on a lost round when there is one: that is what there is to learn from
@@ -105697,6 +105702,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     tacticalDirector.cycleMapPreset(v.mapBefore);
                     if (v.held) putBack(v.held);
                 }
+                // Held up to here, the map put back included (a match gone live meanwhile keeps its own time)
+                if (!live()) mainMenu._freezeTimers(performance.now());
                 mainMenu._lastNow = 0;
                 shadowManager.markEvent();
                 timingResetPending = true;

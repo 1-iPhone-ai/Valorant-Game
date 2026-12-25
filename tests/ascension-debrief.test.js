@@ -709,7 +709,9 @@ test('review: a paused session behind the replay keeps its clock, its places and
     await frames(6);
     await evaluate(() => mainMenu.show('pause'));
     await frames(4);
-    const left = () => evaluate(() => tacticalDirector.spikeDetonateAt - performance.now());
+    // What the spike's clock had left when it was last held: it never changes while held, however long the frames are
+    // (read against performance.now() it was stale by up to a frame)
+    const left = () => evaluate(() => tacticalDirector.spikeDetonateAt - mainMenu._lastNow);
     const before = await standingNow(g), clock = await left();
     assert.equal(await evaluate(() => tacticalDirector.spikeState), 'planted');
     assert.ok(before.bots.length > 0);
@@ -730,7 +732,8 @@ test('review: a paused session behind the replay keeps its clock, its places and
     await evaluate(() => V30.debrief.close());
     await frames(3);
     const after_ = await standingNow(g), clockAfter = await left();
-    assert.ok(Math.abs(clockAfter - clock) < 2000, `the retake clock stood still: ${Math.round(clock)} then ${Math.round(clockAfter)}`);
+    // (the margin is for the few milliseconds between one holder of the clock letting go and the next taking it)
+    assert.ok(Math.abs(clockAfter - clock) < 250, `the retake clock stood still: ${Math.round(clock)} then ${Math.round(clockAfter)}`);
     assert.deepEqual(after_, before, 'map, player and bots are where the pause left them');
 
     // Asked for while a match is being played, a retry definition changes nothing
