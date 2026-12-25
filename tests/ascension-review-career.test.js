@@ -306,3 +306,208 @@ test('Trial offers, a losing week and a retired manager\'s squad page are worded
     assert.deepEqual(r, { promises: [true, true], pay: [true, true, false], squad: [true, false] });
     assert.deepEqual(g.errors, []);
 });
+
+test('A champion who retires before the season closes keeps the title', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, W = V30.world, out = {};
+        const champion = () => {
+            cr.mutate((c) => { for (const p of cr.rosterFor()) if (!p.isHuman) W.playerOf(c.world, p.id).mmr = 2600; }, 'test');
+            for (let i = 0; i < 30 && cr.summary().week <= 12; i++) {
+                if (!cr.nextFixture()) cr.advance();
+                else if (!cr.simulateFixture().ok) __play(7, 1);
+            }
+            return [cr.summary().week, cr.team().titles];
+        };
+        const books = () => [cr.trophies().map((t) => t.kind), cr.seasons().map((x) => [x.s, x.champion])];
+        __org({ seed: 1 });
+        out.coach = [champion(), cr.retire().ok, books()];
+        __signed({ seed: 1 });
+        out.player = [champion(), cr.retire().ok, books(), cr.hallOfFame().find((h) => h.human).ti];
+        return out;
+    });
+    const kept = [['region'], [[1, true]]];
+    assert.deepEqual(r.coach, [[13, 1], true, kept], 'the organisation keeps the title and the season is filed');
+    assert.deepEqual(r.player, [[13, 1], true, kept, 1], 'the Hall of Fame counts it');
+    assert.deepEqual(g.errors, []);
+});
+
+test('A trial whose last audition ends the season is decided on the offers that trial earned', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        localStorage.clear();
+        const cr = V30.career, out = {};
+        cr.create({ slot: 1, name: 'Ola', path: 'player', region: 'north', seed: 2 });
+        for (let i = 0; i < 13; i++) cr.advance();
+        const offer = cr.offers().find((o) => cr.fixtures({ week: 14, team: o.teamId }).length);
+        cr.accept(offer.id);
+        __play(4, 1);
+        out.second = [cr.summary().week, cr.nextFixture().stage];
+        __play(4, 2);
+        out.state = [cr.summary().status, cr.summary().trialLeft, cr.offers().map((o) => o.kind).includes('renewal'), cr.offers()[0].kind];
+        V30.hq.open('home');
+        out.card = V30.viewContainer('hq').querySelector('.hq-next').textContent;
+        out.sign = cr.accept(cr.offers()[0].id).ok;
+        out.begin = cr.advance().ok;
+        out.next = [cr.summary().season, cr.summary().status, !!cr.nextFixture()];
+        mainMenu.hide();
+        return out;
+    });
+    assert.deepEqual(r.second, [15, 'if']);
+    assert.deepEqual(r.state, ['offseason', 0, false, 'trial-end']);
+    assert.doesNotMatch(r.card, /trial carries/);
+    assert.match(r.card, /DECIDE YOUR CONTRACT/);
+    assert.deepEqual([r.sign, r.begin, r.next], [true, true, [2, 'active', true]]);
+    assert.deepEqual(g.errors, []);
+});
+
+test('A good trial is offered at least the terms its card showed', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        localStorage.clear();
+        const cr = V30.career, W = V30.world;
+        cr.create({ slot: 1, name: 'Ada', path: 'player', region: 'north', seed: 19 });
+        const card = cr.offers()[2];
+        cr.accept(card.id);
+        // The club climbs the table of strength during the trial, which on its own changes what it would offer
+        cr.mutate((c) => { for (const p of cr.rosterFor()) if (!p.isHuman) W.playerOf(c.world, p.id).mmr = 2600; }, 'test');
+        __play(4, 1);
+        __play(4, 2);
+        const offer = cr.offers().find((o) => o.teamId === card.teamId);
+        return { card: [card.role, card.guarantee, card.seasons, card.goal], offer: [offer.role, offer.guarantee, offer.seasons, offer.goal],
+            pays: offer.salary >= card.salary && offer.bonus >= card.bonus, said: offer.pros.includes('Starting place guaranteed for 6 matches') };
+    });
+    assert.deepEqual(r.card, ['starter', 6, 2, 'development']);
+    assert.deepEqual(r.offer, r.card);
+    assert.deepEqual([r.pays, r.said], [true, true]);
+    assert.deepEqual(g.errors, []);
+});
+
+test('A part-played fixture resumes at its own length, and a match in progress keeps its five', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, st = V30.store, out = {};
+        __org();
+        cr.setFormat('competitive');
+        // With five players there is nobody to swap, so no swap is offered
+        const swaps = () => { V30.hq.open('squad'); return Array.from(V30.viewContainer('hq').querySelectorAll('[data-a="swap"]')).map((b) => b.disabled); };
+        cr.rosterFor().filter((p) => !p.starter).forEach((p) => cr.release(p.id));
+        out.swaps = [swaps()];
+        cr.sign(cr.freeAgents()[0].id);
+        out.swaps.push(swaps());
+        cr.playFixture();
+        matchMode.round = 19;
+        matchMode.us = 10;
+        matchMode.them = 9;
+        V30.emit('roundEnd', { mode: matchMode, won: true, reason: 'test', now: performance.now() });
+        const five = cr.rosterFor().filter((p) => p.starter).map((p) => p.id), spare = cr.rosterFor().find((p) => !p.starter).id;
+        out.live = [cr.release(five[0]).reason, cr.setLineup([spare].concat(five.slice(1))).reason, cr.rosterFor().filter((p) => p.starter).map((p) => p.id).join() === five.join()];
+        // The page closes here: the save and its checkpoint are what is left
+        const keys = [st.key(1), st.key(1, 'live')], kept = keys.map((k) => localStorage.getItem(k));
+        tacticalDirector.setGameMode('wave');
+        keys.forEach((k, i) => localStorage.setItem(k, kept[i]));
+        cr.load(1);
+        cr.setFormat('short');
+        out.card = [cr.nextFixture().format, cr.nextFixture().winTarget];
+        cr.playFixture();
+        out.match = [matchMode.cfg.winTarget, matchMode.us, matchMode.them, matchMode.phase === 'over'];
+        matchMode.us = 13;
+        matchMode.round = 22;
+        matchMode.finish(performance.now());
+        tacticalDirector.setGameMode('wave');
+        out.result = [cr.lastResult().us, cr.lastResult().them];
+        // The new length is used from the next fixture
+        out.next = cr.nextFixture() ? cr.nextFixture().winTarget : 7;
+        return out;
+    });
+    assert.deepEqual(r.swaps, [Array(5).fill(true), Array(6).fill(false)]);
+    assert.deepEqual(r.live, ['live', 'live', true]);
+    assert.deepEqual(r.card, ['competitive', 13]);
+    assert.deepEqual(r.match, [13, 10, 9, false]);
+    assert.deepEqual(r.result, [13, 9]);
+    assert.equal(r.next, 7);
+    assert.deepEqual(g.errors, []);
+});
+
+test('Headquarters speaks of the right match, season and club, and offers nothing it cannot do', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, out = {};
+        const root = () => V30.viewContainer('hq');
+        const click = (sel) => root().querySelector(sel).click();
+        const since = () => { V30.hq.open('home'); const el = root().querySelector('.hq-since'); return el ? el.textContent : ''; };
+
+        // A new coach: what trust did belongs to the match, not to where it stands now
+        __signed();
+        __play(1, 7);
+        const to = cr.standings().find((x) => x.tid !== cr.summary().team.id).tid;
+        cr.mutate((c) => { c.offers = [{ id: 'of_test', teamId: to, team: 'X', kind: 'transfer', role: 'starter', salary: 500, bonus: 100, seasons: 3, guarantee: 99, goal: 'playoffs', fit: 1, pros: [], cons: [] }]; }, 'test');
+        cr.accept('of_test');
+        out.trust = since();
+        // A pick that works clears the refusal of the one before
+        cr.mutate((c) => { c.money = 10000; }, 'test');
+        V30.hq.open('contract');
+        click('[data-a="train"]');
+        click('[data-a="train"]');
+        out.refused = !!root().querySelector('.hq-msg.bad');
+        click('[data-a="setagent"][data-v="sage"]');
+        out.cleared = !root().querySelector('.hq-msg.bad');
+        // Asked once, the transfer button says so
+        click('[data-a="transfer"]');
+        click('[data-a="yes"]');
+        const t = root().querySelector('[data-a="transfer"]');
+        out.asked = [t.disabled, t.textContent];
+        // Next season, last season's match says which season it was
+        for (let i = 0; i < 40 && cr.summary().season === 1; i++) {
+            if (cr.nextFixture()) __play(7, 3);
+            else if (!cr.advance().ok) cr.accept(cr.offers()[0].id);
+        }
+        out.season = since();
+        cr.retire();
+        V30.hq.open('squad');
+        out.retired = Array.from(root().querySelectorAll('.hq-page .hq-btn')).map((b) => b.textContent);
+
+        // A weak club offering its bench does not promise playing time, or claim its players are young
+        localStorage.clear();
+        cr.create({ slot: 1, overwrite: true, name: 'Ben', path: 'player', region: 'north', seed: 8 });
+        cr.accept(cr.offers()[2].id);
+        cr.mutate((c) => { c.status = 'active'; c.trialLeft = 0; Object.assign(c.contract, { role: 'starter', until: 3, guarantee: 99 }); c.coachTrust = 42; c.transferWish = true; }, 'test');
+        const club = cr.summary().team.id;
+        __play(1, 7);
+        const own = cr.offers().find((o) => o.teamId === club);
+        out.bench = [own.role, own.pros];
+        mainMenu.hide();
+        return out;
+    });
+    assert.match(r.trust, /Coach trust (rose|fell) by \d+ in that match\./);
+    assert.deepEqual([r.refused, r.cleared], [true, true]);
+    assert.deepEqual(r.asked, [true, 'TRANSFER REQUESTED']);
+    assert.match(r.season, /Season 1, week \d+:/);
+    assert.deepEqual(r.retired, ['SEE THE RECORD']);
+    assert.equal(r.bench[0], 'bench');
+    assert.ok(r.bench[1].includes('A rebuilding side') && !r.bench[1].some((p) => /playing time|young/.test(p)), r.bench[1].join('; '));
+    assert.deepEqual(g.errors, []);
+});
+
+test('A season goal that is met is paid and recorded when the season closes', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career;
+        __signed();
+        cr.mutate((c) => { c.contract.goal = 'development'; c.contract.until = 3; c.contract.guarantee = 99; }, 'test');
+        let before = null;
+        for (let i = 0; i < 60 && cr.summary().status !== 'offseason'; i++) {
+            // A season rating of 2 keeps the development goal met whatever the matches give
+            cr.mutate((c) => { c.season.rsum = 2 * (c.season.rm || 1); c.season.rm = c.season.rm || 1; }, 'test');
+            before = [cr.summary().money, cr.summary().contract.salary];
+            if (!cr.nextFixture()) cr.advance();
+            else if (!cr.simulateFixture().ok) __play(7, 3);
+        }
+        const goal = cr.milestones().filter((m) => m.k === 'goal').map((m) => m.t);
+        return { status: cr.summary().status, goal, gained: cr.summary().money - before[0], salary: before[1] };
+    });
+    assert.equal(r.status, 'offseason');
+    assert.deepEqual(r.goal, ['Met the season goal (development)']);
+    assert.ok(r.gained >= r.salary * 4, `${r.gained} paid on a salary of ${r.salary}`);
+    assert.deepEqual(g.errors, []);
+});

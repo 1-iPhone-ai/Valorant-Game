@@ -37,7 +37,7 @@ slot; nothing is written over it.
 | `create(opts)` -> `{ ok, career, saved, reason }` | `opts`: `slot` 1-3, `overwrite`, `name`, `role`, `agent`, `region` (`north`, `sun`, `coast`, `verd`), `path` (`player`, `coach`), `difficulty` (`rookie`, `pro`, `elite`), `format` (`short`, `competitive`), `seed`, `org {name, tag, color, accent, emblem}` (coach path). Reasons: `bad-slot`, `occupied`, `live`, `invalid` |
 | `load(slot)` -> `{ ok, recovered, quarantined, reason }` | reasons `empty`, `corrupt`, `newer`, `bad-slot`, `live`. The last used slot loads at boot |
 | `unload()` | leaving a live fixture first |
-| `active()`, `slot()`, `summary()` | `summary()`: name, role, agent, region, path, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, wages, tally, totals |
+| `active()`, `slot()`, `summary()` | `summary()`: name, role, agent, region, path, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, transferWish, wages, tally, totals |
 | `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }`. Signing as a substitute starts coach trust at 40 or less (the recall line is 48). `accept` is refused while the due fixture has a round played: `started` when a closed page left it that way, `live` when the stored checkpoint does |
 | `nextFixture()` | `null`, or `{ id, season, week, stage, stageName, region, map, format, formatLabel, winTarget, home, myTeam, opponent, lineup[], opposition[], playing, trial, blocked: null\|'decide', resume: null\|{round, us, them, decided}, notes[] }` |
 | `playFixture()` | works from the main menu and from a pause menu mid-other-match (that match is left first). `{ ok, fixtureId, spectator, resumedFrom }`, or `{ ok, applied: true, result }` when a finished but unsaved result is applied. Reasons: `no-career`, `live`, `loading`, `benchmark`, `no-fixture`, `decide`, `lineup`, `launch` |
@@ -47,7 +47,7 @@ slot; nothing is written over it.
 | `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial }` |
 | `requestTransfer()` (`not-now`), `retire()`, `setAgent(id)`, `setFormat(f)` | |
 | `train(skill)` | player path under contract, `TRAIN_COST` (1500 MK), once a week: the skill and `TRAIN_TRUST` (2) coach trust. Reasons `unknown-skill`, `no-coach`, `once-a-week`, `coach-full`, `money` |
-| `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
+| `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. `setLineup` and `release` are refused (`live`) during a career match. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
 | `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), fee, wage, teamId }`; the estimate error shrinks with level |
 | `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region |
 | `news(n)`, `rivals()`, `rivalMemory(teamId)`, `relations()`, `history()`, `seasons()`, `milestones()`, `trophies()`, `hallOfFame()` | |
@@ -77,12 +77,17 @@ fixture), `active`, `offseason`, `retired`.
   round had already been played, the result is recorded when the career loads. The checkpoint as stored at play time
   counts, so rounds played in another tab are not replayed. Only the due fixture resumes. A decided result that could
   not be saved (storage full) stays in the checkpoint, and later fixtures go on without one until a save succeeds.
+  The fixture keeps the match length it started with, whatever `setFormat` says by then.
 - Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards, and so are
   the map and agent the fixture changed (unless something else has changed them since).
 - Currency is fictional (MK) and only exists inside the career. It stops at the plus or minus 1e9 a save may hold.
   A manager's weekly income scales with the circuit's wage level (rookie 1, pro about 2.1, elite 3.5), so a squad can
   be paid at every strength.
 - A trial the season has no matches left for carries into the next season; its contract is not judged on the season goal.
+  A trial whose last audition is the season's last match is decided on the offers it earned, in the offseason.
+- The trial contract keeps the terms its card showed (`contract.terms`). The club's offer after the trial, in the
+  promised role or a better one, is never worse in salary, bonus or guarantee and runs the seasons it named.
+- Retiring in mid-season files that season first, with any title the club has already won.
 
 ## V30.store
 
