@@ -4918,9 +4918,9 @@
         /* The mode list keeps BACK, and the results card its way back, stuck to the bottom: a focused row scrolls clear of them */
         .main-menu .mm-view[data-view="modes"] { scroll-padding-bottom: 44px; }
         .match-result-card { scroll-padding-bottom: 64px; }
-        /* Reduced motion leaves every element a 1 ms transition. The boxes the HUD is fitted by (hudScale.fitTopBar) must move
-           at once, or they are measured where they were (the three ids outweigh that rule's own) */
-        body.v30a-still :is(#tactical-top-bar, #v25-hud, #kill-feed):not(#_):not(#__):not(#___) { transition: none !important; }
+        /* Reduced motion leaves every element a 1 ms transition. The boxes the HUD is fitted by (hudScale.fitTopBar and the
+           layout pass after it) must move at once, or they are measured where they were (the three ids outweigh that rule's own) */
+        body.v30a-still :is(#tactical-top-bar, #v25-hud, #kill-feed, #v30-md-tag, #v30-cr-brief, #notification, #v30a-spike, #v30-play, .vitals-panel):not(#_):not(#__):not(#___) { transition: none !important; }
         /* World markers (teammate nameplates, pings) sit under the HUD's panels and under the menu, not over them */
         #wingman-hud-layer, #tactical-pings-layer { z-index: 39; }
         @media (min-width: 1600px) { #ui-root #v25-hud .v25-chip { max-width: 96px; } }
@@ -4937,6 +4937,12 @@
         .ability-bar.show-names .ability-slot.two-line .ability-name { font-size: 9px; line-height: 9px; }
         .ability-bar.show-names .ability-slot.two-line .ability-icon { width: 14px; height: 14px; }
         .ability-bar.show-names .ability-slot.two-line .ability-icon svg { width: 13px; height: 13px; }
+        /* the buy menu's keyboard hint (V3.0 BLOCK UI) */
+        .v30-buy-keys { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #94a3b8; }
+        /* a health panel stepped up over the ability bar takes its low-health badge with it (V3.0 BLOCK UI) */
+        #v30a-lowhp { bottom: calc(14px + 112px * var(--v30a-vitals-s, 1) + var(--v30-vitals-lift, 0px)); }
+        /* the menu's footer hint and the dim telemetry text of Settings at 4.5 : 1 or better (they were about 4.1 and 3.7) */
+        .mm-foot, #settings-tab-system .agpe-dim, #settings-tab-system .agpe-stat em, #settings-tab-system .agpe-chk.no { color: #94a3b8; }
         /* ===== END V3.0 CSS UI ===== */
 
 
@@ -112228,15 +112234,107 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             // The kill feed starts under the squad strip where the two would share space (a narrow window, a large HUD Size).
             // A feed the player has moved in the HUD layout editor stays where they put it
+            const moved = (id) => { const r = game.userSettings.v30Hud && game.userSettings.v30Hud[id]; return !!r && (r[0] !== 0 || r[1] !== 0); };
             const fit = hudScale.fitTopBar;
             hudScale.fitTopBar = function () {
                 fit.call(this);
                 const feed = document.getElementById('kill-feed'), squad = document.getElementById('v25-hud');
-                const moved = (id) => { const r = game.userSettings.v30Hud && game.userSettings.v30Hud[id]; return !!r && (r[0] !== 0 || r[1] !== 0); };
-                if (!feed || !squad || !squad.offsetHeight || moved('feed') || moved('squad')) return;
-                const s = squad.getBoundingClientRect(), k = feed.getBoundingClientRect();
-                if (k.right > s.left && k.left < s.right + 8 && k.top < s.bottom + 8) feed.style.top = Math.ceil((s.bottom + 8) / this.value()) + 'px';
+                if (feed && squad && squad.offsetHeight && !moved('feed') && !moved('squad')) {
+                    const s = squad.getBoundingClientRect(), k = feed.getBoundingClientRect();
+                    if (k.right > s.left && k.left < s.right + 8 && k.top < s.bottom + 8) feed.style.top = Math.ceil((s.bottom + 8) / this.value()) + 'px';
+                }
+                stack();
             };
+
+            // Narrow windows and large HUD sizes: only what would overlap is moved. The centre column reads top to bottom
+            // (mode tag, career briefing, announcement, the spike in words), each narrowed to fit between the radar and the kill feed's column
+            // and then dropped below whatever it still crosses; the playbook panel drops below that column, and an
+            // enlarged health panel steps up over the ability bar. Each pass starts again from the stylesheet's own
+            // places, so all of it goes away when there is room again
+            const undo = [];
+            const put = (el, prop, value) => { undo.push([el, prop]); el.style[prop] = value; };
+            const box = (el) => {
+                if (!el || !el.getClientRects().length || el.style.opacity === '0' || getComputedStyle(el).visibility === 'hidden') return null;
+                return el.getBoundingClientRect();
+            };
+            const cross = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+            function stack() {
+                for (const [el, prop] of undo.splice(0)) {
+                    if (el.style.opacity === '0') undo.push([el, prop]);   // a fading announcement stays where it was
+                    else el.style[prop] = '';
+                }
+                document.body.style.removeProperty('--v30-vitals-lift');   // the low-health badge sits above a lifted panel
+                if (window.innerWidth < 761 || window.innerHeight < 481) return;   // the small-screen layouts are left as they are
+                const byId = (id) => document.getElementById(id);
+                const zoom = hudScale.value(), mid = window.innerWidth / 2;
+                const radar = box(byId('minimap-container')), feed = box(byId('kill-feed'));
+                // the kill feed's column, kept clear for about four lines whether or not it has any now
+                const column = feed && feed.left > mid ? { left: feed.left, right: window.innerWidth, top: feed.top, bottom: Math.max(feed.bottom, feed.top + feed.width / 2) } : null;
+                const taken = [radar, box(byId('tactical-top-bar')), box(byId('v25-hud'))].filter((r) => r && r.height > 1);
+                const room = 2 * Math.min(mid - (radar && radar.left < mid ? radar.right + 8 : 8), (column ? column.left - 8 : window.innerWidth - 8) - mid);
+                for (const [el, z] of [[byId('v30-md-tag'), 1], [byId('v30-cr-brief'), 1], [byId('notification'), zoom], [byId('v30a-spike'), 1]]) {
+                    let r = box(el);
+                    if (!r || r.height < 2 || !el.textContent) continue;
+                    if (r.width > room + 1 && room > 200) {
+                        for (const [prop, value] of [['maxWidth', `${room / z}px`], ['width', 'max-content'], ['whiteSpace', 'normal'], ['flexWrap', 'wrap'], ['justifyContent', 'center'], ['textAlign', 'center']]) put(el, prop, value);
+                        r = el.getBoundingClientRect();
+                    }
+                    let top = r.top;
+                    for (let i = 0; i < 6; i++) {
+                        const hit = taken.find((o) => cross({ left: r.left, right: r.right, top, bottom: top + r.height }, o));
+                        if (!hit) break;
+                        top = hit.bottom + 4;
+                    }
+                    if (top !== r.top) put(el, 'top', `${parseFloat(getComputedStyle(el).top) + (top - r.top) / z}px`);
+                    taken.push({ left: r.left, right: r.right, top, bottom: top + r.height });
+                }
+                const play = byId('v30-play'), p = box(play);
+                if (p && column && cross(p, column)) put(play, 'top', `${column.bottom + 8}px`);
+                const vitals = document.querySelector('#ui-root > .hud .vitals-panel');
+                const v = box(vitals), a = box(byId('ability-bar'));
+                const lift = v && a && cross(v, a) && !moved('vitals') && !moved('abilities') ? Math.ceil(v.bottom - a.top) + 6 : 0;
+                if (!lift) return;
+                put(vitals, 'marginBottom', `${lift / zoom}px`);
+                document.body.style.setProperty('--v30-vitals-lift', `${lift}px`);
+            }
+
+            // a new announcement is placed as it appears, not at the next quarter-second pass
+            const said = document.getElementById('notification');
+            let lastSaid = '';
+            if (said && typeof MutationObserver === 'function') new MutationObserver(() => {
+                if (said.textContent !== lastSaid) { lastSaid = said.textContent; stack(); }
+            }).observe(said, { childList: true });
+
+            // The buy menu by keyboard. Tab is the agent key there, so the arrows move through the items, with the
+            // controller's own spatial order and focus ring, and Enter buys. Only a focus the arrows placed is forgotten
+            // when the menu closes, and Space stays the jump key
+            const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+            let keyPicked = false;
+            V30.on('key', (e) => {
+                if (!game.buyMenuOpen || game.agentPickerOpen || game.settingsOpen || mainMenu.open || e.ctrlKey || e.altKey || e.metaKey) return false;
+                if (document.querySelector('.v26-modal.open, #v26-scoreboard.open')) return false;   // the hub or scoreboard is over the menu
+                const root = document.getElementById('buy-menu-overlay'), gp = gamepadController;
+                const d = ARROWS[e.code];
+                if (d) { keyPicked = true; gp.moveFocus(root, d[0], d[1]); return true; }
+                if ((e.code !== 'Enter' && e.code !== 'NumpadEnter') || !gp.navFocus || !root.contains(gp.navFocus)) return false;
+                if (!e.repeat) gp.navFocus.click();
+                return true;
+            });
+            const buyHead = document.querySelector('#buy-menu-overlay .buy-menu-creds-box');
+            if (buyHead) {
+                const keys = document.createElement('small');
+                keys.className = 'v30-buy-keys';
+                keys.textContent = 'ARROWS CHOOSE \u00b7 ENTER BUYS';
+                buyHead.insertBefore(keys, buyHead.firstChild);
+            }
+            V30.on('menu.init', ({ menu }) => {
+                const list = menu.el.querySelector('.mm-controls-pad');
+                if (!list) return;
+                const line = document.createElement('div');
+                line.className = 'v30-controls';
+                line.textContent = 'Buy menu: arrow keys choose an item, Enter buys it (Tab still changes agent)';
+                list.parentNode.insertBefore(line, list);
+            });
 
             // Tab stays inside the open Settings panel: what is behind it is covered, so a focus ring there cannot be seen
             document.addEventListener('keydown', (e) => {
@@ -112250,16 +112348,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (next) { e.preventDefault(); next.focus(); }
             }, true);
 
-            let fight = false, watch = null, squadSeen = false;
-            V30.on('frame', () => {
+            let fight = false, watch = null, squadSeen = false, stacked = 0;
+            V30.on('frame', ({ now }) => {
+                if (now - stacked >= 250) { stacked = now; stack(); }
+                if (keyPicked && !game.buyMenuOpen) { keyPicked = false; gamepadController.clearNavFocus(); }
                 // the squad strip is made on first use: watch it from then on
                 if (watch && !squadSeen) {
                     const squad = document.getElementById('v25-hud');
                     if (squad) { squadSeen = true; watch.observe(squad); }
                 }
-                const now = !!(matchMode.active || dmMode.active);
-                if (now === fight) return;
-                fight = now;
+                const live = !!(matchMode.active || dmMode.active);
+                if (live === fight) return;
+                fight = live;
                 document.body.classList.toggle('v30-ui-fight', fight);
             });
 

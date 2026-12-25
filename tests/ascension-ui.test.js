@@ -421,3 +421,219 @@ test('Career, match HUD, buy menu, pause, results and a custom scenario at three
     await evaluate(() => { game.userSettings.hudScale = 100; hudScale.apply(); V30.scenario.exit(); });
     assert.deepEqual(errors, []);
 });
+
+// In the page: the contrast of each match of `selectors` against the colours painted behind it, those under 4.5 : 1
+function lowContrast(selectors) {
+    const rgb = (s) => { const p = s.match(/rgba?\(([^)]+)\)/)[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+    const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3]));
+    const lum = (c) => c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : Math.pow((v / 255 + 0.055) / 1.055, 2.4))).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const bad = [];
+    let seen = 0;
+    for (const sel of selectors) {
+        for (const el of document.querySelectorAll(sel)) {
+            if (!el.getClientRects().length || !el.textContent.trim()) continue;
+            seen++;
+            const chain = [];
+            for (let n = el; n && n.nodeType === 1; n = n.parentElement) chain.push(getComputedStyle(n));
+            let bg = [8, 11, 20];   // the darkest backdrop: the panels' own colours are painted over it
+            for (let i = chain.length - 1; i >= 0; i--) bg = over(rgb(chain[i].backgroundColor), bg);
+            const a = lum(over(rgb(chain[0].color), bg)), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            if (ratio < 4.5) bad.push(`${sel} ${ratio.toFixed(2)}: ${el.textContent.trim().slice(0, 30)}`);
+        }
+    }
+    return { seen, bad };
+}
+
+test('Narrow windows and large sizes: nothing crosses the briefing, tag, announcement or feed; buy menu by arrows; readable dim text; result names click', { timeout: 1800000 }, async () => {
+    const g = await open({ viewport: { width: 960, height: 540 } });
+    const { page, errors, frames, evaluate } = g;
+
+    // Dim text: the menu's footer hint and the telemetry labels of Settings
+    let dim = await evaluate(lowContrast, ['#main-menu .mm-foot']);
+    assert.deepEqual([dim.seen, dim.bad], [1, []], 'the footer hint is readable');
+    await evaluate(() => { settingsManager.toggleSettings(true); settingsManager.switchTab('system'); });
+    await frames(4);
+    dim = await evaluate(lowContrast, ['#settings-tab-system .agpe-dim', '#settings-tab-system .agpe-stat em', '#settings-tab-system .agpe-chk.no']);
+    assert.ok(dim.seen >= 5, `the telemetry text is up (${dim.seen})`);
+    assert.deepEqual(dim.bad, [], 'telemetry text is readable');
+    await evaluate(() => { settingsManager.toggleSettings(false); mainMenu.started = true; mainMenu.hide(); controlsHelp.set(false); });
+
+    // The buy menu by keyboard: the arrows reach every item, Enter buys, Tab is still the agent key
+    await evaluate(() => { tacticalDirector.setGameMode('wave'); game.creds = 9000; tacticalDirector.toggleBuyMenu(true); });
+    await frames(3);
+    await page.keyboard.press('ArrowDown');
+    const items = await evaluate(() => {
+        window.__items = gamepadController.focusables(document.getElementById('buy-menu-overlay'));
+        return { cards: __items.map((el, i) => (el.classList.contains('buy-card') ? i : -1)).filter((i) => i >= 0), all: document.querySelectorAll('#buy-menu-overlay .buy-card').length, at: __items.indexOf(gamepadController.navFocus) };
+    });
+    assert.ok(items.at >= 0, 'an arrow focuses an item');
+    ringIsVisible(await evaluate(() => { const s = getComputedStyle(gamepadController.navFocus); return { el: 'buy item', style: s.outlineStyle, width: parseFloat(s.outlineWidth) }; }), 'buy menu');
+    const reached = new Set([items.at]), queue = [items.at];
+    while (queue.length) {
+        const from = queue.shift();
+        for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+            await evaluate((i) => gamepadController.setNavFocus(__items[i]), from);
+            await page.keyboard.press(key);
+            const to = await evaluate(() => __items.indexOf(gamepadController.navFocus));
+            if (!reached.has(to)) { reached.add(to); queue.push(to); }
+        }
+    }
+    assert.deepEqual(await evaluate((r) => __items.filter((el, i) => el.classList.contains('buy-card') && r.indexOf(i) < 0).map((el) => el.dataset.buy), [...reached]), [], 'the arrows reach every buy item');
+    assert.equal(items.cards.length, items.all, `every item is focusable (${items.cards.length} of ${items.all})`);
+    await evaluate(() => { game.creds = 9000; gamepadController.setNavFocus(document.querySelector('#buy-menu-overlay .buy-card[data-buy="gun:vandal"]')); });
+    // With the Competitive Hub over the buy menu the arrows are not the buy menu's
+    await page.keyboard.press('KeyO');
+    await frames(2);
+    await page.keyboard.press('ArrowDown');
+    assert.deepEqual(await evaluate(() => [document.getElementById('v26-hub').classList.contains('open'), gamepadController.navFocus.dataset.buy]), [true, 'gun:vandal'], 'the hub keeps the arrows');
+    await page.keyboard.press('KeyO');
+    await frames(2);
+    await page.keyboard.press('Enter');
+    await frames(3);
+    assert.equal(await evaluate(() => game.weapons[game.activeWeapon].gunId), 'vandal', 'Enter buys the focused item');
+    const agent = await evaluate(() => game.activeAgent);
+    await page.keyboard.press('Tab');
+    await frames(3);
+    assert.notEqual(await evaluate(() => game.activeAgent), agent, 'Tab still changes agent');
+    await page.keyboard.press('Escape');
+    await frames(20);
+    assert.deepEqual(await evaluate(() => [!!game.buyMenuOpen, gamepadController.navFocus && gamepadController.navFocus.dataset.buy || null]), [false, null], 'the focus goes with the menu');
+
+    // A career match's buy phase (the briefing card) and a five-a-side custom run (the rules tag)
+    const fill = () => evaluate(() => {
+        notification.style.transition = 'none';
+        showNotification('DODGED HOSTILE CURVEBALL FLASH AND A LONG ANNOUNCEMENT AFTER IT! (Turned away)', 600000);
+        killFeed.innerHTML = '';
+        // built as addCustomKillFeedMessage builds them, without its removal timers (a slow frame would take them away)
+        for (const label of ['<span>Maximiliana Wintermere-Q</span> [Vandal] <span>Dagger_Dusk_Longname</span>', '<span>Alpha</span> [Vandal] <span>Bravo</span>']) {
+            const m = document.createElement('div');
+            m.className = 'kill-message visible';
+            m.style.transition = 'none';
+            m.innerHTML = `<span>${label}</span>`;
+            killFeed.appendChild(m);
+        }
+    });
+    const LAYOUT = ['#minimap-container', '#tactical-top-bar', '#v25-hud', '#v30-md-tag', '#v30-cr-brief', '#notification', '#kill-feed .kill-message', '#v30-play', '.vitals-panel', '#ability-bar', '.ammo-display'];
+    // Shown and measured in one task: an earlier announcement's own timer could fade this one between two calls
+    const measure = () => evaluate((s) => { notification.style.opacity = '1'; hudScale.apply(); return __ui.overlaps(s); }, LAYOUT);
+    const clean = async (what, must) => {
+        for (const [w, h, scale] of [[960, 540, 100], [900, 600, 100], [1280, 720, 130]]) {
+            await g.size(w, h);
+            await evaluate((s) => { game.userSettings.hudScale = s; hudScale.apply(); }, scale);
+            await fill();
+            await frames(2);
+            await evaluate(() => hudScale.apply());
+            await page.waitForTimeout(600);   // past the briefing card's entrance
+            const hud = await measure();
+            assert.ok(must.every((s) => hud.seen.includes(s)), `${what} ${w}x${h} ${scale}%: up (${hud.seen})`);
+            assert.deepEqual(hud.bad, [], `${what} ${w}x${h} at ${scale}%`);
+            await g.shot(`${what}-${w}x${h}-${scale}`);
+        }
+        await evaluate(() => { game.userSettings.hudScale = 100; hudScale.apply(); });
+    };
+    await evaluate(() => {
+        const later = window.setTimeout;   // the briefing card's 45 s fallback removal: slow frames must not take it away mid-check
+        window.setTimeout = (fn, ms, ...rest) => (ms === 45000 ? 0 : later(fn, ms, ...rest));
+        V30.career.create({ slot: 1, name: 'Ashfall', role: 'DUELIST', agent: 'jett', region: 'north', path: 'player', difficulty: 'rookie', format: 'short', seed: 12345 });
+        V30.career.accept(V30.career.offers()[0].id);
+        V30.career.playFixture();
+    });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy', null, { timeout: 180000 });
+    await evaluate(() => {
+        matchMode.phaseEndsAt = performance.now() + 900000;
+        document.querySelectorAll('.v26-banner, .v26-overlay').forEach((e) => e.classList.remove('open'));
+        const intro = document.querySelector('#v30-bc-intro .v30-bc-go');
+        if (intro) intro.click();
+        const card = document.getElementById('v30-cr-brief');   // the lines a later week adds
+        for (const t of ['Flare376 +7 trust (you fought beside them)', 'Team chemistry 1.018 (last match 1.012)', 'HYP met 1x; they have watched you plant at A 4x.']) { const s = document.createElement('span'); s.textContent = t; card.appendChild(s); }
+    });
+    await frames(4);
+    await clean('career-buy', ['#v30-cr-brief', '#notification', '#v25-hud', '#kill-feed .kill-message']);
+    await evaluate(() => { matchMode.stop(); tacticalDirector.setGameMode('wave'); if (mainMenu.open) mainMenu.hide(); });
+    await frames(4);
+    await evaluate(() => tacticalDirector.setGameMode('tdm'));
+    await frames(8);
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+    await clean('tdm', ['#v30-md-tag', '#v25-hud', '#notification']);
+
+    // Reduced motion leaves every element a 1 ms transition: the moved boxes are still measured where they are, pass after pass
+    await g.size(960, 540);
+    await frames(4);
+    const places = async (motion) => {
+        await evaluate((m) => V30.access.option('reducedMotion', m), motion);
+        await fill();
+        await frames(2);
+        const seen = [];
+        for (let i = 0; i < 3; i++) {
+            await page.waitForTimeout(400);   // past the next pass
+            const hud = await measure();
+            assert.deepEqual(hud.bad, [], `reduced motion ${motion}, pass ${i + 1}`);
+            seen.push(await evaluate(() => ['v30-md-tag', 'notification'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top))));
+        }
+        return seen;
+    };
+    const moving = await places('off');
+    assert.deepEqual(await places('on'), moving, 'reduced motion places them the same');
+    await evaluate(() => V30.access.option('reducedMotion', 'off'));
+
+    // A new announcement is placed as it appears, and keeps its place while it fades
+    const fade = await evaluate(async () => {
+        const n = document.getElementById('notification'), placed = () => [n.style.top, n.style.maxWidth];
+        document.getElementById('v30-md-tag').classList.add('visible');
+        showNotification('A second long announcement that needs the room under the mode tag as well', 60000);
+        await null;   // the observer's turn, before any frame
+        const shown = placed();
+        n.style.opacity = '0';
+        await new Promise((done) => setTimeout(done, 700));
+        hudScale.apply();
+        const faded = placed();
+        n.style.opacity = '1';
+        return { shown, faded };
+    });
+    assert.ok(fade.shown[0] !== '', `placed at once: ${fade.shown}`);
+    assert.deepEqual(fade.faded, fade.shown, 'it does not jump while it fades');
+
+    // With room again everything is back where the stylesheet puts it
+    await g.size(1920, 1080);
+    await frames(8);
+    assert.deepEqual(await evaluate(() => ['v30-md-tag', 'notification'].map((id) => document.getElementById(id).style.top + document.getElementById(id).style.maxWidth)), ['', ''], 'nothing stays moved');
+
+    // The 'large' HUD preset in a small window: the health panel steps over the ability bar, its low-health badge with it
+    await g.size(900, 600);
+    await evaluate(() => {
+        V30.access.hud.preset('large'); agentSystem.reynaDismissUntil = 1e12; game.health = 15; tacticalDirector.updateVitalsHUD();
+        V30.comms.say({ who: V25.ai.v30.state().blue.find((a) => a.kind === 'ally'), text: 'Execute A, go!', kind: 'info', priority: 3, v25: true });
+    });
+    await page.waitForTimeout(700);
+    await frames(6);
+    const large = await evaluate((s) => __ui.overlaps(s), ['.vitals-panel', '#ability-bar', '.ammo-display', '#weapon-selector', '#controls-hint-pill', '#fps-display', '#minimap-container', '#v30a-lowhp', '#v30-captions']);
+    assert.ok(large.seen.includes('.vitals-panel') && large.seen.includes('#ability-bar'), `large preset: up (${large.seen})`);
+    assert.deepEqual(large.bad, [], "the 'large' preset at 900x600");
+    await g.shot('large-900x600');
+    await evaluate(() => V30.access.hud.preset('default'));
+
+    // A mouse click on a player's name on the result board opens that profile
+    await g.size(1280, 720);
+    await evaluate(() => { tacticalDirector.setGameMode('match'); });
+    await frames(4);
+    await page.waitForFunction(() => matchMode.phase === 'buy', null, { timeout: 180000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now(); });
+    await page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 180000 });
+    await evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; matchMode.endRound(true, 'TEST', performance.now()); });
+    for (let i = 0; i < 200 && await evaluate(() => matchMode.phase) !== 'over'; i++) {
+        await evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+        await frames(2);
+    }
+    await page.waitForFunction(() => !!document.querySelector('#match-result.visible .v25-board [data-v26-profile]'), null, { timeout: 180000 });
+    await frames(6);
+    const name = await evaluate(() => {
+        const el = document.querySelector('#match-result .v25-board [data-v26-profile]');
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await page.mouse.click(name.x, name.y);
+    await frames(4);
+    assert.equal(await evaluate(() => document.getElementById('v26-profile-modal').classList.contains('open')), true, 'a click on a name opens the profile');
+    assert.deepEqual(errors, []);
+});

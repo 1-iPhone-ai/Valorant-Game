@@ -238,11 +238,13 @@ The V3.0 CSS UI block is last in the sheet. It restyles the older screens by CSS
 - Rules added at run time by V25 and V26 `<style>` elements come after the sheet: override them with `#ui-root` and `!important`.
 - World markers (`#wingman-hud-layer`, `#tactical-pings-layer`) are at z-index 39, under HUD panels (40 and up) and the menu; the result screen hides them with the rest of the HUD.
 - Radio lines are COMMS captions (`#v30-captions`): they start under the Controls pill (above 560px of window height).
-- The kill feed starts under the squad strip where the two would share space (V3.0 BLOCK UI wraps `hudScale.fitTopBar`). A feed or strip moved in the HUD layout editor is left alone. Reduced motion's 1 ms transition is switched off on the boxes `fitTopBar` measures.
+- The kill feed starts under the squad strip where the two would share space (V3.0 BLOCK UI wraps `hudScale.fitTopBar`). A feed or strip moved in the HUD layout editor is left alone. Reduced motion's 1 ms transition is switched off on the boxes `fitTopBar` and the layout pass measure or move.
+- A layout pass (V3.0 BLOCK UI, `stack`, four times a second and after each top-bar fit) moves only what would overlap: the CUSTOM RULES tag, the career briefing card and the announcement are kept between the radar and the kill feed's column and dropped below what they cross, the playbook panel goes under that column, and an enlarged health panel steps up over the ability bar (not when the player has placed it). It starts from the stylesheet's own places each time.
+- Buy menu keyboard: arrows move through the items (the controller's spatial order and ring), Enter buys; Tab stays the agent key. The Competitive Hub and scoreboard keep the arrows while they are over the menu.
 - `body.v30-ui-fight` is set while a match or deathmatch is on: the top bar keeps the score, the clock and Settings; the F-keys and the pause menu still switch modes. A touch screen keeps the mode buttons.
 - V3.0 BLOCK UI writes no game state: `data-sub` on the menu's `play` and `hq` buttons (drawn by `::after`, so `textContent` is unchanged), the fight class, a refit of the HUD when the top bar or squad strip changes size, and Tab kept inside the open Settings panel.
-- `tests/ascension-ui.test.js` checks the main screens at 1280x720, 1920x1080 and 2560x1080, and the pause menu and kill feed at 900x600.
-- Known gaps: at 900x600 the pause menu's career card still scrolls; the buy menu has no Tab navigation (Tab cycles the agent there, as before).
+- `tests/ascension-ui.test.js` checks the main screens at 1280x720, 1920x1080 and 2560x1080; the pause menu and kill feed at 900x600; and the briefing, tag, announcement and feed at 960x540, 900x600 and 1280x720 at HUD Size 130.
+- Known gaps: at 900x600 the pause menu's career card still scrolls. In the buy phase the stacked briefing card and announcement can reach past the crosshair (at 960x540 and 900x600; at 1280x720 with HUD Size 130 a three-line announcement does).
 
 ## Accessibility hooks (ACCESS)
 
