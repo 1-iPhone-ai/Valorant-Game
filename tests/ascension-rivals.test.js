@@ -244,6 +244,11 @@ test('The rival who saw you hit A says so before the rematch, and the report say
     assert.match(bought.card, /FULL REPORT.*two hits on one site/s);
     assert.match(bought.card, /IN A ROUND/);
     assert.match(bought.line, /^Report: /);
+    // The focus stays with the report: a second press folds it away, it does not start the match
+    assert.deepEqual(await g.evaluate(() => { const el = gamepadController.navFocus, r = el.getBoundingClientRect(); return [el.dataset.k, r.top >= 0 && r.bottom <= innerHeight]; }), ['report:', true]);
+    const fold = async () => { await g.evaluate(() => window.__tap(0)); await g.frames(2); return g.evaluate(() => [matchMode.active, !!document.querySelector('.hq-report-table'), gamepadController.navFocus.dataset.k]); };
+    assert.deepEqual(await fold(), [false, false, 'report:']);
+    assert.deepEqual(await fold(), [false, true, 'report:']);
     await audit(g, 'home with the full report');
     note('report bought');
     await shot(g, '02-report');

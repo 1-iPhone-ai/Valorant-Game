@@ -102106,7 +102106,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         (function () {
             const cr = V30.career, st = V30.store, W = V30.world, esc = V30.esc;
             const HQ = V30.hq = {};
-            const ui = { page: 'home', msg: null, confirm: null, form: null, io: null, region: null, role: '', offset: 0, order: null, swap: null, agentPick: false, names: 0, saveWarn: null, notice: null };
+            const ui = { page: 'home', msg: null, confirm: null, form: null, io: null, region: null, role: '', offset: 0, order: null, swap: null, agentPick: false, reportHidden: false, names: 0, saveWarn: null, notice: null };
 
             // ---- Words ------------------------------------------------------------------------------------------------
             const WHY = {
@@ -102204,7 +102204,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 queueMicrotask(() => { pending = false; if (visible()) draw(); });
             }
             function go(page, o) {
-                ui.page = page; ui.confirm = null; ui.swap = null; ui.agentPick = false; ui.offset = 0; ui.order = null;
+                ui.page = page; ui.confirm = null; ui.swap = null; ui.agentPick = false; ui.reportHidden = false; ui.offset = 0; ui.order = null;
                 ui.msg = (o && o.msg) || null;
                 draw({ focus: (o && o.focus) || null, enter: true });
             }
@@ -102390,9 +102390,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     ? `<p class="hq-read"><b>${esc(read.headline)}</b></p><p class="hq-dim">Met ${read.met}× (${read.w}W ${read.l}L). Only what their side saw in those matches:</p><ul>${read.seen.concat(read.expect).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
                     : `<p class="hq-read">First meeting: they have nothing on ${s.path === 'player' && fx.playing ? 'you' : 'your side'}.</p>`;
                 const under = fx.resume && (fx.resume.round > 1 || fx.resume.us + fx.resume.them > 0);   // nothing is sold for a match under way, or one you cannot play yet
+                // The button under a bought report takes the focus the purchase had: a second press must not start the match
+                const shown = () => `<h4>FULL REPORT</h4><ul>${report.team.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` + table(['PLAYER', 'ROLE', 'HABITS', 'IN A ROUND'], report.players.map((p) => `<tr><td><b>${esc(p.name)}</b><small>${esc(agentName(p.agent))}</small></td><td>${esc(p.role)}</td>`
+                    + `<td>${esc(p.words.join(', ') || 'no strong habit')}</td><td>${esc(p.does.join(', ') || 'plays the plan')}</td></tr>`), 'hq-report-table');
                 const paid = !report && (under || fx.blocked) ? '' : report
-                    ? `<h4>FULL REPORT</h4><ul>${report.team.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` + table(['PLAYER', 'ROLE', 'HABITS', 'IN A ROUND'], report.players.map((p) => `<tr><td><b>${esc(p.name)}</b><small>${esc(agentName(p.agent))}</small></td><td>${esc(p.role)}</td>`
-                        + `<td>${esc(p.words.join(', ') || 'no strong habit')}</td><td>${esc(p.does.join(', ') || 'plays the plan')}</td></tr>`), 'hq-report-table')
+                    ? `${ui.reportHidden ? '' : shown()}<div class="hq-actions">${btn('report', '', ui.reportHidden ? 'SHOW THE REPORT' : 'HIDE THE REPORT')}</div>`
                     : `<div class="hq-actions">${btn('buyreport', '', `FULL SCOUTING REPORT · ${money(cr.REPORT_COST)}`, { off: s.money < cr.REPORT_COST })}<span class="hq-dim">Their five one by one, how fast they adapt and their season${s.money < cr.REPORT_COST ? `. You have ${money(s.money)}` : ''}.</span></div>`;
                 return `<div class="hq-scout"><h4>SCOUTING ${esc(fx.opponent.tag)}</h4>${seen}${paid}</div>`;
             }
@@ -102758,7 +102760,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 },
                 return: () => { mainMenu.mode = 'match'; mainMenu.resume(); },
                 play: () => playNow(false),
-                buyreport: () => answer(cr.buyReport(), 'The scouting report is in.'),
+                buyreport: () => { ui.reportHidden = false; if (answer(cr.buyReport(), 'The scouting report is in.')) restoreFocus('report:'); },
+                report: () => { ui.reportHidden = !ui.reportHidden; draw(); },
                 simulate: () => { const r = cr.simulateFixture(); if (!r.ok) say('bad', why(r.reason)); else go('home', { msg: { kind: r.saved ? 'ok' : 'warn', text: `Simulated: ${r.result.won ? 'won' : 'lost'} ${r.result.us}-${r.result.them}.${r.saved ? '' : ` NOT SAVED: ${why(r.saveReason)}`}` } }); },
                 advance: () => {
                     const held = cr.offers().length, r = cr.advance();

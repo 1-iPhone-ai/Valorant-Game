@@ -26,6 +26,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - Career money buys a full scouting report on the next opponent (400 MK); the training text says what it does not do.
 - A transfer asked for in the season's last week is no longer lost when the season ends.
 - While the fixture brief is up, radio lines and the playbook box move below it on windows where it would cover them; on a phone on its side it shows what changed only.
+- A bought report keeps the controller focus and can be folded away.
 
 ## Unreleased: Ascension career review fixes (development, not shipped)
 
