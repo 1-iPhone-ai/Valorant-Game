@@ -541,59 +541,75 @@ test('a dropped spike goes to a nearer bot once: the two do not pass it to and f
     assert.deepEqual(errors, []);
 });
 
-// The same wedge for the one going for a dropped spike (positions taken from a run of the test above): a teammate standing
-// just off Haven's long wall, the fetcher between the two, pushed out by the one and back by the other. Nobody fetched it
+// The same wedge for the one going for a dropped spike: a teammate standing just off Haven's long wall, the fetcher between
+// the two, pushed out by the one and back by the other. Nobody fetched it. Two placements. The first was taken from a run of
+// the test above: the fetcher marks time there, so the shoulder past a still teammate (further up) frees it too. The second
+// jostles it fast enough to pass for walking: its stuck clock never gets going, and only the fetcher's own escape (three
+// seconds without getting a metre further) gets it out
 test('the one going for a dropped spike gets past a teammate that has it wedged against a wall', { timeout: 300000 }, async () => {
-    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
-    const r = await evaluate(() => {
-        let pair = [];
-        const at = { x: 7.77, z: -4.19 };
-        V30.on('v25.planGoal', ({ a }) => {
-            if (!pair.includes(a)) return false;
-            V25.ai.v30.setGoal(a, at.x, at.z, 'run', 'test');
-            return true;
-        });
-        V30.on('simStep', () => {
-            if (game.health > 0) { game.health = 100; game.shield = 50; }
-        });
-        game.userSettings.v30AiMind = 'off';
-        V25.ai.dev.setSeed(5);
-        tacticalDirector.setGameMode('wave');
-        rebuildMapPreset('haven');
-        tacticalDirector.setGameMode('match');
-        matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
-        matchMode.startRound(performance.now());
-        matchMode.phaseEndsAt = performance.now();
-        V25.ai.dev.fast(50);
-        const far = mapLayout().spawns.defend, cc = characterController;
-        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
-        const v30 = V25.ai.v30, spike = () => v30.state().spike;
-        const actors = V25.ai._actors(), blue = actors.filter((a) => a.team === 'blue' && a.kind !== 'player');
-        const red = actors.filter((a) => a.team === 'red').sort((x, y) => x.id - y.id);
-        // (who carries is picked anew each match, and whether a pair wedges depends on who is in it: the last one
-        // carries here, so the two are always the same. The one pushed out of a crowd is the later of them: that one is
-        // nearer the spike, and is sent)
-        const carrier = red[red.length - 1];
-        spike().carrier = carrier; spike().drop = null;
-        pair = [red[0], red[1]];
-        V25.ai.dev.place(pair[0].id, at.x, at.z);
-        V25.ai.dev.place(pair[1].id, 8.47, -3.6);
-        V25.ai.dev.place(carrier.id, 8, 2.75);
-        V25.ai.dev.hit(blue[0].id, carrier.id, 1e6);
-        for (const a of red) if (!pair.includes(a) && a !== carrier) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
-        for (const a of blue) V25.ai.dev.hit(pair[0].id, a.id, 1e6);
-        for (const a of pair) { a.goal = null; a.trade = null; a.blindUntil = 0; a.nextThink = 0; }
-        let secs = -1;
-        for (let i = 0; i < 200 && secs < 0; i++) {
-            V25.ai.dev.fast(100);
-            if (spike().carrier) secs = i / 10;
-        }
-        const out = { secs, at: pair.map((a) => { const p = v30.posOf(a); return [+p.x.toFixed(2), +p.z.toFixed(2), a.task, v30.isAlive(a)]; }) };
-        tacticalDirector.setGameMode('wave');
-        return out;
-    });
-    assert.ok(r.secs >= 0, `the spike is picked up within 20 s (${JSON.stringify(r.at)})`);
-    assert.deepEqual(errors, []);
+    // A live round, the carrier downed across the wall: of the two left, the mate holds its place and the other starts
+    // between it and the wall
+    const wedge = async (mate, from) => {
+        const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+        const r = await evaluate(({ at, from }) => {
+            let pair = [], stuckT = 0;
+            V30.on('v25.planGoal', ({ a }) => {
+                if (!pair.includes(a)) return false;
+                V25.ai.v30.setGoal(a, at.x, at.z, 'run', 'test');
+                return true;
+            });
+            V30.on('simStep', () => {
+                if (game.health > 0) { game.health = 100; game.shield = 50; }
+                if (pair.length) stuckT = Math.max(stuckT, pair[1].stuckT);
+            });
+            game.userSettings.v30AiMind = 'off';
+            V25.ai.dev.setSeed(5);
+            tacticalDirector.setGameMode('wave');
+            rebuildMapPreset('haven');
+            tacticalDirector.setGameMode('match');
+            matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
+            matchMode.startRound(performance.now());
+            matchMode.phaseEndsAt = performance.now();
+            V25.ai.dev.fast(50);
+            const far = mapLayout().spawns.defend, cc = characterController;
+            cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+            const v30 = V25.ai.v30, spike = () => v30.state().spike;
+            const actors = V25.ai._actors(), blue = actors.filter((a) => a.team === 'blue' && a.kind !== 'player');
+            const red = actors.filter((a) => a.team === 'red').sort((x, y) => x.id - y.id);
+            // (who carries is picked anew each match, and whether a pair wedges depends on who is in it: the last one
+            // carries here, so the two are always the same. The one pushed out of a crowd is the later of them: that one is
+            // nearer the spike, and is sent)
+            const carrier = red[red.length - 1];
+            spike().carrier = carrier; spike().drop = null;
+            pair = [red[0], red[1]];
+            V25.ai.dev.place(pair[0].id, at.x, at.z);
+            V25.ai.dev.place(pair[1].id, from.x, from.z);
+            V25.ai.dev.place(carrier.id, 8, 2.75);
+            V25.ai.dev.hit(blue[0].id, carrier.id, 1e6);
+            for (const a of red) if (!pair.includes(a) && a !== carrier) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
+            for (const a of blue) V25.ai.dev.hit(pair[0].id, a.id, 1e6);
+            for (const a of pair) { a.goal = null; a.trade = null; a.blindUntil = 0; a.nextThink = 0; }
+            let secs = -1, early = null;
+            for (let i = 0; i < 200 && secs < 0; i++) {
+                V25.ai.dev.fast(100);
+                // a second on: who has the job, and how far it has got
+                if (i === 9) { const p = v30.posOf(pair[1]); early = { task: pair[1].task, gone: +Math.hypot(p.x - from.x, p.z - from.z).toFixed(2) }; }
+                if (spike().carrier) secs = i / 10;
+            }
+            const out = { secs, early, stuckT: +stuckT.toFixed(2), at: pair.map((a) => { const p = v30.posOf(a); return [+p.x.toFixed(2), +p.z.toFixed(2), a.task, v30.isAlive(a)]; }) };
+            tacticalDirector.setGameMode('wave');
+            return out;
+        }, { at: mate, from });
+        assert.deepEqual(errors, []);
+        // (without this a placement that no longer wedges would pass whatever the squads did)
+        assert.ok(r.early && r.early.task === 'pickup' && r.early.gone < 1, `it is wedged: a second on, the one sent has not got a metre (${JSON.stringify(r)})`);
+        return r;
+    };
+    const seen = await wedge({ x: 7.77, z: -4.19 }, { x: 8.47, z: -3.6 });
+    assert.ok(seen.secs >= 0, `the spike is picked up within 20 s (${JSON.stringify(seen.at)})`);
+    const jostled = await wedge({ x: 7.4, z: -4.6 }, { x: 7.4, z: -3.6 });
+    assert.ok(jostled.stuckT < 0.6, `jostled fast enough to pass for walking: the stuck clock never gets going (${jostled.stuckT} s)`);
+    assert.ok(jostled.secs >= 0, `the spike is picked up within 20 s there too (${JSON.stringify(jostled.at)})`);
 });
 
 // A teammate standing by a box corner could wedge the walking carrier against it (positions taken from a measured round on
