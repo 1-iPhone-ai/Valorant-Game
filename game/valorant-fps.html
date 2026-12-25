@@ -86120,9 +86120,17 @@
                 const planted = td.spikeState === 'planted';
                 if (side === 'attack' && !planted) {
                     if (S.spike.drop && !S.spike.carrier && a.kind !== 'player') {
-                        const nearest = aliveOf(mates(a)).filter((m) => m.kind !== 'player')
-                            .sort((x, y) => d2(posOf(x).x, posOf(x).z, S.spike.drop.x, S.spike.drop.z) - d2(posOf(y).x, posOf(y).z, S.spike.drop.x, S.spike.drop.z))[0];
-                        if (nearest === a) { setGoal(a, S.spike.drop.x, S.spike.drop.z, 'run', 'pickup'); return; }
+                        // V3.0: the nearest teammate fetches, and a nearer one may still take the job over, but whoever handed
+                        // it on cannot take it back. Without that, "nearest" (as the crow flies) passed it to and fro between
+                        // two bots with a wall in the way, and neither arrived before the clock ran out
+                        const drop = S.spike.drop, off = (m) => d2(posOf(m).x, posOf(m).z, drop.x, drop.z);
+                        const who = S.byId[drop.by], on = who && isAlive(who) && who.task === 'pickup' ? who : null;
+                        const next = aliveOf(mates(a)).filter((m) => m.kind !== 'player' && !(on && drop.gaveUp && drop.gaveUp[m.id]))
+                            .sort((x, y) => off(x) - off(y))[0];
+                        if (a === next && on && on !== a) (drop.gaveUp || (drop.gaveUp = {}))[on.id] = true;
+                        if (a === next) drop.by = a.id;
+                        // (the one that has it carries on until the nearer one actually takes it)
+                        if (a === next || a === on) { setGoal(a, drop.x, drop.z, 'run', 'pickup'); return; }
                     }
                     if (a === S.spike.carrier && P && (B.phase === 'execute' || liveMs(now) > matchMode.cfg.roundMs * 0.68)) {
                         const s = sitePos(P.site);
@@ -86407,6 +86415,14 @@
                     return;
                 }
 
+                // V3.0: a teammate standing by a box corner could wedge the walking carrier against it, jostled to and fro
+                // fast enough to pass for walking (the stuck check never tripped) until the clock ran out a few metres
+                // short of the site. Three seconds without getting a metre further, and it shoulders past
+                if (a.task === 'toPlant' && !a.target && S.spike && a === S.spike.carrier) {
+                    if (!a.v30Mark || d2(ox, oz, a.v30Mark.x, a.v30Mark.z) > 1) a.v30Mark = { x: ox, z: oz, at: now };
+                    else if (now - a.v30Mark.at > 3000) { a.v30PastUntil = now + 1200; a.v30Mark.at = now; }
+                } else a.v30Mark = null;
+
                 // Speed modifiers (stim, haste, slow, concuss, weapon weight)
                 let speedMult = gun.moveMult || 0.96;
                 if (a.stimUntil > now) speedMult *= 1.20;
@@ -86492,6 +86508,7 @@
                     const b = S.actors[i];
                     if (b === a || !isAlive(b)) continue;
                     if (b.kind !== 'player' && b.id > a.id) continue;
+                    if (b.kind !== 'player' && a.v30PastUntil > now && b.team === a.team) continue;
                     const r = posOf(b), dx = q.x - r.x, dz = q.z - r.z, dd = dx * dx + dz * dz, min = b.kind === 'player' ? 1.0 : 1.08;
                     if (dd > 1e-4 && dd < min * min && Math.abs(q.y - r.y) < 1.8) {
                         const d = Math.sqrt(dd), push = (min - d) * (b.kind === 'player' ? 1 : 0.5);

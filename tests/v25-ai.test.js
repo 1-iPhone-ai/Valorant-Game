@@ -414,3 +414,119 @@ test('a squad bot held up at the end of an ability wall goes round it', { timeou
     assert.equal(r.stuck, 0, 'without sticking');
     assert.deepEqual(errors, []);
 });
+
+// The nearest teammate to a dropped spike is sent for it. "Nearest" was asked again at every think, as the crow flies: the
+// one going round a wall got further off for a while, the other one (on its own errand on the far side) became the nearest,
+// and the two swapped the job until the round ran out
+test('a dropped spike goes to a nearer bot once: the two do not pass it to and fro', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let pair = [];
+        // What the plan asks of the one that is not fetching: stand just across the wall from the spike
+        V30.on('v25.planGoal', ({ a }) => {
+            if (!pair.includes(a)) return false;
+            V25.ai.v30.setGoal(a, 8, -4, 'run', 'test');
+            return true;
+        });
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('haven');   // a 24 m wall (z -3 to 1) between the Lamp Window lane and the Shrine Doors lane
+        tacticalDirector.setGameMode('match');
+        matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const far = mapLayout().spawns.defend, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        const v30 = V25.ai.v30, spike = () => v30.state().spike;
+        const actors = V25.ai._actors(), blue = actors.filter((a) => a.team === 'blue' && a.kind !== 'player');
+        const carrier = spike().carrier, others = actors.filter((a) => a.team === 'red' && a !== carrier);
+        pair = others.slice(0, 2);
+        // The carrier goes down on one side of the wall (far from the two, so neither sets off to trade), then the rest
+        V25.ai.dev.place(carrier.id, 8, 2.75);
+        V25.ai.dev.hit(blue[0].id, carrier.id, 1e6);
+        for (const a of others.slice(2)) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
+        for (const a of blue) V25.ai.dev.hit(pair[0].id, a.id, 1e6);
+        V25.ai.dev.fast(50);
+        const dropped = spike().drop ? { x: +spike().drop.x.toFixed(2), z: +spike().drop.z.toFixed(2) } : null;
+        // ...and the two that are left start on the other side of it
+        V25.ai.dev.place(pair[0].id, 8, -5);
+        V25.ai.dev.place(pair[1].id, 10.5, -5);
+        for (const a of pair) { a.goal = null; a.trade = null; a.blindUntil = 0; }
+        let secs = -1, swaps = 0, was = null;
+        for (let i = 0; i < 300 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            const on = pair.find((a) => a.task === 'pickup');
+            if (on && was && on !== was) swaps++;
+            was = on || was;
+            if (spike().carrier) secs = i / 10;
+        }
+        const out = { dropped, up: pair.filter((a) => v30.isAlive(a)).length, secs, swaps, by: pair.indexOf(spike().carrier), at: pair.map((a) => { const p = v30.posOf(a); return [+p.x.toFixed(1), +p.z.toFixed(1), a.task]; }) };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.ok(r.dropped && Math.hypot(r.dropped.x - 8, r.dropped.z - 2.75) < 1.5, `the spike lies where the carrier fell (${JSON.stringify(r.dropped)})`);
+    assert.equal(r.up, 2, 'both fetchers are still up');
+    assert.ok(r.secs >= 0, `one of them has it within 30 s (${JSON.stringify(r)})`);
+    assert.equal(r.swaps, 1, 'the nearer one takes the job over, and the first does not take it back');
+    assert.equal(r.by, 1, 'the one that took it over fetches it');
+    assert.deepEqual(errors, []);
+});
+
+// A teammate standing by a box corner could wedge the walking carrier against it (positions taken from a measured round on
+// ascent). Jostled to and fro fast enough to pass for walking, it never tripped the stuck check, and the clock ran out
+// five metres short of the site
+test('the carrier gets past a teammate that has it wedged against a box corner', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let holder = null;
+        const at = { x: -2.7, z: -34.3 };
+        V30.on('v25.planGoal', ({ a }) => {
+            if (a !== holder) return false;
+            V25.ai.v30.setGoal(a, at.x, at.z, 'run', 'test');
+            return true;
+        });
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('ascent');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const far = mapLayout().spawns.defend, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        const v30 = V25.ai.v30, S = v30.state();
+        const blue = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player');
+        const red = V25.ai._actors().filter((a) => a.team === 'red').sort((x, y) => x.id - y.id);
+        // (the one pushed out of a crowd is the later of the two)
+        holder = red[0];
+        const carrier = red[red.length - 1];
+        S.spike.carrier = carrier; S.spike.drop = null;
+        for (const a of red) if (a !== holder && a !== carrier) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
+        for (const a of blue) V25.ai.dev.hit(holder.id, a.id, 1e6);
+        V25.ai.dev.fast(50);
+        S.team.red.plan.site = 'A'; S.team.red.phase = 'execute';
+        V25.ai.dev.place(holder.id, at.x, at.z);
+        V25.ai.dev.place(carrier.id, -2.1, -35.02);
+        for (const a of [holder, carrier]) { a.goal = null; a.trade = null; a.blindUntil = 0; }
+        let secs = -1;
+        for (let i = 0; i < 200 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            if (tacticalDirector.spikeState === 'planted') secs = i / 10;
+        }
+        const out = { secs, at: [holder, carrier].map((a) => { const p = v30.posOf(a); return [+p.x.toFixed(2), +p.z.toFixed(2), a.task, v30.isAlive(a)]; }) };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.ok(r.secs >= 0, `the spike is down within 20 s (${JSON.stringify(r.at)})`);
+    assert.deepEqual(errors, []);
+});
