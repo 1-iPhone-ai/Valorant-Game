@@ -113052,12 +113052,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const room = 2 * Math.min(mid - (radar && radar.left < mid ? radar.right + 8 : 8), (column ? column.left - 8 : window.innerWidth - 8) - mid);
                 // The briefing is up only before a round starts, when the kill feed is nearly always empty: with nothing in
                 // the feed it keeps clear of the radar alone
-                const open = document.querySelector('#kill-feed .kill-message') ? room
-                    : 2 * (mid - (radar && radar.left < mid ? radar.right + 8 : 8));
+                const fed = !!document.querySelector('#kill-feed .kill-message');
+                const open = fed ? room : 2 * (mid - (radar && radar.left < mid ? radar.right + 8 : 8));
+                // In a narrow window the stylesheet hangs the briefing from the radar's side instead of centring it: with
+                // lines in the feed it then has everything from its own left edge to the feed's column, which is more than
+                // a centred box would have, and every line it does not wrap is height it does not need
+                const across = (r) => (fed && column && Math.abs(r.left + r.right - window.innerWidth) >= 2 ? column.left - 8 - r.left : open);
+                let briefed = null;
                 const place = (el, z) => {
                     let r = box(el);
                     if (!r || r.height < 2 || !el.textContent) return null;
-                    const fits = el === card ? open : room;
+                    const fits = el === card ? across(r) : room;
                     if (r.width > fits + 1 && fits > 200) {
                         for (const [prop, value] of [['maxWidth', `${fits / z}px`], ['width', 'max-content'], ['whiteSpace', 'normal'], ['flexWrap', 'wrap'], ['justifyContent', 'center'], ['textAlign', 'center']]) put(el, prop, value);
                         r = el.getBoundingClientRect();
@@ -113081,9 +113086,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         at = place(el, z);
                     }
                     if (at) taken.push(at);
+                    if (at && el === card) briefed = at;
                 }
+                // the playbook box drops below the feed's column, and below the briefing where that reaches across to it
+                // (the stylesheet does the latter in taller windows only)
                 const play = byId('v30-play'), p = box(play);
-                if (p && column && cross(p, column)) put(play, 'top', `${column.bottom + 8}px`);
+                if (p) {
+                    let top = p.top;
+                    for (const o of [column, briefed]) if (o && cross({ left: p.left, right: p.right, top, bottom: top + p.height }, o)) top = o.bottom + 8;
+                    if (top !== p.top) put(play, 'top', `${top}px`);
+                }
                 const vitals = document.querySelector('#ui-root > .hud .vitals-panel');
                 const v = box(vitals), a = box(byId('ability-bar'));
                 const lift = v && a && cross(v, a) && !moved('vitals') && !moved('abilities') ? Math.ceil(v.bottom - a.top) + 6 : 0;
