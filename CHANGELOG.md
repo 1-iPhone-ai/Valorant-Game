@@ -71,6 +71,11 @@ reopening the browser) by scripted controller. All are in Ascension's own featur
 ### Fixes found by the test runs
 
 - **HUD layout editor:** choosing Default, a profile or a code no longer leaves the health panel lifted for a moment, as if the parts were still where they had been.
+### Fixes for narrow passages, long pauses and slow frames
+
+Also in Ascension's own features.
+
+- **Spawns:** a Gun Game or custom-round spawn you did not place no longer keeps facing a wall in a passage too narrow for the check (there were such spots on Haven and Bind); it looks along the passage.
 
 ### Known limits and open questions
 

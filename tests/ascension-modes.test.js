@@ -1070,6 +1070,20 @@ test('Added modes: nobody from the mode just left comes back, and a spawn nobody
             if (await blocked()) facingWall++;
         }
         assert.ok(facingWall <= 2, `${map}: ${facingWall} of 40 respawns look at a wall`);
+        // A passage too narrow for the fan of rays a heading is judged by (found by trying every spot): a spawn there
+        // looks along it, whatever the view was before
+        const [x, z] = { haven: [23.5, 35], bind: [21.5, -35] }[map];
+        assert.equal(await evaluate(([x, z]) => resolveEnemyMapCollision(new THREE.Vector3(x, 0, z), 0.8, true), [x, z]), false, `${map}: the passage is open floor`);
+        for (let i = 0; i < 8; i++) {
+            await evaluate(([x, z, yaw]) => {
+                const find = findOpenSpot;
+                findOpenSpot = () => new THREE.Vector3(x, 0, z);
+                camera.rotation.set(0, yaw, 0, 'YXZ');
+                dmMode.respawnPlayer();
+                findOpenSpot = find;
+            }, [x, z, i * Math.PI / 4]);
+            assert.equal(await blocked(), false, `${map}: a spawn in the narrow passage, from heading ${i}`);
+        }
     }
     noErrors(g);
 });

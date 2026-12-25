@@ -109202,7 +109202,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 camera.rotation.set(0, p.chosen ? p.yaw : openYaw(p.yaw), 0, 'YXZ');
             }
             // A spawn nobody chose looks into open space: the heading it was given when there is room ahead, else the
-            // nearest one that has it (rays at eye height against the walls; no random numbers)
+            // nearest one that has it (rays at eye height against the walls; no random numbers). Room is judged across a
+            // fan of three rays; in a passage too narrow for any fan, by the ray straight ahead
             const EYE = new THREE.Vector3(), AHEAD = new THREE.Vector3();
             function openYaw(yaw) {
                 EYE.copy(characterController.position);
@@ -109216,13 +109217,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     return far;
                 };
                 const room = (a) => Math.min(reach(a - 0.25), reach(a), reach(a + 0.25));
-                let best = yaw, score = room(yaw);
-                if (score >= 8) return yaw;
-                for (let i = 1; i <= 8; i++) for (const turn of [1, -1]) {
-                    const a = yaw + turn * i * Math.PI / 8, v = Math.min(room(a), 8) - i * 0.25;   // 8 m is room enough: then the least turn
-                    if (v > score) { score = v; best = a; }
-                }
-                return best;
+                const turned = (look) => {
+                    let best = yaw, score = look(yaw);
+                    if (score < 8) for (let i = 1; i <= 8; i++) for (const turn of [1, -1]) {
+                        const a = yaw + turn * i * Math.PI / 8, v = Math.min(look(a), 8) - i * 0.25;   // 8 m is room enough: then the least turn
+                        if (v > score) { score = v; best = a; }
+                    }
+                    return { yaw: best, score };
+                };
+                const fan = turned(room);
+                return fan.score > 0 ? fan.yaw : turned(reach).yaw;
             }
             function setCharges(on) {
                 const ag = agentSystem.stateByAgent[game.activeAgent] || {};
