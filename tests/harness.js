@@ -28,8 +28,26 @@ function getBrowser() {
     return browserPromise;
 }
 
+// A browser of its own for a profile kept on disk (options.profile). It runs the same executable as the suite's
+// browser (a local setup may point Playwright at an installed Chromium), which is asked for its own path
+let profileContext = null;
+async function executablePath() {
+    const b = await chromium.launch({ args: ['--enable-automation'] });
+    try {
+        const session = await b.newBrowserCDPSession();
+        return (await session.send('Browser.getBrowserCommandLine')).arguments[0];
+    } finally { await b.close(); }
+}
+async function closeProfile() {
+    if (!profileContext) return;
+    const c = profileContext;
+    profileContext = null;
+    await c.close();
+}
+
 async function closeBrowser() {
     currentPage = null;
+    await closeProfile();
     if (browserPromise) {
         const b = await browserPromise;
         browserPromise = null;
@@ -45,6 +63,8 @@ async function closeBrowser() {
  * options.file: path (from the repository root) of another build to load.
  * options.touch: true to open the page in a touch context (hasTouch: touch events and page.touchscreen work).
  * options.viewport: { width, height } (default 480x270).
+ * options.profile: a directory for the browser's profile. The game opens in a browser of its own whose storage (saves,
+ *     settings) is kept there, so closeBrowser() and boot() again on it is a player closing and reopening the game.
  * Returns { page, errors, frames, evaluate }.
  */
 // Only one game runs at a time: a page left open keeps its render loop going
@@ -52,10 +72,15 @@ async function closeBrowser() {
 let currentPage = null;
 
 async function boot(options = {}) {
-    const browser = await getBrowser();
     if (currentPage) { await currentPage.close().catch(() => {}); currentPage = null; }
     // V2.3: options.touch opens a hasTouch context (the showroom's touch input)
-    const page = await browser.newPage({ viewport: options.viewport || { width: 480, height: 270 }, hasTouch: !!options.touch });
+    const context = { viewport: options.viewport || { width: 480, height: 270 }, hasTouch: !!options.touch };
+    let page;
+    if (options.profile) {
+        await closeProfile();
+        profileContext = await chromium.launchPersistentContext(options.profile, Object.assign({ args: LAUNCH_ARGS, executablePath: await executablePath() }, context));
+        page = profileContext.pages()[0] || await profileContext.newPage();
+    } else page = await (await getBrowser()).newPage(context);
     currentPage = page;
     // Loading (goto here, page.reload in the tests) gets the time the warm-up below gets: V2.4's 5.5 MB page has run past
     // Playwright's 30 s default on a loaded CI runner
