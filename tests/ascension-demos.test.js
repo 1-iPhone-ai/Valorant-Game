@@ -4,7 +4,8 @@
 // its decision (every defender is eliminated through the game's damage path, or matchMode.endRound); and in the first
 // meeting of demonstration 1 the player is moved onto site A at each round start and nobody can be hurt until the
 // spike is planted (with the pad), so that there is something for the opponents to remember. Demonstration 1 also holds
-// a buy phase open while the playbook wheel is used; demonstration 5 cuts a training drill's count-in and time.
+// a buy phase open while the playbook wheel is used; demonstration 5 holds team deathmatch's five-minute clock and cuts
+// a training drill's count-in and time.
 // The controller is a scripted stand-in for navigator.getGamepads(). DEMO_SHOTS=<dir> saves screenshots.
 // Every "# demo N {...}" line in the output is a measured result (docs/reports/ascension-demonstrations.md).
 'use strict';
@@ -128,19 +129,25 @@ const padFocus = (g) => g.evaluate(() => { const f = gamepadController.navFocus;
 const hq = (g) => g.evaluate(() => ({ open: mainMenu.open, view: mainMenu.view, page: V30.hq.page(), text: (document.querySelector('.v30-hq') || {}).textContent || '' }));
 
 // ---- Match helpers (the only shortcuts) --------------------------------------------------------------------------
-const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+// Ends the named phase (in ms) only if the match is still in it, looked at and ended in one call: at a few seconds a
+// frame a buy or post phase runs out between two calls, and "ending" it then timed out the live round that had followed
+const skipFrom = (g, phase, ms = 0) => g.evaluate(([p, ms]) => {
+    if (matchMode.phase !== p) return false;
+    matchMode.phaseEndsAt = performance.now() + ms; replayDirector.stop();
+    return true;
+}, [phase, ms]);
 async function toBuy(g) {
     for (let i = 0; i < 300; i++) {
         const p = await g.evaluate(() => matchMode.phase);
         if (p === 'buy' || p === 'live' || p === 'over') return p;
-        if (p === 'post') await skipPhase(g);
+        if (p === 'post') await skipFrom(g, 'post');
         await g.frames(2);
     }
     assert.fail('no next round');
 }
 async function toLive(g) {
     if (await toBuy(g) === 'live') return;
-    await g.evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
+    await skipFrom(g, 'buy', 30);
     await until(g, () => matchMode.phase === 'live');
     await g.frames(2);
 }
@@ -166,7 +173,7 @@ async function winRest(g) {
     for (let i = 0; i < 300; i++) {
         const p = await g.evaluate(() => matchMode.phase);
         if (p === 'over') return;
-        if (p === 'post') await skipPhase(g);
+        if (p === 'post') await skipFrom(g, 'post');
         await g.frames(2);
     }
     assert.fail('the match did not finish');
@@ -336,14 +343,25 @@ test('Demonstration 1: a career fixture by controller alone, reload, a changed p
     await reload(g);
     assert.deepEqual(await evaluate(() => V30.playbook.saved()[0]), play, 'the saved play survives a reload');
 
-    // The rematch
+    // The rematch. Its briefing card goes when the first round goes live, 15 s after the start, which at a few seconds a
+    // frame is before the test can read it: the card is read as it is shown, and this buy phase is held from its start.
+    // A kill feed line goes after 5 s, sooner than a few slow frames: the feed is collected as it is written
     await choose(g, '[data-act="hq"]');
+    await evaluate(() => {
+        window.__brief = '';
+        new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.id === 'v30-cr-brief') window.__brief = n.textContent; })
+            .observe(document.getElementById('ui-root'), { childList: true });
+        window.__feed = '';
+        new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) window.__feed += n.textContent + '\n'; })
+            .observe(document.getElementById('kill-feed'), { childList: true });
+        let hold = true;
+        V30.on('roundStart', ({ mode }) => { if (hold) { hold = false; mode.phaseEndsAt = performance.now() + 240000; } });
+    });
     await choose(g, k('play:'));
     await playStarted(g);
-    await toBuy(g);
-    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
+    assert.equal(await toBuy(g), 'buy', 'the rematch is in its first buy phase');
     await frames(3);
-    const meet2 = await meeting(g);
+    const meet2 = Object.assign(await meeting(g), { brief: await evaluate(() => window.__brief) });
     assert.ok(meet2.redMemory.hits.A > 0, 'they start the rematch expecting A: ' + JSON.stringify(meet2.redMemory));
     assert.ok(meet2.brief.includes(rival.name), meet2.brief);
     assert.deepEqual([meet1.against, meet2.against], [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1]], 'their players know they have met you');
@@ -360,7 +378,7 @@ test('Demonstration 1: a career fixture by controller alone, reload, a changed p
     const read = reads.find((e) => e.kind === 'stack' && e.site === 'A');
     assert.ok(read, 'their read of you is explained: ' + JSON.stringify(reads));
     assert.match(read.text, /past matches/);
-    assert.match(await evaluate(() => document.getElementById('kill-feed') ? document.getElementById('kill-feed').textContent : document.body.textContent), /\[READ\]/);
+    assert.match(await evaluate(() => window.__feed), /\[READ\]/);
     await toBuy(g);
     await shot(g, '1-rematch-read');
     await winRest(g);
@@ -816,6 +834,20 @@ async function fire(g) {
     await g.frames(2);
     return { before, after: await ammo() };
 }
+// The same pull by a player who is up from its first frame to its last: bots shoot a player who stands still, and a dead
+// one fires nothing with any device (team deathmatch brings them back after 3 s of game time)
+async function fireUp(g) {
+    for (let i = 0; i < 4; i++) {
+        await until(g, () => matchMode.phase !== 'live' || (!matchMode.playerDead && !game.reloading && game.weapons[game.activeWeapon].ammo > 0));
+        const deaths = await g.evaluate(() => matchMode.stats.deaths);
+        const shot = await fire(g);
+        if (await g.evaluate((d) => matchMode.stats.deaths === d, deaths)) {
+            return Object.assign(shot, await g.evaluate(() => ({ phase: matchMode.phase, dead: matchMode.playerDead, deaths: matchMode.stats.deaths, weapon: game.activeWeapon,
+                reloading: !!game.reloading, pad: gamepadController.index, mouseDown: game.mouseDown, rearm: gamepadController.rearm })));
+        }
+    }
+    assert.fail('the player did not live through one trigger pull in four');
+}
 async function walk(g) {
     const at = () => g.evaluate(() => [characterController.position.x, characterController.position.z]);
     const a = await at();
@@ -910,6 +942,8 @@ test('Demonstration 5: quick play, every added mode, spectating, AI off, control
     const modes = {};
     const run = async (name, ms) => {
         if ((await where(g)).match) await toLive(g);
+        // Team deathmatch is one round on a five-minute clock of real time, which slow frames use up: it is held
+        if (name === 'tdm') await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
         await frames(3);
         const at = await where(g);
         assert.equal(at.mode, name, JSON.stringify(at));
@@ -919,8 +953,8 @@ test('Demonstration 5: quick play, every added mode, spectating, AI off, control
         return m;
     };
     const tdm = await run('tdm', 6000);
-    tdm.shot = await fire(g);
-    assert.ok(tdm.shot.after < tdm.shot.before, 'the pad fires after the reconnect');
+    tdm.shot = await fireUp(g);
+    assert.ok(tdm.shot.after < tdm.shot.before, 'the pad fires after the reconnect: ' + JSON.stringify(tdm.shot));
     // The mode list scrolls, with BACK pinned over its foot: the D-pad still goes down it one card a press
     await tap(g, 'MENU');
     await choose(g, '[data-act="modes"]');
