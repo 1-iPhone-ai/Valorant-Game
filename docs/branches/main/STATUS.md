@@ -10,6 +10,44 @@
 | State | Stable release; the reorganization changed no game content |
 | Rollback | `checkpoint/pre-reorg-2026-12-21`, `v2.8.1`, `archive/versions/(V2.8.1) valorant-fps.html` |
 
+The table above is the last released version. Nothing newer is released.
+
+## In development: V3.0 Ascension
+
+| | |
+|---|---|
+| Branch | `work/main/ascension`, from `main` at `93358d0`; not merged, not tagged, not released |
+| Version | A project name, proposed as `v3.0.0` ([versioning](../../development/versioning.md#proposed-major-release-v30-ascension)); the game's title still reads V2.8.1 |
+| Build | `game/valorant-fps.html` at `d87a1e0`, SHA-256 `6825eb9b98cc75444599d3f29204e1e9dde1ed9a77219d209a1eed6fbb84e019` |
+| Design | [Ascension](../../architecture/ascension.md), [career](../../architecture/career.md) |
+| Rollback | `93358d0` or the archived V2.8.1. Careers are kept under their own storage keys; the competitive save's format is unchanged |
+
+| In the build | Tests (`tests/ascension-*.test.js`) |
+|---|---|
+| Career: trials, contracts, a named squad, seasons, rivals, headquarters, three save slots | `career`, `hq`, `rivals`, `review-career`, `review-saves` |
+| Playbook, squad orders, calls and captions | `playbook`, `tactics`, `calls` |
+| Squad AI tendencies and memory | `aimind` |
+| Match debrief and practice retry | `debrief`, `calls` |
+| Training, added modes, custom games and scenario editor | `training`, `modes` |
+| Broadcast desk | `broadcast` |
+| Controller 3.0; gunplay fixes and hit settings | `controller`, `gunplay` |
+| Interface, accessibility, collection, QUICK PLAY as a match | `ui`, `access`, `access-review`, `cosmetics`, `front` |
+| Lifecycle and performance comparison | `lifecycle`, and `tests/tools/ascension-perf.js` |
+
+The six demonstrations asked for are described in [the demonstrations report](../../reports/ascension-demonstrations.md) (1 to 5) and [benchmarks](BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle) (6).
+
+Every run so far was in headless Chromium with software rendering (SwiftShader) and a scripted gamepad; matches in the demonstrations are hurried and decided by the test. No person has played it, and it has not run on a physical controller, a real GPU, a phone or a touch screen.
+
+### Full-suite status
+
+FULL-SUITE-STATUS-PLACEHOLDER
+
+### The whole story, played by controller
+
+STORY-RESULT-PLACEHOLDER
+
+Next steps are in the [roadmap](ROADMAP.md); open problems in [known issues](KNOWN-ISSUES.md#ascension-in-development).
+
 ## Not on this branch
 
 V2.9, V2.9.1 and V2.9.2 (hardware optimization, computer profiles, Deep PC Optimization, Graphics Intelligence) are on `graphics`. They have no tests or reports in the repository and have not been reviewed. Bringing them into main needs explicit approval ([integration](../../development/integration.md)).

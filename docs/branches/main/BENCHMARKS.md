@@ -7,10 +7,11 @@ Method: [benchmarking](../../development/benchmarking.md).
 | V2.4 to V2.5 | [comparison](../../reports/V2.4-V2.4.1-V2.5-comparison.md) and the three build reports |
 | V2.8 | [AGPE report](../../reports/V2.8-AGPE-report.md) |
 | V2.8.1 | [benchmark and calibration report](../../reports/V2.8.1-benchmark-calibration-report.md) |
+| V3.0 Ascension (in development, not released) | [below](#ascension-engineering-baseline-comparison-and-lifecycle), software rendering only |
 
 Add new results below (date, commit, hardware, browser, settings, average FPS, 1% low, frame-time percentiles).
 
-No frame-rate runs recorded since the reorganization. The V2.8.1 report was measured in software rendering; there is no real-hardware baseline yet.
+No frame-rate run on real hardware has been recorded since the reorganization; the only frame figures since then are the software-rendering comparison under Ascension engineering below. The V2.8.1 report was measured in software rendering too, so there is no real-hardware baseline yet.
 
 ## Gunplay drills
 
@@ -60,6 +61,8 @@ node tests/tools/ascension-perf.js --a game/_perf_baseline.html --b game/valoran
 node tests/tools/ascension-perf.js --report --out perf.json             # the tables again, no run
 cd tests && node --test --test-concurrency=1 ascension-lifecycle.test.js
 ```
+
+The comparison tool ran in headless Chromium 159 on a 4-CPU Intel Xeon 2.10 GHz container, in a 640x360 window on the low quality profile. The figures describe the candidate at `95f52a0`; the game file has changed since and they have not been run again.
 
 `*` marks a difference where every candidate run was worse than every baseline run, by more than 5% at the median.
 

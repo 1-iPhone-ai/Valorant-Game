@@ -216,11 +216,10 @@ BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squa
 | `V30.aimind.tendencies/tendenciesFor/describe/explanations/memory/stats` | AIMIND | debrief, scouting |
 | `V30.debrief.open/close/isOpen/record/memory/coaching/order/moments/retryDef` | DEBRIEF | review after a match, practice from it |
 | `V30.training.drills/start/scenarioFor/seed/trend/analyse/plan/session/data` | TRAINING | starting a drill from a debrief or headquarters |
-
+| `V30.cosmetics.list/owns/lockText/equip/equipped/card/evaluate/training` | COSMETICS | achievements, rewards, the player card on any screen |
+| `V30.access.option(name, value?)/volume(cat, value?)/voiceVolume/onboarding/search/hud/crosshair/resumeInfo/resumeNote` | ACCESS | comfort options, sound levels, the tour, HUD and crosshair profiles, the resume wording |
 
 Training history is `valorant_v30_training` in `localStorage` (at most 300 runs, 60 a drill, and 120 called rounds; held in memory only while saving is off, removed by wipe; a write keeps the runs and calls another tab stored meanwhile, as does a play saved or removed outside a career). `V30.training.start(id, { seed, leave })` refuses with `match-in-progress` unless `leave` is set, so ask the player first. The aim trainer emits `aim.picker`, `aim.begin`, `aim.finish`, `aim.stop` and reads its picker seed through the `aim.seed` filter (0 or unanswered: a new layout every run, the default until a seed is chosen on the picker; recorded as seed 0). MODES emits `modes.hold` just before it keeps the player's guns and loadout, so a module that lent the player a gun takes it back first. In a playbook round log, a utility entry a teammate took over has `covered: true` beside the teammate's own `code: 'cover'` entry: count one of them.
-| `V30.cosmetics.list/owns/lockText/equip/equipped/card/evaluate/training` | COSMETICS | achievements, rewards, the player card on any screen |
-
 
 ## Achievements and cosmetics (COSMETICS)
 
@@ -234,8 +233,6 @@ Training history is `valorant_v30_training` in `localStorage` (at most 300 runs,
 - A training module reports a finished drill with `V30.emit('training.result', { runId, kind })` (or
   `V30.cosmetics.training`), once per run; the aim trainer (when something was hit) and the range challenge are counted
   already, so an event of kind `aim` or `range` is ignored. Nothing is counted during a custom run.
-
-| `V30.access.option(name, value?)/volume(cat, value?)/voiceVolume/onboarding/search/hud/crosshair/resumeInfo/resumeNote` | ACCESS | comfort options, sound levels, the tour, HUD and crosshair profiles, the resume wording |
 
 Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.
 

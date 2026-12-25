@@ -3,7 +3,8 @@
 Six demonstrations of the V3.0 Ascension work, run through the real game (`game/valorant-fps.html`) in headless
 Chromium. Demonstrations 1, 2, 3 and 5 are `tests/ascension-demos-1-career.test.js`, `-2-seasons`, `-3-saves` and
 `-5-modes` (one test each, shared helpers in `tests/ascension-demos-kit.js`; they are separate files so that no CI shard
-carries them all); demonstration 4 is `tests/ascension-debrief.test.js`; demonstration 6 is not part of this document.
+carries them all); demonstration 4 is `tests/ascension-debrief.test.js`; demonstration 6, the comparison with the
+baseline, is in [benchmarks](../branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
 
 ## How to run
 
@@ -18,7 +19,9 @@ Name one file to run one. `DEMO_SHOTS=<folder>` saves screenshots as `demo-*.png
 Each test prints its measured numbers on lines beginning `# demo N`. The numbers below are from those lines, in runs
 made while the four were one file drawing at full size. Match seeds come from the clock, so round-by-round details differ
 between runs, and distances walked and the like also move with the frame rate. Demonstrations 1, 2, 3 and 5 passed
-together in one run of the committed files (9 minutes on this machine; 26 as one file).
+together in one run of the committed files (9 minutes on this machine; 26 as one file). Their tests also passed in CI
+run 51783766156 on `d87a1e0`. That run did not pass as a whole: see the
+[progress record](ascension-progress.md#full-suite-status).
 
 ## What is true of every demonstration
 
@@ -77,8 +80,8 @@ What this does not prove:
   The read is what says why.
 - That a normal first match leaves this much behind. A team that rarely reaches the site gives them little to remember.
 
-In the screenshots the team strip lies over part of the briefing card and of the kill feed at 960×540. That is layout,
-which this work did not touch.
+In the screenshots of that run the team strip lay over part of the briefing card and of the kill feed at 960×540. A
+later change to the HUD layout (`d5e0a0a`) is meant to keep them apart; the screenshots were not taken again.
 
 ## 2. Ten seasons on each of three seeds
 
@@ -152,9 +155,13 @@ What this does not prove:
 
 ## 4. Record, review, practise, return, records unchanged
 
-`tests/ascension-debrief.test.js`: 8 of 8 passed on the final game file (760 s on this machine). It records a career
-fixture, reviews it by keyboard and controller, starts a practice retry, comes back, and checks that the ranked,
-competitive and career records did not change. Its five-round recording took 115,754 bytes of an 8 MB budget.
+`tests/ascension-debrief.test.js` records a career fixture, reviews it by keyboard and controller, starts a practice
+retry, comes back, and checks that the ranked, competitive and career records did not change. When this section was
+written its 8 tests passed (760 s on this machine), and the five-round recording took 115,754 bytes of an 8 MB budget.
+
+**It has not passed in full on the current head.** The file has 9 tests now. In CI run 51783766156 on `d87a1e0`, 7
+passed and 2 failed: the career fixture walk described above (the round it expects to win was lost) and a check that a
+respawn waits while the game is held.
 
 ## 5. Every mode, the old quick play, AI off, spectating, controller reconnect, keyboard fallback
 
@@ -183,9 +190,11 @@ opening the menu. It also cut the drill's three-second count-in and its remainin
 In one earlier run, which failed further on, the duel's result card counted 6 kills for five rounds
 won. A probe of five rounds counted one kill a round, and every passing run showed 5; the cause of the 6 is not known.
 
-The screenshots (`demo-5-*.png`) were looked at. Every mode drew its own HUD. Two things in them are
-not right and were left as they are, because layout belongs to other work: in the added 5v5 and duel modes the team
-strip covers the CUSTOM RULES tag, and Gun Game opened with the camera facing a dark wall close up.
+The screenshots (`demo-5-*.png`) were looked at. Every mode drew its own HUD. Two things in them were not right in
+that run: in the added 5v5 and duel modes the team strip covered the CUSTOM RULES tag, and Gun Game opened with the
+camera facing a dark wall close up. Later changes are meant to fix both (`d5e0a0a` for the layout, `efeefe7` for the
+facing), and the screenshots were not looked at again. On Bind's attacker spawn there is still only about 5 m clear
+ahead.
 
 What this does not prove: that any mode is enjoyable or balanced; that a whole match of each plays through (each ran a
 few seconds, and only the duel was taken to its result); anything about a physical controller's disconnect.
