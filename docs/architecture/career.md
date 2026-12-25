@@ -44,9 +44,10 @@ slot; nothing is written over it.
 | `simulateFixture()` | bench, manager or spectator fixtures only. Reasons: `no-fixture`, `decide`, `live`, `you-are-playing`, `started` (a resumable fixture has a round on the board) |
 | `advance()` | time without a match of yours: missed playoffs, offseason, free agency. Reasons: `fixture-due`, `decide`, `retired`, `live`. It also stops when requested transfer offers arrive |
 | `liveFixture()` | `null`, `{ fixtureId, inMatch: true, round, us, them, resumedFrom }`, or `{ fixtureId, inMatch: false, resumable: true, round, us, them, decided }` |
-| `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial, reads }`. `reads` (optional): each time their side planned around what it had seen, `{ r (round), k: 'stack'\|'avoid'\|'hold'\|'push', s (site), to (where the round went), won }` |
+| `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, moments?, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial, reads }`. `reads` (optional): each time their side planned around what it had seen, `{ r (round), k: 'stack'\|'avoid'\|'hold'\|'push', s (site), to (where the round went), won }` |
 | `rivalRead(teamId, mapId?)` | what that team has on your side, or `null`: `{ teamId, tag, name, met, w, l, headline, seen[], expect[], short }`. From `rivalMemory` and `V30.aimind.outlook` only, so nothing they did not observe |
 | `buyReport()`, `matchReport()`, `REPORT_COST` | the paid report on the next opponent (400 MK; `career.report` = its fixture id): `matchReport()` is `null` until bought, else `{ fixtureId, team[] (lines: how fast they adapt, season and map record, top fragger), players[{ id, name, role, agent, words[], does[], adaptation }] }`. Reasons `no-fixture`, `decide`, `started` (a part-played match), `already-bought`, `money` |
+| `moments()` | rounds a called play won, newest first (at most 40): `{ fx, s, w, st, opp, tag, r, play, us, them }` |
 | `requestTransfer()` (`not-now`), `retire()`, `setAgent(id)`, `setFormat(f)` | |
 | `train(skill)` | player path under contract, `TRAIN_COST` (1500 MK), once a week: the skill and `TRAIN_TRUST` (2) coach trust. Reasons `unknown-skill`, `no-coach`, `once-a-week`, `coach-full`, `money` |
 | `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. `setLineup` and `release` are refused (`live`) during a career match. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
@@ -69,6 +70,10 @@ fixture), `active`, `offseason`, `retired`.
 
 - Offers asked for in the season's last week survive the season's end, beside the season's own.
 - One fixture, one result: keyed by the fixture id (`career.applied`), from `matchResult`, a forfeit or a simulation.
+- A call is landed (`callWins`, the leadership part of the rating, the teammates' "your calls landed") when the round
+  is won and the playbook play reached its go or used its utility and was not called off (`V30.playbook.assess`). A
+  squad order has no go, so a round won with one counts as before. A won round where the play went (no fall back) is
+  also kept as a moment (`career.moments`, optional in old saves) and shown in the match report and on the Record page.
 - A fixture moves none of the profile's ranked or unranked totals (matches, K/D, maps, agents, MVPs); it is listed
   in the match history, tagged with its fixture id.
   call and trade facts). Positions and the round in progress are not kept. If the deciding

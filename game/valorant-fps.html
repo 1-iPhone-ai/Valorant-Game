@@ -4259,6 +4259,10 @@
         .db-mates th { text-align: left; font-size: 0.8em; letter-spacing: 0.1em; color: #8b99b2; padding: 2px 4px 2px 0; }
         .db-mates td { vertical-align: top; padding: 3px 4px 3px 0; border-top: 1px solid rgba(148, 163, 184, 0.16); }
         .db-recon { border: 1px dashed #f5b942; border-radius: 4px; padding: 8px; margin-bottom: 8px; background: rgba(70, 48, 8, 0.3); }
+        .db-broke { border-left: 3px solid var(--asc-gold); padding-left: var(--asc-s2); margin-bottom: var(--asc-s2); }
+        .db-find { margin: 0 0 var(--asc-s2); padding-left: var(--asc-s4); }
+        .db-find li { margin-bottom: var(--asc-s1); }
+        .db-mates.db-timing td:first-child small { display: block; color: var(--asc-mute); }
         .db-body .db-retry { width: 100%; margin-bottom: 6px; }
         .db-map { display: block; width: 100%; aspect-ratio: 1 / 1; background: #0b111c; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 4px; flex: none; }
         #v30-db.mapmode .db-view { display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 14, 0.96); }
@@ -88651,7 +88655,7 @@
                 setExternalRoster, getEconomySnapshot, getMatchSummary, requestPlayerDrop, buyForTeammate,
                 _actors: () => S.actors,
                 // V3.0: what the Ascension blocks use to steer the squads (the same navigation and board helpers)
-                v30: { revive: v30Revive, endSpectate: restoreView, setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys: () => siteKeys(), callout, agentProfile, actorSkill, liveMs, sideOf, command, cast: castAgentAbility, state: () => S },
+                v30: { revive: v30Revive, syncUtil: syncLegacyUtilCounts, endSpectate: restoreView, setGoal, holdAt, posOf, sitePos, stagingFor, spawnOf, openNear, reachableNear, mates, aliveOf, isAlive, siteKeys: () => siteKeys(), callout, agentProfile, actorSkill, liveMs, sideOf, command, cast: castAgentAbility, state: () => S },
                 dev, test, TIERS, GUNS, AGENT_AI_PROFILES
             };
         })();
@@ -100600,6 +100604,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const cr = V30.career = {};
             const SCHEMA = 1, YOU = 'az_you', ORG = 'az_t_org', BENCH_TRUST = 40;
             const STATUSES = ['unsigned', 'trial', 'deciding', 'active', 'offseason', 'retired'];
+            const MOMENTS_MAX = 40;   // rounds a called play won, the newest first
             const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
             const round50 = (v) => Math.round(v / 50) * 50;
             const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -100612,6 +100617,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 competitive: BASE.competitive
             };
             cr.FORMATS = FORMATS;
+            cr.moments = () => (C && C.moments ? C.moments.map((m) => Object.assign({}, m)) : []);
             cr.CURRENCY = 'MK';
             cr.money = (n) => `${Math.round(n || 0).toLocaleString('en-US')} ${cr.CURRENCY}`;
 
@@ -100678,9 +100684,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (me) bad('a manager career has no player record');
                     if (!I.teams.has(ORG) || (k && k.teamId !== ORG)) bad('the organisation is missing');
                 }
+                const moment = (m) => record(m) && int(m.s, 0, 1e6) && int(m.w, 0, 1e6) && int(m.r, 1, 999) && int(m.us, 0, 999) && int(m.them, 0, 999) && str(m.play, 40) && str(m.opp, 48);
+                if (c.moments !== undefined && !(list(c.moments, MOMENTS_MAX) && c.moments.every(moment))) bad('moments');   // optional
                 const L = c.lastResult;
                 if (L !== null && !(record(L) && record(L.opponent) && record(L.money) && list(L.relations, 10) && L.relations.every((r) => record(r) && Array.isArray(r.why))
-                    && Number.isFinite(L.chem) && Number.isFinite(L.chemAfter) && numberOrNone(L.rating))) bad('last result');
+                    && Number.isFinite(L.chem) && Number.isFinite(L.chemAfter) && numberOrNone(L.rating)
+                    && (L.moments === undefined || (list(L.moments, MOMENTS_MAX) && L.moments.every(moment))))) bad('last result');
                 // Optional (older saves have neither): the reads their side used, and the fixture whose report was bought
                 if (record(L) && L.reads !== undefined && L.reads !== null && !(list(L.reads, 40) && L.reads.every(record))) bad('last result reads');
                 if (c.report !== undefined && !str(c.report, 60)) bad('scouting report');
@@ -101330,6 +101339,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 rivalRecord(c, opp, fx, us, them, o.observed);
 
+                // The rounds a called play won: kept on the career and shown in the report
+                const calls = (o.facts.moments || []).slice(-MOMENTS_MAX).reverse();
+                if (calls.length) {
+                    const kept = calls.map((m) => ({ fx: fx.id, s: fx.s, w: fx.w, st: fx.st, opp: opp.name, tag: opp.tag, r: m.r, play: m.play, us: m.us, them: m.them }));
+                    res.moments = kept.slice().reverse();
+                    c.moments = kept.concat(c.moments || []).slice(0, MOMENTS_MAX);
+                }
+
                 // Records: season and career tallies, compact history, milestones
                 const line = yours || { kills: 0, deaths: 0, assists: 0, plants: 0, defuses: 0 };
                 for (const t of [c.season, c.totals]) {
@@ -101724,7 +101741,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('roundLive', hideBrief);
 
             // ---- Playing a fixture --------------------------------------------------------------------------------
-            const newFacts = () => ({ mates: {}, calls: 0, callWins: 0 });
+            const newFacts = () => ({ mates: {}, calls: 0, callWins: 0, moments: [] });
             const isLiveMatch = () => {
                 if (!live || !matchMode.active) return false;
                 const cm = V26.competitive.state().currentMatch;
@@ -101935,7 +101952,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             });
             V30.on('roundEnd', ({ mode, won }) => {
                 if (!isLiveMatch()) return;
-                if (live.roundCalls > 0 && won) live.facts.callWins++;
+                // A called play counts as landed only if it reached its go or used its utility and was not called off (a
+                // squad order has no go to reach: a round won with one counts as before)
+                const play = V30.playbook && V30.playbook.assess ? V30.playbook.assess(mode.round) : null;
+                if (live.roundCalls > 0 && won && (!play || play.landed)) live.facts.callWins++;
+                if (won && play && play.landed && play.outcome === 'went') {
+                    const list = live.facts.moments || (live.facts.moments = []);
+                    // (a saved play's name is the player's own text: no markup goes into a career)
+                    list.push({ r: mode.round, play: String(play.name).replace(/[<>]/g, '').slice(0, 40) || 'PLAY', us: mode.us, them: mode.them });
+                    if (list.length > MOMENTS_MAX) list.shift();
+                }
                 const S = V25.ai.v30.state(), o = live.observed;
                 if (S.active) {
                     if (S.spike && S.spike.plantedBy === 'blue' && S.spike.plantedSite) {
@@ -102490,7 +102516,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (res.trial) notes.push(res.trial.left ? `Trial: ${res.trial.left} audition match${res.trial.left === 1 ? '' : 'es'} left.` : 'The trial is over: contract offers are waiting.');
                 if (res.coach && res.coach.change === 'benched') notes.push('The coach has dropped you to the bench.');
                 if (res.coach && res.coach.change === 'recalled') notes.push('You are back in the starting five.');
-                return `<p class="hq-rbits">${bits.map((b) => `<span>${b}</span>`).join('')}</p>${rows ? `<ul class="hq-rrel">${rows}</ul>` : ''}${notes.length ? `<p class="hq-rnotes">${esc(notes.join(' '))}</p>` : ''}${readsBlock(res)}`;
+                const calls = res.moments && res.moments.length ? `<p class="hq-rnotes hq-rcalls">CALLS THAT WON ROUNDS: ${res.moments.map((m) => esc(`R${m.r} ${m.play} (${m.us}-${m.them})`)).join(' · ')}</p>` : '';
+                return `<p class="hq-rbits">${bits.map((b) => `<span>${b}</span>`).join('')}</p>${calls}${rows ? `<ul class="hq-rrel">${rows}</ul>` : ''}${notes.length ? `<p class="hq-rnotes">${esc(notes.join(' '))}</p>` : ''}${readsBlock(res)}`;
             }
             // What their side did with what it had seen of yours, round by round, as the match recorded it. You beat a
             // stack when your attack went to another site
@@ -102635,6 +102662,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     + (seasons.length ? card('SEASONS', table(['SEASON', 'TEAM', 'FINISH', 'W / L', 'RATING'], seasons.map((x) => `<tr><td>${x.s}</td><td>${esc(x.team || '—')}</td><td>${x.pos ? ordinal(x.pos) : '—'}${x.champion ? ' · CHAMPION' : ''}${x.intl ? ' · CUP' : ''}</td><td>${x.w} / ${x.l}</td><td>${x.rating != null ? x.rating.toFixed(2) : '—'}</td></tr>`))) : '')
                     + card('MATCH HISTORY', hist.length ? table(['SEASON', 'OPPONENT', 'RESULT', 'K / D / A', 'RATING'], hist.slice(0, 20).map((h) => `<tr><td>S${h.s} W${h.w}</td><td>${esc(h.opp)}${h.st === 'league' ? '' : ` <small>${esc(W.stageName(h.st))}</small>`}</td><td><i class="${h.us > h.them ? 'up' : 'down'}">${h.us > h.them ? 'W' : 'L'} ${h.us}-${h.them}</i>${h.ff ? ' <small>forfeit</small>' : (h.sim ? ' <small>sim</small>' : '')}</td><td>${h.k} / ${h.d} / ${h.a}</td><td>${h.r != null ? h.r.toFixed(2) : '—'}</td></tr>`)) : '<p class="hq-dim">No matches yet.</p>')
                     + (rivals.length ? card('RIVALS', table(['TEAM', 'MET', 'W / L', 'ROUNDS', 'WHAT THEY HAVE READ'], rivals.slice(0, 8).map((r) => { const read = cr.rivalRead(r.id); return `<tr><td>${esc(r.name)}${r.rival ? ' <i class="down">RIVAL</i>' : ''}</td><td>${r.met}</td><td>${r.w} / ${r.l}</td><td>${r.rw}-${r.rl}</td><td>${esc(read ? read.short : '—')}</td></tr>`; })) + `<p class="hq-dim">Read from what their own players saw of you.${s.status === 'retired' ? '' : ' It is what they plan around when you next meet.'}</p>`) : '')
+                    + (cr.moments().length ? card('CALLS THAT WON ROUNDS', `<ul class="hq-news hq-calls">${cr.moments().map((m) => `<li><small>S${m.s} W${m.w}</small> ${esc(`${m.play} · round ${m.r} against ${m.opp}, ${m.us}-${m.them}`)}</li>`).join('')}</ul>`) : '')
                     + card('MILESTONES', `<ul class="hq-news">${miles.slice(0, 30).map((m) => `<li><small>S${m.s} W${m.w}</small> ${esc(m.t)}</li>`).join('')}</ul>`)
                     + card('HALL OF FAME', hof.length ? table(['PLAYER', 'ROLE', 'MATCHES', 'WON', 'KILLS', 'MVPS', 'TITLES'], hof.slice(0, 25).map((h) => `<tr class="${h.human ? 'you' : ''}"><td><b>${esc(h.n)}</b><small>retired season ${h.s}${h.team ? `, ${esc(h.team)}` : ''}</small></td><td>${esc(h.role)}</td><td>${h.m}</td><td>${h.w}</td><td>${h.k}</td><td>${h.mvp | 0}</td><td>${(h.ti | 0) + (h.it | 0)}</td></tr>`)) : '<p class="hq-dim">Players who retire with a great career are remembered here.</p>');
             }
@@ -103001,13 +103029,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //   V30.playbook.go(by?) / fallback(reason?) / cancel(reason?) -> { ok, reason }
         //   V30.playbook.current() -> { id, name, type, side, site, mode, state, deadlineMs, mates:[...] } | null
         //   V30.playbook.log(round?) -> [LogRound] | LogRound | null     copies, this match only, rounds with a call
+        //   V30.playbook.assess(round?) -> { name, site, side, outcome: 'went'|'fell-back'|'called-off'|'not-sent', landed }
+        //     for the round's last call, or null. landed: it reached its go or used its utility, and was not called off
         //     LogRound = { v:1, matchId, mapId, round, side,
-        //       plays: [{ no, id, name, type, site, mode, by, at }],          the calls in order (the last 20)
+        //       plays: [{ no, id, name, type, site, mode, by, at, deadline }],  the calls in order (the last 20)
         //       mates: [{ actor, name, agent, role, play (the call's no), group, optional, stage, stageAt, diedAt, dropped,
         //           utility: [{ want, ability, target, status:'planned'|'used'|'refused'|'dropped', code, reason, at }] }],
         //       events: [{ t, type:'call'|'ack'|'refuse'|'arrive'|'utility'|'ready'|'go'|'fallback'|'death'|'drop'|'cancel'|'end', who, text }],
         //       go: { at, by:'player'|'ready'|'deadline'|'rush'|'squad', arrived, expected } | null,
-        //       fallback: { at, reason } | null, result: { won, reason } | null, failure: string | null, notes: [string] }
+        //       fallback: { at, reason } | null, cancelled, outcome?, result: { won, reason } | null, failure: string | null, notes: [string] }
+        //     A saved play's entry in plays also keeps the play as it was called (draft); a teammate not in place at the go
+        //     has short (metres still to go).
         //     t, at, stageAt and diedAt are seconds from the round going live (negative in the buy phase).
         //   Events: 'playbook.call' { play, result }, 'playbook.event' { round, t, type, who, text }
         V30.playbook = (function () {
@@ -103210,7 +103242,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return meta ? Object.assign({}, meta, { roles: presetRoles(meta.type, meta.side, meta.site) }) : null;
             }
             function fromDraft(d, id) {
-                return { id, type: 'custom', side: d.side, site: d.site, map: d.map, mode: d.mode, deadline: d.deadline, name: d.name, custom: true,
+                return { id, type: 'custom', side: d.side, site: d.site, map: d.map, mode: d.mode, deadline: d.deadline, name: d.name, custom: true, draft: d,
                     fallback: d.fallback, roles: d.roles.map((r, i) => ({ role: r.role, stage: r.stage, via: r.via || '', group: i % 2 + 1, site: d.side === 'defend' ? d.site : undefined,
                         util: r.util === 'none' ? [] : [util(r.util, r.target, d.side === 'defend' && r.when === 'go' ? 'contact' : r.when, r.when === 'go' ? 0.4 * i : 0)] })) };
             }
@@ -103306,8 +103338,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const mine = R.mates.filter((m) => last && m.play === last.no);
                 if (R.fallback) out.push(`Fell back at ${at(R.fallback.at)}: ${R.fallback.reason}`);
                 const early = mine.filter((m) => m.diedAt !== null && (!R.go || m.diedAt <= R.go.at));
-                const calledOff = (R.events.filter((e) => e.type === 'call' || e.type === 'cancel').pop() || {}).type === 'cancel';
-                if (calledOff) out.push('You called the play off');
+                if (R.cancelled) out.push('You called the play off');
                 else if (!R.go && !R.fallback && last && last.side === 'attack') out.push('The call never went: ' + (early.length ? 'teammates died while setting up' : 'the round ended first'));
                 if (R.go && last && last.side === 'attack') {
                     const g = [1, 2].map((n) => mine.filter((m) => m.group === n && !m.optional && m.diedAt === null));
@@ -103322,6 +103353,21 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const m of early) out.push(`${m.name} died ${when(m)} (${at(m.diedAt)})`);
                 for (const m of mine) for (const u of m.utility) if (u.status === 'refused') out.push(`No ${u.want} from ${m.name}: ${u.reason}`);
                 return out.slice(0, 8);
+            }
+
+            // How the round's last call came out, for the summary and the career's credit. It went when it reached its go
+            // (a defence also when its utility was used). It lands only if it reached its go or used utility and was not
+            // called off
+            const OUTCOME = { went: 'went', 'fell-back': 'fell back', 'called-off': 'called off', 'not-sent': 'never went' };
+            function assess(round) {
+                const n = round === undefined ? matchMode.round : round;
+                const R = rec && rec.round === n ? rec : rounds.find((x) => x.round === n);
+                const last = R && R.plays[R.plays.length - 1];
+                if (!last) return null;
+                const used = R.mates.some((m) => m.play === last.no && m.utility.some((u) => u.status === 'used'));
+                return { name: last.name, site: last.site, side: R.side,
+                    outcome: R.cancelled ? 'called-off' : R.fallback ? 'fell-back' : R.go || (R.side === 'defend' && used) ? 'went' : 'not-sent',
+                    landed: !R.cancelled && (!!R.go || used) };
             }
 
             // ---- Calling a play ------------------------------------------------------------------------------------
@@ -103373,8 +103419,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     goAt: 0, armed: null, fallbackAt: 0, lastArrive: 0, deaths: 0, ready: false, mates: [], byActor: new Map()
                 };
                 const R = roundRec();
-                R.plays.push({ no: play.no, id: play.id, name: play.name, type: play.type, site: spec.site, mode: play.mode, by: (opts && opts.by) || 'player', at: secs(now) });
-                R.go = R.fallback = null;
+                R.plays.push({ no: play.no, id: play.id, name: play.name, type: play.type, site: spec.site, mode: play.mode, by: (opts && opts.by) || 'player', at: secs(now),
+                    deadline: spec.side === 'attack' ? spec.deadline : 0 });
+                if (spec.draft) R.plays[R.plays.length - 1].draft = JSON.parse(JSON.stringify(spec.draft));   // saved plays can change
+                R.go = R.fallback = null; R.cancelled = false;
                 if (R.plays.length > CALLS_MAX) R.plays.shift();
                 note('call', 'YOU', play.name, now);
                 say('YOU', play.name, 'plan', 3);
@@ -103468,6 +103516,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             function cancel(reason) {
                 if (!play) return { ok: false, reason: 'no play is called' };
+                if (play.state !== 'done') roundRec().cancelled = true;   // a play that is over is only let go
                 stand(reason || 'called off');
                 say('YOU', 'Forget it, play your own', 'plan', 2);
                 return { ok: true, reason: null };
@@ -103485,6 +103534,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const need = play.mates.filter((m) => !m.gone && !m.optional);
                 const R = roundRec();
                 R.go = { at: secs(now), by: how, arrived: need.filter((m) => m.arrivedAt).length, expected: need.length };
+                for (const m of need) if (!m.arrivedAt) m.log.short = Math.round(dist(H().posOf(m.a), m.stage));
                 note('go', how === 'player' ? 'YOU' : how, `${play.name}: ${R.go.arrived} of ${R.go.expected} in position`, now);
                 const md = mapData(), h = H(), seen = {};
                 play.mates.forEach((m, i) => {
@@ -103713,7 +103763,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     rec.notes = analyse(rec, last);
                     rec.failure = won ? null : (rec.notes[0] || (rec.go ? 'The timing held; the round was lost after the hit' : 'The round was lost'));
                     note('end', '', `${won ? 'won' : 'lost'}: ${reason || ''}`);
-                    if (last) { summaryText = `${last.name}: ${rec.failure || 'worked'}`; summaryUntil = performance.now() + 6000; }
+                    if (last) {
+                        rec.outcome = assess(rec.round).outcome;
+                        // A won round says what the play did, not that it was the reason
+                        summaryText = `${last.name}: ${rec.failure || OUTCOME[rec.outcome] + ', round won'}`;
+                        summaryUntil = performance.now() + 6000;
+                    }
                 }
                 releaseAll(); play = null; hudKey = '';
             });
@@ -104190,7 +104245,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             });
 
             return {
-                plays, call, go, fallback, cancel, current, log, save, remove, validate, saved: () => JSON.parse(JSON.stringify(saved())), draftFrom,
+                plays, call, go, fallback, cancel, current, log, assess, save, remove, validate, saved: () => JSON.parse(JSON.stringify(saved())), draftFrom,
                 open: () => openWheel(gamepadController.active ? 'pad' : 'key'), close: closeWheel, isOpen: () => wheel.open,
                 callouts: () => mapData().callouts.map((c) => Object.assign({}, c)),
                 _map: mapData
@@ -104509,6 +104564,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const s = V25.ai && V25.ai.v30 && V25.ai.v30.state ? V25.ai.v30.state() : null;
                 return s && s.active ? s : null;
             };
+            // What made a bot who it was, so a practice can bring the same player back
+            const numbers = (o) => { if (!o) return null; const out = {}; for (const k in o) if (typeof o[k] === 'number' && isFinite(o[k])) out[k] = o[k]; return out; };
+            const botOf = (a) => ({ name: String(a.name || ''), playerId: a.playerId || null, pers: numbers(a.pers), skill: numbers(a.skillProfile),
+                form: a.formMod, rankStep: a.rankStep, rankLabel: String(a.rankLabel || '') });
+            // ...and the difficulty they played at. named: habits come from the name (AIMIND), so the name brings them back
+            function levelOf(S) {
+                if (!S) return null;
+                const tier = (team) => (S.devTiers && S.devTiers[team]) || S.tier;
+                return { blue: tier('blue'), red: tier('red'), chem: numbers(S.teamChem), named: !!(V30.aimind && V30.aimind.active()) };
+            }
             // Who is in this match, fixed at the first sample: 'us' is your team
             function cast() {
                 const S = squad(), out = [];
@@ -104517,7 +104582,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         if (a.kind === 'player' && S.spectator) continue;
                         const you = a.kind === 'player';
                         out.push({ key: you ? 'player' : a.id, team: a.team === 'blue' ? 'us' : 'them', you, name: you ? 'You' : String(a.name || a.id).replace(/ \[AI\]$/, ''),
-                            agent: (you ? game.activeAgent : a.agentId) || null });
+                            agent: (you ? game.activeAgent : a.agentId) || null, bot: you ? null : botOf(a) });
                     }
                 } else {
                     out.push({ key: 'player', team: 'us', you: true, name: 'You', agent: game.activeAgent });
@@ -104592,7 +104657,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!rec) return;
                 seal();
                 cur = { n: mode.round, side: mode.side, liveAt: 0, liveSeconds: 0, spikeSeconds: 0, endAt: 0, count: 0, lastAt: 0,
-                    events: [], plant: null, loadout: null, end: null, result: null, zones: {} };
+                    events: [], plant: null, loadout: null, kit: null, end: null, result: null, zones: {} };
                 firedNow.clear();
             }
             function clockAt(now) {
@@ -104647,12 +104712,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (cur.count >= SAMPLE_CAP) return;
                 if (!rec.actors) {
                     rec.actors = cast();
+                    rec.level = levelOf(squad());
                     rec.grid = gridBits();
                     const sites = tacticalDirector.sitePositions();
                     rec.sites = Object.keys(sites).map((k) => ({ key: k, x: sites[k].x, z: sites[k].z }));
                 }
                 if (!scratch) scratch = { pos: new Int16Array(SAMPLE_CAP * rec.actors.length * AP), att: new Uint8Array(SAMPLE_CAP * rec.actors.length * AA), t: new Float32Array(SAMPLE_CAP) };
-                if (!cur.loadout && phase === 'live') { const S = squad(); cur.loadout = rec.actors.map((m) => ownGun(m, S)); }
+                if (!cur.loadout && phase === 'live') {
+                    const S = squad();
+                    cur.loadout = rec.actors.map((m) => ownGun(m, S));
+                    cur.kit = rec.actors.map((m, i) => { const h = held(i, S); return h ? h.charges : null; });   // as the round goes live
+                }
                 sample(now);
             }
             // The gun an actor owns as the round goes live: a practice uses it for a moment when a knife or an ability is out
@@ -104708,7 +104778,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const book = V30.playbook && V30.playbook.log ? V30.playbook.log(r.n) : null;
                 rec.rounds.push({ n: r.n, side: r.side, liveSeconds: r.liveSeconds, spikeSeconds: r.spikeSeconds, count: n,
                     t: scratch.t.slice(0, n), pos: scratch.pos.slice(0, n * na * AP), att: scratch.att.slice(0, n * na * AA),
-                    events: r.events, plant: r.plant, end: r.end, result: r.result, loadout: r.loadout, playbook: book && book.matchId !== undefined ? book : null });
+                    events: r.events, plant: r.plant, end: r.end, result: r.result, loadout: r.loadout, kit: r.kit, playbook: book && book.matchId !== undefined ? book : null });
                 if (rec.rounds.length > ROUND_CAP) rec.rounds.shift();
                 trim(rec);
             }
@@ -104968,10 +105038,39 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return { notes: few.slice(0, 12), checks, trades: { traded, deaths: mine.length } };
             }
             const indexOfName = (r, name) => r.actors.findIndex((m) => m.team === 'us' && m.name === name);
+            // A round's last call as times: the plan, the go, and when each teammate was in place and used utility
+            const lastCall = (book) => (book && book.plays && book.plays.length ? book.plays[book.plays.length - 1] : null);
+            function timingOf(book) {
+                const call = lastCall(book);
+                if (!call) return null;
+                return { name: call.name, mode: call.mode, deadline: call.deadline || 0, at: call.at, outcome: book.outcome || null,
+                    go: book.go ? Object.assign({}, book.go) : null, fallback: book.fallback ? Object.assign({}, book.fallback) : null,
+                    mates: book.mates.filter((m) => m.play === call.no).map((m) => ({ name: m.name, group: m.group, optional: !!m.optional, stage: m.stage,
+                        stageAt: m.stageAt, diedAt: m.diedAt, short: m.short, dropped: !!m.dropped,
+                        utility: m.utility.map((u) => ({ want: u.want, status: u.status, at: u.at })) })) };
+            }
+            const there = (m) => typeof m.stageAt === 'number';
+            // Each group of a call against its go (or its fall back): who was there, how long before, how far apart
+            function groupsOf(t) {
+                const ref = t.go ? t.go.at : t.fallback ? t.fallback.at : null, wave = t.mates.filter((m) => !m.optional);
+                const why = (m) => (typeof m.diedAt === 'number' && (ref === null || m.diedAt <= ref) ? `down at ${fmt(m.diedAt)}` : m.dropped ? 'could not get there'
+                    : typeof m.short === 'number' ? `${m.short} m short` : 'not there');
+                const groups = Array.from(new Set(wave.map((m) => m.group))).sort().map((n) => {
+                    const list = wave.filter((m) => m.group === n), times = list.filter(there).map((m) => m.stageAt), full = times.length === list.length;
+                    const last = full ? Math.max.apply(null, times) : null;
+                    return { n, where: Array.from(new Set(list.map((m) => m.stage))).join(' / '), names: list.map((m) => m.name), arrived: times.length, of: list.length,
+                        last, lead: full && ref !== null ? Math.round((ref - last) * 10) / 10 : null,
+                        spread: times.length > 1 ? Math.round((Math.max.apply(null, times) - Math.min.apply(null, times)) * 10) / 10 : null,
+                        missing: list.filter((m) => !there(m)).map((m) => `${m.name} ${why(m)}`) };
+                });
+                const done = groups.filter((g) => g.last !== null).map((g) => g.last);
+                return { against: t.go ? 'the go' : t.fallback ? 'the fall back' : null, groups,
+                    apart: done.length > 1 ? Math.round((Math.max.apply(null, done) - Math.min.apply(null, done)) * 10) / 10 : null };
+            }
             // The round's order: calls and their answers, arrivals, utility, the go, deaths, the plant and the result
             function orderOf(r, ri) {
                 const round = roundOf(r, ri);
-                if (!round) return { rows: [], mates: [], called: null, failure: null, rivals: [], reads: [] };
+                if (!round) return { rows: [], mates: [], called: null, failure: null, rivals: [], reads: [], findings: [], outcome: null, timing: null };
                 const book = round.playbook, rows = [];
                 const add = (t, type, text, side, actor) => rows.push({ t, type, text, side: side || 'us', actor: actor === undefined ? -1 : actor });
                 if (book) for (const e of book.events) {
@@ -104995,8 +105094,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         utility: m.utility.map((u) => ({ want: u.want, ability: u.ability, status: u.status, reason: u.reason, at: u.at })) };
                 }) : [];
                 const ex = r.explain[round.n] || [];
+                const timing = timingOf(book);
                 return { rows: rows.slice(0, 200), mates, called: call ? { name: call.name, site: call.site, at: call.at, mode: call.mode, go: book.go, fallback: book.fallback } : null,
-                    failure: book ? book.failure : null, rivals: ex.filter((e) => e.team === 'red').map((e) => e.text), reads: ex.filter((e) => e.team === 'blue').map((e) => e.text) };
+                    findings: book && Array.isArray(book.notes) ? book.notes.slice(0, 8).map(String) : [], outcome: (book && book.outcome) || null,
+                    timing: timing ? groupsOf(timing) : null, failure: book ? book.failure : null, rivals: ex.filter((e) => e.team === 'red').map((e) => e.text), reads: ex.filter((e) => e.team === 'blue').map((e) => e.text) };
             }
 
             // ---- Practising a moment of a round ----------------------------------------------------------------------------------
@@ -105052,12 +105153,28 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (round.plant && round.plant.t < lastT(round) - 2) out.push({ id: 'plant', label: `${round.side === 'attack' ? 'The post-plant' : 'The retake'} (${fmt(round.plant.t)})`, t: round.plant.t + 0.4 });
                 return out;
             }
+            const CALL_BUY = 8;   // seconds of buy phase in which a practised call is armed
+            // The round's call as practice can make it again
+            function callOf(round) {
+                const book = round && round.playbook, call = lastCall(book);
+                if (!call) return { ok: false, reason: 'No play was called in that round' };
+                if (!call.draft && /^save:/.test(call.id)) return { ok: false, reason: 'That saved play was not kept with the recording' };
+                const arm = !!(book.go && book.go.by === 'player' && book.go.at < 0.5);   // your go was given at the barriers
+                return { ok: true, arm, call: { name: call.name, id: call.id, draft: call.draft || null, mode: call.mode, arm },
+                    note: `${call.name} is called for you in a short buy phase (${CALL_BUY} s)${call.at < 0 ? ', as in the match' : `; in the match you called it ${fmt(call.at)} into the round`}.`
+                        + (arm ? ' Your go at the barriers is armed.' : book.go && book.go.by === 'player' ? ` You gave the go at ${fmt(book.go.at)}: in practice give it yourself.`
+                            : call.mode === 'call' ? ' The go is yours to give.' : '')
+                        + (book.plays.length > 1 ? ' Only the last call of that round is repeated.' : '') };
+            }
             // A scenario that looks like that moment. It is not the moment restored: the answer lists what differs
-            function retryDef(r, ri, moment) {
+            function retryDef(r, ri, moment, opts) {
                 const round = roundOf(r, ri), m = moments(r, ri).find((x) => x.id === (moment || 'start'));
                 const no = (reason) => ({ ok: false, reason });
                 if (live()) return no(WHY.live);   // placing units may rebuild the map: never under a match in play
                 if (!round || !m) return no('That moment was not recorded');
+                const again = opts && opts.call ? callOf(round) : null;
+                if (again && !again.ok) return no(again.reason);
+                if (again && m.id !== 'start') return no('A call is practised from the round start');
                 const t = Math.max(firstT(round), m.t), states = stateAt(r, round, t);
                 const dead = justDied(round, t);
                 const alive = (i) => states[i].present && states[i].alive && !dead.has(i);
@@ -105098,18 +105215,37 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const def = { id: `debrief.r${round.n}.${m.id}`, label: `RETRY R${round.n} ${m.id.toUpperCase()} (reconstructed)`, map: r.mapId, side: round.side, objective,
                     team: clean.slice(0, nt), enemies: clean.slice(nt), spike, timeLimit: Math.round(clampN((round.liveSeconds || 100) - Math.max(0, t), 30, 600)),
                     note: 'reconstructed', seed: V30.hash(`${r.matchId}:${round.n}:${m.id}`), rounds: 1, buySeconds: 0, credits: 0, abilities: true };
+                // The same people, in the order of def.team and def.enemies: names, skill, difficulty, habits and charges
+                const level = r.level || null;
+                const member = (i) => {
+                    const a = r.actors[i], b = a.bot, out = { charges: (round.kit && round.kit[i]) || null };
+                    if (!b) return out;
+                    return Object.assign(out, { displayName: b.name, playerId: b.playerId || (level && level.named ? null : 'practice_' + i), personality: b.pers,
+                        skillProfile: b.skill, formMod: b.form, rankStep: b.rankStep, rankLabel: b.rankLabel });
+                };
+                const cast = { blue: team.slice(0, 5).map(member), red: foes.slice(0, 5).map(member),
+                    tiers: level ? { blue: level.blue, red: level.red } : null, chem: level ? level.chem : null };
+                const same = !!level && team.concat(foes).every((i) => r.actors[i].you || r.actors[i].bot);
                 const differs = [
                     'Positions, facing, weapons, armour, health and who was still alive come from the recording.',
-                    'Ability charges and ultimate points are each agent’s defaults, not what was left.',
+                    same ? 'Teammates and opponents are the same players, with the skill, difficulty and tendencies they had. They decide afresh and will not repeat what they did.'
+                        : 'Opponents are bots with the same agents; they decide afresh and will not repeat what they did.',
+                    round.kit ? `Ability charges are what each player had as the round went live${t > 0.5 ? ', not what was left at this moment' : ''}; ultimate points are not put back.`
+                        : 'Ability charges and ultimate points are each agent’s defaults, not what was left.',
                     'Smokes, walls, traps and dropped weapons are not put back.',
-                    'Opponents are bots with the same agents; they decide afresh and will not repeat what they did.'
+                    'What either side had noticed earlier in the match is not carried in.'
                 ];
                 if (youAt < 0) differs.push(`You watched this match: in practice you play ${nameOf(r, team[0])}'s part.`);
                 if (placed.moved) differs.push(`${placed.moved} player${placed.moved > 1 ? 's were' : ' was'} moved apart: practice needs open ground and 4 m between the sides.`);
                 if (spike.state === 'carried' && objective !== 'retake' && planted) differs.push('The site of the plant is not on this map, so the spike starts carried.');
+                if (again) {
+                    def.id += '.call';
+                    def.buySeconds = CALL_BUY;
+                    differs.push(again.note);
+                }
                 const check = V30.scenario.validate(def);
                 if (!check.ok) return no(check.errors[0]);
-                return { ok: true, def, moment: m, differs, you: team.length, them: foes.length };
+                return { ok: true, def, moment: m, differs, you: team.length, them: foes.length, cast, call: again ? again.call : null };
             }
             const siteKeys = () => Object.keys(tacticalDirector.sitePositions());
 
@@ -105255,6 +105391,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const trades = c.trades && c.trades.deaths ? `<p class="db-dim">Deaths traded within 4 s: ${c.trades.traded} of ${c.trades.deaths}.</p>` : '';
                 return `${head}<h3>NOTES</h3>${list || '<p>No problem was found in what was recorded.</p>'}<h3>CHECKS</h3>${trades}${checks}`;
             }
+            const PLAY_WENT = { went: 'The play went.', 'fell-back': 'The play fell back.', 'called-off': 'You called the play off.', 'not-sent': 'The play never went.' };
+            // Everything the playbook found about the round, then each group against the go
+            function brokeHtml(o) {
+                const found = o.findings.slice();
+                if (o.failure && found.indexOf(o.failure) < 0) found.push(o.failure);
+                let out = `<div class="db-broke"><h3>WHERE THE TIMING BROKE</h3>${o.outcome ? `<p>${PLAY_WENT[o.outcome] || ''}</p>` : ''}`
+                    + (found.length ? `<ul class="db-find">${found.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="db-dim">Nothing was found to have broken.</p>');
+                const t = o.timing;
+                if (t && t.groups.length) {
+                    const when = (g) => (g.last === null ? `${g.arrived} of ${g.of} in place<br><span class="db-dim">${esc(g.missing.join(', '))}</span>`
+                        : g.lead === null ? `all in place at ${fmt(g.last)}` : `all in place ${g.lead.toFixed(1)} s before ${t.against}`);
+                    out += `<table class="db-mates db-groups"><tr><th>GROUP</th><th>ARRIVAL${t.against ? ` / ${t.against.toUpperCase()}` : ''}</th><th>SPREAD</th></tr>${t.groups.map((g) =>
+                        `<tr><td>${esc(g.where)}<br><span class="db-dim">${esc(g.names.join(', '))}</span></td><td>${when(g)}</td><td>${g.spread === null ? '<span class="db-dim">—</span>' : g.spread.toFixed(1) + ' s'}</td></tr>`).join('')}</table>`;
+                    if (t.apart !== null) out += `<p class="db-dim">The groups were complete ${t.apart.toFixed(1)} s apart.</p>`;
+                }
+                return out + '</div>';
+            }
             function orderHtml() {
                 const o = orderOf(vw.rec, vw.ri);
                 let out = '<h3>YOUR ORDER</h3>';
@@ -105262,30 +105415,53 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const go = o.called.go;
                     out += `<p>${esc(o.called.name)}${o.called.site ? ` on ${esc(o.called.site)}` : ''}, called ${o.called.at < 0 ? 'in the buy phase' : 'at ' + fmt(o.called.at)}. `
                         + `${go ? `Go at ${fmt(go.at)} (${esc(go.by)}), ${go.arrived} of ${go.expected} in position.` : 'It never went.'}</p>`;
+                    out += brokeHtml(o);
                     if (o.mates.length) out += `<table class="db-mates"><tr><th>PLAYER</th><th>IN PLACE</th><th>UTILITY</th><th>DIED</th></tr>${o.mates.map((m) => `<tr><td>${esc(m.name)}<br><span class="db-dim">${esc(m.job)}</span></td>`
                         + `<td>${m.arrived === null || m.arrived === undefined ? '<span class="db-dim">never</span>' : fmt(m.arrived)}</td>`
                         + `<td>${m.utility.map((u) => `${esc(u.ability || u.want)}: ${esc(u.status)}${u.reason && u.status !== 'used' ? ` (${esc(u.reason)})` : ''}`).join('<br>') || '<span class="db-dim">none asked</span>'}</td>`
                         + `<td>${m.died === null || m.died === undefined ? '<span class="db-dim">no</span>' : fmt(m.died)}</td></tr>`).join('')}</table>`;
-                    if (o.failure) out += `<p class="db-msg">${esc(o.failure)}</p>`;
                 } else out += '<p class="db-dim">No play was called this round, so there is no order to compare against.</p>';
                 out += '<h3>WHAT HAPPENED</h3>' + (o.rows.map((e) => timeBtn('db-event' + (e.side === 'them' ? ' them' : ''), e.t, e.actor, esc(e.text))).join('') || '<p class="db-dim">Nothing was recorded.</p>');
                 out += `<h3>WHAT THE OPPONENTS DREW ON</h3>${o.rivals.map((x) => `<p>${esc(x)}</p>`).join('') || '<p class="db-dim">Nothing reported: not enough data about you yet, or adaptation is off.</p>'}`;
                 if (o.reads.length) out += `<h3>YOUR SQUAD'S READ</h3>${o.reads.map((x) => `<p>${esc(x)}</p>`).join('')}`;
                 return out;
             }
+            // The match's call and the practice of it, side by side: seconds from the round going live
+            function timingHtml(c) {
+                const a = c.match, b = c.practice;
+                const at = (t) => (typeof t === 'number' ? fmt(t) : '—');
+                if (!b) return `<p class="db-dim">${esc(a.name)} was not called in practice.</p>`;
+                const goOf = (x) => (x.go ? `${at(x.go.at)}<br><span class="db-dim">${x.go.arrived} of ${x.go.expected} in place</span>` : x.fallback ? `<span class="db-dim">fell back ${at(x.fallback.at)}</span>` : '<span class="db-dim">never</span>');
+                const planned = a.mode === 'now' ? 'at the barriers' : a.mode === 'call' ? 'on your call' : 'when set';
+                const cell = (m) => (!m ? '—' : `${there(m) ? at(m.stageAt) : '<span class="db-dim">never</span>'}${m.utility.map((u) =>
+                    `<br><span class="db-dim">${esc(u.want)} ${u.status === 'used' ? at(u.at) : u.status === 'refused' ? 'refused' : 'not used'}</span>`).join('')}`);
+                const names = a.mates.map((m) => m.name).concat(b.mates.map((m) => m.name).filter((n) => !a.mates.some((m) => m.name === n)));
+                return `<table class="db-mates db-timing"><tr><th>PLAN</th><th>MATCH</th><th>PRACTICE</th></tr>`
+                    + `<tr><td>Go<small>${planned}${a.deadline ? `, by ${fmt(a.deadline)}` : ''}</small></td><td>${goOf(a)}</td><td>${goOf(b)}</td></tr>`
+                    + names.map((n) => {
+                        const x = a.mates.find((m) => m.name === n), y = b.mates.find((m) => m.name === n), plan = x || y;
+                        return `<tr><td>${esc(n)}<small>${esc(plan.stage)}${plan.utility.length ? ' · ' + esc(plan.utility.map((u) => u.want).join(', ')) : ''}</small></td><td>${cell(x)}</td><td>${cell(y)}</td></tr>`;
+                    }).join('') + '</table>';
+            }
             function retryHtml() {
                 const x = round(), list = moments(vw.rec, vw.ri);
                 const done = vw.rec.practice.filter((p) => p.ri === vw.ri);
                 let out = `<div class="db-recon"><b>RECONSTRUCTED PRACTICE</b><p>A new round set up to look like a moment of round ${x.n}. It is not the original restored, and it changes no rank, record or career.</p></div>`;
                 if (!list.length) return out + '<p class="db-dim">This round\'s positions are not kept, so it cannot be practised.</p>';
-                for (const m of list) {
-                    const d = retryDef(vw.rec, vw.ri, m.id);
+                const defs = list.map((m) => retryDef(vw.rec, vw.ri, m.id)), call = callOf(x);
+                list.forEach((m, i) => {
+                    const d = defs[i];
                     out += `<button class="db-retry" data-db="retry" data-v="${m.id}"${d.ok ? '' : ' disabled'}>${esc(m.label)}${d.ok ? ` · ${Math.min(5, d.you)} v ${Math.min(5, d.them)}` : ''}</button>`
                         + (d.ok ? '' : `<p class="db-dim">${esc(d.reason)}.</p>`);
-                }
-                const first = list.map((m) => retryDef(vw.rec, vw.ri, m.id)).find((d) => d.ok);
-                if (first) out += `<h3>WHAT IS AND IS NOT THE SAME</h3>${first.differs.map((t) => `<p class="db-dim">${esc(t)}</p>`).join('')}`;
-                if (done.length) out += `<h3>PRACTICE THIS VISIT</h3>${done.map((p) => `<p>${esc(p.moment)}: ${p.won ? 'won' : 'lost'}${p.reason ? ` (${esc(p.reason)})` : ''}</p>`).join('')}`;
+                    if (m.id === 'start' && d.ok && x.playbook) out += call.ok ? `<button class="db-retry" data-db="retry" data-v="start" data-call="1">Retry with the same call: ${esc(call.call.name)}</button>`
+                        : `<p class="db-dim">${esc(call.reason)}.</p>`;
+                });
+                const timed = done.filter((p) => p.timing).pop();
+                if (timed) out += `<h3>PLANNED v PRACTISED TIMING</h3>${timingHtml(timed.timing)}`;
+                const first = defs.find((d) => d.ok);
+                if (first) out += `<h3>WHAT IS AND IS NOT THE SAME</h3>${first.differs.map((t) => `<p class="db-dim">${esc(t)}</p>`).join('')}`
+                    + (call.ok ? `<p class="db-dim">With the same call: ${esc(call.note)}</p>` : '');
+                if (done.length) out += `<h3>PRACTICE THIS VISIT</h3>${done.map((p) => `<p>${esc(p.moment)}: ${p.won === null ? 'not decided' : p.won ? 'won' : 'lost'}${p.reason ? ` (${esc(p.reason)})` : ''}</p>`).join('')}`;
                 if (vw.msg) out += `<p class="db-msg">${esc(vw.msg)}</p>`;
                 return out;
             }
@@ -105686,7 +105862,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 else if (what === 'heat') cycleHeat();
                 else if (what === 'scope') { vw.scope = vw.scope === 'match' ? 'round' : 'match'; vw.heatKey = ''; if (vw.heat === 'off') vw.heat = 'us'; paint(true); }
                 else if (what === 'goto') review(+b.dataset.t, +b.dataset.actor);
-                else if (what === 'retry') retry(v);
+                else if (what === 'retry') retry(v, { call: !!b.dataset.call });
             }
             // A moment from a note or the timeline: three seconds before it, through the eyes of who it is about
             function review(t, actor) {
@@ -105928,16 +106104,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             // ---- Practice and the way back ---------------------------------------------------------------------------------------------
             let pending = null;
-            function retry(moment) {
+            function retry(moment, opts) {
                 if (!vw) return { ok: false, reason: 'not-open' };
-                const d = retryDef(vw.rec, vw.ri, moment);
+                const d = retryDef(vw.rec, vw.ri, moment, opts);
                 const fail = (reason) => { vw.msg = reason; renderBody(); return { ok: false, reason }; };
                 if (!d.ok) return fail(d.reason);
                 if (live()) return fail(WHY.live);
                 const which = vw.which, ri = vw.ri, mode = currentModeId() || 'wave', home = vw.home;
+                const plan = d.call ? timingOf(vw.rec.rounds[ri].playbook) : null;
                 pending = null;
                 close({ quiet: true });
-                const res = V30.scenario.start(d.def);
+                const res = V30.scenario.start(d.def, { cast: d.cast, call: d.call });
                 if (!res.ok) {
                     open({ which, round: ri, tab: 'retry', home });
                     if (vw) fail(`Practice could not start: ${res.reason}`);
@@ -105945,20 +106122,31 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 // (start has already ended any practice before it, so this cannot be answered by an earlier one)
                 // The result screen is gone with its match: from there, closing afterwards leads to the pause menu
-                pending = { id: d.def.id, which, ri, moment: d.moment.label, expect: /^(match|ranked|spikerush|custom)$/.test(mode) ? 'wave' : mode,
+                pending = { id: d.def.id, which, ri, moment: d.moment.label + (d.call ? `, ${d.call.name} called` : ''), plan, noted: false,
+                    expect: /^(match|ranked|spikerush|custom)$/.test(mode) ? 'wave' : mode,
                     home: { from: home.from, result: null, menu: home.menu || { kind: 'pause', view: 'main' }, opener: null } };
                 V30.emit('debrief.retry', { def: d.def });
                 return { ok: true, def: d.def };
             }
-            V30.on('scenario.end', ({ def, won, reason }) => {
-                if (!pending || !def || def.id !== pending.id) return;
+            // A run of the practice, with what its call did beside what the match's did
+            function noteRun(won, reason) {
                 const r = pending.which === 'fixture' ? fixture : last;
                 if (!r) return;
-                r.practice.push({ ri: pending.ri, moment: pending.moment, won: !!won, reason: String(reason || '') });
+                const entry = { ri: pending.ri, moment: pending.moment, won, reason };
+                if (pending.plan) {
+                    // (the practice is a match of its own: its call log starts at round 1)
+                    const ran = timingOf(V30.playbook && V30.playbook.log ? V30.playbook.log(1) : null);
+                    if (ran) ran.outcome = (V30.playbook.assess(1) || {}).outcome || null;
+                    entry.timing = { match: pending.plan, practice: ran };
+                }
+                pending.noted = true;
+                r.practice.push(entry);
                 if (r.practice.length > 20) r.practice.shift();
-            });
+            }
+            V30.on('scenario.end', ({ def, won, reason }) => { if (pending && def && def.id === pending.id) noteRun(!!won, String(reason || '')); });
             V30.on('scenario.exit', ({ def }) => {
                 if (!pending || !def || def.id !== pending.id) return;
+                if (pending.plan && !pending.noted) noteRun(null, 'left before it was decided');   // its timing still counts
                 const p = pending;
                 pending = null;
                 setTimeout(() => {
@@ -106001,7 +106189,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 close({ quiet: true, keepMap: mode.variant === 'custom' });
                 // A practice started again (its result card, the R key) is the same practice, and still leads back here
                 const again = !!(mode.variant === 'custom' && pending && V30.scenario && V30.scenario.active && (V30.scenario.active() || {}).id === pending.id);
-                if (!again) pending = null;
+                if (!again) pending = null; else pending.noted = false;
                 begin(mode);
             });
             V30.on('roundStart', ({ mode, now }) => startRound(mode, now));
@@ -106101,8 +106289,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 coaching: (ri, which) => (pick(which) ? coaching(pick(which), ri) : null),
                 order: (ri, which) => (pick(which) ? orderOf(pick(which), ri) : null),
                 moments: (ri, which) => (pick(which) ? moments(pick(which), ri) : []),
-                retryDef: (ri, moment, which) => (pick(which) ? retryDef(pick(which), ri, moment) : { ok: false, reason: WHY['no-recording'] }),
-                retry: (moment) => retry(moment),
+                retryDef: (ri, moment, which, opts) => (pick(which) ? retryDef(pick(which), ri, moment, opts) : { ok: false, reason: WHY['no-recording'] }),
+                retry: (moment, opts) => retry(moment, opts),
                 seek: (T) => seek(T), seekRound: (ri, t) => seekRound(ri, t), play: (on) => play(on), setSpeed: (s) => setSpeed(s),
                 setCamera: (m) => setCamera(m), setPlayer: (i) => setPlayer(i), setHeat: (h) => setHeat(h),
                 state: () => (vw ? { which: vw.which, from: vw.from, round: vw.ri, roundNo: round().n, t: vw.t, T: globalT(), total: total(), playing: vw.playing, speed: vw.speed,
@@ -108085,6 +108273,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         // saves and share codes, and the "are you sure" before leaving a ranked match or a career fixture.
         // Every run here is the Match engine's 'custom' variant (Gun Game: Deathmatch) with its own rules, so nothing
         // writes ranked, competitive, career or profile records, and everything it changed is put back on the way out.
+        // V30.scenario.start(def, opts): opts.leave ends a match in progress first; opts.cast { blue, red, tiers, chem }
+        // gives the bots of def.team (from the second) and def.enemies their names, ids, personalities, skill and charges;
+        // opts.call { id, name, draft, mode, arm } is a play called for you in the buy phase.
         (function () {
             const SC = V30.scenario = {};
             const MD = V30.modes = {};
@@ -108479,6 +108670,45 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             const newRun = (id, def, fromEditor) => ({ id, def, fromEditor: !!fromEditor, name: id === 'custom' ? (def.label || 'CUSTOM SCENARIO') : PRESETS[id].name, kills: { us: 0, them: 0 }, respawns: [], result: null, level: 0, rng: V30.rng(def ? def.seed : (Date.now() >>> 0)), liveAt: 0, planted: false });
 
+            // What a caller (the debrief's practice) may bring into a run: who the bots are, their difficulty and charges,
+            // and a play to call. Not part of the definition, so never validated as one or kept by the editor
+            const clip = (v, n) => (typeof v === 'string' ? v.replace(/[<>&"\u0000-\u001f]/g, '').slice(0, n) : '');
+            const numsOf = (o) => { if (!o || typeof o !== 'object') return null; const out = {}; for (const k of Object.keys(o).slice(0, 40)) if (Number.isFinite(o[k])) out[k] = o[k]; return out; };
+            function memberOf(m) {
+                const out = {};
+                if (!m || typeof m !== 'object') return out;
+                const name = clip(m.displayName, 40), pid = clip(m.playerId, 64), rank = clip(m.rankLabel, 24), pers = numsOf(m.personality), skill = numsOf(m.skillProfile);
+                if (name) out.displayName = name;
+                if (pid) out.playerId = pid;
+                if (rank) out.rankLabel = rank;
+                if (pers) out.personality = pers;
+                if (skill) out.skillProfile = skill;
+                if (Number.isFinite(m.formMod)) out.formMod = Math.min(1.5, Math.max(0.5, m.formMod));
+                if (Number.isInteger(m.rankStep)) out.rankStep = m.rankStep;
+                if (Array.isArray(m.charges)) out.charges = [0, 1, 2].map((i) => (Number.isInteger(m.charges[i]) ? Math.min(9, Math.max(0, m.charges[i])) : null));
+                return out;
+            }
+            function extrasOf(opts) {
+                const c = opts && opts.cast, play = opts && opts.call, list = (l) => (Array.isArray(l) ? l.slice(0, 5).map(memberOf) : []);
+                const tier = (t) => (PROFILES.indexOf(t) > 0 ? t : undefined);
+                return {
+                    cast: c ? { blue: list(c.blue), red: list(c.red), tiers: c.tiers ? { blue: tier(c.tiers.blue), red: tier(c.tiers.red) } : null, chem: numsOf(c.chem) } : null,
+                    call: play && typeof play.id === 'string' ? { name: clip(play.name, 40), id: play.id, draft: play.draft ? clone(play.draft) : null,
+                        mode: ['ready', 'call', 'now'].indexOf(play.mode) >= 0 ? play.mode : undefined, arm: !!play.arm } : null
+                };
+            }
+            // The charges each one is brought in with (slots c, q, e of the player's agent or of a bot's kit)
+            function setRecorded(slots, charges) {
+                if (slots && charges) ['c', 'q', 'e'].forEach((k, i) => { const s = slots[k]; if (s && charges[i] !== null) s.charges = Math.min(charges[i], s.maxCharges || charges[i]); });
+            }
+            // The run's play, called for you in the buy phase
+            function callPlay(c) {
+                if (!V30.playbook || !V30.playbook.call) return;
+                const res = V30.playbook.call(c.draft ? Object.assign({ id: c.id }, c.draft) : c.id, { mode: c.mode, by: 'practice' });
+                if (!res.ok) showNotification(`${c.name} could not be called: ${res.reason}`, 3500);
+                else if (c.arm) V30.playbook.go();
+            }
+
             // From setGameMode: the old mode is stopped, start this one's engine
             MD.launch = (id) => {
                 let run = NEXT && NEXT.id === id ? NEXT : null;
@@ -108493,9 +108723,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const def = run.def, st = squad();
                 game.userSettings.aiSquad = 'on';
                 st.devSeed = def.seed;
-                st.devTiers = def.botProfile === 'default' ? null : { red: def.botProfile };
+                const cast = run.cast;
+                st.devTiers = (cast && cast.tiers) || (def.botProfile === 'default' ? null : { red: def.botProfile });
                 st.noUtil = !def.abilities;
-                V25.ai.setExternalRoster({ exact: true, player: null, blue: def.team.slice(1).map((u) => ({ agentId: u.agentId })), red: def.enemies.map((u) => ({ agentId: u.agentId })) });
+                const who = (m, u) => Object.assign({}, m, { agentId: u.agentId });
+                V25.ai.setExternalRoster({ exact: true, player: null, blue: def.team.slice(1).map((u, i) => who(cast && cast.blue[i + 1], u)),
+                    red: def.enemies.map((u, i) => who(cast && cast.red[i], u)), teamChem: (cast && cast.chem) || undefined });
                 V26.competitive.state().currentMatch = null;
                 if (game.activeAgent !== def.team[0].agentId) agentSystem.selectAgent(def.team[0].agentId);
                 matchMode.start('custom');
@@ -108525,7 +108758,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const was = ui.mapWas; ui.mapWas = was || before;
                     hold(backTo(mode));
                 }
-                NEXT = newRun('custom', v.def, opts && opts.fromEditor);
+                NEXT = Object.assign(newRun('custom', v.def, opts && opts.fromEditor), extrasOf(opts));
                 closeLayers();
                 mainMenu.started = true;
                 mainMenu.mode = 'custom';
@@ -108544,7 +108777,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             SC.restart = () => {
                 if (!RUN) return { ok: false, reason: 'not-active' };
                 const r = RUN;
-                NEXT = newRun(r.id, r.def, r.fromEditor);
+                NEXT = Object.assign(newRun(r.id, r.def, r.fromEditor), { cast: r.cast, call: r.call });
                 closeLayers();
                 hideResult();
                 mainMenu.mode = r.id;
@@ -108708,8 +108941,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (RUN.site) matchMode.plantSiteKey = RUN.site;
                 if (def.spike.state === 'none') tacticalDirector.spikeGroup && (tacticalDirector.spikeGroup.visible = false);
                 setCharges(def.abilities);
+                const cast = RUN.cast;
+                if (cast && def.abilities) {
+                    setRecorded(agentSystem.stateByAgent[game.activeAgent], cast.blue[0] && cast.blue[0].charges);
+                    bots.forEach((list, t) => list.forEach((a, i) => {
+                        const m = t ? cast.red[i] : cast.blue[i + 1];
+                        if (a.kit && m && m.charges) { setRecorded(a.kit, m.charges); V25.ai.v30.syncUtil(a); }
+                    }));
+                    agentSystem.syncHud(gameNow(), true);
+                }
                 if (def.rounds <= 1) game.ultPoints = 0;
                 showNotification(`${RUN.name} • ${def.buySeconds ? 'BUY PHASE [B]' : 'GET READY'}`, 2600);
+                if (RUN.call) callPlay(RUN.call);
             });
 
             function plant(site, secondsLeft) {

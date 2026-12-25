@@ -114,6 +114,8 @@ V30.scenario.slots() / save(def, slot?) / remove(slot)
 
 `def = { id?, label?, map, side: 'attack'|'defend', objective: 'elim'|'plant'|'retake'|'defuse', team: [unit] (1 to 5, first is the player), enemies: [unit] (1 to 5), spike: { state: 'none'|'carried'|'planted', site, secondsLeft }, timeLimit, botProfile: 'default'|'beginner'|'intermediate'|'advanced'|'expert'|'elite', seed, note: ''|'reconstructed', buySeconds?, credits?, abilities?, rounds? }` and `unit = { agentId?, weapon?, armor?: 0|25|50, hp?: 1..100, spawn?: 'default' | { x, z, yaw } }`. Unit and rule defaults: Vandal, 50 armor, 100 health, map spawns, one round, no buy time, abilities on.
 
+`opts`: `leave` ends a match in progress; `cast { blue, red, tiers, chem }` gives the bots of `def.team` (from the second) and `def.enemies` their names, ids, personalities, skill and ability charges (`blue[0]` carries your charges); `call { id, name, draft?, mode, arm }` is a playbook play called for you in the buy phase. Neither is part of `def` (the editor and share codes never see them); `restart` keeps both.
+
 `start` refuses with `reason: 'match-in-progress'` while another match or deathmatch is running; pass `{ leave: true }` to end it. Events: `scenario.start { def }`, `scenario.end { def, won, reason, stats }` (only when the objective is decided; `stats = { kills, deaths, headshots, damage, plants, defuses, planted, us, them, rounds, seconds }`), `scenario.exit { def }` (left, decided or not). `restart` does not emit `scenario.exit`.
 
 A run is the Match engine's `'custom'` variant: no V26 prepared match, no ladder, and `progression` is inert while it lasts, so nothing writes ranked, competitive, career or profile records. Leaving restores the mode, map, Squad AI setting and roster, agent, weapons, loadout, credits and vitals. A match that was in progress is ended (and scored or forfeited) before any of that is kept, so it is never handed back; a match prepared while a run is up (the Competitive Hub) keeps its own map, agent and roster. The map and the agent cannot be changed during a run. The only storage written is `valorant_v30_modes_*` (saves and custom results), and only with saving switched on.
@@ -166,7 +168,9 @@ Events: `aimind.explain` `{ round, team, kind, site, text }` at round end, only 
 
 Records Match, Ranked, Spike Rush and career fixtures (never custom or practice runs) from the `matchStart`, `round*`, `simStep`, `kill`, `matchFinish` and `matchStop` events and the V2.7 animation events `abilityActivated` and `shotFired`. About 8 position samples a second while live (2 a second for the last 6 s of the buy phase and 2.5 s after the round), 12 bytes per actor and sample, with events (kills, casts, smokes, plant), the playbook log and the AIMIND explanations. Bounds: 2400 samples and 600 events a round, 64 rounds, 8 MB of samples (the oldest rounds then lose their positions, not their events). Kept: the last match in memory, and the last career fixture also in its own IndexedDB `valorant_v30_debrief` when saving is on (`wipeStorage` deletes it). A match left before a round was decided is not kept (the career ignores it too), and a stored record that fails its field checks is not offered.
 
-The replay is a picture: figures on the real map, drawn between `preRender` and `postRender`, which put the live world back. It opens only when no match is live, and `retryDef` refuses while one is. While it is open the simulation is held and the paused mode's clocks stand still; if another map had to be built, the player, live bots and spike are put back on closing (breakables and doors are rebuilt fresh). A retry is a `V30.scenario` definition with `note: 'reconstructed'`: positions, facing, weapons, armour, health, survivors and a planted spike come from the recording; ability charges, smokes, walls and bot decisions do not.
+The replay is a picture: figures on the real map, drawn between `preRender` and `postRender`, which put the live world back. It opens only when no match is live, and `retryDef` refuses while one is. While it is open the simulation is held and the paused mode's clocks stand still; if another map had to be built, the player, live bots and spike are put back on closing (breakables and doors are rebuilt fresh). A retry is a `V30.scenario` definition with `note: 'reconstructed'`: positions, facing, weapons, armour, health, survivors and a planted spike come from the recording. The same teammates and opponents are brought back (names, skill, difficulty, tendencies) with the ability charges they had as the round went live; smokes, walls, ultimate points, what a side had noticed earlier and bot decisions are not. `retryDef(ri, 'start', which, { call: true })` also calls the round's last play in an 8 s buy phase (a saved play from the copy kept in the round log); the practice tab then shows the go, each teammate's arrival and utility in the match beside the practice (`V30.playbook.log(1)` of the practice, taken when it is decided or left). Records made before these fields existed practise as before and say so.
+
+The order tab lists every finding of the round (`log.notes`) under WHERE THE TIMING BROKE, and each group's arrival against the go (or fall back) with its spread; a teammate not in place says how far short (`short`, metres) or when they died.
 
 ```
 V30.debrief.open({ which?: 'last'|'fixture', round?, tab?: 'notes'|'order'|'retry', from? }) -> { ok, reason?, text? }   // 'live' while a match runs
@@ -174,8 +178,8 @@ V30.debrief.close() ; isOpen() ; recording()
 V30.debrief.record(which?) -> { matchId, mapId, fixtureId, result, actors, rounds: [{ n, side, won, reason, seconds, samples, events, called }] } | null
 V30.debrief.memory(which?) -> { rounds, samples, actors, sampleBytes, eventBytes, bytes, budget, trimmedRounds }
 V30.debrief.coaching(roundIndex, which?) -> { notes: [{ cat, sev, t, actor, text, evidence }], checks: [{ cat, label, status: 'flagged'|'clear'|'no-data', why }], trades }
-V30.debrief.order(roundIndex, which?) ; moments(roundIndex, which?) ; retryDef(roundIndex, moment, which?) -> { ok, def, differs }
-V30.debrief.seek/seekRound/play/setSpeed/setCamera/setPlayer/setHeat/retry ; state()   // act on the open viewer
+V30.debrief.order(roundIndex, which?) ; moments(roundIndex, which?) ; retryDef(roundIndex, moment, which?, { call }?) -> { ok, def, differs, cast, call }
+V30.debrief.seek/seekRound/play/setSpeed/setCamera/setPlayer/setHeat/retry(moment, { call }?) ; state()   // act on the open viewer
 ```
 
 Events: `debrief.recorded { matchId, fixtureId, rounds, bytes }`, `debrief.open { matchId, round, from }`, `debrief.close`, `debrief.retry { def }`.
@@ -199,7 +203,7 @@ BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squa
 |---|---|---|
 | `V30.store.list/load/save/remove/exportCode/importCode` | STORE | slots |
 | `V30.career.active/create/load/unload/commit/nextFixture/playFixture/liveFixture/lastResult/registerData/rosterFor` | CAREER | everything that asks about the career |
-| `V30.playbook.plays/call/go/fallback/current/log` | PLAYBOOK | orders and the debrief |
+| `V30.playbook.plays/call/go/fallback/current/log/assess` | PLAYBOOK | orders, the debrief, career call credit |
 | `V30.pad.actions/bindings/bind/plan/problems/resetBindings/capture/calibrate/screen/translate` | CONTROLLER | remapping, calibration, the screen the pad is on |
 | `gamepadController.map`, `.glyphFor(action)`, `.glyphAt(button)`, `.glyph(name)` | game + CONTROLLER | which button does an action, and what to call it |
 | `V30.comms.say/captions/styleOf/mute` | COMMS | any spoken or captioned line |

@@ -4,6 +4,13 @@ Mainline releases, newest first. Graphics and Engine keep their own changelogs i
 
 Up to V2.8.1 every build was a separate file; those are frozen in [`archive/versions/`](archive/versions/) under their original names, which is what the entries below refer to. From now on the active build is `game/valorant-fps.html` and releases are Git tags.
 
+## Unreleased (development, not shipped): the call that decided the round
+
+- **Debrief:** the timeline tab says WHERE THE TIMING BROKE with everything the round log found, and shows each group against the go (who was in place, how early, how far apart, how far short the others were).
+- **After a round:** the play line says whether it went, fell back, was called off or never went, instead of "worked".
+- **Career:** a call counts as landed only if it reached its go or used its utility and was not called off. Rounds you won with a play that went are kept and shown in the match report and on the Record page.
+- **Practice:** a retried round brings back the same teammates and opponents (skill, difficulty, tendencies, ability charges), can call the same play in a short buy phase, and compares the match's timing with the practice.
+
 ## Unreleased (development, not shipped): interface and visual identity
 
 - **Start menu:** QUICK PLAY (it says the mode and map) and CONTINUE CAREER (it names the next opponent and map, or what the career is waiting for) are the two large actions; the pause menu says it is paused. The mode list shows all modes at once on a 720p screen.

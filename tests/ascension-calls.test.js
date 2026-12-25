@@ -1,0 +1,320 @@
+// V3.0 Ascension: the call that won or lost the round, and practising it. One real career fixture is played with
+// five calls (one lost, won rounds where the play went, never went and was called off), then reviewed: what the
+// summary says, which calls the career counts, which rounds it keeps, what the debrief shows, and a retry of the
+// lost round with the same people and the same call. The matches are played by the game's own engine; rounds are
+// decided with the game's damage and round-end calls so the run stays short. A second, shorter match covers a saved
+// play called in defence.
+// SHOT_DIR=<dir> saves screenshots of the screens it walks through.
+'use strict';
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { boot, closeBrowser } = require('./harness');
+
+after(closeBrowser);
+
+const GAME = 'game/valorant-fps.html';
+const VIEW = { width: 1280, height: 720 };
+const SHOTS = process.env.SHOT_DIR || '';
+
+async function shot(g, name) {
+    if (!SHOTS) return;
+    await g.frames(3);
+    await g.page.screenshot({ path: path.join(SHOTS, `calls-${name}.png`), timeout: 120000 });
+}
+const skipFrom = (g, phase) => g.evaluate((p) => {
+    if (matchMode.phase !== p) return false;
+    matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+    return true;
+}, phase);
+async function toLive(g) {
+    if (await skipFrom(g, 'post')) await g.frames(3);
+    if (await skipFrom(g, 'buy')) await g.frames(3);
+    await g.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
+}
+// The round in play is won through the game's damage path, as soon as it is live
+async function winNow(g) {
+    const before = await g.evaluate(() => matchMode.us);
+    for (let i = 0; i < 12; i++) {
+        if (await g.evaluate((b) => matchMode.us > b || matchMode.phase !== 'live', before)) break;
+        await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
+        await g.frames(2);
+    }
+    assert.equal(await g.evaluate(() => matchMode.us), before + 1, 'the round is won');
+}
+// The play's line on the HUD once a round is over (recorded as it is drawn: the next round wipes it)
+const watchSummary = (g) => g.evaluate(() => {
+    window.__summaries = [];
+    new MutationObserver(() => {
+        const el = document.querySelector('#v30-play .v30-head');
+        const text = el && !el.querySelector('b') ? el.textContent : '';
+        if (text && window.__summaries[window.__summaries.length - 1] !== text) window.__summaries.push(text);
+    }).observe(document.body, { childList: true, subtree: true });
+});
+async function summaryOf(g, count) {
+    await g.page.waitForFunction((n) => window.__summaries.length >= n, count, { timeout: 60000, polling: 100 });
+    return g.evaluate((n) => window.__summaries[n - 1], count);
+}
+// Who is in the squads, as the engine has them
+const people = () => V25.ai.v30.state().actors.filter((a) => a.kind !== 'player').map((a) => ({
+    team: a.team, name: a.name, agentId: a.agentId, playerId: a.playerId, pers: Object.assign({}, a.pers), skill: a.skillProfile ? Object.assign({}, a.skillProfile) : null,
+    form: a.formMod, rank: a.rankStep, charges: ['c', 'q', 'e'].map((k) => (a.kit && a.kit[k] ? a.kit[k].charges : null))
+})).sort((x, y) => (x.team + x.name).localeCompare(y.team + y.name));
+const level = () => { const S = V25.ai.v30.state(), t = (side) => (S.devTiers && S.devTiers[side]) || S.tier; return { blue: t('blue'), red: t('red') }; };
+// Everything a practice run must not change
+const records = (g) => g.evaluate(async () => {
+    const dump = (name) => new Promise((resolve) => {
+        const req = indexedDB.open(name);
+        req.onerror = () => resolve('unreadable');
+        req.onsuccess = () => {
+            const db = req.result, names = Array.from(db.objectStoreNames), out = {};
+            if (!names.length) { db.close(); resolve(out); return; }
+            const tx = db.transaction(names, 'readonly');
+            for (const n of names) { const all = tx.objectStore(n).getAll(); all.onsuccess = () => { out[n] = JSON.stringify(all.result); }; }
+            tx.oncomplete = () => { db.close(); resolve(out); };
+        };
+    });
+    return {
+        v26: JSON.stringify(V26.competitive.state(), (k, v) => (k === 'booted' ? undefined : v)),
+        db: await dump('valorant_v26_ecosystem_db'),
+        career: JSON.stringify(V30.career.active()),
+        saves: Object.keys(localStorage).filter((k) => /ranked|progression|career|v26/i.test(k)).sort().map((k) => [k, localStorage.getItem(k)]),
+        xp: JSON.stringify(progression.data || null)
+    };
+});
+
+test('the calls of a fixture: what they are credited with, what the debrief finds, and the lost one practised again', { timeout: 1800000 }, async () => {
+    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, menu: true });
+    const { page, frames, evaluate, errors } = g;
+    await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    await frames(3);
+    await evaluate(() => {
+        V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
+        V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
+        V30.career.playFixture();
+        matchMode.phaseEndsAt = performance.now() + 600000;   // the buy phase waits
+    });
+    await frames(4);
+    await watchSummary(g);
+
+    // ---- Round 1: a split whose go is given at the barriers, before anyone is in place; the round is lost -------
+    const first = await evaluate(() => {
+        for (const a of V25.ai.v30.state().blue) {   // nobody can flash: a refusal with its reason
+            if (a.kind !== 'ally') continue;
+            a.credits = 0;
+            for (const s of ['c', 'q', 'e']) if (/flash|leer|paranoia|dizzy/.test(a.kit[s].kind)) a.kit[s].charges = 0;
+        }
+        return [V30.playbook.call('split:A', {}), V30.playbook.go()];
+    });
+    assert.deepEqual(first.map((r) => r.ok), [true, true], JSON.stringify(first));
+    await toLive(g);
+    const cast = await evaluate(people), tiers = await evaluate(level);
+    await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
+    assert.equal(await evaluate(() => V30.playbook.fallback().ok), true);
+    await evaluate(() => { for (let i = 0; i < 6 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000); if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()); });
+    const lost = await summaryOf(g, 1);
+    assert.match(lost, /^A SPLIT: Fell back at 0:0\d: you called it$/);
+    assert.doesNotMatch(lost, /worked|round won/);
+
+    // ---- Round 2: the same call, but the round is won before the go ----------------------------------------------
+    await skipFrom(g, 'post');
+    await page.waitForFunction(() => matchMode.phase === 'buy' && matchMode.round === 2, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 600000; V30.playbook.call('split:A', {}); });
+    await toLive(g);
+    assert.equal(await evaluate(() => V30.playbook.current().state), 'setup', 'the split has not gone');
+    await winNow(g);
+    assert.equal(await summaryOf(g, 2), 'A SPLIT: never went, round won');
+
+    // ---- Rounds 3 and 5: a play that goes at the barriers, and the round is won -----------------------------------
+    const goes = async (round, id, name, arm) => {
+        await skipFrom(g, 'post');
+        await page.waitForFunction((n) => matchMode.phase === 'buy' && matchMode.round === n, round, { timeout: 120000 });
+        const called = await evaluate(([id, arm]) => {
+            matchMode.phaseEndsAt = performance.now() + 600000;
+            const r = V30.playbook.call(id, {});
+            if (arm) V30.playbook.go();
+            return r.ok || r.reason;
+        }, [id, arm]);
+        assert.equal(called, true);
+        await toLive(g);
+        await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
+        await winNow(g);
+        assert.equal(await summaryOf(g, round), `${name}: went, round won`);
+    };
+    await goes(3, 'rush:A', 'A RUSH', false);
+
+    // ---- Round 4: called, then called off; the round is won all the same ------------------------------------------
+    await skipFrom(g, 'post');
+    await page.waitForFunction(() => matchMode.phase === 'buy' && matchMode.round === 4, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 600000; V30.playbook.call('split:A', {}); V30.playbook.cancel(); });
+    await toLive(g);
+    await winNow(g);
+    assert.equal(await summaryOf(g, 4), 'A SPLIT: called off, round won');
+
+    // ---- Round 5: the sides have swapped; a stack with your go, and the fixture is over, four to one --------------
+    await goes(5, 'stack:A', 'A STACK', true);
+    await skipFrom(g, 'post');
+    await page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
+    await frames(3);
+
+    // ---- What the career counts: only the calls that reached their go; the rounds they won are kept ---------------
+    const done = await evaluate(() => ({ res: V30.career.lastResult(), kept: V30.career.moments(), panel: document.querySelector('.v30-cr-result').textContent }));
+    assert.equal(done.res.calls, 5);
+    assert.equal(done.res.callWins, 2, 'not the one that never went, nor the one called off');
+    assert.equal(done.res.parts.leadership, 0.45);
+    assert.deepEqual(done.res.moments.map((m) => [m.r, m.play, m.w, m.opp]), [[3, 'A RUSH', done.res.week, done.res.opponent.name], [5, 'A STACK', done.res.week, done.res.opponent.name]]);
+    assert.deepEqual(done.kept.map((m) => [m.s, m.r, m.play]), [[done.res.season, 5, 'A STACK'], [done.res.season, 3, 'A RUSH']], 'newest first');
+    assert.match(done.panel, /CALLS THAT WON ROUNDS: R3 A RUSH \(2-1\) · R5 A STACK \(4-1\)/);
+    await shot(g, 'report');
+
+    // ---- The debrief's order tab: every finding, and each group against the go -----------------------------------
+    await page.click('#v30-db-open');
+    await frames(4);
+    await evaluate(() => V30.debrief.seekRound(0));
+    await page.click('#v30-db [data-db="tab"][data-v="order"]');
+    await frames(3);
+    const order = await evaluate(() => ({
+        heading: document.querySelector('#v30-db .db-broke h3').textContent,
+        found: Array.from(document.querySelectorAll('#v30-db .db-find li')).map((l) => l.textContent),
+        notes: V30.playbook.log(1).notes, groups: document.querySelector('#v30-db .db-groups').textContent,
+        rows: document.querySelectorAll('#v30-db .db-groups tr').length
+    }));
+    assert.equal(order.heading, 'WHERE THE TIMING BROKE');
+    assert.ok(order.notes.length >= 2, JSON.stringify(order.notes));
+    for (const n of order.notes) assert.ok(order.found.includes(n), `"${n}" is shown: ${JSON.stringify(order.found)}`);
+    assert.ok(order.found.some((t) => /^Went on your call at 0:00 with 0 of 4 in position/.test(t)), JSON.stringify(order.found));
+    assert.ok(order.found.some((t) => /^Fell back at 0:0\d: you called it$/.test(t)), JSON.stringify(order.found));
+    assert.match(await evaluate(() => document.querySelector('#v30-db .db-broke').textContent), /The play fell back\./);
+    assert.equal(order.rows, 3, 'a heading and two groups');
+    assert.match(order.groups, /ARRIVAL \/ THE GO[\s\S]*0 of 2 in place[\s\S]*\d+ m short/);
+    await shot(g, 'broke');
+    await evaluate(() => V30.debrief.seekRound(1));
+    await frames(3);
+    assert.match(await evaluate(() => document.querySelector('#v30-db .db-broke').textContent), /The play never went\./);
+
+    // ---- Practise round 1 again with the same call ---------------------------------------------------------------
+    await evaluate(() => V30.debrief.seekRound(0));
+    await page.click('#v30-db [data-db="tab"][data-v="retry"]');
+    await frames(3);
+    const offered = await evaluate(() => {
+        const d = V30.debrief.retryDef(0, 'start', undefined, { call: true });
+        const who = (team, list) => list.map((m) => ({ team, name: m.displayName, charges: m.charges }));
+        return { button: document.querySelector('#v30-db [data-db="retry"][data-call]').textContent, buy: d.def.buySeconds,
+            recorded: who('blue', d.cast.blue.slice(1)).concat(who('red', d.cast.red)), text: document.querySelector('#v30-db .db-body').textContent };
+    });
+    assert.equal(offered.button, 'Retry with the same call: A SPLIT');
+    assert.equal(offered.buy, 8, 'a short buy phase');
+    assert.match(offered.text, /Teammates and opponents are the same players, with the skill, difficulty and tendencies they had/);
+    assert.match(offered.text, /A SPLIT is called for you in a short buy phase \(8 s\), as in the match\. Your go at the barriers is armed\./);
+    // The charges kept in the recording are the ones at the first live moment: what the engine showed a few frames
+    // later can only be lower (a play's utility may be thrown by then)
+    assert.equal(offered.recorded.length, cast.length);
+    const recorded = cast.map((p) => offered.recorded.find((m) => m.team === p.team && m.name === p.name).charges);
+    cast.forEach((p, i) => p.charges.forEach((n, k) => assert.ok(recorded[i][k] >= n, `${p.name} slot ${k}: recorded ${recorded[i][k]}, seen ${n}`)));
+    const before = await records(g);
+    // By keyboard: Tab to the button, Enter
+    for (let i = 0; i < 60 && !(await evaluate(() => !!(document.activeElement && document.activeElement.dataset.call))); i++) await page.keyboard.press('Tab');
+    assert.equal(await evaluate(() => !!(document.activeElement && document.activeElement.dataset.call)), true, 'Tab reaches the button');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => V30.scenario.active() && matchMode.phase === 'buy' && V30.playbook.current(), null, { timeout: 120000 });
+    await frames(2);
+    const arrived = async () => evaluate(() => { const c = V30.playbook.current(); return { id: c.id, armed: !!c.armed, mates: c.mates.length }; });
+    const same = async (when) => {
+        const now = await evaluate(people);
+        const who = (list) => list.map((p) => [p.team, p.name, p.agentId, p.pers.aggression, p.pers.positioningDiscipline, p.pers.utilityPreference, p.skill, p.form, p.rank]);
+        assert.deepEqual(who(now), who(cast), `the same players ${when}`);
+        assert.deepEqual(now.map((p) => [p.name, p.charges]), cast.map((p, i) => [p.name, recorded[i]]), `with the charges the round started with ${when}`);
+        assert.deepEqual(await evaluate(level), tiers, `at the same difficulty ${when}`);
+    };
+    assert.deepEqual(await arrived(), { id: 'split:A', armed: true, mates: 4 });
+    await same('in practice');
+    assert.equal(await evaluate(() => V30.scenario.restart().ok), true);
+    await page.waitForFunction(() => V30.scenario.active() && matchMode.phase === 'buy' && V30.playbook.current(), null, { timeout: 120000 });
+    await frames(2);
+    assert.deepEqual(await arrived(), { id: 'split:A', armed: true, mates: 4 });
+    await same('after a restart');
+    await shot(g, 'practice');
+    await toLive(g);
+    await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
+    await evaluate(() => { for (let i = 0; i < 4 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000); if (matchMode.phase === 'live') matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()); });
+    await frames(3);
+    await evaluate(() => V30.scenario.exit());
+    await page.waitForFunction(() => { const s = V30.debrief.state(); return s && s.tab === 'retry'; }, null, { timeout: 120000 });
+    await frames(3);
+    const compared = await evaluate(() => ({ text: document.querySelector('#v30-db .db-body').textContent,
+        rows: Array.from(document.querySelectorAll('#v30-db .db-timing tr')).map((r) => Array.from(r.children).map((c) => c.textContent)) }));
+    assert.match(compared.text, /PLANNED v PRACTISED TIMING/);
+    assert.deepEqual(compared.rows[0], ['PLAN', 'MATCH', 'PRACTICE']);
+    assert.equal(compared.rows.length, 6, 'the go and four teammates: ' + JSON.stringify(compared.rows));
+    assert.match(compared.rows[1][0], /^Go/);
+    for (const col of [1, 2]) assert.match(compared.rows[1][col], /^0:0\d0 of 4 in place$/, JSON.stringify(compared.rows[1]));
+    assert.match(compared.text, /From the round start, A SPLIT called: lost/);
+    await shot(g, 'compared');
+    const afterwards = await records(g);
+    for (const k of Object.keys(before)) assert.deepEqual(afterwards[k], before[k], `${k} is unchanged by practice`);
+
+    // ---- The moments stay with the save, and a save without them loads -------------------------------------------
+    await evaluate(() => { V30.debrief.close(); V30.hq.open('record'); });
+    await frames(3);
+    const page1 = await evaluate(() => document.querySelector('.hq-calls') && document.querySelector('.hq-calls').textContent);
+    assert.match(page1 || '', /A STACK · round 5 against .+, 4-1.*A RUSH · round 3 against .+, 2-1/);
+    await shot(g, 'record');
+    const reload = async () => {
+        await page.reload();
+        await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted && V30.career.active(), null, { timeout: 180000 });
+        await frames(3);
+    };
+    await reload();
+    assert.equal(await evaluate(() => V30.career.moments().length), 2, 'kept across a reload');
+    assert.equal(await evaluate(() => V30.career.mutate((c) => { delete c.moments; delete c.lastResult.moments; }, 'test').ok), true);
+    await reload();
+    assert.deepEqual(await evaluate(() => [V30.career.moments(), V30.career.active().history.length]), [[], 1]);
+    assert.deepEqual(errors, []);
+});
+
+test('a play of your own, called in defence, is practised again as it was, also once its slot is gone', { timeout: 900000 }, async () => {
+    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW });
+    const { page, frames, evaluate, errors } = g;
+    await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    // An unranked match cut to two rounds: the second is a defence
+    await evaluate(() => document.getElementById('mode-match-btn').click());
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { halfRounds: 1, winTarget: 2 }); matchMode.phaseEndsAt = performance.now() + 600000; });
+    const lose = () => evaluate(() => matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now()));
+    await toLive(g);
+    await lose();
+    await skipFrom(g, 'post');
+    await page.waitForFunction(() => matchMode.phase === 'buy' && matchMode.round === 2, null, { timeout: 120000 });
+    const called = await evaluate(() => {
+        matchMode.phaseEndsAt = performance.now() + 600000;
+        const draft = V30.playbook.draftFrom('stack:A');
+        V30.playbook.save(0, Object.assign(draft, { name: 'MY STACK' }));
+        const r = V30.playbook.call('save:0', {});
+        V30.playbook.go();
+        return { side: matchMode.side, ok: r.ok || r.reason, jobs: V30.playbook.current().mates.map((m) => [m.name, m.role, m.stageName]).sort() };
+    });
+    assert.deepEqual([called.side, called.ok], ['defend', true]);
+    await toLive(g);
+    await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
+    await lose();
+    await skipFrom(g, 'post');
+    await page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
+    await frames(3);
+    // The slot is emptied: the recording has the play as it was called
+    assert.equal(await evaluate(() => { V30.playbook.remove(0); return V30.playbook.saved()[0]; }), null);
+    assert.equal(await evaluate(() => V30.debrief.open({ round: 1, tab: 'retry' }).ok), true);
+    await frames(4);
+    assert.equal(await evaluate(() => document.querySelector('#v30-db [data-db="retry"][data-call]').textContent), 'Retry with the same call: MY STACK');
+    await page.click('#v30-db [data-db="retry"][data-call]');
+    await page.waitForFunction(() => V30.scenario.active() && matchMode.phase === 'buy' && V30.playbook.current(), null, { timeout: 120000 });
+    await frames(2);
+    const again = await evaluate(() => {
+        const c = V30.playbook.current();
+        return { side: matchMode.side, name: c.name, armed: !!c.armed, jobs: c.mates.map((m) => [m.name, m.role, m.stageName]).sort() };
+    });
+    assert.deepEqual(again, { side: 'defend', name: 'MY STACK', armed: true, jobs: called.jobs }, 'the same teammates have the same jobs');
+    await toLive(g);
+    await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
+    assert.equal(await evaluate(() => V30.playbook.assess(1).outcome), 'went');
+    assert.deepEqual(errors, []);
+});
