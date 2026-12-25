@@ -112162,8 +112162,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (resetBtn.contains(e.target)) kept = { v30Onboarding: U().v30Onboarding, v30HudSlots: U().v30HudSlots.slice(), v30XhSlots: U().v30XhSlots.slice() };
             }, true);
             function applyAll() {
-                if (returning === null) returning = hasProfile();
+                const first = returning === null;
+                if (first) returning = hasProfile();
                 if (!U()) return;
+                // Kept with the next save: that save also ends the only sign some profiles have (settings without the answer)
+                if (first && returning && U().v30Onboarding === 'new') U().v30Onboarding = 'skipped';
                 if (kept) { Object.assign(U(), kept); kept = null; }
                 for (const k of ['reducedMotion', 'palette', 'cues']) OPTIONS[k].apply();
                 applyHud();

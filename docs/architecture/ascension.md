@@ -136,7 +136,7 @@ The modes before V3.0, as audited: Wave (endless, no result), Match, Retake (sol
 - Practice and custom modes never write ranked or career records.
 - UI is DOM. Creating a Three.js material after the shader warm-up breaks the "no new programs" tests.
 - A module that keeps data in a career registers it: `V30.career.registerData(key, { create, validate })`, stored at `career.ext[key]`.
-- The "NEW HERE" tour is offered only when `v30Onboarding` is `'new'` and nothing was saved before this visit (progression played, ladder placements, training, a career, settings from an older build, or saving switched off). Read once at the first `settingsLoaded`.
+- The "NEW HERE" tour is offered only when `v30Onboarding` is `'new'` and nothing was saved before this visit (progression played, ladder placements, training, a career, settings from an older build, or saving switched off). Read once at the first `settingsLoaded`; for such a player the answer becomes `'skipped'` and goes with the next save, so a later visit does not offer it either.
 - Leaving a mode releases what it took (listeners, timers, audio, buffers, scene objects); whatever is kept is bounded. `tests/ascension-lifecycle.test.js` counts it; a new mode belongs in `tests/tools/lifecycle-probe.js`.
 
 ## QUICK PLAY (MODES)

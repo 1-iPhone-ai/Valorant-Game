@@ -131,6 +131,21 @@ test('the NEW HERE tour is offered to someone new, not to someone with a saved p
         assert.equal(await offered(g), false, who);
         assert.deepEqual(g.errors, [], who);
     }
+    // The older build's settings are that player's only sign, and this visit's first save rewrites them: still not offered
+    const once = (entries) => {
+        if (sessionStorage.getItem('front-seed')) return;
+        sessionStorage.setItem('front-seed', '1');
+        for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+    };
+    g = await boot({ file: GAME, menu: true, quality: null, initScript: once, initArg: known['settings from a build before the tour'][1] });
+    await booted(g.page);
+    assert.equal(await offered(g), false);
+    await g.page.click('#main-menu [data-act="modes"]');
+    await g.page.click('#main-menu [data-mode="retake"]');
+    assert.ok(await g.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('valorant_v16_user_settings'))).length > 1), 'the visit saved settings');
+    await g.page.reload();
+    await booted(g.page);
+    assert.equal(await offered(g), false, 'on the next visit too');
     // Asked for, the tour still opens
     await g.evaluate(() => V30.access.onboarding.open());
     assert.equal(await g.evaluate(() => V30.access.onboarding.step()), 0);
