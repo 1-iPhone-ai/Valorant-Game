@@ -223,9 +223,17 @@ test('a career fixture is recorded, reviewed, practised and returned to; records
     await page.keyboard.press('KeyP');
     await frames(3);
     assert.equal((await state(g)).player, 4);
-    // The recording really moves people: a bot's position differs across the round
-    const path8 = await evaluate(() => { const out = []; for (const t of [0, 10, 20]) { V30.debrief.seekRound(0, t); out.push(V30.debrief.state().actors.slice(1).map((a) => [a.x, a.z])); } return out; });
-    assert.ok(path8[0].some((p, i) => Math.hypot(p[0] - path8[1][i][0], p[1] - path8[1][i][1]) > 3), 'positions change over time');
+    // The recording really moves people: a bot's position differs across the round. The whole round is looked at, not
+    // its first seconds: the recording runs on the round clock, and at a few seconds a frame the frames drawn before
+    // the fast-forward fill those seconds with only a few simulation steps (2.5 s frames: under 1 m by the 10 s mark)
+    const path8 = await evaluate(() => {
+        const at = (t) => { V30.debrief.seekRound(0, t); const s = V30.debrief.state(); return { t: s.t, p: s.actors.slice(1).map((a) => [a.x, a.z]) }; };
+        const end = at(1e9).t, out = [];
+        for (let i = 0; i <= 10; i++) out.push(at(end * i / 10));
+        return out;
+    });
+    const walked = path8.map((q) => Math.max(...q.p.map((p, i) => Math.hypot(p[0] - path8[0].p[i][0], p[1] - path8[0].p[i][1]))));
+    assert.ok(walked.some((d) => d > 3), 'positions change over time: ' + JSON.stringify(path8.map((q, i) => [+q.t.toFixed(1), +walked[i].toFixed(2)])));
 
     // Free camera: keys fly it, dragging turns it
     await evaluate(() => V30.debrief.seekRound(0, 8));
