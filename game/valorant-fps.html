@@ -103763,6 +103763,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (ab.charges <= 0) { refuse(m, u, 'used', `already used ${ab.name}`, now); continue; }
                     if (dist(me, { x: u.tx, z: u.tz }) > reachOf(u.type, ab)) { if (late) refuse(m, u, 'far', `too far to land ${ab.name}`, now); continue; }
                     if (m.a.suppressedUntil > now) { if (late) refuse(m, u, 'suppressed', "I'm suppressed", now); continue; }
+                    // A charge given back by a freed hold may be cooling down after Squad AI's own throw
+                    if (!reserved.has(m.a.id + u.slot) && ab.readyAt > now) { if (late) refuse(m, u, 'cooldown', `${ab.name} is recharging`, now); continue; }
                     if (cast(m, u, now)) {
                         u.log.status = 'used'; u.log.at = secs(now);
                         note('utility', m.log.name, `${ab.name} ${u.log.target}`, now);
@@ -104101,10 +104103,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     add('FALL BACK', play && play.side === 'attack' ? `regroup, then ${play.fallback === 'hold' ? play.site : play.other}` : 'regroup', () => orderFromWheel(fallback()), !play || st === 'fallback' || st === 'done');
                     add('CALL OFF', 'squad plays its own', () => orderFromWheel(cancel()), !play);
                 } else if (tab === 'SQUAD') {
-                    const now = performance.now(), P = H().aimPoint();
+                    const now = performance.now(), P = H().aimPoint(), any = bots().some(alive);
                     for (const o of H().orders) {
-                        const t = THROWS[o.kind] ? thrower(o.kind, P, now) : null;
-                        add(o.label, !t ? MEANS[o.kind] || '' : t.ok ? `${nm(t.a)} · ${t.ab.name}` : t.text, () => orderFromWheel(order(o.kind)));
+                        const t = any && THROWS[o.kind] ? thrower(o.kind, P, now) : null;
+                        add(o.label, !any ? 'no teammate is alive' : !t ? MEANS[o.kind] || '' : t.ok ? `${nm(t.a)} · ${t.ab.name}` : t.text, () => orderFromWheel(order(o.kind)));
                     }
                 } else if (tab === 'SAVED') {
                     saved().forEach((p, i) => {
@@ -104182,7 +104184,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             function move(d) { const n = wheel.items.length; if (n) wheel.sel = (wheel.sel + d + n) % n; drawWheel(); }
             function setTab(t) { wheel.tab = (t + TABS.length) % TABS.length; wheel.sel = 0; wheel.message = ''; drawWheel(); }
-            function turnSite(d) { const n = siteKeys().length; wheel.site = (wheel.site + d + n) % n; drawWheel(); }
+            function turnSite(d) {
+                if (TABS[wheel.tab] === 'SQUAD') return;   // orders go where you look: no site to turn, none changed unseen
+                const n = siteKeys().length; wheel.site = (wheel.site + d + n) % n; drawWheel();
+            }
             function activate() {
                 const it = wheel.items[wheel.sel];
                 if (!it) return;
@@ -104383,7 +104388,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         const x = px(t.x) + n * 12, z = px(t.z);   // two throws on one spot: diamonds in a row, names in a column
                         marks.push(t);
                         g.beginPath(); g.moveTo(x, z - 8); g.lineTo(x + 8, z); g.lineTo(x, z + 8); g.lineTo(x - 8, z); g.closePath(); g.fill();
-                        g.font = 'bold 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(u.type.toUpperCase(), px(t.x), z + 10 + n * 15);
+                        g.font = 'bold 16px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(u.type.toUpperCase(), px(t.x), z + 10 + n * 17);
                     }
                     const near = ends.filter((q) => dist(q, stage) < 4).length;   // teammates on one spot stand side by side
                     ends.push(stage);

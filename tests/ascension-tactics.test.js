@@ -323,6 +323,17 @@ test('defence: a hold nobody calls lets its utility go after a while or at the p
     await evaluate(() => tacticalDirector.completeSpikePlant(performance.now(), 'A'));
     await page.waitForFunction(() => __held() === 0, null, { timeout: 60000, polling: 100 });
     assert.equal((await evaluate(() => V30.playbook.current())).freed, 'the spike is down');
+    // A freed charge that is cooling down (as after a throw of the bot's own) is refused for that, not as "covered"
+    await evaluate(() => {
+        const m = V30.playbook.current().mates[0], a = V25.ai.v30.state().byId[m.actor];
+        V25.ai.dev.place(m.actor, m.stage.x, m.stage.z);
+        for (const s of ['c', 'q', 'e']) if (__SMOKE.test(a.kit[s].kind)) a.kit[s].readyAt = performance.now() + 600000;
+    });
+    assert.equal((await evaluate(() => V30.playbook.go())).ok, true);
+    const last = () => { const R = V30.playbook.log(2), no = R.plays[R.plays.length - 1].no; return R.mates.find((m) => m.play === no && m.utility.length).utility[0]; };
+    await page.waitForFunction(`(${last})().status !== 'planned'`, null, { timeout: 120000, polling: 100 });
+    const u = await evaluate(last);
+    assert.deepEqual([u.status, u.code], ['refused', 'cooldown'], u.reason);
     assert.deepEqual(errors, []);
 });
 
