@@ -3923,10 +3923,20 @@
 
 
         /* ===== V3.0 CSS CAREER ===== */
-        .v30-cr-brief { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); z-index: 40; pointer-events: none; display: flex; flex-direction: column; gap: 3px; max-width: min(620px, 92vw); padding: 10px 18px; background: rgba(8, 12, 20, 0.86); border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 6px; color: #e2e8f0; font: 600 13px/1.35 system-ui, sans-serif; text-align: center; animation: v30CrBrief 0.35s ease-out; }
+        .v30-cr-brief { position: absolute; left: 0; right: 0; margin: 0 auto; top: 16%; z-index: 40; pointer-events: none; display: flex; flex-direction: column; gap: 3px; width: min(860px, calc(100% - 420px)); box-sizing: border-box; padding: 10px 18px; background: rgba(8, 12, 20, 0.86); border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 6px; color: #e2e8f0; font: 600 13px/1.35 system-ui, sans-serif; text-align: center; animation: v30CrBrief 0.35s ease-out; }
         .v30-cr-brief b { color: #ffd166; letter-spacing: 0.08em; font-size: 14px; }
         .v30-cr-brief i { font-style: normal; color: #94a3b8; font-size: 12px; }
-        @keyframes v30CrBrief { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } to { opacity: 1; transform: translateX(-50%); } }
+        /* What changed beside who is who, so the card stays above the crosshair through the buy phase */
+        .v30-cr-cols { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; margin-top: 4px; text-align: left; }
+        .v30-cr-cols span { display: block; }
+        .v30-cr-brief .v30-cr-intel { color: var(--asc-gold-2); }
+        .v30-cr-side { font-weight: 500; font-size: var(--asc-t1); line-height: 1.4; color: var(--asc-mute); }
+        .v30-cr-brief .v30-cr-side b { display: block; letter-spacing: 0.2em; font-size: var(--asc-t1); color: var(--asc-mute); }
+        .v30-cr-side em { font-style: normal; font-weight: 800; color: var(--asc-text); }
+        @media (max-width: 1100px) { .v30-cr-brief { left: 188px; right: 8px; margin: 0; width: auto; } }   /* beside the minimap */
+        @media (max-width: 700px) { .v30-cr-brief { left: 8px; } }
+        @media (max-height: 640px) { .v30-cr-brief { top: 12%; font-size: 12px; line-height: 1.25; } }
+        @keyframes v30CrBrief { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
         .v30-cr-result { pointer-events: auto; margin: 10px 0; padding: 8px 12px; border: 1px solid rgba(255, 209, 102, 0.35); border-radius: 6px; text-align: left; font-size: 12px; max-height: 22vh; overflow-y: auto; }
         /* The result screen sits in the HUD layer, which takes no pointer input: the career's button asks for it */
         .match-result-actions #v30-career-continue { pointer-events: auto; background: #b45309; }
@@ -4011,6 +4021,16 @@
         .hq-stakes em { font-style: normal; color: #f5d08a; }
         .hq-since { margin-top: 12px; padding: 8px 12px; border-left: 3px solid #38f6ff; background: rgba(56, 246, 255, 0.06); }
         .hq-since li { font-size: 12.5px; color: #c9d4e6; }
+        .hq-scout { margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--asc-danger); background: rgba(255, 70, 85, 0.07); }
+        .hq-scout li { font-size: 12.5px; color: #c9d4e6; }
+        .hq-scout h4:not(:first-child) { margin-top: 10px; }
+        .hq-scout .hq-table { margin-top: 6px; }
+        .hq-read { font-size: 13.5px; color: var(--asc-text); }
+        .hq-habit { color: #c9d4e6; }
+        .hq-reads { margin-top: 8px; font-size: 12.5px; color: #c9d4e6; }
+        .hq-reads ul { list-style: none; margin: 4px 0 0; padding: 0; }
+        .hq-reads li b { margin-right: 6px; color: var(--asc-gold); }
+        .match-result-card .hq-reads h4 { margin: 8px 0 2px; font-size: 11px; letter-spacing: 0.18em; color: var(--asc-mute); }
         .hq-agents { margin-top: 12px; }
         .hq-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
         .hq-table th { padding: 3px 8px 5px 0; text-align: left; font-size: 10.5px; letter-spacing: 0.16em; color: #8b99b2; border-bottom: 1px solid rgba(148, 163, 184, 0.25); }
@@ -100654,6 +100674,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const L = c.lastResult;
                 if (L !== null && !(record(L) && record(L.opponent) && record(L.money) && list(L.relations, 10) && L.relations.every((r) => record(r) && Array.isArray(r.why))
                     && Number.isFinite(L.chem) && Number.isFinite(L.chemAfter) && numberOrNone(L.rating))) bad('last result');
+                // Optional (older saves have neither): the reads their side used, and the fixture whose report was bought
+                if (record(L) && L.reads !== undefined && L.reads !== null && !(list(L.reads, 40) && L.reads.every(record))) bad('last result reads');
+                if (c.report !== undefined && !str(c.report, 60)) bad('scouting report');
                 return errs;
             }
             cr.validate = validate;
@@ -100816,24 +100839,107 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                     if (playing) notes.push(`Team chemistry ${chemFor(c, mine, blue).toFixed(3)}${last && last.chem ? ` (last match ${last.chem.toFixed(3)})` : ''}`);
                 }
-                const rv = c.rivals[opp.id];
-                if (rv && rv.met) {
-                    const top = Object.entries(rv.sites).sort((a, b) => b[1] - a[1])[0];
-                    notes.push(`${opp.tag} met ${rv.met}× (${rv.w}W ${rv.l}L)${top ? `; they have watched you plant at ${top[0]} ${top[1]}×` : ''}.`);
+                const rival = rivalNote(c, fx);
+                return rival ? notes.slice(0, 4).concat(rival) : notes.slice(0, 5);
+            }
+
+            // ---- What a rival has read of you, and what the players are like -----------------------------------------
+            // Habits come from the stored player (the very traits the match gives them). A read comes only from what the
+            // rival's own players saw in earlier meetings: AIMIND's memory and the career's record of their sightings
+            const keyed = (keys, v) => { const o = {}; keys.forEach((k, i) => { o[k] = v[i] / 1000; }); return o; };
+            const traitsOf = (p) => (p && !p.human && V30.aimind ? V30.aimind.tendenciesFor({ name: p.n, personality: keyed(W.PERSONALITY, p.pe), skills: keyed(W.SKILLS, p.sk) }) : null);
+            const habitsOf = (p) => { const t = traitsOf(p); return t ? V30.aimind.describe(t) : []; };
+            const times = (n) => (n === 1 ? 'once' : (n === 2 ? 'twice' : `${n} times`));
+            const siteCounts = (o) => ['A', 'B', 'C'].filter((k) => o && o[k] >= 1).sort((a, b) => o[b] - o[a]).map((k) => `${k} ${times(Math.round(o[k]))}`).join(', ');
+            function readOf(c, teamId, mapId, playing) {
+                const opp = W.teamOf(c.world, teamId);
+                if (!opp) return null;
+                const rv = c.rivals[teamId], own = c.profile.path === 'player' && playing !== false;
+                const you = own ? 'you' : 'your side', your = own ? 'your' : "your side's";
+                const out = { teamId, tag: opp.tag, name: opp.name, met: (rv && rv.met) || 0, w: (rv && rv.w) || 0, l: (rv && rv.l) || 0, headline: null, seen: [], expect: [], short: 'nothing yet' };
+                if (!out.met) return out;
+                const attacks = siteCounts(rv.seen), plants = siteCounts(rv.sites), fast = rv.fast | 0, slow = rv.slow | 0;
+                if (attacks) out.seen.push(`Their defenders saw ${you} attack ${attacks}.`);
+                if (plants) out.seen.push(`They watched ${you} plant at ${plants}.`);
+                if (fast + slow) out.seen.push(`Plants against them: ${fast} fast (first 35 s), ${slow} later.`);
+                const on = !!(V30.aimind && V30.aimind.enabled());
+                const mind = V30.aimind && V30.aimind.outlook ? V30.aimind.outlook(teamId, opp.st.map((id) => traitsOf(W.playerOf(c.world, id))), mapId) : null;
+                if (!on) out.expect.push(`Tendencies & Adaptation is off: they will not plan around ${you}.`);
+                else if (mind) {
+                    if (mind.stack) out.expect.push(`Expect ${mind.stack}-heavy holds.`);
+                    if (mind.avoid) out.expect.push(`They have seen ${you} hold ${mind.avoid}: expect their attacks elsewhere.`);
+                    if (mind.pace) out.expect.push(mind.pace === 'fast' ? 'Expect them to hold back early.' : 'Expect them to push forward.');
+                    if (!out.expect.length) out.expect.push('Nothing they have seen is strong enough to plan around yet.');
                 }
-                return notes.slice(0, 5);
+                const n = mind && mind.stack ? Math.round((rv.seen && rv.seen[mind.stack]) || (rv.sites && rv.sites[mind.stack]) || 0) : 0;
+                if (!on) out.headline = attacks || plants ? `They have seen ${you} hit ${attacks || plants}.` : `Tendencies & Adaptation is off: they will not plan around ${you}.`;
+                else if (mind && mind.stack) out.headline = `They ${n ? `have seen ${you} hit ${mind.stack} ${times(n)}` : `remember ${your} ${mind.stack} hits`}; expect ${mind.stack}-heavy holds.`;
+                else if (mind && mind.avoid) out.headline = `They have seen ${you} hold ${mind.avoid}; expect their attacks elsewhere.`;
+                else if (mind && mind.pace) out.headline = `They have seen ${your} ${mind.pace === 'fast' ? 'fast' : 'late'} hits; expect them to ${mind.pace === 'fast' ? 'hold back early' : 'push forward'}.`;
+                else out.headline = attacks || plants ? `They have seen ${you} hit ${attacks || plants}: not enough to set up for.` : `They saw nothing of ${your} attacks to plan around.`;
+                out.short = [(attacks || plants) && `hits: ${attacks || plants}`, fast + slow && (fast > slow ? 'mostly fast' : (slow > fast ? 'mostly late' : '')),
+                    on && mind && mind.stack && `will stack ${mind.stack}`, on && mind && mind.avoid && `will avoid your ${mind.avoid}`].filter(Boolean).join(' · ') || 'nothing yet';
+                return out;
+            }
+            function rivalNote(c, fx) {
+                const mine = myTeam(c), oppId = fx.a === mine.id ? fx.b : fx.a, rv = c.rivals[oppId];
+                if (!rv || !rv.met) return null;
+                const read = readOf(c, oppId, fx.map, lineupFor(c, fx).playing);
+                return read && `${read.tag} met ${rv.met}× (${rv.w}W ${rv.l}L). ${read.headline}`;
+            }
+            cr.rivalRead = (teamId, mapId) => (C ? readOf(C, teamId, mapId) : null);
+
+            // ---- The paid scouting report on the next opponent: public results and habits, nothing from the round ahead
+            cr.REPORT_COST = 400;
+            cr.buyReport = () => cr.mutate((c) => {
+                const fx = pendingFixture(c);
+                if (!fx) return refuse('no-fixture');
+                if (c.status === 'deciding') return refuse('decide');
+                if (started()) return refuse('started');
+                if (c.report === fx.id) return refuse('already-bought');
+                if (c.money < cr.REPORT_COST) return refuse('money');
+                c.money -= cr.REPORT_COST;
+                c.report = fx.id;
+            }, 'report');
+            function reportOf(c, fx) {
+                const opp = lineupFor(c, fx).opp, S = W.STATS;
+                const players = opp.st.map((id) => {
+                    const p = W.playerOf(c.world, id), t = traitsOf(p);
+                    return { id, name: p.n, role: p.role, agent: p.ag[0], words: t ? V30.aimind.describe(t) : [], does: t ? V30.aimind.playsLike(t) : [], adaptation: t ? t.adaptation : 0.5 };
+                });
+                const adapt = players.reduce((s, x) => s + x.adaptation, 0) / Math.max(1, players.length);
+                const team = [adapt > 0.6 ? 'They adapt fast: two hits on one site and they can move two defenders there.'
+                    : (adapt >= 0.25 ? 'They adapt: two hits on one site and they can move a defender there.' : 'They adapt slowly: it takes repeated hits to move them.')];
+                const games = c.world.fixtures.filter((f) => f.done && f.s === c.world.season && (f.a === opp.id || f.b === opp.id));
+                const record = (list) => { const w = list.filter((f) => (f.a === opp.id ? f.sa > f.sb : f.sb > f.sa)).length; return `${w}W ${list.length - w}L`; };
+                const here = games.filter((f) => f.map === fx.map);
+                const mapName = (MAP_PRESETS[fx.map] && MAP_PRESETS[fx.map].name) || fx.map;
+                team.push(games.length ? `This season ${record(games)}${here.length ? `, on ${mapName} ${record(here)}` : `, no match on ${mapName} yet`}.` : 'No match played this season yet.');
+                const top = opp.st.map((id) => W.playerOf(c.world, id)).sort((a, b) => b.s[S.K] - a.s[S.K])[0];
+                if (top && top.s[S.M]) team.push(`Top fragger: ${top.n}, ${top.s[S.K]} kills and ${top.s[S.D]} deaths in ${top.s[S.M]} match${top.s[S.M] === 1 ? '' : 'es'}.`);
+                return { fixtureId: fx.id, team, players };
+            }
+            cr.matchReport = () => {
+                const fx = C && pendingFixture(C);
+                return fx && C.report === fx.id ? reportOf(C, fx) : null;
+            };
+            // The report's line for the briefing: who does what that can be used
+            function reportLine(c, fx) {
+                if (c.report !== fx.id) return null;
+                const notable = reportOf(c, fx).players.filter((x) => x.does.length).slice(0, 3);
+                return notable.length ? `Report: ${notable.map((x) => `${x.name} ${x.does[0]}`).join(' · ')}.` : null;
             }
             function describe(c, fx) {
                 const { mine, opp, playing, blue, red } = lineupFor(c, fx);
                 const fmt = formatOf(c, fx);
-                const names = (ids) => ids.map((id) => ({ id, name: nameOf(c, id) }));
+                const names = (ids) => ids.map((id) => ({ id, name: nameOf(c, id), habits: habitsOf(W.playerOf(c.world, id)) }));
                 return {
                     id: fx.id, season: fx.s, week: fx.w, stage: fx.st, stageName: W.stageName(fx.st), region: fx.r, map: fx.map,
                     format: fmt.id, formatLabel: fmt.label, winTarget: fmt.winTarget, home: fx.a === mine.id,
                     myTeam: brief(mine), opponent: brief(opp), lineup: names(blue), opposition: names(red),
                     playing, trial: c.status === 'trial', blocked: c.status === 'deciding' ? 'decide' : null,
                     resume: resume && resume.fixtureId === fx.id ? { round: resume.round, us: resume.us, them: resume.them, decided: !!resume.decided } : null,
-                    notes: briefingNotes(c, fx)
+                    notes: briefingNotes(c, fx), rivalNote: rivalNote(c, fx), report: reportLine(c, fx)
                 };
             }
             cr.nextFixture = () => { if (!C) return null; const fx = pendingFixture(C); return fx ? describe(C, fx) : null; };
@@ -101192,7 +101298,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     opponent: brief(opp), us, them, won, playing, simulated: !!o.simulated, forfeit, rounds,
                     line: yours, rating: perf && perf.rating, parts: perf && perf.parts, calls: o.facts.calls, callWins: o.facts.callWins,
                     mvp: fx.mvp ? { id: fx.mvp, name: nameOf(c, fx.mvp) } : null, relations: [], chem, chemAfter: chem,
-                    coach: null, money: { bonus: 0, salary: 0 }, standing: null, trial: null
+                    coach: null, money: { bonus: 0, salary: 0 }, standing: null, trial: null, reads: o.facts.reads ? o.facts.reads.slice(0, 40) : null
                 };
 
                 // Relationships: every AI teammate who shared the match
@@ -101302,9 +101408,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (res) res.money.salary = net;
                 }
                 if (res) res.standing = tid ? standingOf(c, tid) : null;
-                if (c.transferWish && c.status === 'active') { c.offers = contractOffers(c, 'midseason'); c.transferWish = false; }
+                let asked = null;
+                if (c.transferWish && c.status === 'active') { asked = c.offers = contractOffers(c, 'midseason'); c.transferWish = false; }
                 W.endWeek(c.world);
-                if (c.world.phase === 'offseason') seasonEnd(c);
+                if (c.world.phase === 'offseason') seasonEnd(c, asked);
             }
             const prize = (c, amount) => { c.money += amount; c.totals.earned += amount; };
             // Files the season in progress and puts the titles the club has won in the cabinet: at the season's end, and
@@ -101323,7 +101430,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return { champion, table };
             }
             // The season's own consequences for the user, before the world's offseason runs
-            function seasonEnd(c) {
+            function seasonEnd(c, asked) {
                 if (c.status === 'offseason' || c.status === 'retired') return;
                 const s = c.season;
                 const { champion, table } = closeBooks(c);
@@ -101341,8 +101448,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const expiring = !k || k.until <= c.world.season;
                     // An unfinished trial is kept, and its remaining auditions are played next season
                     if (auditioning) { k.until = c.world.season + 1; c.offers = []; }
-                    else if (!decided)   // the offers a finished trial earned stay on the table
-                        c.offers = expiring ? contractOffers(c, 'renewal') : contractOffers(c, 'offseason').filter((o) => !k || o.teamId !== k.teamId).slice(0, 1);
+                    else if (!decided) {   // the offers a finished trial earned stay on the table
+                        const next = expiring ? contractOffers(c, 'renewal') : contractOffers(c, 'offseason').filter((o) => !k || o.teamId !== k.teamId).slice(0, 1);
+                        // Offers asked for in the season's last week are not lost to the season's end: they stay beside these
+                        // (an expiring contract's own club speaks with its renewal)
+                        const kept = (asked || []).filter((o) => !(expiring && k && o.teamId === k.teamId));
+                        c.offers = kept.concat(next.filter((o) => !kept.some((x) => x.teamId === o.teamId)));
+                    }
                 }
                 c.season = tally();
             }
@@ -101525,7 +101637,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const off = (rng.next() * 2 - 1) * err;
                 const stars = (v) => clamp(Math.round((v - 600) / 320 * 2) / 2, 0.5, 5);
                 return { id: p.id, name: p.n, role: p.role, age: p.age, level, rating: stars(p.mmr + off), potential: level >= 2 ? stars(400 + p.pot / 1000 * 2250) : null,
-                    fee: cr.signingFee(p), wage: W.wage(p), teamId: p.tid };
+                    habits: level >= 1 ? habitsOf(p) : null, fee: cr.signingFee(p), wage: W.wage(p), teamId: p.tid };
             };
             cr.freeAgents = () => (C ? W.freeAgents(C.world).map((p) => cr.scoutReport(p.id)).sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1)) : []);
 
@@ -101543,7 +101655,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return t.st.concat(t.bn).map((id) => {
                     const p = W.playerOf(C.world, id), rel = C.relations[id];
                     return { id, name: p.n, role: p.role, agent: p.ag[0], age: p.age, mmr: p.mmr, starter: t.st.includes(id), isHuman: !!p.human,
-                        trust: rel ? rel.trust : null, wage: p.human ? (C.contract ? C.contract.salary : 0) : W.wage(p),
+                        habits: habitsOf(p), trust: rel ? rel.trust : null, wage: p.human ? (C.contract ? C.contract.salary : 0) : W.wage(p),
                         season: { matches: p.s[s.M], wins: p.s[s.WIN], kills: p.s[s.K], deaths: p.s[s.D], assists: p.s[s.A] },
                         career: { matches: p.c[s.M], wins: p.c[s.WIN], kills: p.c[s.K], deaths: p.c[s.D], assists: p.c[s.A], mvps: p.c[s.MVP] } };
                 });
@@ -101596,7 +101708,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const el = document.createElement('div');
                 el.id = 'v30-cr-brief';
                 el.className = 'v30-cr-brief';
-                el.innerHTML = `<b>${V30.esc(info.title)}</b><i>${V30.esc(info.sub)}</i>${info.notes.map((n) => `<span>${V30.esc(n)}</span>`).join('')}`;
+                const side = (title, list) => `<div class="v30-cr-side"><b>${V30.esc(title)}</b>${list.map((x) => `<span><em>${V30.esc(x.name)}</em> ${V30.esc(x.habits.slice(0, 2).join(', ') || 'no strong habit')}</span>`).join('')}</div>`;
+                el.innerHTML = `<b>${V30.esc(info.title)}</b><i>${V30.esc(info.sub)}</i><div class="v30-cr-cols"><div>${info.notes.map((n) => `<span>${V30.esc(n)}</span>`).join('')}${info.report ? `<span class="v30-cr-intel">${V30.esc(info.report)}</span>` : ''}</div>`
+                    + `${side('YOUR SIDE', info.lineup)}${side(info.tag, info.opposition)}</div>`;
                 document.getElementById('ui-root').appendChild(el);
                 briefTimer = setTimeout(hideBrief, 45000);   // fallback only: the first round going live removes it
             }
@@ -101712,7 +101826,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 showBrief({
                     title: `${desc.stageName} • WEEK ${desc.week} • ${desc.opponent.name}`,
                     sub: cp ? `Resumed from the start of round ${cp.round} (${cp.us}-${cp.them})` : `${desc.formatLabel} • ${L.playing ? `with ${desc.lineup.map((x) => x.name).join(', ')}` : 'you are watching'}`,
-                    notes: desc.notes
+                    notes: desc.notes, report: desc.report, lineup: desc.lineup, opposition: desc.opposition, tag: desc.opponent.tag
                 });
                 if (cp) addCustomKillFeedMessage(`<span style="color:#ffd166;font-weight:900;">[CAREER]</span> Resumed from the start of round ${cp.round} • ${cp.us} : ${cp.them}`);
                 if (!deviceInfo.touchEnabled && !document.pointerLockElement) { try { const pl = document.body.requestPointerLock(); if (pl && pl.catch) pl.catch(() => {}); } catch (e) {} }
@@ -101825,6 +101939,33 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                 }
                 checkpoint(mode, mode.round + 1, mode.isMatchDecided());
+            });
+            // What their side did with what it had seen of yours, for the report: AIMIND's own reasons, told once a round is
+            // over, with where the round then went (the plant; else what their defenders saw of the attack)
+            V30.on('roundEnd', ({ mode, won }) => {
+                if (!isLiveMatch()) return;
+                const S = V25.ai.v30.state();
+                if (!S.active) return;
+                if (V30.aimind && V30.aimind.active() && !live.facts.reads) live.facts.reads = [];
+                const theirs = S.team.red && S.team.red.plan;
+                live.lastRound = { n: mode.round, won: !!won, plant: (S.spike && S.spike.plantedSite) || null, by: (S.spike && S.spike.plantedBy) || null, theirs: (theirs && theirs.site) || null };
+            });
+            V30.on('aimind.explain', (e) => {
+                const last = isLiveMatch() && live.lastRound;
+                if (!last || !e || e.team !== 'red' || last.n !== e.round) return;
+                const reads = live.facts.reads || (live.facts.reads = []);
+                if (reads.length >= 40 || reads.some((x) => x.r === e.round && x.k === e.kind)) return;
+                let to = null;
+                if (e.kind === 'avoid') to = last.by === 'red' && last.plant ? last.plant : last.theirs;
+                else if (last.by === 'blue' && last.plant) to = last.plant;
+                else {
+                    const mem = V30.aimind.memory('red'), rec = mem && mem.rounds.find((x) => x.round === e.round && x.side === 'defend');
+                    to = (rec && rec.hit) || null;
+                }
+                reads.push({ r: e.round, k: e.kind, s: e.site || null, to, won: last.won });
+                // The round's checkpoint was written before the read was told
+                const cp = owns() ? st.loadLive(slot) : null;
+                if (cp && cp.careerId === live.careerId && cp.fixtureId === live.fixtureId) { cp.facts = live.facts; st.saveLive(slot, cp); }
             });
             // Who you fought beside, traded and were traded by: the facts relationships are made of
             V30.on('kill', ({ victim, killer, now }) => {
@@ -101974,7 +102115,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 'too-large': 'That code is too large.', damaged: 'That code is damaged.', checksum: 'That code is damaged (its checksum does not match).',
                 invalid: 'The save did not pass the integrity check. Nothing changed.', error: 'Something went wrong. Nothing changed.', retired: 'This career has ended.',
                 'fixture-due': 'There is a match to play first.', started: 'This match has rounds on the board: resume it.',
-                'no-coach': 'Training is with a club: sign with one first.', 'coach-full': 'Your coach could not trust you more.'
+                'no-coach': 'Training is with a club: sign with one first.', 'coach-full': 'Your coach could not trust you more.',
+                'already-bought': 'You already have that report.'
             };
             const why = (r) => WHY[r] || `Not possible (${r}).`;
             const GOAL = { title: 'win the regional title', playoffs: 'finish in the top four', development: 'average a 1.00 rating' };
@@ -102225,13 +102367,27 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const met = fx && cr.history().find((h) => h.oppId === fx.opponent.id);
                 if (met && (!last || met.id !== last.fixtureId)) lines.push(`Last time against ${met.opp}: ${met.us > met.them ? 'won' : 'lost'} ${met.us}-${met.them} (season ${met.s}, week ${met.w}).`);
                 if (last && last.coach && last.coach.d) lines.push(`Coach trust ${last.coach.d > 0 ? 'rose' : 'fell'} by ${Math.abs(last.coach.d)} in that match.`);
-                return lines.concat((fx ? fx.notes : []).filter((n) => !/^Trial:/.test(n)));
+                return lines.concat((fx ? fx.notes : []).filter((n) => !/^Trial:/.test(n) && n !== fx.rivalNote));
             }
             const sinceBlock = (lines) => lines.length ? `<div class="hq-since"><h4>${cr.lastResult() ? 'SINCE LAST MATCH' : 'BEFORE THE MATCH'}</h4><ul>${lines.slice(0, 6).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
             function versus(fx) {
                 const mine = cr.team(fx.myTeam.id), opp = cr.team(fx.opponent.id);
                 const side = (t, cls, tag) => `<div class="hq-side ${cls}">${badge(t, true)}<div><b>${esc(t.name)}</b><small>${tag} · ${standingLine(t)}</small></div></div>`;
                 return `<div class="hq-versus">${side(mine, 'us', 'YOU')}<span class="hq-vs">VS</span>${side(opp, 'them', 'OPPONENT')}</div>`;
+            }
+            // The rival, on the next-match card: what their players saw of yours in earlier meetings, and the paid report
+            function scoutBlock(s, fx) {
+                const read = cr.rivalRead(fx.opponent.id, fx.map), report = cr.matchReport();
+                if (!read) return '';
+                const seen = read.met
+                    ? `<p class="hq-read"><b>${esc(read.headline)}</b></p><p class="hq-dim">Met ${read.met}× (${read.w}W ${read.l}L). Only what their side saw in those matches:</p><ul>${read.seen.concat(read.expect).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
+                    : `<p class="hq-read">First meeting: they have nothing on ${s.path === 'player' && fx.playing ? 'you' : 'your side'}.</p>`;
+                const under = fx.resume && (fx.resume.round > 1 || fx.resume.us + fx.resume.them > 0);   // nothing is sold for a match under way, or one you cannot play yet
+                const paid = !report && (under || fx.blocked) ? '' : report
+                    ? `<h4>FULL REPORT</h4><ul>${report.team.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` + table(['PLAYER', 'ROLE', 'HABITS', 'IN A ROUND'], report.players.map((p) => `<tr><td><b>${esc(p.name)}</b><small>${esc(agentName(p.agent))}</small></td><td>${esc(p.role)}</td>`
+                        + `<td>${esc(p.words.join(', ') || 'no strong habit')}</td><td>${esc(p.does.join(', ') || 'plays the plan')}</td></tr>`), 'hq-report-table')
+                    : `<div class="hq-actions">${btn('buyreport', '', `FULL SCOUTING REPORT · ${money(cr.REPORT_COST)}`, { off: s.money < cr.REPORT_COST })}<span class="hq-dim">Their five one by one, how fast they adapt and their season${s.money < cr.REPORT_COST ? `. You have ${money(s.money)}` : ''}.</span></div>`;
+                return `<div class="hq-scout"><h4>SCOUTING ${esc(fx.opponent.tag)}</h4>${seen}${paid}</div>`;
             }
             function nextCard(s) {
                 const live = cr.liveFixture(), fx = cr.nextFixture();
@@ -102271,10 +102427,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     ? (ui.agentPick ? `<div class="hq-agents"><h4>CHOOSE YOUR AGENT</h4>${chips('setagent', AGENT_ORDER.map((a) => [a, esc(agentName(a))]), s.agent)}</div>` : '') : '';
                 return card(`NEXT MATCH <span>${esc(eyebrow)}</span>`, `${versus(fx)}<p class="hq-stakes">${esc(stakes(fx, s))}${s.contract && s.contract.role !== 'trial' && s.path === 'player' ? ` <em>Season goal: ${GOAL[s.contract.goal] || s.contract.goal}.</em>` : ''}</p>`
                     + `<div class="hq-actions">${btn('play', '', label, { primary: true, cls: 'go' })}${fx.playing || (res && (res.round > 1 || res.us + res.them > 0)) ? '' : btn('simulate', '', 'SIMULATE RESULT')}`
-                    + `${s.path === 'player' && fx.playing ? btn('agentpick', '', `AGENT: ${esc(agentName(s.agent))} ▾`, { on: ui.agentPick }) : ''}</div>${V30.access ? V30.access.resumeNote(res) : ''}${agents}${sinceBlock(sinceLast(fx))}`, 'hq-next');
+                    + `${s.path === 'player' && fx.playing ? btn('agentpick', '', `AGENT: ${esc(agentName(s.agent))} ▾`, { on: ui.agentPick }) : ''}</div>${V30.access ? V30.access.resumeNote(res) : ''}${agents}${scoutBlock(s, fx)}${sinceBlock(sinceLast(fx))}`, 'hq-next');
             }
             const relDelta = (id) => { const last = cr.lastResult(); const r = last && last.relations.find((x) => x.id === id); return r && r.d ? `<i class="${r.d < 0 ? 'down' : 'up'}">${signed(r.d)}</i>` : ''; };
             const trustCell = (p) => p.isHuman ? '<span class="hq-dim">you</span>' : (p.trust == null ? '<span class="hq-dim">not met</span>' : `${bar(p.trust, p.trust < 43 ? 'low' : '')}<b>${p.trust}</b> ${trustWord(p.trust)} ${relDelta(p.id)}`);
+            const habits = (list) => esc(list.join(', ') || 'no strong habit');
             function lineupCard(s) {
                 const fx = cr.nextFixture();
                 const mine = cr.rosterFor();
@@ -102282,12 +102439,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const five = mine.filter((p) => p.starter);
                 const bench = mine.filter((p) => !p.starter);
                 const player = s.path === 'player';
-                const rows = five.concat(bench.filter((p) => p.isHuman)).map((p) => `<tr class="${p.isHuman ? 'you' : ''}"><td><b>${esc(p.name)}</b>${p.starter ? '' : ' <small>BENCH</small>'}</td><td>${esc(p.role)}</td><td>${esc(agentName(p.isHuman ? s.agent : p.agent))}</td>`
+                const rows = five.concat(bench.filter((p) => p.isHuman)).map((p) => `<tr class="${p.isHuman ? 'you' : ''}"><td><b>${esc(p.name)}</b>${p.starter ? '' : ' <small>BENCH</small>'}${p.isHuman ? '' : `<small class="hq-habit">${habits(p.habits)}</small>`}</td><td>${esc(p.role)}</td><td>${esc(agentName(p.isHuman ? s.agent : p.agent))}</td>`
                     + `<td class="hq-trust">${player ? trustCell(p) : `${p.season.kills}/${p.season.deaths}`}</td></tr>`);
                 const opp = fx ? cr.rosterFor(fx.opponent.id).filter((p) => p.starter) : [];
                 return card(fx && !fx.playing && player ? 'THE STARTING FIVE (YOU ARE ON THE BENCH)' : 'YOUR LINEUP',
                     table(['PLAYER', 'ROLE', 'AGENT', player ? 'TRUST IN YOU' : 'SEASON K/D'], rows)
-                    + (opp.length ? `<p class="hq-opp"><b>THEY FIELD</b> ${opp.map((p) => `<span>${esc(p.name)} <small>${esc(p.role)}</small></span>`).join('')}</p>` : ''));
+                    + (opp.length ? `<p class="hq-opp"><b>THEY FIELD</b> ${opp.map((p) => `<span>${esc(p.name)} <small>${esc(p.role)} · ${habits(p.habits)}</small></span>`).join('')}</p>` : ''));
             }
             function statusCard(s) {
                 if (s.status === 'retired' || s.status === 'unsigned') return '';
@@ -102322,7 +102479,28 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (res.trial) notes.push(res.trial.left ? `Trial: ${res.trial.left} audition match${res.trial.left === 1 ? '' : 'es'} left.` : 'The trial is over: contract offers are waiting.');
                 if (res.coach && res.coach.change === 'benched') notes.push('The coach has dropped you to the bench.');
                 if (res.coach && res.coach.change === 'recalled') notes.push('You are back in the starting five.');
-                return `<p class="hq-rbits">${bits.map((b) => `<span>${b}</span>`).join('')}</p>${rows ? `<ul class="hq-rrel">${rows}</ul>` : ''}${notes.length ? `<p class="hq-rnotes">${esc(notes.join(' '))}</p>` : ''}`;
+                return `<p class="hq-rbits">${bits.map((b) => `<span>${b}</span>`).join('')}</p>${rows ? `<ul class="hq-rrel">${rows}</ul>` : ''}${notes.length ? `<p class="hq-rnotes">${esc(notes.join(' '))}</p>` : ''}${readsBlock(res)}`;
+            }
+            // What their side did with what it had seen of yours, round by round, as the match recorded it. You beat a
+            // stack when your attack went to another site
+            function readsBlock(res) {
+                if (!Array.isArray(res.reads)) return '';
+                if (!res.reads.length) return '<div class="hq-reads"><h4>THEIR READ</h4><p>What they had seen changed none of their plans in this match.</p></div>';
+                const own = res.playing, You = own ? 'You' : 'Your side', you = own ? 'you' : 'your side', your = own ? 'your' : "your side's";
+                const reads = res.reads.slice().sort((a, b) => (a.r | 0) - (b.r | 0));
+                const beat = reads.filter((x) => x.k === 'stack' && x.to && x.s && x.to !== x.s);
+                const rounds = (list) => { const n = Array.from(new Set(list.map((x) => x.r | 0))); return `round${n.length > 1 ? 's' : ''} ${n.join(', ')}`; };
+                const line = (x) => {
+                    const end = x.won ? 'round won' : 'round lost';
+                    if (x.k === 'stack') return `they stacked ${x.s} on what they had seen. ` + (!x.to ? `They saw no attack at a site: ${end}.`
+                        : (x.to === x.s ? `${You} hit ${x.s} into it: ${end}.` : `${You} hit ${x.to} instead, away from the stack: ${end}.`));
+                    if (x.k === 'avoid') return x.to === x.s ? `they planned to stay away from ${your} ${x.s} defence, then ended up there: ${end}.`
+                        : `they ${x.to ? `went ${x.to}, ` : 'went '}away from ${your} ${x.s} defence: ${end}.`;
+                    return `they ${x.k === 'push' ? 'pushed forward' : 'held back'} because ${your} hits had come ${x.k === 'push' ? 'late' : 'fast'}: ${end}.`;
+                };
+                const stacked = reads.some((x) => x.k === 'stack');
+                return `<div class="hq-reads"><h4>THEIR READ</h4><p>Used against ${you} in ${rounds(reads)}.${beat.length ? ` ${You} beat it in ${rounds(beat)}.` : (stacked ? ` ${You} never hit away from their stack.` : '')}</p>`
+                    + `<ul>${reads.map((x) => `<li><b>R${x.r | 0}</b> ${esc(line(x))}</li>`).join('')}</ul></div>`;
             }
             const resultTitle = (res) => `<b class="${res.won ? 'up' : 'down'}">${res.won ? 'WIN' : 'LOSS'} ${res.us} : ${res.them}</b> vs ${esc(res.opponent.name)} · ${esc(res.stageName)}${res.forfeit ? ' · FORFEIT' : (res.simulated ? ' · SIMULATED' : '')}`;
             function homePage() {
@@ -102336,25 +102514,25 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- Squad and relationships ---------------------------------------------------------------------------------
             function squadPage() {
                 const s = cr.summary(), roster = cr.rosterFor(), coach = s.path === 'coach' && s.status !== 'retired';
-                if (!roster.length) return card('SQUAD', `<p class="hq-dim">${s.status === 'retired' ? (s.path === 'coach' ? 'You have stepped down.' : 'Your playing days are over.') : 'You have no team yet.'}</p><div class="hq-actions">${s.status === 'retired' ? btn('open', 'record', 'SEE THE RECORD', { primary: true }) : btn('open', 'contract', 'SEE OFFERS', { primary: true })}</div>`);
+                // Who you played with stays with you, with or without a team
+                const list = s.path === 'player' ? cr.relations() : [];
+                const rels = card('RELATIONSHIPS', list.length ? `<div class="hq-rels">${list.slice(0, 24).map((r) => `<div class="hq-rel${r.teammate ? '' : ' former'}"><p><b>${esc(r.name)}</b> ${r.teammate ? trustWord(r.trust) : 'FORMER TEAMMATE'} <span>${r.trust}</span></p>${bar(r.trust, r.trust < 43 ? 'low' : '')}`
+                    + `<small>${r.matches} match${r.matches === 1 ? '' : 'es'} together</small><ul>${r.history.slice(0, 3).map((h) => `<li><i class="${h.d < 0 ? 'down' : 'up'}">${signed(h.d)}</i> ${esc(h.why || '')}</li>`).join('')}</ul></div>`).join('')}</div>`
+                    : '<p class="hq-dim">Relationships start with your first team.</p>');
+                if (!roster.length) return card('SQUAD', `<p class="hq-dim">${s.status === 'retired' ? (s.path === 'coach' ? 'You have stepped down.' : 'Your playing days are over.') : 'You have no team yet.'}</p><div class="hq-actions">${s.status === 'retired' ? btn('open', 'record', 'SEE THE RECORD', { primary: true }) : btn('open', 'contract', 'SEE OFFERS', { primary: true })}</div>`)
+                    + (list.length ? rels : '');
                 const swap = ui.swap && roster.find((p) => p.id === ui.swap);
                 const kd = (x) => `${x.kills}/${x.deaths}/${x.assists}`;
                 const rows = roster.map((p) => {
                     const acts = !coach ? '' : `<td class="hq-rowacts">${swap && swap.id !== p.id && swap.starter !== p.starter ? btn('swapwith', p.id, `SWAP IN ${swap.starter ? '' : 'FOR THEM'}`.trim(), { primary: true })
                         : btn('swap', p.id, ui.swap === p.id ? 'CANCEL' : (p.starter ? 'BENCH…' : 'START…'), { on: ui.swap === p.id, off: !roster.some((q) => q.starter !== p.starter) })}${btn('release', p.id, 'RELEASE…', { cls: 'danger', off: roster.length <= 5 })}</td>`;
-                    return `<tr class="${p.isHuman ? 'you' : ''}"><td><b>${esc(p.name)}</b><small>${p.starter ? 'STARTER' : 'BENCH'} · age ${p.age}</small></td><td>${esc(p.role)}<small>${esc(agentName(p.isHuman ? s.agent : p.agent))}</small></td>`
+                    return `<tr class="${p.isHuman ? 'you' : ''}"><td><b>${esc(p.name)}</b><small>${p.starter ? 'STARTER' : 'BENCH'} · age ${p.age}</small>${p.isHuman ? '' : `<small class="hq-habit">${habits(p.habits)}</small>`}</td><td>${esc(p.role)}<small>${esc(agentName(p.isHuman ? s.agent : p.agent))}</small></td>`
                         + `<td>${p.season.matches}<small>${p.season.wins} won</small></td><td>${kd(p.season)}<small>career ${kd(p.career)}</small></td>`
                         + (coach ? `<td>${money(p.wage)}</td>${acts}` : `<td class="hq-trust">${trustCell(p)}</td>`) + '</tr>';
                 });
                 const hint = coach ? `<p class="hq-dim">${swap ? `Choose who ${swap.starter ? 'comes in for' : 'makes way for'} ${esc(swap.name)}.` : `Bench a starter or start a substitute by choosing both. ${roster.length <= 5 ? 'Sign a player in SCOUTING before benching or releasing anyone.' : ''}`}</p>` : '';
                 const head = ['PLAYER', 'ROLE', 'MATCHES', 'K / D / A'].concat(coach ? ['WAGE', ''] : ['TRUST IN YOU']);
-                let rel = '';
-                if (s.path === 'player') {
-                    const list = cr.relations();
-                    rel = card('RELATIONSHIPS', list.length ? `<div class="hq-rels">${list.slice(0, 24).map((r) => `<div class="hq-rel${r.teammate ? '' : ' former'}"><p><b>${esc(r.name)}</b> ${r.teammate ? trustWord(r.trust) : 'FORMER TEAMMATE'} <span>${r.trust}</span></p>${bar(r.trust, r.trust < 43 ? 'low' : '')}`
-                        + `<small>${r.matches} match${r.matches === 1 ? '' : 'es'} together</small><ul>${r.history.slice(0, 3).map((h) => `<li><i class="${h.d < 0 ? 'down' : 'up'}">${signed(h.d)}</i> ${esc(h.why || '')}</li>`).join('')}</ul></div>`).join('')}</div>`
-                        : '<p class="hq-dim">Relationships start with your first team.</p>');
-                }
+                const rel = s.path === 'player' ? rels : '';
                 const titles = cr.team();
                 return card(`${esc(titles.name)} <span>chemistry ${titles.chemistry.toFixed(3)} · ${titles.titles} regional titles · ${titles.cups} cups</span>`, hint + table(head, rows, 'hq-squad')) + rel;
             }
@@ -102405,7 +102583,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 let opts = `<div class="hq-field"><h4>MATCH LENGTH</h4>${chips('setformat', [['short', 'SHORT (FIRST TO 7)'], ['competitive', 'FULL (FIRST TO 13)']], s.format)}</div>`;
                 if (s.path === 'player') {
                     opts += `<div class="hq-field"><h4>YOUR AGENT</h4>${chips('setagent', AGENT_ORDER.map((a) => [a, esc(agentName(a))]), s.agent)}</div>`
-                        + `<div class="hq-field"><h4>EXTRA TRAINING <span>${money(cr.TRAIN_COST)}, once a week: your coach notices (+${cr.TRAIN_TRUST} trust)</span></h4><div class="hq-chips">${W.SKILLS.map((k2) => btn('train', k2, SKILL_NAMES[k2] || k2, { cls: 'chip', off: s.money < cr.TRAIN_COST || !k })).join('')}</div></div>`;
+                        + `<div class="hq-field"><h4>EXTRA TRAINING <span>${money(cr.TRAIN_COST)}, once a week: your coach notices (+${cr.TRAIN_TRUST} trust)</span></h4><p class="hq-dim">The skill you pick is noted on your player record. It changes nothing in a match you play: your aim and decisions stay your own.</p><div class="hq-chips">${W.SKILLS.map((k2) => btn('train', k2, SKILL_NAMES[k2] || k2, { cls: 'chip', off: s.money < cr.TRAIN_COST || !k })).join('')}</div></div>`;
                 }
                 opts += `<div class="hq-actions">${s.path === 'player' && s.status === 'active' ? btn('transfer', '', s.transferWish ? 'TRANSFER REQUESTED' : 'ASK FOR A TRANSFER…', { off: s.transferWish }) : ''}${btn('retire', '', 'RETIRE…', { cls: 'danger' })}</div>`;
                 return out + card('CAREER CHOICES', opts);
@@ -102423,7 +102601,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const start = Math.max(0, Math.min(ui.offset, Math.floor(Math.max(0, all.length - 1) / PAGE) * PAGE));
                 ui.offset = start;
                 const full = roster.length >= 8, over = s.status === 'retired';
-                const rows = all.slice(start, start + PAGE).map((p) => `<tr><td><b>${esc(p.name)}</b><small>age ${p.age}</small></td><td>${esc(p.role)}</td><td>${stars(p.rating)}<small>${['unscouted', 'seen once', 'well scouted', 'fully known'][p.level]}</small></td>`
+                const rows = all.slice(start, start + PAGE).map((p) => `<tr><td><b>${esc(p.name)}</b><small>age ${p.age}</small><small class="hq-habit">${p.habits ? habits(p.habits) : 'habits unknown: scout them'}</small></td><td>${esc(p.role)}</td><td>${stars(p.rating)}<small>${['unscouted', 'seen once', 'well scouted', 'fully known'][p.level]}</small></td>`
                     + `<td>${stars(p.potential)}</td><td>${money(p.fee)}<small>${money(p.wage)} a week</small></td><td class="hq-rowacts">${btn('scout', p.id, `SCOUT (${esc(cr.money(cr.SCOUT_COST))})`, { off: over || p.level >= 3 || s.money < cr.SCOUT_COST })}${btn('sign', p.id, 'SIGN…', { off: over || full || s.money < p.fee })}</td></tr>`);
                 return card(`FREE AGENTS <span>funds ${money(s.money)} · squad ${roster.length} of 8</span>`,
                     chips('role', [['', 'ALL ROLES']].concat(W.ROLES.map((r) => [r, r])), ui.role)
@@ -102443,7 +102621,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     + card('TROPHIES', trophies.length ? `<ul class="hq-news">${trophies.map((x) => `<li><small>SEASON ${x.s}</small> ${x.kind === 'intl' ? 'Ascension Cup' : 'Regional title'} with ${esc(x.team)}</li>`).join('')}</ul>` : '<p class="hq-dim">The cabinet is empty.</p>')
                     + (seasons.length ? card('SEASONS', table(['SEASON', 'TEAM', 'FINISH', 'W / L', 'RATING'], seasons.map((x) => `<tr><td>${x.s}</td><td>${esc(x.team || '—')}</td><td>${x.pos ? ordinal(x.pos) : '—'}${x.champion ? ' · CHAMPION' : ''}${x.intl ? ' · CUP' : ''}</td><td>${x.w} / ${x.l}</td><td>${x.rating != null ? x.rating.toFixed(2) : '—'}</td></tr>`))) : '')
                     + card('MATCH HISTORY', hist.length ? table(['SEASON', 'OPPONENT', 'RESULT', 'K / D / A', 'RATING'], hist.slice(0, 20).map((h) => `<tr><td>S${h.s} W${h.w}</td><td>${esc(h.opp)}${h.st === 'league' ? '' : ` <small>${esc(W.stageName(h.st))}</small>`}</td><td><i class="${h.us > h.them ? 'up' : 'down'}">${h.us > h.them ? 'W' : 'L'} ${h.us}-${h.them}</i>${h.ff ? ' <small>forfeit</small>' : (h.sim ? ' <small>sim</small>' : '')}</td><td>${h.k} / ${h.d} / ${h.a}</td><td>${h.r != null ? h.r.toFixed(2) : '—'}</td></tr>`)) : '<p class="hq-dim">No matches yet.</p>')
-                    + (rivals.length ? card('RIVALS', table(['TEAM', 'MET', 'W / L', 'ROUNDS'], rivals.slice(0, 8).map((r) => `<tr><td>${esc(r.name)}${r.rival ? ' <i class="down">RIVAL</i>' : ''}</td><td>${r.met}</td><td>${r.w} / ${r.l}</td><td>${r.rw}-${r.rl}</td></tr>`))) : '')
+                    + (rivals.length ? card('RIVALS', table(['TEAM', 'MET', 'W / L', 'ROUNDS', 'WHAT THEY HAVE READ'], rivals.slice(0, 8).map((r) => { const read = cr.rivalRead(r.id); return `<tr><td>${esc(r.name)}${r.rival ? ' <i class="down">RIVAL</i>' : ''}</td><td>${r.met}</td><td>${r.w} / ${r.l}</td><td>${r.rw}-${r.rl}</td><td>${esc(read ? read.short : '—')}</td></tr>`; })) + '<p class="hq-dim">Read from what their own players saw of you. It is what they plan around when you next meet.</p>') : '')
                     + card('MILESTONES', `<ul class="hq-news">${miles.slice(0, 30).map((m) => `<li><small>S${m.s} W${m.w}</small> ${esc(m.t)}</li>`).join('')}</ul>`)
                     + card('HALL OF FAME', hof.length ? table(['PLAYER', 'ROLE', 'MATCHES', 'WON', 'KILLS', 'MVPS', 'TITLES'], hof.slice(0, 25).map((h) => `<tr class="${h.human ? 'you' : ''}"><td><b>${esc(h.n)}</b><small>retired season ${h.s}${h.team ? `, ${esc(h.team)}` : ''}</small></td><td>${esc(h.role)}</td><td>${h.m}</td><td>${h.w}</td><td>${h.k}</td><td>${h.mvp | 0}</td><td>${(h.ti | 0) + (h.it | 0)}</td></tr>`)) : '<p class="hq-dim">Players who retire with a great career are remembered here.</p>');
             }
@@ -102573,6 +102751,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 },
                 return: () => { mainMenu.mode = 'match'; mainMenu.resume(); },
                 play: () => playNow(false),
+                buyreport: () => answer(cr.buyReport(), 'The scouting report is in.'),
                 simulate: () => { const r = cr.simulateFixture(); if (!r.ok) say('bad', why(r.reason)); else go('home', { msg: { kind: r.saved ? 'ok' : 'warn', text: `Simulated: ${r.result.won ? 'won' : 'lost'} ${r.result.us}-${r.result.them}.${r.saved ? '' : ` NOT SAVED: ${why(r.saveReason)}`}` } }); },
                 advance: () => {
                     const held = cr.offers().length, r = cr.advance();
@@ -105991,6 +106170,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (t.adaptation > 0.65) out.push('adapts fast');
                 return out;
             }
+            const rotateWait = (t) => clamp(t.patience * 2.6 + (1 - t.adaptation) * 1.6 - t.aggression * 1.8 - t.risk * 0.6, 0, 3.5);
+            // What those habits do in a round, from the same thresholds the hooks below act on
+            function playsLike(t) {
+                const out = [];
+                if (!t) return out;
+                if (t.aggression > 0.6 && t.risk > 0.5) out.push('steps forward on defence');
+                else if (t.risk < 0.45 && (t.positioning > 0.55 || t.patience > 0.6)) out.push('holds deep on defence');
+                if (rotateWait(t) >= 1.5) out.push('slow to rotate'); else if (rotateWait(t) <= 0.3) out.push('rotates at once');
+                if (t.lurk > 0.6) out.push('likes to lurk');
+                if (t.patience > 0.7) out.push('follows a hit a beat late');
+                if (t.utility < 0.55 && t.patience > 0.45) out.push('keeps utility for first contact');
+                if (t.risk < 0.45) out.push('saves a rifle in a lost round');
+                return out;
+            }
 
             // ---- Team memory --------------------------------------------------------------------------------------
             // One record a round: the attack a defence faced (the plant, or two or more attackers seen at one site) and
@@ -106059,14 +106252,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 });
                 return out;
             }
-            function leading(map) {
+            function leading(map, keys) {
                 let site = null, n = 0, total = 0;
-                for (const k of api().siteKeys()) { const v = map[k] || 0; total += v; if (v > n) { n = v; site = k; } }
+                for (const k of keys || api().siteKeys()) { const v = map[k] || 0; total += v; if (v > n) { n = v; site = k; } }
                 return { site, n, share: total ? n / total : 0, total };
             }
             // A team that adapts readily acts on less evidence
-            function hitRead(mem, adaptation) { const r = leading(mem.hits); return r.site && r.n >= 2 - adaptation && r.share >= 0.55 ? r : null; }
-            function defRead(mem, adaptation) { const r = leading(mem.def); return r.site && r.total >= 3 && r.share >= clamp(0.8 - adaptation * 0.35, 0.55, 0.7) ? r : null; }
+            function hitRead(mem, adaptation, keys) { const r = leading(mem.hits, keys); return r.site && r.n >= 2 - adaptation && r.share >= 0.55 ? r : null; }
+            function defRead(mem, adaptation, keys) { const r = leading(mem.def, keys); return r.site && r.total >= 3 && r.share >= clamp(0.8 - adaptation * 0.35, 0.55, 0.7) ? r : null; }
             const paceRead = (mem) => (mem.fast >= 1.5 && mem.fast >= mem.slow * 1.5 ? 'fast' : (mem.slow >= 1.5 && mem.slow >= mem.fast * 1.5 ? 'slow' : null));
 
             // ---- Rival memory: career fixtures remember the opposition's view of your squad across matches ---------
@@ -106081,6 +106274,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 // A rivalry recorded without minds: what their defenders saw, and how fast your plants came
                 if (rv) return { hits: scaled(rv.seen, 0.6, 3), def: {}, fast: Math.min(3, (rv.fast || 0) * 0.6), slow: Math.min(3, (rv.slow || 0) * 0.6) };
                 return newMind().prior;
+            }
+            // For the career screens, between matches: what a rival starts the next meeting believing about your side (the
+            // very prior it is given: only what its own players observed) and the reads that makes before it sees more.
+            // squad: its players' tendencies; mapId: the fixture's map (its sites)
+            function outlook(oppId, squad, mapId) {
+                if (!V30.career || !V30.career.active()) return null;
+                const keys = MAP_PRESETS[mapId] ? siteKeys(MAP_PRESETS[mapId].layout) : ['A', 'B', 'C'];
+                const mem = priorFor(oppId), list = (squad || []).filter(Boolean);
+                const adaptation = list.length ? list.reduce((s, t) => s + t.adaptation, 0) / list.length : 0.5;
+                const hit = hitRead(mem, adaptation, keys), def = defRead(mem, adaptation, keys);
+                return { adaptation: +adaptation.toFixed(3), stack: hit ? hit.site : null, avoid: def ? def.site : null, pace: paceRead(mem) };
             }
             V30.on('career.result', ({ result }) => {
                 const m = live;
@@ -106331,8 +106535,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (side === 'defend') {
                     if (B.phase === 'retake' || B.phase === 'retakeGo') return false;
                     if (a.rotateTo) {   // how long it takes to believe the call and leave
-                        const wait = clamp(t.patience * 2.6 + (1 - t.adaptation) * 1.6 - t.aggression * 1.8 - t.risk * 0.6, 0, 3.5) * 1000;
-                        if (now - B.rotateAt >= wait) return false;
+                        if (now - B.rotateAt >= rotateWait(t) * 1000) return false;
                         if (a.task !== 'wait') count(a.team, 'slowRotations');
                         hold(a, 'wait');
                         return true;
@@ -106433,6 +106636,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 tendencies: (x) => { const a = typeof x === 'object' ? x : api().state().byId[x]; return a && a.kind !== 'player' ? Object.assign({}, tendOf(a)) : null; },
                 tendenciesFor: (m) => traits(m.personality || derivedPers(m.name || m.playerId), m.skills || null),
                 describe,
+                playsLike,
+                outlook,
                 // Reasons from finished rounds of the last match (or { round }); nothing about the round in play
                 explanations: (filter) => {
                     const f = filter || {}, id = live ? live.id : lastMatch;

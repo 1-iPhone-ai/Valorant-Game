@@ -39,17 +39,19 @@ slot; nothing is written over it.
 | `unload()` | leaving a live fixture first |
 | `active()`, `slot()`, `summary()` | `summary()`: name, role, agent, region, path, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, transferWish, wages, tally, totals |
 | `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }`. Signing as a substitute starts coach trust at 40 or less (the recall line is 48). `accept` is refused while the due fixture has a round played: `started` when a closed page left it that way, `live` when the stored checkpoint does |
-| `nextFixture()` | `null`, or `{ id, season, week, stage, stageName, region, map, format, formatLabel, winTarget, home, myTeam, opponent, lineup[], opposition[], playing, trial, blocked: null\|'decide', resume: null\|{round, us, them, decided}, notes[] }` |
+| `nextFixture()` | `null`, or `{ id, season, week, stage, stageName, region, map, format, formatLabel, winTarget, home, myTeam, opponent, lineup[], opposition[], playing, trial, blocked: null\|'decide', resume: null\|{round, us, them, decided}, notes[], rivalNote, report }`. `lineup[]` and `opposition[]` are `{ id, name, habits[] }`; `rivalNote` is the line about what the opponents saw of you (also in `notes`), `report` a line from the scouting report once it is bought |
 | `playFixture()` | works from the main menu and from a pause menu mid-other-match (that match is left first). `{ ok, fixtureId, spectator, resumedFrom }`, or `{ ok, applied: true, result }` when a finished but unsaved result is applied. Reasons: `no-career`, `live`, `loading`, `benchmark`, `no-fixture`, `decide`, `lineup`, `launch` |
 | `simulateFixture()` | bench, manager or spectator fixtures only. Reasons: `no-fixture`, `decide`, `live`, `you-are-playing`, `started` (a resumable fixture has a round on the board) |
 | `advance()` | time without a match of yours: missed playoffs, offseason, free agency. Reasons: `fixture-due`, `decide`, `retired`, `live`. It also stops when requested transfer offers arrive |
 | `liveFixture()` | `null`, `{ fixtureId, inMatch: true, round, us, them, resumedFrom }`, or `{ fixtureId, inMatch: false, resumable: true, round, us, them, decided }` |
-| `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial }` |
+| `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial, reads }`. `reads` (optional): each time their side planned around what it had seen, `{ r (round), k: 'stack'\|'avoid'\|'hold'\|'push', s (site), to (where the round went), won }` |
+| `rivalRead(teamId, mapId?)` | what that team has on your side, or `null`: `{ teamId, tag, name, met, w, l, headline, seen[], expect[], short }`. From `rivalMemory` and `V30.aimind.outlook` only, so nothing they did not observe |
+| `buyReport()`, `matchReport()`, `REPORT_COST` | the paid report on the next opponent (400 MK; `career.report` = its fixture id): `matchReport()` is `null` until bought, else `{ fixtureId, team[] (lines: how fast they adapt, season and map record, top fragger), players[{ id, name, role, agent, words[], does[], adaptation }] }`. Reasons `no-fixture`, `decide`, `started` (a part-played match), `already-bought`, `money` |
 | `requestTransfer()` (`not-now`), `retire()`, `setAgent(id)`, `setFormat(f)` | |
 | `train(skill)` | player path under contract, `TRAIN_COST` (1500 MK), once a week: the skill and `TRAIN_TRUST` (2) coach trust. Reasons `unknown-skill`, `no-coach`, `once-a-week`, `coach-full`, `money` |
 | `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. `setLineup` and `release` are refused (`live`) during a career match. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
-| `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), fee, wage, teamId }`; the estimate error shrinks with level |
-| `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region |
+| `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), habits (from level 1), fee, wage, teamId }`; the estimate error shrinks with level |
+| `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region. A roster entry has `habits[]` (the words `V30.aimind.describe` gives that player) |
 | `news(n)`, `rivals()`, `rivalMemory(teamId)`, `relations()`, `history()`, `seasons()`, `milestones()`, `trophies()`, `hallOfFame()` | |
 | `money(n)`, `CURRENCY`, `FORMATS`, `TRAIN_COST`, `SCOUT_COST`, `signingFee(player)` | |
 | `mutate(fn, reason)` | `fn(draft)` edits a copy; return `{ refused: 'why' }` to cancel. Validated, swapped in, saved |
@@ -65,6 +67,7 @@ fixture), `active`, `offseason`, `retired`.
 
 ## Rules the results follow
 
+- Offers asked for in the season's last week survive the season's end, beside the season's own.
 - One fixture, one result: keyed by the fixture id (`career.applied`), from `matchResult`, a forfeit or a simulation.
 - A fixture moves none of the profile's ranked or unranked totals (matches, K/D, maps, agents, MVPs); it is listed
   in the match history, tagged with its fixture id.

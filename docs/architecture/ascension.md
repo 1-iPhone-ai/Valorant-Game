@@ -154,6 +154,8 @@ Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptatio
 | `tendencies(actorOrId)` | a bot's traits in the match (`null` for you) |
 | `tendenciesFor({ playerId, name, personality, skills, agentId })` | the same for a roster entry outside a match |
 | `describe(traits)` | short words: `'aggressive'`, `'lurks'`, ... |
+| `playsLike(traits)` | what those traits do in a round, from the thresholds the hooks use: `'slow to rotate'`, `'likes to lurk'`, ... |
+| `outlook(teamId, squadTraits, mapId)` | between matches, in a career: `{ adaptation, stack, avoid, pace }` that team starts the next meeting with, from the same prior the match gives it. Read only |
 | `explanations({ round }?)` | `[{ round, team, kind: 'stack'|'avoid'|'hold'|'push', site, text }]`, finished rounds of the last match only |
 | `memory(team)` | `{ hits, def, fast, slow, rounds }`: what that team currently believes (debrief and tests) |
 | `stats()` | per team counts: `forwardHolds, deepHolds, peeks, slowRotations, deepLurks, saves, utilityHeld, adapted` |
