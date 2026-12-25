@@ -506,34 +506,93 @@ test('a dropped spike goes to a nearer bot once: the two do not pass it to and f
         const actors = V25.ai._actors(), blue = actors.filter((a) => a.team === 'blue' && a.kind !== 'player');
         const carrier = spike().carrier, others = actors.filter((a) => a.team === 'red' && a !== carrier);
         pair = others.slice(0, 2);
-        // The carrier goes down on one side of the wall (far from the two, so neither sets off to trade), then the rest
+        // The two that will be left take their places, and then the carrier goes down on the other side of the wall, with
+        // the rest, and both are due a think at the next step, the first of them first. So the job is given from these
+        // places, to the nearer one. (By chance otherwise: from the spawns, or to the second once its errand, under way
+        // before the first had thought, had brought it nearer)
+        V25.ai.dev.place(pair[0].id, 8, -5);
+        V25.ai.dev.place(pair[1].id, 10.5, -5);
         V25.ai.dev.place(carrier.id, 8, 2.75);
         V25.ai.dev.hit(blue[0].id, carrier.id, 1e6);
         for (const a of others.slice(2)) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
         for (const a of blue) V25.ai.dev.hit(pair[0].id, a.id, 1e6);
+        for (const a of pair) { a.goal = null; a.trade = null; a.blindUntil = 0; a.nextThink = 0; }
         V25.ai.dev.fast(50);
         const dropped = spike().drop ? { x: +spike().drop.x.toFixed(2), z: +spike().drop.z.toFixed(2) } : null;
-        // ...and the two that are left start on the other side of it
-        V25.ai.dev.place(pair[0].id, 8, -5);
-        V25.ai.dev.place(pair[1].id, 10.5, -5);
-        for (const a of pair) { a.goal = null; a.trade = null; a.blindUntil = 0; }
-        let secs = -1, swaps = 0, was = null;
+        let secs = -1, swaps = 0, was = null, first = -1;
         for (let i = 0; i < 300 && secs < 0; i++) {
             V25.ai.dev.fast(100);
             const on = pair.find((a) => a.task === 'pickup');
+            if (on && !was) first = pair.indexOf(on);
             if (on && was && on !== was) swaps++;
             was = on || was;
             if (spike().carrier) secs = i / 10;
         }
-        const out = { dropped, up: pair.filter((a) => v30.isAlive(a)).length, secs, swaps, by: pair.indexOf(spike().carrier), at: pair.map((a) => { const p = v30.posOf(a); return [+p.x.toFixed(1), +p.z.toFixed(1), a.task]; }) };
+        const out = { dropped, up: pair.filter((a) => v30.isAlive(a)).length, secs, first, swaps, by: pair.indexOf(spike().carrier), at: pair.map((a) => { const p = v30.posOf(a); return [+p.x.toFixed(1), +p.z.toFixed(1), a.task]; }) };
         tacticalDirector.setGameMode('wave');
         return out;
     });
     assert.ok(r.dropped && Math.hypot(r.dropped.x - 8, r.dropped.z - 2.75) < 1.5, `the spike lies where the carrier fell (${JSON.stringify(r.dropped)})`);
     assert.equal(r.up, 2, 'both fetchers are still up');
     assert.ok(r.secs >= 0, `one of them has it within 30 s (${JSON.stringify(r)})`);
+    assert.equal(r.first, 0, 'the nearer of the two is sent first');
     assert.equal(r.swaps, 1, 'the nearer one takes the job over, and the first does not take it back');
     assert.equal(r.by, 1, 'the one that took it over fetches it');
+    assert.deepEqual(errors, []);
+});
+
+// The same wedge for the one going for a dropped spike (positions taken from a run of the test above): a teammate standing
+// just off Haven's long wall, the fetcher between the two, pushed out by the one and back by the other. Nobody fetched it
+test('the one going for a dropped spike gets past a teammate that has it wedged against a wall', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let pair = [];
+        const at = { x: 7.77, z: -4.19 };
+        V30.on('v25.planGoal', ({ a }) => {
+            if (!pair.includes(a)) return false;
+            V25.ai.v30.setGoal(a, at.x, at.z, 'run', 'test');
+            return true;
+        });
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('haven');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const far = mapLayout().spawns.defend, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        const v30 = V25.ai.v30, spike = () => v30.state().spike;
+        const actors = V25.ai._actors(), blue = actors.filter((a) => a.team === 'blue' && a.kind !== 'player');
+        const red = actors.filter((a) => a.team === 'red').sort((x, y) => x.id - y.id);
+        // (who carries is picked anew each match, and whether a pair wedges depends on who is in it: the last one
+        // carries here, so the two are always the same. The one pushed out of a crowd is the later of them: that one is
+        // nearer the spike, and is sent)
+        const carrier = red[red.length - 1];
+        spike().carrier = carrier; spike().drop = null;
+        pair = [red[0], red[1]];
+        V25.ai.dev.place(pair[0].id, at.x, at.z);
+        V25.ai.dev.place(pair[1].id, 8.47, -3.6);
+        V25.ai.dev.place(carrier.id, 8, 2.75);
+        V25.ai.dev.hit(blue[0].id, carrier.id, 1e6);
+        for (const a of red) if (!pair.includes(a) && a !== carrier) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
+        for (const a of blue) V25.ai.dev.hit(pair[0].id, a.id, 1e6);
+        for (const a of pair) { a.goal = null; a.trade = null; a.blindUntil = 0; a.nextThink = 0; }
+        let secs = -1;
+        for (let i = 0; i < 200 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            if (spike().carrier) secs = i / 10;
+        }
+        const out = { secs, at: pair.map((a) => { const p = v30.posOf(a); return [+p.x.toFixed(2), +p.z.toFixed(2), a.task, v30.isAlive(a)]; }) };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.ok(r.secs >= 0, `the spike is picked up within 20 s (${JSON.stringify(r.at)})`);
     assert.deepEqual(errors, []);
 });
 

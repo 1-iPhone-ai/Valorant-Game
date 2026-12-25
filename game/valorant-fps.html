@@ -86466,8 +86466,9 @@
 
                 // V3.0: a teammate standing by a box corner could wedge the walking carrier against it, jostled to and fro
                 // fast enough to pass for walking (the stuck check never tripped) until the clock ran out a few metres
-                // short of the site. Three seconds without getting a metre further, and it shoulders past
-                if (a.task === 'toPlant' && !a.target && S.spike && a === S.spike.carrier) {
+                // short of the site. Three seconds without getting a metre further, and it shoulders past. The bot going
+                // for a dropped spike could be wedged the same way, against a wall, and then nobody fetched it
+                if (!a.target && (a.task === 'pickup' || (a.task === 'toPlant' && S.spike && a === S.spike.carrier))) {
                     if (!a.v30Mark || d2(ox, oz, a.v30Mark.x, a.v30Mark.z) > 1) a.v30Mark = { x: ox, z: oz, at: now };
                     else if (now - a.v30Mark.at > 3000) { a.v30PastUntil = now + 1200; a.v30Mark.at = now; }
                 } else a.v30Mark = null;
