@@ -147,16 +147,24 @@ const onScreen = (g, selector) => g.evaluate((s) => {
 
 // ---- The match, finished with test hooks --------------------------------------------------------------------------
 const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+// Ends the named phase only if the match is still in it, looked at and ended in one call: at a few seconds a frame the
+// 15 s buy phase can run out between two calls, and "skipping" it then timed out the live round, which the attack loses
+const skipFrom = (g, phase) => g.evaluate((p) => {
+    if (matchMode.phase !== p) return false;
+    matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+    return true;
+}, phase);
 async function winRound(g) {
-    if (await g.evaluate(() => matchMode.phase === 'post')) { await skipPhase(g); await g.frames(3); }
-    if (await g.evaluate(() => matchMode.phase === 'buy')) { await skipPhase(g); await g.frames(3); }
+    if (await skipFrom(g, 'post')) await g.frames(3);
+    if (await skipFrom(g, 'buy')) await g.frames(3);
     const before = await g.evaluate(() => matchMode.us);
     for (let i = 0; i < 12; i++) {
         await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
         await g.frames(3);
         if (await g.evaluate((b) => matchMode.us > b, before)) return;
     }
-    assert.fail('the round did not end');
+    assert.fail('the round did not end: ' + JSON.stringify(await g.evaluate(() => ({ phase: matchMode.phase, side: matchMode.side, round: matchMode.round, us: matchMode.us, them: matchMode.them,
+        standing: enemyObjects.filter((e) => e.isActive && !e.hit).length, spike: tacticalDirector.spikeState, rounds: (matchMode.roundLog || []).map((r) => `${r.won ? 'won' : 'lost'}: ${r.reason}`) }))));
 }
 async function winMatch(g) {
     const target = await g.evaluate(() => V30.career.liveFixture().winTarget || V30.career.nextFixture().winTarget);
