@@ -68,6 +68,10 @@ reopening the browser) by scripted controller. All are in Ascension's own featur
 - **Controller:** the halftime banner and the practice result card no longer show keyboard keys.
 - **Quick play:** the agent screen's button says PLAY AS the agent, with its button; LOCKED IN did not say how to start.
 
+### Fixes found by the test runs
+
+- **HUD layout editor:** choosing Default, a profile or a code no longer leaves the health panel lifted for a moment, as if the parts were still where they had been.
+
 ### Known limits and open questions
 
 - Only a round's last call is judged. A go given while the barriers are still up counts as went, and a round won after a squad order counts for the call.

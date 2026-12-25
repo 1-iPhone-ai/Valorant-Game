@@ -345,6 +345,16 @@ test('HUD and crosshair profiles: edited by keyboard, mouse and controller, shar
     await page.click('[data-k="load:0"]');
     await frames(1);
     assert.deepEqual(await rects(), custom);
+    // The same, read in the task that presses Default: the places are right at once, with no later layout pass to put
+    // them right. (A pass run between the choice and its classes once left the health panel lifted for a moment.)
+    const atOnce = await evaluate((ids) => {
+        document.querySelector('[data-k="preset:default"]').click();
+        return ids.map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; });
+    }, IDS);
+    assert.deepEqual(atOnce, original, 'the default layout is the untouched HUD as soon as it is chosen');
+    await page.click('[data-k="load:0"]');
+    await frames(1);
+    assert.deepEqual(await rects(), custom);
 
     // Codes: exported, imported, and refused when damaged, out of range, unknown or oversized, with nothing changed
     await page.click('[data-k="export"]');

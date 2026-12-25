@@ -111312,6 +111312,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 U().v30Hud = JSON.parse(JSON.stringify(d.els));
                 U().showMinimap = !!d.radar;
                 U().showHints = !!d.hints;
+                // The new places go on the page before the two calls below, which each run the HUD layout pass (BLOCK UI): a
+                // pass in between read the new layout as chosen over the old places, and could leave the health panel lifted
+                applyHud();
                 setHudSize(d.size);
                 hudVisibility(); applyHud(); save();
             }
