@@ -211,19 +211,25 @@ test('Options: cues without colour, reduced motion, sound levels, sound captions
 
     // Damage from the right says so; low health and the spike are words; the feed names teams with shapes
     await shielded(g, false);
-    await evaluate(() => {
+    // The hit's words last 0.9 s and a feed line 5 s of real time, less than a few software frames can take: both are read
+    // by the call that causes them (after the feed's observer has run)
+    const brief = await evaluate(async () => {
         const a = -camera.rotation.y + Math.PI / 2;
         takeDamage(1, { x: characterController.position.x + Math.sin(a) * 8, y: 1.7, z: characterController.position.z - Math.cos(a) * 8 });
         agentSystem.reynaDismissUntil = 1e12;
         game.health = 22;
         tacticalDirector.matchBotPlant('A', performance.now());
         addCustomKillFeedMessage('<span style="color:#38f6ff">Ally</span> [Vandal] <span style="color:#ff4655">Foe</span>');
+        const hit = document.querySelector('.v30a-dmg');
+        const dmg = hit && hit.textContent;
+        await null;
+        const foes = Array.from(document.querySelectorAll('#kill-feed .v30a-enemy'));
+        return { dmg, ally: Array.from(document.querySelectorAll('#kill-feed .v30a-ally')).map((e) => e.textContent), foe: foes.map((e) => e.textContent),
+            foeColour: foes.length ? getComputedStyle(foes[foes.length - 1]).color : null };
     });
-    assert.match(await evaluate(() => document.querySelector('.v30a-dmg').textContent), /HIT RIGHT/);
+    assert.match(brief.dmg || '', /HIT RIGHT/);
     await page.waitForFunction(() => { const s = document.getElementById('v30a-spike'), l = document.getElementById('v30a-lowhp'); return s && !s.hidden && l && !l.hidden; }, null, { timeout: 60000 });
-    const words = await evaluate(() => ({ spike: document.getElementById('v30a-spike').textContent, low: document.getElementById('v30a-lowhp').textContent,
-        ally: Array.from(document.querySelectorAll('#kill-feed .v30a-ally')).map((e) => e.textContent), foe: Array.from(document.querySelectorAll('#kill-feed .v30a-enemy')).map((e) => e.textContent),
-        foeColour: getComputedStyle(Array.from(document.querySelectorAll('#kill-feed .v30a-enemy')).pop()).color }));
+    const words = Object.assign(brief, await evaluate(() => ({ spike: document.getElementById('v30a-spike').textContent, low: document.getElementById('v30a-lowhp').textContent })));
     assert.match(words.spike, /SPIKE PLANTED · SITE A · \d+s/);
     assert.ok(await evaluate(() => document.getElementById('v30a-spike').getBoundingClientRect().top >= document.getElementById('notification').getBoundingClientRect().bottom), 'the spike words sit under the announcement, not on it');
     assert.match(words.low, /LOW HEALTH 22/);

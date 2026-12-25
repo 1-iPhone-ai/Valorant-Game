@@ -588,9 +588,10 @@ test('Training: figures and trends wait for enough data; recommendations and ses
     await goLive(g);
     if (plan.items[0].drill === 'reaction') {
         await evaluate(() => { aimTrainer.run.nextAt = aimTrainer.t; });
-        await until(g, () => aimTrainer.targets[0].alive);
-    }
-    await hitAll(g, 1);
+        // Too slow a shot and the target is taken away (2 s of real time, less than some software frames): it is shot by
+        // the same call that finds it up
+        await until(g, () => { const t = aimTrainer.targets[0]; if (!t.alive) return false; __aimAt(t.mesh.position); __fire(); return true; });
+    } else await hitAll(g, 1);
     await timeUp(g);
     assert.equal(await evaluate(() => V30.training.session().items[0].done), true);
     const next = await evaluate(() => document.querySelector('#aim-trainer [data-tr="next"]').textContent);

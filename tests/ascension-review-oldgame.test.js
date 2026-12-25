@@ -39,9 +39,12 @@ test('a key you bound yourself is never taken by the playbook', { timeout: 60000
     const buyHint = await evaluate(() => { const el = document.getElementById('v30-play'); return el && getComputedStyle(el).display !== 'none' ? el.textContent || '(empty box)' : ''; });
     await goLive();
     await evaluate(() => { game.weapons[game.activeWeapon].ammo -= 4; });
+    // Whether the press reloaded is read as the game handles it (this listener runs after the game's): a reload is over in
+    // under 2 s of real time, which two software frames can outlast
+    await evaluate(() => window.addEventListener('keydown', () => { window.__reloadingAtPress = game.reloading; }, { once: true }));
     await page.keyboard.press('Backquote');
     await frames(2);
-    assert.deepEqual(await evaluate(() => ({ reloading: game.reloading, wheel: V30.playbook.isOpen() })), { reloading: true, wheel: false });
+    assert.deepEqual(await evaluate(() => ({ reloading: window.__reloadingAtPress, wheel: V30.playbook.isOpen() })), { reloading: true, wheel: false });
     assert.equal(buyHint, '', 'no hint offers a key that does something else');
 
     // Given back, the backtick opens the playbook again
