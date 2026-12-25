@@ -103031,6 +103031,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //   V30.playbook.log(round?) -> [LogRound] | LogRound | null     copies, this match only, rounds with a call
         //   V30.playbook.assess(round?) -> { name, site, side, outcome: 'went'|'fell-back'|'called-off'|'not-sent', landed }
         //     for the round's last call, or null. landed: it reached its go or used its utility, and was not called off
+        //   V30.playbook.restock()   a custom run that sets the squad's charges calls this: refusals judge "used" from them
         //     LogRound = { v:1, matchId, mapId, round, side,
         //       plays: [{ no, id, name, type, site, mode, by, at, deadline }],  the calls in order (the last 20)
         //       mates: [{ actor, name, agent, role, play (the call's no), group, optional, stage, stageAt, diedAt, dropped,
@@ -103344,7 +103345,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const g = [1, 2].map((n) => mine.filter((m) => m.group === n && !m.optional && m.diedAt === null));
                     if (last.type === 'split' && g[0].length && g[1].length) {
                         const done = g.map((list) => list.every((m) => m.stageAt !== null) ? Math.max.apply(null, list.map((m) => m.stageAt)) : null);
-                        if (done[0] === null || done[1] === null) out.push(`Split went with the ${done[0] === null ? 'main' : 'second'} group not in position`);
+                        if (done[0] === null && done[1] === null) out.push('Split went with neither group in position');
+                        else if (done[0] === null || done[1] === null) out.push(`Split went with the ${done[0] === null ? 'main' : 'second'} group not in position`);
                         else if (Math.abs(done[0] - done[1]) > 4) out.push(`Split out of time: main set at ${at(done[0])}, second group at ${at(done[1])}`);
                     }
                     if (R.go.arrived < R.go.expected) out.push(`Went on ${R.go.by === 'deadline' ? 'the deadline' : R.go.by === 'player' ? 'your call' : 'the ' + R.go.by} at ${at(R.go.at)} with ${R.go.arrived} of ${R.go.expected} in position`);
@@ -103749,10 +103751,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('matchStart', () => { reset(); rounds = []; rec = null; summaryUntil = 0; calledSite = ''; });
             V30.on('matchStop', () => { reset(); summaryUntil = 0; closeWheel(); drawHud(performance.now()); });
             V30.on('roundStart', () => { reset(); summaryUntil = 0; });
-            V30.on('v25.roundStart', ({ S: s }) => {
+            // What each teammate starts the round with: "already used" is judged against this
+            function stock(s) {
                 startCharges.clear();
                 for (const a of s.blue) if (a.kit) for (const sl of ['c', 'q', 'e']) if (a.kit[sl]) startCharges.set(a.id + sl, a.kit[sl].charges);
-            });
+            }
+            V30.on('v25.roundStart', ({ S: s }) => stock(s));
             V30.on('roundLive', (e) => { liveAt = (e && e.now) || performance.now(); });
             V30.on('roundEnd', ({ won, reason }) => {
                 closeWheel();
@@ -104246,6 +104250,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             return {
                 plays, call, go, fallback, cancel, current, log, assess, save, remove, validate, saved: () => JSON.parse(JSON.stringify(saved())), draftFrom,
+                restock: () => stock(S()),   // after a custom run has set the squad's charges itself
                 open: () => openWheel(gamepadController.active ? 'pad' : 'key'), close: closeWheel, isOpen: () => wheel.open,
                 callouts: () => mapData().callouts.map((c) => Object.assign({}, c)),
                 _map: mapData
@@ -105164,6 +105169,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     note: `${call.name} is called for you in a short buy phase (${CALL_BUY} s)${call.at < 0 ? ', as in the match' : `; in the match you called it ${fmt(call.at)} into the round`}.`
                         + (arm ? ' Your go at the barriers is armed.' : book.go && book.go.by === 'player' ? ` You gave the go at ${fmt(book.go.at)}: in practice give it yourself.`
                             : call.mode === 'call' ? ' The go is yours to give.' : '')
+                        + (book.cancelled ? ' In the match you called it off; in practice it stays on until you do.' : '')
+                        + (book.fallback && book.fallback.reason === 'you called it' ? ` You called the fall back at ${fmt(book.fallback.at)}: in practice call it yourself.` : '')
                         + (book.plays.length > 1 ? ' Only the last call of that round is repeated.' : '') };
             }
             // A scenario that looks like that moment. It is not the moment restored: the answer lists what differs
@@ -105436,7 +105443,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const cell = (m) => (!m ? '—' : `${there(m) ? at(m.stageAt) : '<span class="db-dim">never</span>'}${m.utility.map((u) =>
                     `<br><span class="db-dim">${esc(u.want)} ${u.status === 'used' ? at(u.at) : u.status === 'refused' ? 'refused' : 'not used'}</span>`).join('')}`);
                 const names = a.mates.map((m) => m.name).concat(b.mates.map((m) => m.name).filter((n) => !a.mates.some((m) => m.name === n)));
-                return `<table class="db-mates db-timing"><tr><th>PLAN</th><th>MATCH</th><th>PRACTICE</th></tr>`
+                const changed = b.name === a.name ? '' : `<p class="db-dim">In practice you changed the call: the practice column is ${esc(b.name)}, not ${esc(a.name)}.</p>`;
+                return `${changed}<table class="db-mates db-timing"><tr><th>PLAN</th><th>MATCH</th><th>PRACTICE</th></tr>`
                     + `<tr><td>Go<small>${planned}${a.deadline ? `, by ${fmt(a.deadline)}` : ''}</small></td><td>${goOf(a)}</td><td>${goOf(b)}</td></tr>`
                     + names.map((n) => {
                         const x = a.mates.find((m) => m.name === n), y = b.mates.find((m) => m.name === n), plan = x || y;
@@ -105506,7 +105514,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     ? (vw.cam === 'free' ? `${g('LB')}/${g('RB')} round · sticks fly and look · ${g('LT')}/${g('RT')} down/up · ${g('X')} play · ${g('Y')}/${g('B')} leave free camera`
                         : `${g('LB')}/${g('RB')} round · ${g('LT')}/${g('RT')} -5/+5 s · ${g('X')} play · ${g('Y')} camera · ${g('VIEW')} player`)
                     : (vw.cam === 'free' ? 'WASD fly · R/F up/down · drag to look · Shift faster · Esc leaves free camera'
-                        : 'Space play · ←→ seek · Q/E round · C camera · P player · H heat · [ ] speed'));
+                        : 'Space play · ←→ seek · Q/E round · C camera · P player · H heat · [ ] speed · PgUp/PgDn panel'));
             }
             function drawTicks() {
                 const c = vw.el.querySelector('.db-ticks'), g = c.getContext('2d'), W = c.width, H = c.height, T = total();
@@ -105904,6 +105912,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (code === 'Comma' || code === 'Period') { vw.playing = false; skip((code === 'Comma' ? -1 : 1) * 0.125); return true; }
                 if (code === 'KeyQ' || code === 'KeyE') { if (!e.repeat) seekRound(vw.ri + (code === 'KeyQ' ? -1 : 1)); return true; }
                 if (code === 'BracketLeft' || code === 'BracketRight') { nextSpeed(code === 'BracketLeft' ? -1 : 1); return true; }
+                if (code === 'PageUp' || code === 'PageDown') {   // the panel's text, also below its last button
+                    const body = vw.el.querySelector('.db-body');
+                    body.scrollTop += (code === 'PageUp' ? -1 : 1) * Math.max(40, body.clientHeight - 40);
+                    return true;
+                }
                 if (e.repeat) return true;
                 if (code === 'KeyC') cycleCamera();
                 else if (code === 'KeyP') nextPlayer(e.shiftKey ? -1 : 1);
@@ -108948,6 +108961,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         const m = t ? cast.red[i] : cast.blue[i + 1];
                         if (a.kit && m && m.charges) { setRecorded(a.kit, m.charges); V25.ai.v30.syncUtil(a); }
                     }));
+                    if (V30.playbook && V30.playbook.restock) V30.playbook.restock();   // nothing has been used yet
                     agentSystem.syncHud(gameNow(), true);
                 }
                 if (def.rounds <= 1) game.ultPoints = 0;

@@ -99,10 +99,10 @@ test('the calls of a fixture: what they are credited with, what the debrief find
 
     // ---- Round 1: a split whose go is given at the barriers, before anyone is in place; the round is lost -------
     const first = await evaluate(() => {
-        for (const a of V25.ai.v30.state().blue) {   // nobody can flash: a refusal with its reason
+        for (const a of V25.ai.v30.state().blue) {   // nobody has any utility left: every part of the call is refused
             if (a.kind !== 'ally') continue;
             a.credits = 0;
-            for (const s of ['c', 'q', 'e']) if (/flash|leer|paranoia|dizzy/.test(a.kit[s].kind)) a.kit[s].charges = 0;
+            for (const s of ['c', 'q', 'e']) a.kit[s].charges = 0;
         }
         return [V30.playbook.call('split:A', {}), V30.playbook.go()];
     });
@@ -183,6 +183,7 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     assert.ok(order.notes.length >= 2, JSON.stringify(order.notes));
     for (const n of order.notes) assert.ok(order.found.includes(n), `"${n}" is shown: ${JSON.stringify(order.found)}`);
     assert.ok(order.found.some((t) => /^Went on your call at 0:00 with 0 of 4 in position/.test(t)), JSON.stringify(order.found));
+    assert.ok(order.found.includes('Split went with neither group in position'), 'both groups were short, not only the main one: ' + JSON.stringify(order.found));
     assert.ok(order.found.some((t) => /^Fell back at 0:0\d: you called it$/.test(t)), JSON.stringify(order.found));
     assert.match(await evaluate(() => document.querySelector('#v30-db .db-broke').textContent), /The play fell back\./);
     assert.equal(order.rows, 3, 'a heading and two groups');
@@ -228,6 +229,10 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     };
     assert.deepEqual(await arrived(), { id: 'split:A', armed: true, mates: 4 });
     await same('in practice');
+    // An ability a teammate did not have (a fresh round would give it) is not reported as used: nothing has been used
+    // in this round yet. (The restart below brings the run's own call back)
+    const why = await evaluate(() => ['default:A', 'split:A', 'rush:A'].reduce((all, id) => all.concat(V30.playbook.call(id, {}).refusals.map((f) => `${f.name}: ${f.text}`)), []));
+    assert.ok(why.length >= 1 && !why.some((t) => /already used/.test(t)), JSON.stringify(why));
     assert.equal(await evaluate(() => V30.scenario.restart().ok), true);
     await page.waitForFunction(() => V30.scenario.active() && matchMode.phase === 'buy' && V30.playbook.current(), null, { timeout: 120000 });
     await frames(2);
@@ -249,7 +254,19 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     assert.match(compared.rows[1][0], /^Go/);
     for (const col of [1, 2]) assert.match(compared.rows[1][col], /^0:0\d0 of 4 in place$/, JSON.stringify(compared.rows[1]));
     assert.match(compared.text, /From the round start, A SPLIT called: lost/);
+    assert.match(compared.text, /You called the fall back at 0:0\d: in practice call it yourself\./);
+    assert.doesNotMatch(compared.text, /In practice you changed the call/);
     await shot(g, 'compared');
+    // By keyboard: what lies below the panel's last button can be read
+    const panel = () => evaluate(() => { const b = document.querySelector('#v30-db .db-body'); return { top: b.scrollTop, end: b.scrollHeight - b.clientHeight }; });
+    assert.ok((await panel()).end > 0, 'the panel is longer than the screen');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('PageDown');
+    await frames(2);
+    const bottom = await panel();
+    assert.ok(bottom.top >= bottom.end - 1, 'PgDn reaches the end: ' + JSON.stringify(bottom));
+    await page.keyboard.press('PageUp');
+    await frames(2);
+    assert.ok((await panel()).top < bottom.top, 'PgUp goes back');
     const afterwards = await records(g);
     for (const k of Object.keys(before)) assert.deepEqual(afterwards[k], before[k], `${k} is unchanged by practice`);
 
@@ -266,6 +283,57 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     };
     await reload();
     assert.equal(await evaluate(() => V30.career.moments().length), 2, 'kept across a reload');
+
+    // ---- The recording kept for the fixture still practises with those people after a reload ------------------------
+    const stored = async () => {
+        await evaluate(() => V30.hq.open('home'));
+        await page.click('[data-v30-db="fixture"]', { timeout: 120000 });
+        await frames(4);
+        await evaluate(() => V30.debrief.seekRound(0));
+        await page.click('#v30-db [data-db="tab"][data-v="retry"]');
+        await frames(3);
+        return evaluate(() => {
+            const d = V30.debrief.retryDef(0, 'start', 'fixture', { call: true });
+            return { button: (document.querySelector('#v30-db [data-db="retry"][data-call]') || {}).textContent, ok: d.ok,
+                names: d.ok ? d.cast.blue.slice(1).concat(d.cast.red).map((m) => m.displayName || '').sort() : d.reason,
+                text: document.querySelector('#v30-db .db-body').textContent };
+        });
+    };
+    const kept = await stored();
+    assert.equal(kept.button, 'Retry with the same call: A SPLIT');
+    assert.deepEqual(kept.names, cast.map((p) => p.name).sort());
+    // A recording made before the same people were kept: it practises with default bots and says so
+    await evaluate(() => V30.debrief.close());
+    assert.equal(await evaluate(() => new Promise((resolve) => {
+        const req = indexedDB.open('valorant_v30_debrief', 1);
+        req.onsuccess = () => {
+            const db = req.result, tx = db.transaction('rec', 'readwrite'), store = tx.objectStore('rec');
+            store.get('fixture').onsuccess = (e) => {
+                const r = e.target.result;
+                delete r.level;
+                for (const a of r.actors) delete a.bot;
+                for (const x of r.rounds) {
+                    delete x.kit;
+                    if (!x.playbook) continue;
+                    delete x.playbook.outcome; delete x.playbook.cancelled;
+                    for (const play of x.playbook.plays) delete play.deadline;
+                    for (const m of x.playbook.mates) delete m.short;
+                }
+                store.put(r, 'fixture');
+            };
+            tx.oncomplete = () => { db.close(); resolve(true); };
+            tx.onerror = () => { db.close(); resolve(false); };
+        };
+    })), true);
+    await reload();
+    const old = await stored();
+    assert.deepEqual([old.ok, old.button], [true, 'Retry with the same call: A SPLIT']);
+    assert.match(old.text, /Opponents are bots with the same agents/);
+    assert.match(old.text, /Ability charges and ultimate points are each agent’s defaults/);
+    await page.click('#v30-db [data-db="tab"][data-v="order"]');
+    await frames(3);
+    assert.match(await evaluate(() => document.querySelector('#v30-db .db-broke').textContent), /Fell back at 0:0\d: you called it[\s\S]*not there/);
+    await evaluate(() => V30.debrief.close());
     assert.equal(await evaluate(() => V30.career.mutate((c) => { delete c.moments; delete c.lastResult.moments; }, 'test').ok), true);
     await reload();
     assert.deepEqual(await evaluate(() => [V30.career.moments(), V30.career.active().history.length]), [[], 1]);
@@ -316,5 +384,12 @@ test('a play of your own, called in defence, is practised again as it was, also 
     await toLive(g);
     await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
     assert.equal(await evaluate(() => V30.playbook.assess(1).outcome), 'went');
+    // Change the call in practice and leave: the timing says which call its practice column is
+    assert.equal(await evaluate(() => V30.playbook.call('retake:A', {}).ok), true);
+    await evaluate(() => V30.scenario.exit());
+    await page.waitForFunction(() => { const s = V30.debrief.state(); return s && s.tab === 'retry'; }, null, { timeout: 120000 });
+    await frames(3);
+    assert.match(await evaluate(() => document.querySelector('#v30-db .db-body').textContent),
+        /In practice you changed the call: the practice column is A RETAKE, not MY STACK\./);
     assert.deepEqual(errors, []);
 });
