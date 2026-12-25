@@ -276,3 +276,33 @@ test('A long career trims old milestones without recording a one-off one again',
     assert.deepEqual(r.miles, [200, 1, [1]]);
     assert.deepEqual(g.errors, []);
 });
+
+test('Trial offers, a losing week and a retired manager\'s squad page are worded for what happened', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, W = V30.world, out = {};
+        const root = () => V30.viewContainer('hq');
+        localStorage.clear();
+        const promises = [];
+        for (const seed of [1, 2, 3, 4, 5]) {
+            cr.create({ slot: 1, overwrite: true, name: 'Ivo', path: 'player', region: 'north', seed });
+            for (const o of cr.offers()) promises.push(...o.pros.filter((p) => /starting/i.test(p)));
+        }
+        out.promises = [promises.length > 0, promises.every((p) => p.startsWith('A good trial earns a '))];
+
+        // Five salaries no income covers: the week is reported as a loss, not as a negative payment
+        __org();
+        cr.mutate((c) => { for (const p of cr.rosterFor()) W.playerOf(c.world, p.id).mmr = 2600; c.money = 500000; }, 'test');
+        const sim = cr.simulateFixture();
+        V30.hq.open('home');
+        out.pay = [sim.result.money.salary < 0, /Wages over income/.test(root().textContent), /Paid -/.test(root().textContent)];
+
+        cr.retire();
+        V30.hq.open('squad');
+        out.squad = [/stepped down/.test(root().textContent), /playing days/.test(root().textContent)];
+        mainMenu.hide();
+        return out;
+    });
+    assert.deepEqual(r, { promises: [true, true], pay: [true, true, false], squad: [true, false] });
+    assert.deepEqual(g.errors, []);
+});
