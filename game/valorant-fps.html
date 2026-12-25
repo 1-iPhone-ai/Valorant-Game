@@ -102581,7 +102581,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (s.path === 'player') {
                     tiles.push(tile('COACH TRUST', s.contract ? `${s.coachTrust} ${bar(s.coachTrust, s.coachTrust < 32 ? 'low' : '')}` : '—'),
                         tile('RATING', rating != null ? rating.toFixed(2) : '—'));
-                } else tiles.push(tile('CHEMISTRY', t ? t.chemistry.toFixed(3) : '—'), tile('WAGES A WEEK', money(s.wages)));
+                } else tiles.push(tile('CHEMISTRY', t ? chemText(t.chemistry) : '—'), tile('WAGES A WEEK', money(s.wages)));
                 const k = s.contract;
                 const line = s.path === 'player' && k ? `<p class="hq-dim">${k.role === 'trial' ? 'Trial' : (k.role === 'bench' ? 'Substitute' : 'Starter')} contract · ${money(k.salary)} a week${k.role === 'trial' ? '' : ` · to season ${k.until}`}</p>` : '';
                 return card('YOUR SEASON', `<div class="hq-tiles">${tiles.join('')}</div>${line}`);
@@ -102663,7 +102663,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const head = ['PLAYER', 'ROLE', 'MATCHES', 'K / D / A'].concat(coach ? ['WAGE', ''] : ['TRUST IN YOU']);
                 const rel = s.path === 'player' ? rels : '';
                 const titles = cr.team();
-                return card(`${esc(titles.name)} <span>chemistry ${titles.chemistry.toFixed(3)} · ${titles.titles} regional titles · ${titles.cups} cups</span>`, hint + table(head, rows, 'hq-squad')) + rel;
+                return card(`${esc(titles.name)} <span>chemistry ${chemText(titles.chemistry)} · ${titles.titles} regional titles · ${titles.cups} cups</span>`, hint + table(head, rows, 'hq-squad')) + rel;
             }
 
             // ---- Season: table, your fixtures, the brackets ----------------------------------------------------------------

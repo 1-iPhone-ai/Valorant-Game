@@ -429,6 +429,10 @@ test('Keyboard and mouse: menu, new career, pages, back steps and confirmations'
     assert.deepEqual(await evaluate(() => [V30.career.summary().team.name, V30.career.summary().path, V30.career.slot()]), ['LANTERN WORKS', 'coach', 2]);
     await audit(g, 'manager headquarters');
     assert.ok(await onScreen(g, '[data-k="play:"]'));
+    // Team chemistry is a percentage wherever it is shown: the tile here, the squad page's header below
+    const chemistry = () => evaluate(() => `${(V30.career.team().chemistry * 100).toFixed(1)}%`);
+    assert.equal(await evaluate(() => Array.from(document.querySelectorAll('.hq-tiles > div')).find((d) => d.querySelector('span').textContent === 'CHEMISTRY').querySelector('b').textContent),
+        await chemistry(), 'the CHEMISTRY tile');
     await shot(g, '11-manager-home');
 
     await page.click(k('tab:market'));
@@ -449,6 +453,7 @@ test('Keyboard and mouse: menu, new career, pages, back steps and confirmations'
     await page.click(k('tab:squad'));
     await frames(2);
     await audit(g, 'manager squad');
+    assert.equal(((await view(g)).text.match(/chemistry ([^ ]+) ·/) || [])[1], await chemistry(), "the squad page's header");
     const [starter, bench] = await evaluate((id) => [V30.career.rosterFor().find((p) => p.starter).id, id], target);
     await page.click(k(`swap:${starter}`));
     await frames(2);
