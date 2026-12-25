@@ -70,11 +70,9 @@ reopening the browser) by scripted controller. All are in Ascension's own featur
 
 ### Fixes found by the test runs
 
-- **HUD layout editor:** choosing Default, a profile or a code no longer leaves the health panel lifted for a moment, as if the parts were still where they had been.
-### Fixes for narrow passages, long pauses and slow frames
-
 Also in Ascension's own features.
 
+- **HUD layout editor:** choosing Default, a profile or a code no longer leaves the health panel lifted for a moment, as if the parts were still where they had been.
 - **Spawns:** a Gun Game or custom-round spawn you did not place no longer keeps facing a wall in a passage too narrow for the check (there were such spots on Haven and Bind); it looks along the passage.
 - **Career briefing:** a pause of more than 45 s in the first buy phase no longer removes the card. At 900x600, with a wide system font or a line in the kill feed, it ended just below the crosshair; its type now comes down a size.
 - **Play panel:** the round's play line goes up as the round ends; with several seconds between frames the next round could begin before it was drawn.
