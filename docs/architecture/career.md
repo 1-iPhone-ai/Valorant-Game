@@ -76,16 +76,15 @@ fixture), `active`, `offseason`, `retired`.
   also kept as a moment (`career.moments`, optional in old saves) and shown in the match report and on the Record page.
 - A fixture moves none of the profile's ranked or unranked totals (matches, K/D, maps, agents, MVPs); it is listed
   in the match history, tagged with its fixture id.
-  call and trade facts). Positions and the round in progress are not kept. If the deciding
 - Leaving a fixture after a round has been played is a forfeit; before that, nothing happens. Leaving once the deciding
   round is over, before the result screen, records the match as it was played.
-- A closed page resumes at the start of the next round from the checkpoint beside the slot (scores, loss streaks,
-  money, kept guns, your own armour and ult charge, stats, call and trade facts). Positions, ability charges and the
-  round in progress are not kept. If the deciding
-  round had already been played, the result is recorded when the career loads. The checkpoint as stored at play time
-  counts, so rounds played in another tab are not replayed. Only the due fixture resumes. A decided result that could
-  not be saved (storage full) stays in the checkpoint, and later fixtures go on without one until a save succeeds.
-  The fixture keeps the match length it started with, whatever `setFormat` says by then.
+- A closed page resumes at the start of the next round from the checkpoint beside the slot: scores, loss streaks,
+  money, kept guns and armour, ability charges and ult points (yours and the squads'), stats, and call and trade facts.
+  A new half or overtime still starts with fresh guns and armour. Positions and the round in progress are not kept. If
+  the deciding round had already been played, the result is recorded when the career loads. The checkpoint as stored at
+  play time counts, so rounds played in another tab are not replayed. Only the due fixture resumes. A decided result
+  that could not be saved (storage full) stays in the checkpoint, and later fixtures go on without one until a save
+  succeeds. The fixture keeps the match length it started with, whatever `setFormat` says by then.
 - Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards, and so are
   the map and agent the fixture changed (unless something else has changed them since).
 - Currency is fictional (MK) and only exists inside the career. It stops at the plus or minus 1e9 a save may hold.
