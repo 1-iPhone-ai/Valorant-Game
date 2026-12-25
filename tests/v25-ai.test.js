@@ -415,6 +415,66 @@ test('a squad bot held up at the end of an ability wall goes round it', { timeou
     assert.deepEqual(errors, []);
 });
 
+// A squad bot's walk is stopped by a teammate that holds still, when that is all there is room for: on Icebox's B site a
+// Sage wall cast across the spike leaves a strip beside the container stack, and the defuser filled it (positions from a
+// measured round). Head-on, the sidestep only came back to the same spot, and the walk waited for the stuck recovery
+test('a squad bot gets past a teammate holding still between an ability wall and a stack', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let holder = null, bot = null, wall = null;
+        const at = { x: 7.78, z: 39.35 }, goal = { x: 7.05, z: 35.22 };
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            const w = V25.ai.v30.state().aiWalls;   // the test's wall alone
+            for (let i = w.length - 1; i >= 0; i--) if (w[i] !== wall) w.splice(i, 1);
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('icebox');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const far = mapLayout().spawns.defend, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        const v30 = V25.ai.v30, S = v30.state();
+        const blue = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player');
+        const red = V25.ai._actors().filter((a) => a.team === 'red' && a !== S.spike.carrier).sort((x, y) => x.id - y.id);
+        // (of two that meet, the later one is the one pushed back)
+        holder = red[0];
+        bot = red[red.length - 1];
+        for (const a of V25.ai._actors()) if (a.team === 'red' && a !== holder && a !== bot) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
+        for (const a of blue) V25.ai.dev.hit(holder.id, a.id, 1e6);
+        V25.ai.dev.fast(50);
+        wall = { team: 'red', x1: 4.25, z1: 40.53, x2: 10.75, z2: 40.47, blocksMove: true, blocksSight: false, mesh: null, until: performance.now() + 60000 };
+        S.aiWalls.push(wall);
+        V25.ai.dev.place(holder.id, at.x, at.z);
+        V25.ai.dev.place(bot.id, 8.77, 39.34);
+        V25.ai.v30.setGoal(holder, at.x, at.z, 'hold', 'test');
+        V25.ai.v30.setGoal(bot, goal.x, goal.z, 'run', 'test');
+        // (neither thinks again: one stands, the other walks, and nothing else is under test)
+        for (const a of [holder, bot]) { a.nextThink = Infinity; a.blindUntil = 0; a.target = null; }
+        // already marking time against it, its sidestep spent (in that round the sidestep led straight back here)
+        bot.stuckT = 0.8; bot.stuckStage = 1;
+        const tel = () => V25.ai.dev.telemetry().tel, before = [tel().stuck, tel().recover];
+        let secs = -1;
+        for (let i = 0; i < 80 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            const p = v30.posOf(bot);
+            if (Math.hypot(p.x - goal.x, p.z - goal.z) < 1.45) secs = i / 10;
+        }
+        const h = v30.posOf(holder), p = v30.posOf(bot);
+        const out = { secs, at: [+p.x.toFixed(2), +p.z.toFixed(2)], held: [+h.x.toFixed(2), +h.z.toFixed(2)], stuck: tel().stuck - before[0], recover: tel().recover - before[1] };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.ok(r.secs >= 0, `the bot gets to its spot within 8 s (${JSON.stringify(r)})`);
+    assert.deepEqual([r.stuck, r.recover], [0, 0], `without sticking (${JSON.stringify(r)})`);
+    assert.deepEqual(errors, []);
+});
+
 // The nearest teammate to a dropped spike is sent for it. "Nearest" was asked again at every think, as the crow flies: the
 // one going round a wall got further off for a while, the other one (on its own errand on the far side) became the nearest,
 // and the two swapped the job until the round ran out

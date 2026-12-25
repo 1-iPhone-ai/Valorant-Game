@@ -86576,6 +86576,10 @@
                 // 3-Stage Stuck Recovery (1.1s lateral sidestep -> 2.3s forced A* replan + blacklist -> 3.8s open-floor recovery)
                 if (a.goal && a.pace !== 'hold' && d2(q.x, q.z, a.goal.x, a.goal.z) > 1.5 && moved < 0.25 * dt) {
                     a.stuckT += dt;
+                    // (a teammate standing still can be all there is in the way -- a defuser between a Sage wall and a stack -- and
+                    // a sidestep only comes back to the same spot: marking time against one, shoulder past it, as the carrier does)
+                    if (a.stuckT > 0.6 && S.actors.some((b) => b !== a && b.team === a.team && b.kind !== 'player' && isAlive(b) && b.speed < 0.5 &&
+                        d2(q.x, q.z, posOf(b).x, posOf(b).z) < 1.3)) a.v30PastUntil = now + 900;
                     if (a.stuckT > 1.1 && a.stuckStage < 1) {
                         a.stuckStage = 1;
                         const sideAng = a.yaw + (a.id % 2 ? 1 : -1) * Math.PI * 0.5;
