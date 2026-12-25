@@ -16,6 +16,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 
 - **Lifecycle test** (`tests/ascension-lifecycle.test.js`): every mode entered and left five times releases its listeners, timers, observers, looping sounds, DOM and GPU objects; a 12-season career stays within its bounds. No leak was found.
 - **Comparison tool** (`tests/tools/ascension-perf.js`): the same seeded scenarios on two builds. Figures against `main`, in software rendering only, in [benchmarks](docs/branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
+
 ## Unreleased: Ascension rivals on screen (development, not shipped)
 
 - The next-match card and the fixture brief say what the opponents saw of you in earlier meetings and what to expect from it, and nothing they did not see.
@@ -24,6 +25,7 @@ Up to V2.8.1 every build was a separate file; those are frozen in [`archive/vers
 - RIVALS shows what each rival has read; RELATIONSHIPS stays when you have no team.
 - Career money buys a full scouting report on the next opponent (400 MK); the training text says what it does not do.
 - A transfer asked for in the season's last week is no longer lost when the season ends.
+- While the fixture brief is up, radio lines and the playbook box move below it on windows where it would cover them; on a phone on its side it shows what changed only.
 
 ## Unreleased: Ascension career review fixes (development, not shipped)
 

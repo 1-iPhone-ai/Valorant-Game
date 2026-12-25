@@ -180,6 +180,19 @@ const brief = (g) => g.evaluate(() => {
     return { text: el.textContent, bottom: r.bottom, middle: innerHeight / 2 };
 });
 
+// A teammate's radio line and the playbook box stay readable while the brief is up
+const clearOfBrief = async (g, label) => {
+    await g.evaluate((label) => V30.comms.say({ who: 'Ember', text: `Save it: I cannot buy this round (${label}).`, priority: 3, public: true }), label);
+    await g.frames(3);
+    assert.deepEqual(await g.evaluate(() => {
+        const b = document.getElementById('v30-cr-brief').getBoundingClientRect();
+        return ['#v30-captions .v30-line', '#v30-play'].map((s) => {
+            const r = document.querySelector(s).getBoundingClientRect();
+            return r.width === 0 ? `${s} not shown` : (r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom ? `${s} under the brief` : null);
+        }).filter(Boolean);
+    }), [], label);
+};
+
 test('The rival who saw you hit A says so before the rematch, and the report says when you beat their read', { timeout: 1500000 }, async () => {
     const g = await open();
     note('open');
@@ -246,11 +259,13 @@ test('The rival who saw you hit A says so before the rematch, and the report say
     assert.match(card.text, /YOUR SIDE/);
     await shot(g, '03-brief');
     assert.ok(card.bottom < card.middle, `the brief stays above the crosshair: ${card.bottom} of ${card.middle}`);
+    await clearOfBrief(g, '1280x720');
     await g.page.setViewportSize({ width: 900, height: 600 });
     await g.frames(3);
     const small = await brief(g);
     await shot(g, '03-brief-small');
     assert.ok(small.bottom < small.middle, `and on a small screen: ${small.bottom} of ${small.middle}`);
+    await clearOfBrief(g, '900x600');
     await g.page.setViewportSize(VIEW);
     await g.frames(3);
     note('brief read');

@@ -3936,6 +3936,13 @@
         @media (max-width: 1100px) { .v30-cr-brief { left: 188px; right: 8px; margin: 0; width: auto; } }   /* beside the minimap */
         @media (max-width: 700px) { .v30-cr-brief { left: 8px; } }
         @media (max-height: 640px) { .v30-cr-brief { top: 12%; font-size: 12px; line-height: 1.25; } }
+        /* A phone on its side has no room for who is who: what changed only (headquarters has the habits) */
+        @media (max-height: 480px) { .v30-cr-brief { top: max(12%, 60px); padding-top: 4px; padding-bottom: 4px; font-size: 11px; line-height: 1.2; } .v30-cr-brief b { font-size: 12px; } .v30-cr-brief i { font-size: 11px; } .v30-cr-cols { grid-template-columns: minmax(0, 1fr); } .v30-cr-side { display: none; } }
+        /* Where the card reaches into the side columns, the radio lines and the playbook box wait below it (on a short
+           window the radio lines are at the bottom already) */
+        @media (max-width: 1480px) and (min-height: 561px) {
+            body:has(#v30-cr-brief) #v30-captions, body:has(#v30-cr-brief) #v30-play { top: max(52%, calc((var(--help-top, 256px) + 34px) * var(--hud-scale, 1))); }
+        }
         @keyframes v30CrBrief { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
         .v30-cr-result { pointer-events: auto; margin: 10px 0; padding: 8px 12px; border: 1px solid rgba(255, 209, 102, 0.35); border-radius: 6px; text-align: left; font-size: 12px; max-height: 22vh; overflow-y: auto; }
         /* The result screen sits in the HUD layer, which takes no pointer input: the career's button asks for it */
