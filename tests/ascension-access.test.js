@@ -169,7 +169,9 @@ test('The tour is offered once, skippable and replayable, and settings search fi
 test('Options: cues without colour, reduced motion, sound levels, sound captions and ability text work in a match', { timeout: 900000 }, async () => {
     const g = await open();
     const { page, errors, frames, evaluate } = g;
-    await evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); });
+    // The squads cast nothing: which agents are dealt differs from boot to boot, and a teammate with a heal (Sage, Skye)
+    // puts the player back over 30 health before the frame that would draw the low-health words
+    await evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); V25.ai.v30.state().noUtil = true; });
     await frames(4);
     await shielded(g);
     // (the clicks below take seconds under software rendering: the buy phase is held open)
