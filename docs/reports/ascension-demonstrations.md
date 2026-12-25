@@ -1,27 +1,32 @@
 # Ascension demonstrations
 
 Six demonstrations of the V3.0 Ascension work, run through the real game (`game/valorant-fps.html`) in headless
-Chromium. Demonstrations 1, 2, 3 and 5 are `tests/ascension-demos.test.js` (one test each); demonstration 4 is
-`tests/ascension-debrief.test.js`; demonstration 6 is not part of this document.
+Chromium. Demonstrations 1, 2, 3 and 5 are `tests/ascension-demos-1-career.test.js`, `-2-seasons`, `-3-saves` and
+`-5-modes` (one test each, shared helpers in `tests/ascension-demos-kit.js`; they are separate files so that no CI shard
+carries them all); demonstration 4 is `tests/ascension-debrief.test.js`; demonstration 6 is not part of this document.
 
 ## How to run
 
 ```
 cd tests
 export GAME_FILE=game/valorant-fps.html GAME_FILE_V28=game/valorant-fps.html GAME_FILE_V281=game/valorant-fps.html
-node --test --test-concurrency=1 ascension-demos.test.js      # demonstrations 1, 2, 3, 5
+node --test --test-concurrency=1 ascension-demos-*.test.js    # demonstrations 1, 2, 3, 5
 node --test --test-concurrency=1 ascension-debrief.test.js    # demonstration 4
 ```
 
-Add `--test-name-pattern="Demonstration 1"` to run one. `DEMO_SHOTS=<folder>` saves screenshots as `demo-*.png`.
-Each test prints its measured numbers on lines beginning `# demo N`. The numbers below are from those lines.
-Match seeds come from the clock, so round-by-round details differ between runs. Demonstrations 1, 2, 3 and 5 passed
-together in one run of the committed files (26 minutes on this machine).
+Name one file to run one. `DEMO_SHOTS=<folder>` saves screenshots as `demo-*.png`.
+Each test prints its measured numbers on lines beginning `# demo N`. The numbers below are from those lines, in runs
+made while the four were one file drawing at full size. Match seeds come from the clock, so round-by-round details differ
+between runs, and distances walked and the like also move with the frame rate. Demonstrations 1, 2, 3 and 5 passed
+together in one run of the committed files (9 minutes on this machine; 26 as one file).
 
 ## What is true of every demonstration
 
 - The machine had no GPU: Chromium drew with SwiftShader, a few frames a second. Nothing here says anything about
   frame rate, frame pacing or how the game feels to play.
+- Without `DEMO_SHOTS` the 3D scene is drawn at a quarter of the resolution each way, because under software rendering
+  most of a frame is its pixels and the tests wait on frames. The page, menus and HUD are at full size, and the draw
+  calls and shaders are those of play.
 - The controller is a script standing in for `navigator.getGamepads()` with the standard mapping. No physical pad was
   used: browser mappings for particular hardware, dead zones, rumble and Bluetooth reconnects are not covered.
 - Matches are hurried: the wait in a buy or post-round pause is cut, and once a round is live it is decided (every
@@ -163,7 +168,7 @@ each value is given.
 | Keyboard while it was gone | Escape resumed, S walked 8.5 m, and Escape, arrows and Enter started Team Deathmatch |
 | Pad plugged back in, trigger still held | nothing fired until the trigger was pressed again |
 | MODES list | 16 entries, one D-pad press each, top to bottom |
-| Team Deathmatch, Elimination, Team Retakes, 1v1 Duel | started from MODES; every bot moved (5 of 5, 5 of 5, 3 of 3, 1 of 1) |
+| Team Deathmatch, Elimination, Team Retakes, 1v1 Duel | started from MODES; every bot moved (5 of 5, 5 of 5, 3 of 3, 1 of 1). The duel's defender holds its spot for the first 6 s of a round, so the test now waits until it sets off |
 | Gun Game | started; bots that moved more than a metre in 6 s: 2 of 6, 5 of 6 and 2 of 5 |
 | 1v1 Duel to the end | VICTORY 5 : 0 card, which says nothing counts toward ranked, career or profile |
 | A custom game (1 v 3 Clutch) and a Training drill (Flick) | started from their screens; the drill ran to its result |
