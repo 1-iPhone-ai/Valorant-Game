@@ -52,6 +52,19 @@ All of these are **on by default**.
 - **Bots:** under V2.7's unified animation, Wave, Deathmatch and Range bots show reloads, casts, plant and defuse, door pushes, windups and death poses again and step the way they strafe; with "Unified enemies" off they animate instead of freezing, and leaning heads stay in their hit boxes. Fixes for places where squad bots stuck or dithered: under the floating practice targets (Haven, Lotus and other maps), on a doorway edge, walking into the end of an ability wall, passing a dropped spike to and fro, and a carrier wedged on a box corner; a planter or defuser pushed off the spot walks back and finishes.
 - **Audio and benchmark:** no audio context is made before the first click or key press; a lost WebGL context is reported as that; a GPU step no longer ends without a time after one long stall.
 
+### Fixes found by playing the story through
+
+Found by playing the whole sequence (trial, split call, refusal, new call, lost round, debrief, practice, rematch,
+reopening the browser) by scripted controller. All are in Ascension's own features.
+
+- **Practice after a career match** is built on that match's map (it could be built on your own), and closing the debrief afterwards leads to headquarters.
+- **Playbook:** the wheel marks a play that asks for utility nobody has a charge of ("no flash"); the radio keeps six lines, so the acknowledgement stays up when the refusal follows, and on a short window those lines are solid where they cross the briefing card; the pad hint says to hold D-pad right first.
+- **Debrief:** coaching covers only the round's last call, says the count in position at the go once, and a play that went in full without some utility says that, not "Why the call failed".
+- **Round end:** the ROUND WON or LOST banner sits below the MVP card (below the crosshair on short screens) and wraps in even lines.
+- **Play panel and career:** teammates' names are no longer cut off; team chemistry reads as a percentage.
+- **Controller:** the halftime banner and the practice result card no longer show keyboard keys.
+- **Quick play:** the agent screen's button says PLAY AS the agent, with its button; LOCKED IN did not say how to start.
+
 ### Known limits and open questions
 
 - Only a round's last call is judged. A go given while the barriers are still up counts as went, and a round won after a squad order counts for the call.
@@ -73,6 +86,7 @@ All of these are **on by default**.
 
 - Still one file: marked `V3.0 BLOCK` sections, reached from older code through guarded hooks. New data is stored under its own keys; the V26 save format and database version are unchanged.
 - Tests: `tests/ascension-*.test.js`; `tests/fixtures/` (a clean profile, a V2.6.1 save, a seeded match) with the `active-fixes`, `v26-integrity` and `fixtures` tests; rendering, animation and structure tests follow V2.5 to V2.7.3; `ranked`, `cinematic`, `cast`, `menu`, `viewmodel`, benchmark and Match economy tests updated; the `fp-identity` drift check now lets the weapon sway settle (test timing, not a game fault). The harness loads the active build by default.
+- `tests/ascension-story.test.js` plays the story above from a new profile; the test harness can keep a browser profile on disk (`options.profile`) so that a test can close and reopen the game.
 - `tests/ascension-lifecycle.test.js` goes five times round Wave, Deathmatch, a Match, its debrief, a custom scenario, a career fixture, training drills and a watched match, and checks a career's bounds past 12 seasons. It found no growth beyond its limits in listeners, timers, observers, looping sounds, DOM or GPU objects.
 - Measured in software rendering only: the [comparison with `main`](docs/branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle) (`tests/tools/ascension-perf.js`) and [gunplay drills](docs/branches/main/BENCHMARKS.md#gunplay-drills) at 30, 60 and 144 Hz.
 - V27 and V28 benchmark matches run without AI Mind, so the squad AI plays them as in earlier builds. Other additions, debrief recording among them, still run.

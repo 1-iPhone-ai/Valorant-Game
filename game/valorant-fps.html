@@ -4984,6 +4984,20 @@
         #v30a-lowhp { bottom: calc(14px + 112px * var(--v30a-vitals-s, 1) + var(--v30-vitals-lift, 0px)); }
         /* the menu's footer hint and the dim telemetry text of Settings at 4.5 : 1 or better (they were about 4.1 and 3.7) */
         .mm-foot, #settings-tab-system .agpe-dim, #settings-tab-system .agpe-stat em, #settings-tab-system .agpe-chk.no { color: #94a3b8; }
+        /* a wrapped announcement breaks into even lines, not a score split in two */
+        #notification { text-wrap: balance; }
+        /* on a short window the radio lines lie over the briefing card: one solid block there, so neither shows through */
+        @media (max-height: 560px) { body:has(#v30-cr-brief) #v30-captions { background: rgb(8, 12, 22); } }
+        /* The round's announcement under the MVP card and its pose, not behind them */
+        body:has(#round-mvp.visible) #notification { top: calc((9vh + 196px) / var(--hud-scale, 1)); }
+        /* on a short screen that would be across the crosshair: below it, above the radio lines */
+        @media (max-height: 640px) { body:has(#round-mvp.visible) #notification { top: calc(max(9vh + 180px, 50vh + 16px) / var(--hud-scale, 1)); } }
+        /* what a play in the wheel asks for that nobody has a charge of */
+        .v30-item small i.no { font-style: normal; color: #ff8a95; white-space: nowrap; }
+        /* the play panel keeps each teammate's name whole: a long spot name is what gets cut */
+        .v30-mate { grid-template-columns: auto minmax(0, 1fr) auto; }
+        .v30-mate span { overflow: hidden; text-overflow: ellipsis; }
+        @media (max-height: 560px) { #v30-play { width: 228px; } }
         /* ===== END V3.0 CSS UI ===== */
 
 
@@ -57792,7 +57806,9 @@
                 }
                 if (lockBtn) {
                     const isAlreadyActive = agentId === game.activeAgent;
-                    lockBtn.textContent = isAlreadyActive ? `LOCKED IN: ${def.name} (ACTIVE)` : `LOCK IN ${def.name} [ENTER / DBL-CLICK]`;
+                    // From the menu (QUICK PLAY) this button starts the game, so it says that, not that you are locked in
+                    lockBtn.textContent = document.body.classList.contains('agent-select') ? `PLAY AS ${def.name} [ENTER]`
+                        : (isAlreadyActive ? `LOCKED IN: ${def.name} (ACTIVE)` : `LOCK IN ${def.name} [ENTER / DBL-CLICK]`);
                     lockBtn.style.background = accentCol;
                     lockBtn.style.color = '#091018';
                 }
@@ -100854,6 +100870,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const trust = ids.reduce((s, id) => s + ((c.relations[id] && c.relations[id].trust) || 50), 0) / ids.length;
                 return +clamp(team.chem + (trust - 50) / 50 * 0.05, 0.92, 1.08).toFixed(3);
             }
+            const chemText = (v) => `${(v * 100).toFixed(1)}%`;
             const nameOf = (c, id) => { const p = W.playerOf(c.world, id); return p ? p.n : (c.relations[id] ? c.relations[id].n : id); };
 
             // What the last results changed that this fixture will feel: shown before it and in HQ
@@ -100868,7 +100885,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                             if (r.d && blue.includes(r.id)) notes.push(`${r.n} ${r.d > 0 ? '+' : ''}${r.d} trust (${r.why[0] || 'last match'})`);
                         }
                     }
-                    if (playing) notes.push(`Team chemistry ${chemFor(c, mine, blue).toFixed(3)}${last && last.chem ? ` (last match ${last.chem.toFixed(3)})` : ''}`);
+                    if (playing) notes.push(`Team chemistry ${chemText(chemFor(c, mine, blue))}${last && last.chem ? ` (last match ${chemText(last.chem)})` : ''}`);
                 }
                 const rival = rivalNote(c, fx);
                 return rival ? notes.slice(0, 4).concat(rival) : notes.slice(0, 5);
@@ -102176,6 +102193,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const ordinal = (n) => n + (['TH', 'ST', 'ND', 'RD'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
             const trustWord = (t) => t >= 70 ? 'CLOSE' : (t >= 58 ? 'TRUSTS YOU' : (t >= 43 ? 'NEUTRAL' : (t >= 30 ? 'WARY' : 'HOSTILE')));
             const signed = (n) => (n > 0 ? '+' : '') + n;
+            const chemText = (v) => `${(v * 100).toFixed(1)}%`;
             const money = (n) => esc(cr.money(n));
             const agentName = (id) => (AGENT_DEFS[id] ? AGENT_DEFS[id].name : String(id).toUpperCase());
             const regionName = (id) => { const r = W.REGIONS.find((x) => x.id === id); return r ? r.name : String(id); };
@@ -102527,7 +102545,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const rows = res.relations.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).map((r) =>
                     `<li><b>${esc(r.n)}</b> <i class="${r.d < 0 ? 'down' : 'up'}">${signed(r.d)}</i> <small>${r.trust}</small> ${esc(r.why[0] || '')}</li>`).join('');
                 const notes = [];
-                if (res.relations.length && res.chemAfter !== res.chem) notes.push(`Team chemistry ${res.chem.toFixed(3)} → ${res.chemAfter.toFixed(3)}.`);
+                if (res.relations.length && res.chemAfter !== res.chem) notes.push(`Team chemistry ${chemText(res.chem)} → ${chemText(res.chemAfter)}.`);
                 if (res.trial) notes.push(res.trial.left ? `Trial: ${res.trial.left} audition match${res.trial.left === 1 ? '' : 'es'} left.` : 'The trial is over: contract offers are waiting.');
                 if (res.coach && res.coach.change === 'benched') notes.push('The coach has dropped you to the bench.');
                 if (res.coach && res.coach.change === 'recalled') notes.push('You are back in the starting five.');
@@ -104111,9 +104129,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const add = (label, sub, act, off) => items.push({ label, sub, act, off: !!off });
                 const tab = TABS[wheel.tab];
                 if (tab === 'PLAYS') {
+                    // What a play asks for that no living teammate has a charge of is said before it is called, not after
+                    const mates = bots().filter(alive), has = (t) => mates.some((a) => slotsFor(a, t).some((s) => a.kit[s].charges > 0));
                     for (const p of presets(matchMode.side, game.mapPreset)) {
                         if (p.site && p.site !== site) continue;
                         add(p.name, p.blurb, () => callFromWheel(p.id));
+                        const wants = new Set([].concat(...presetRoles(p.type, p.side, p.site).map((r) => r.util.map((u) => u.type))));
+                        const lack = mates.length ? Array.from(wants).filter((t) => !has(t)) : [];
+                        if (lack.length) items[items.length - 1].lack = 'no ' + lack.join(', ');
                     }
                 } else if (tab === 'ORDERS') {
                     const st = play && play.state;
@@ -104150,7 +104173,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 wheel.sel = Math.max(0, Math.min(wheel.items.length - 1, wheel.sel));
                 const keys = siteKeys(), site = keys[wheel.site % keys.length], pad = gamepadController.active;
                 const rows = wheel.items.map((it, i) => `<button type="button" class="v30-item${i === wheel.sel ? ' sel' : ''}${it.off ? ' off' : ''}" data-i="${i}">`
-                    + `<kbd>${pad || i > 9 ? '' : (i + 1) % 10}</kbd><b>${V30.esc(it.label)}</b><small>${V30.esc(it.sub)}</small></button>`).join('');
+                    + `<kbd>${pad || i > 9 ? '' : (i + 1) % 10}</kbd><b>${V30.esc(it.label)}</b><small>${V30.esc(it.sub)}${it.lack ? ` <i class="no">${V30.esc(it.lack)}</i>` : ''}</small></button>`).join('');
                 const squad = TABS[wheel.tab] === 'SQUAD';   // orders go where you look, not to a site
                 const hint = pad ? `${glyph('A')} ${squad ? 'order' : 'call'} · ${glyph('B')} close · ${squad ? '' : 'D↔ site · '}${glyph('LB')}/${glyph('RB')} tab · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back`
                     : [squad ? 'Enter, 1–9 or 0 order' : 'Enter or 1–9 call', 'Esc close', squad ? '' : '←→ site', '[ ] tab', yours('KeyG') ? '' : 'G go', yours('KeyF') ? '' : 'F fall back'].filter(Boolean).join(' · ');
@@ -104320,7 +104343,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                     if (!playerAlive()) html += '<div class="v30-hint">you are down: no calls until next round</div>';
                     else if (c.freed && c.state === 'setup') html += `<div class="v30-hint">held utility is free again: ${V30.esc(c.freed)}</div>`;
-                    if (c.state === 'setup' && playerAlive()) html += `<div class="v30-hint">${pad ? `hold ${gamepadController.glyphFor('playbook')} · ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back` : '[5] go · [6] fall back' + (keyFree ? ' · [`] playbook' : '')}</div>`;
+                    if (c.state === 'setup' && playerAlive()) html += `<div class="v30-hint">${pad ? `hold ${gamepadController.glyphFor('playbook')}, then ${gamepadController.glyphFor('wheelGo')} go · ${gamepadController.glyphFor('wheelFallback')} fall back` : '[5] go · [6] fall back' + (keyFree ? ' · [`] playbook' : '')}</div>`;
                 }
                 if (html !== hudKey) {
                     hudKey = html;
@@ -104511,7 +104534,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         V30.comms = (function () {
             const STYLES = ['terse', 'calm', 'hype', 'methodical', 'dry'];
             const CAPTIONS = ['all', 'important', 'off'];
-            const MAX_LINES = 4, LIFE_MS = 5200, COOL_MS = 1400, QUEUE_MAX = 10, HISTORY_MAX = 40, MUTE_MAX = 24;
+            const MAX_LINES = 6, LIFE_MS = 5200, COOL_MS = 1400, QUEUE_MAX = 10, HISTORY_MAX = 40, MUTE_MAX = 24;
             V30.defineSettings({ v30Captions: 'all', v30Speech: 'off', v30Muted: [] }, (u) => {
                 if (CAPTIONS.indexOf(u.v30Captions) < 0) u.v30Captions = 'all';
                 if (u.v30Speech !== 'on') u.v30Speech = 'off';
@@ -105267,11 +105290,23 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 // What the call asked for and did not get
                 const book = round.playbook;
                 if (book) {
+                    // A call that was replaced asked for nothing in the end: only the round's last call is coached
+                    const last = lastCall(book), refused = [];
                     for (const m of book.mates) {
-                        for (const u of m.utility) if (u.status === 'refused') note('call', 1, u.at || 0, indexOfName(r, m.name), `No ${u.want} from ${m.name}`, u.reason || 'refused');
+                        if (last && m.play !== last.no) continue;
+                        for (const u of m.utility) if (u.status === 'refused') {
+                            refused.push(u.want + ' from ' + m.name);
+                            note('call', 1, u.at || 0, indexOfName(r, m.name), `No ${u.want} from ${m.name}`, u.reason || 'refused');
+                        }
                     }
                     if (go && go.expected && go.arrived < go.expected) note('call', 2, go.at, -1, `The go went with ${go.arrived} of ${go.expected} in position`, `Triggered by ${go.by === 'player' ? 'your call' : go.by === 'deadline' ? 'the deadline' : go.by}.`);
-                    if (book.failure) note('call', 2, book.fallback ? book.fallback.at : go ? go.at : round.result ? round.result.t : 0, -1, 'Why the call failed', book.failure);
+                    // Everyone was in place at the go and only utility was missing: the timing held, the round was lost after it
+                    const full = go && go.expected && go.arrived >= go.expected && !book.fallback;
+                    // When the reason is the count the note above already gives ("Went on ... with 1 of 3"), it is said once
+                    const counted = go && go.expected && go.arrived < go.expected && /^Went on /.test(book.failure || '');
+                    if (book.failure && full && /^No \S+ from /.test(book.failure)) {
+                        if (lost) note('call', 1, go.at, -1, 'The call went in full', `${go.arrived} of ${go.expected} in position at the go, without the ${refused.join(' or ')}. The round was lost after that: ${round.result.reason}.`);
+                    } else if (book.failure && !counted) note('call', 2, book.fallback ? book.fallback.at : go ? go.at : round.result ? round.result.t : 0, -1, 'Why the call failed', book.failure);
                 }
                 check('call', 'Your call', !!book, 'no play was called this round');
 
@@ -106360,7 +106395,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const fail = (reason) => { vw.msg = reason; renderBody(); return { ok: false, reason }; };
                 if (!d.ok) return fail(d.reason);
                 if (live()) return fail(WHY.live);
-                const which = vw.which, ri = vw.ri, mode = currentModeId() || 'wave', home = vw.home;
+                const which = vw.which, ri = vw.ri, mode = currentModeId() || 'wave', home = vw.home, careerId = vw.rec.careerId;
                 const plan = d.call ? timingOf(vw.rec.rounds[ri].playbook) : null;
                 pending = null;
                 close({ quiet: true });
@@ -106371,10 +106406,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     return res;
                 }
                 // (start has already ended any practice before it, so this cannot be answered by an earlier one)
-                // The result screen is gone with its match: from there, closing afterwards leads to the pause menu
+                // The result screen is gone with its match: from there, closing afterwards leads to the pause menu, or for a
+                // fixture of the active career to its headquarters, where the next step is
+                const inCareer = !!(careerId && V30.career && V30.career.active() && V30.career.active().id === careerId);
                 pending = { id: d.def.id, which, ri, moment: d.moment.label + (d.call ? `, ${d.call.name} called` : ''), plan, noted: false,
                     expect: /^(match|ranked|spikerush|custom)$/.test(mode) ? 'wave' : mode,
-                    home: { from: home.from, result: null, menu: home.menu || { kind: 'pause', view: 'main' }, opener: null } };
+                    home: { from: home.from, result: null, menu: home.menu || { kind: 'pause', view: inCareer ? 'hq' : 'main' }, opener: null } };
                 V30.emit('debrief.retry', { def: d.def });
                 return { ok: true, def: d.def };
             }
@@ -107573,9 +107610,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const PROMPTS = ['#round-substatus', '#spike-plant-label', '#notification', '#agent-picker-lock-btn', '#agent-picker-close-btn',
                 '#open-buy-btn', '#open-agents-btn', '#open-settings-btn', '#open-career-btn', '#buy-close-btn', '#settings-close-btn',
                 '#career-modal-close-btn', '#settings-footer-resume-btn', '#range-scorecard', '#match-result', '#v25-spec', '#v26-hub',
-                '#v26-banner', '#mm-v26-hub-btn', '.mm-foot'];
+                '#v26-banner', '#mm-v26-hub-btn', '.mm-foot', '#v30-md-result'];
             // One pass over the text: a pad glyph just written (an Xbox "[B]") must never be read as a key again
-            const TOKENS = /Enter \/ Ⓐ select • Esc \/ Ⓑ back|\[L\] NEXT • \[V\] CAM|✕ ESC \/ \[K\]|✕ (?=RESUME \[)|\[[GBPO] \/ ESC\]|\[ENTER(?: \/ DBL-CLICK)?\]|\[SPACE \/ CLICK\]|\[(?:HOLD|Hold) F\]|\[T\/MID-CLICK\]|\[F\d{1,2}\] ?|\[[FBGPKCQEXY]\]|\bPress [XR]\b|\bLeft-Click\b|\[[OJ]\]/g;
+            const TOKENS = /Enter \/ Ⓐ select • Esc \/ Ⓑ back|\[L\] NEXT • \[V\] CAM|✕ ESC \/ \[K\]|✕ (?=RESUME \[)|\[[GBPO] \/ ESC\]|\[ENTER(?: \/ DBL-CLICK)?\]|\[SPACE(?: \/ CLICK)?\]|RESTART \[R\]|\[(?:HOLD|Hold) F\]|\[T\/MID-CLICK\]|\[F\d{1,2}\] ?|\[[FBGPKCQEXY]\]|\bPress [XR]\b|\bLeft-Click\b|\[[OJ]\]/g;
             function translate(text) {
                 const g = (a) => gp.glyphFor(a), b = (n) => gp.glyph(n);
                 return text.replace(TOKENS, (t) => {
@@ -107583,6 +107620,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (t[0] === '✕') return t.length > 2 ? `CLOSE [${b('B')}]` : '';   // a close cross reads as PlayStation's Cross
                     if (t[0] === 'P') return `Press ${g(t.endsWith('X') ? 'ult' : 'reload')}`;
                     if (t === 'Left-Click') return g('fire');
+                    if (t === 'RESTART [R]') return 'RESTART';   // the button itself is pressed
                     if (t === '[O]' || t === '[J]') return '';   // shortcuts to buttons that are on screen anyway
                     if (t.startsWith('[L]')) return `[${g('ability3')}] NEXT • [${g('weapon')}] CAM`;
                     if (t.endsWith('/ ESC]')) return `[${b('B')}]`;
@@ -108997,16 +109035,25 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!v.ok) return { ok: false, reason: v.errors[0], errors: v.errors };
                 if (typeof V27 !== 'undefined' && V27.bench && V27.bench.active) return { ok: false, reason: 'benchmark' };
                 if (!(opts && opts.leave) && matchInProgress()) return { ok: false, reason: 'match-in-progress' };
-                const before = game.mapPreset, mode = currentModeId() || 'wave';
-                if (game.mapPreset !== v.def.map) tacticalDirector.cycleMapPreset(v.def.map);
+                let before = game.mapPreset;
+                const mode = currentModeId() || 'wave';
+                const build = (map) => { if (game.mapPreset !== map) tacticalDirector.cycleMapPreset(map); };
+                build(v.def.map);
                 const ground = checkGround(v.def);
                 if (ground.length) {
-                    if (game.mapPreset !== before) tacticalDirector.cycleMapPreset(before);
+                    build(before);
                     return { ok: false, reason: ground[0], errors: ground };
                 }
                 if (!HELD) {
-                    // A match being left ends first: its own teardown (ranked loss, career forfeit and its Squad AI) is not kept
-                    if (matchMode.active || dmMode.active) tacticalDirector.setGameMode('wave');
+                    // A match being left ends first: its own teardown (ranked loss, career forfeit and its Squad AI) is not kept.
+                    // It goes with its own map built, so that a map it borrowed (a career fixture's) is handed back to you
+                    // now; this run's map is then built over that one, which is the map to return to
+                    if (matchMode.active || dmMode.active) {
+                        build(before);
+                        tacticalDirector.setGameMode('wave');
+                        before = game.mapPreset;
+                        build(v.def.map);
+                    }
                     const was = ui.mapWas; ui.mapWas = was || before;
                     hold(backTo(mode));
                 }
