@@ -13,7 +13,9 @@ const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
 
-const GAME_FILE = path.resolve(__dirname, '..', process.env.GAME_FILE || 'archive/versions/(V2.4) valorant-fps.html');
+// The build under test: the active game unless GAME_FILE says otherwise. A test that means an archived build names
+// it itself (boot's file option), so it does not move when this default does.
+const GAME_FILE = path.resolve(__dirname, '..', process.env.GAME_FILE || 'game/valorant-fps.html');
 const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 
 // Autoplay is allowed so the Web Audio graph runs without a user gesture (the

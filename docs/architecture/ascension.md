@@ -136,11 +136,16 @@ The modes before V3.0, as audited: Wave (endless, no result), Match, Retake (sol
 - Practice and custom modes never write ranked or career records.
 - UI is DOM. Creating a Three.js material after the shader warm-up breaks the "no new programs" tests.
 - A module that keeps data in a career registers it: `V30.career.registerData(key, { create, validate })`, stored at `career.ext[key]`.
+- The "NEW HERE" tour is offered only when `v30Onboarding` is `'new'` and nothing was saved before this visit (progression played, ladder placements, training, a career, settings from an older build, or saving switched off). Read once at the first `settingsLoaded`.
 - Leaving a mode releases what it took (listeners, timers, audio, buffers, scene objects); whatever is kept is bounded. `tests/ascension-lifecycle.test.js` counts it; a new mode belongs in `tests/tools/lifecycle-probe.js`.
+
+## QUICK PLAY (MODES)
+
+On the start screen, until a mode is picked or play starts, QUICK PLAY takes `v30QuickMode`: the mode last picked in MODES, or `match` (5v5) when none was. Ranked is never stored. `V30.modes.quick(menu)` says which mode that is (the UI block's sub-label uses it). Only the button path (`menu.act`) applies it; code that calls `mainMenu.resume()` itself keeps `mainMenu.mode`.
 
 ## AIMIND: tendencies, memory, pressure, director
 
-Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptation"; turning it on applies from the next match). With it off, or with AI squads off, the squad AI behaves as before.
+Setting `v30AiMind` (`'on'` default, Settings > Squad AI "Tendencies & Adaptation"; turning it on applies from the next match). With it off, or with AI squads off, the squad AI behaves as before. A match a V27/V28 benchmark starts has no minds whatever the setting, so benchmark history stays comparable.
 
 - **Tendencies** (0..1): `aggression, positioning, patience, mechanics, risk, utility, adaptation, lurk`. Stored ratings for career and ranked players; other bots get V25 personalities hashed from their name, so they keep their habits across matches. They are the player's, not the agent's: who takes the lurk also weighs the agent being played, the `lurk` trait does not. They move holding positions (forward, deep, peeking), stage distance, execute timing, rotation delay, utility timing, lurking and saving.
 - **Team memory:** per team, one record a round, from that team's own blackboard contacts (after callout delay) plus the public plant; at most 24 rounds, older rounds weigh 0.75 per round. An attack stops noting defenders once it has planted (that is the retake, not their set-up). In a career fixture both squads' rounds travel in CAREER's round checkpoint, so a resumed fixture keeps them. A defence that reads a favoured site moves one or two defenders to it (V25's rotation orders from the round before are cleared, or they would override it); an attack that reads a stacked site goes elsewhere.

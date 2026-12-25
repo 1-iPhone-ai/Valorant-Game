@@ -15,6 +15,7 @@
 - On the CI run of `f4dd481` a mouse click on the custom game editor's map step (`ascension-modes`) passed Playwright's 30 s while waiting for the button to be visible and still. Unexplained and not reproduced: locally nothing in the editor moved, re-rendered or animated over 30 s of watching, and a click there takes 3 to 8 s at about 300 ms a frame (the map step also rebuilds the map in its handler, about 4.5 s). That test's clicks now get 180 s (2026-12-25).
 - Two failures of the Ascension run at `f4dd481` were not reproduced, and their logs hold no state (2026-12-25). `ascension-demos` demonstration 5, "the pad fires after the reconnect": likely the player, standing still in team deathmatch, was dead at the pull (a dead player's pull leaves the magazine as it was, shown separately). `ascension-playbook` keyboard, the squad never heading for a mid-round call's marks: likely the call's real-time deadline, or a fight. Both tests no longer depend on these; demonstration 5 now prints the state if it fails.
 - **Most of the suite tests V2.4, not the current build** (the harness default). Set `GAME_FILE=game/valorant-fps.html`.
+- The harness default is the active build since Ascension (it was V2.4). A few files still test an archived build when `GAME_FILE` is unset (see [testing](../../development/testing.md)), so a plain run does not cover the active build in them.
 - V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tests and no reports.
 
 ## Runtime

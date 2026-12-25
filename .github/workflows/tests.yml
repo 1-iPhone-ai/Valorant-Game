@@ -4,10 +4,10 @@
 # input (simulated gamepad).
 #
 # Two kinds of job:
-#   shard         the regression suite. Each test file picks its own default
-#                 build (mostly archived ones); a manual run can point the suite
-#                 at another build with the game_file input, normally
-#                 game/valorant-fps.html.
+#   shard         the regression suite. Tests load the active build unless a
+#                 file pins an archived one; a manual run can point the suite
+#                 at another build with the game_file input (game/valorant-fps.html
+#                 also moves most files that pin an archive onto the active build).
 #   active-build  the archived builds are unchanged, and the active build
 #                 game/valorant-fps.html passes the smoke test.
 #

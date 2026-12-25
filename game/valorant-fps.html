@@ -106834,7 +106834,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- Match lifecycle ----------------------------------------------------------------------------------
             V30.on('v25.matchStart', ({ S }) => {
                 live = null;
-                if (!on()) return;
+                // A benchmark's match plays without minds, as on builds from before them: V27/V28 history stays
+                // comparable. 'running', not 'active': the match put back after a run is the player's, and keeps them
+                if (!on() || (V27.bench && V27.bench.running)) return;
                 S.split = true;
                 live = { id: ++matches, seed: S.matchSeed, fixtureId: null, opp: null, recorded: false, round: 0, sampleAt: 0, tend: new Map(), team: { blue: newMind(), red: newMind() }, stats: { blue: {}, red: {} } };
                 for (const a of S.actors) {
@@ -109633,6 +109635,30 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 menu.el.classList.toggle('md-wide', menu.view === 'custom');
             });
 
+            // ---- QUICK PLAY on the start screen ----------------------------------------------------------------------------
+            // A first visit is offered a 5v5 Match (not endless Wave), and later visits the mode last picked in MODES.
+            // Ranked is never kept: a quick button must not stake a rating. Once a mode is picked on this visit, or play
+            // has started, the menu is as it always was
+            const QUICK = MENU_MODES.map((m) => m[0]).filter((id) => id !== 'ranked');
+            V30.defineSettings({ v30QuickMode: '' }, (u) => { if (!QUICK.includes(u.v30QuickMode)) u.v30QuickMode = ''; });
+            let picked = false;
+            const unpicked = (menu) => menu.kind === 'start' && !menu.started && !picked;
+            MD.quick = (menu) => (unpicked(menu) ? game.userSettings.v30QuickMode || 'match' : menu.mode);
+            V30.on('menu.click', (b) => {
+                const mode = b.dataset.mode || (b.dataset.act === 'playranked' ? 'ranked' : '');
+                if (!mode) return false;
+                picked = true;
+                if (QUICK.includes(mode) && game.userSettings.v30QuickMode !== mode) { game.userSettings.v30QuickMode = mode; settingsManager.saveToStorage(); }
+                return false;
+            });
+            V30.on('menu.act', (a) => { if (a === 'play' && unpicked(mainMenu)) mainMenu.mode = MD.quick(mainMenu); return false; });
+            V30.on('menu.render', ({ menu }) => {
+                if (!unpicked(menu)) return;
+                const id = MD.quick(menu);
+                document.getElementById('mm-mode-val').textContent = MENU_MODES.find((m) => m[0] === id)[1];
+                menu.el.querySelectorAll('.mm-mode').forEach((b) => b.classList.toggle('selected', b.dataset.mode === id));
+            });
+
             // ---- The custom games screen ----------------------------------------------------------------------------------
             const ui = { page: 'home', draft: null, slot: -1, place: null, msg: '', code: '', mapWas: null, confirm: null, fromRun: false };
             const view = () => V30.viewContainer('custom');
@@ -111895,11 +111921,27 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 step: () => (layerKind === 'tour' ? step : -1), steps: STEPS.length
             };
 
+            // Someone with a saved profile is not new: play that progression, the ladder, training or a career kept,
+            // settings written by a build from before the tour, or saving switched off by hand. Read once, at the first
+            // settingsLoaded, before this visit saves anything (progression writes an untouched record at every boot)
+            let returning = null;
+            function hasProfile() {
+                try {
+                    const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return {}; } };
+                    if (localStorage.getItem('valorant_v16_ls_consent') === 'false') return true;
+                    const set = read('valorant_v16_user_settings'), p = read('valorant_v17_progression'), r = read('valorant_v17_ranked');
+                    return (!!set && set.v30Onboarding === undefined)
+                        || (!!p && (p.totalXp > 0 || p.level > 1 || Object.values(p.stats || {}).some((v) => v > 0)))
+                        || (!!r && (r.placed === true || (Array.isArray(r.placements) && r.placements.length > 0)))
+                        || ['valorant_v16_career_rr', 'valorant_v17_aim_best', 'valorant_v30_training', 'valorant_v30_career1', 'valorant_v30_career2', 'valorant_v30_career3'].some((k) => localStorage.getItem(k) !== null);
+                } catch (e) { return false; }
+            }
+
             // The offer on the start screen, until taken or skipped
             let offer = null;
             function card() {
                 if (!mainMenu.el) return;
-                const show = !layer && mainMenu.kind === 'start' && mainMenu.view === 'main' && U().v30Onboarding === 'new';
+                const show = !layer && !returning && mainMenu.kind === 'start' && mainMenu.view === 'main' && U().v30Onboarding === 'new';
                 if (!show) { if (offer) offer.hidden = true; return; }
                 if (!offer) {
                     offer = mk('div', 'v30a-card', '<b>NEW HERE?</b><span>A short tour: controls, comfort options and where your career saves.</span>'
@@ -112120,6 +112162,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (resetBtn.contains(e.target)) kept = { v30Onboarding: U().v30Onboarding, v30HudSlots: U().v30HudSlots.slice(), v30XhSlots: U().v30XhSlots.slice() };
             }, true);
             function applyAll() {
+                if (returning === null) returning = hasProfile();
                 if (!U()) return;
                 if (kept) { Object.assign(U(), kept); kept = null; }
                 for (const k of ['reducedMotion', 'palette', 'cues']) OPTIONS[k].apply();
@@ -112920,8 +112963,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         (function () {
             const mapName = (id) => (typeof MAP_PRESETS !== 'undefined' && MAP_PRESETS[id] && MAP_PRESETS[id].name) || String(id || '').toUpperCase();
             const quickLine = (menu) => {
-                const m = MENU_MODES.find((x) => x[0] === menu.mode);
-                const where = `${m ? m[1] : String(menu.mode || '')} · ${mapName(game.mapPreset)}`;
+                const mode = V30.modes && V30.modes.quick ? V30.modes.quick(menu) : menu.mode;
+                const m = MENU_MODES.find((x) => x[0] === mode);
+                const name = mode === 'match' && game.userSettings.aiSquad !== 'off' ? '5V5 MATCH' : m ? m[1] : String(mode || '');
+                const where = `${name} · ${mapName(game.mapPreset)}`;
                 return menu.kind === 'pause' ? where : `${where} · choose your agent`;
             };
             // The career's next step in one line, case by case as headquarters' own next card has them

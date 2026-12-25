@@ -4,19 +4,23 @@ Mainline releases, newest first. Graphics and Engine keep their own changelogs i
 
 Up to V2.8.1 every build was a separate file; those are frozen in [`archive/versions/`](archive/versions/) under their original names, which is what the entries below refer to. From now on the active build is `game/valorant-fps.html` and releases are Git tags.
 
-## Unreleased (development, not shipped): the call that decided the round
 
 - **Debrief:** the timeline tab says WHERE THE TIMING BROKE with everything the round log found, and shows each group against the go (who was in place, how early, how far apart, how far short the others were).
 - **After a round:** the play line says whether it went, fell back, was called off or never went, instead of "worked".
 - **Career:** a call counts as landed only if it reached its go or used its utility and was not called off. Rounds you won with a play that went are kept and shown in the match report and on the Record page.
 - **Practice:** a retried round brings back the same teammates and opponents (skill, difficulty, tendencies, ability charges), can call the same play in a short buy phase, and compares the match's timing with the practice.
 
-## Unreleased (development, not shipped): tactics on a controller and on the map
 
 - **Single orders from the playbook** (new SQUAD tab): follow, hold, regroup, push, defend, rotate, watch flank, smoke, recon or flash and fall back, where you are looking, with the teammate's answer or the reason they cannot. A controller now has what only the keyboard's `L` wheel had. A GO or fall back you give a play ends the single orders still being followed.
 - **The play on the map:** the radar shows where each teammate is setting up and the way there; the play editor draws a play's routes from above.
 - Jump and crouch work with the playbook open whichever keys they are bound to.
 - A dead player cannot call, and is told so. A defence play no longer keeps utility locked to the end of the round when no go comes (45 s, the plant, or your death).
+## Unreleased (development, not shipped): front door
+
+- **QUICK PLAY is a quick match:** from a fresh start it is a 5v5 Match with your squad (it was endless Wave). Afterwards it offers the mode last picked in MODES; Wave stays there.
+- The "NEW HERE?" tour is no longer offered to players who already have a saved profile.
+- V27 and V28 benchmark matches run without AI Mind, so their work matches earlier history.
+- The test harness loads the active build by default.
 
 ## Unreleased (development, not shipped): interface and visual identity
 
