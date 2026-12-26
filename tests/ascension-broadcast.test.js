@@ -540,7 +540,7 @@ test('Broadcast: commentary is shown with radio captions off or on important onl
         V30.comms.captions('off');
         game.userSettings.v30Broadcast.intro = 'off';
         window.__shown = [];
-        new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeType === 1 && n.classList.contains('v30-line')) window.__shown.push({ kind: n.dataset.kind, text: n.lastChild.textContent }); })
+        new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeType === 1 && n.classList.contains('v30-line')) window.__shown.push({ kind: n.dataset.kind, text: n.querySelector('b').nextSibling.textContent }); })
             .observe(document.getElementById('ui-root'), { childList: true, subtree: true });
     });
     assert.equal(await evaluate(() => V30.broadcast.watch()), true);
@@ -569,7 +569,7 @@ test('Broadcast: commentary is shown with radio captions off or on important onl
         const a = V25.ai.v30.state().actors.find((x) => x.kind !== 'player' && x.team === 'blue');
         V30.comms.say({ who: a, text: 'Falling back.', kind: 'help', priority: 3 });
         V30.comms.say({ who: { name: 'Booth', team: 'cast' }, text: 'Still here.', kind: 'cast', priority: 2, public: true });
-        const count = () => Array.from(document.querySelectorAll('#v30-captions .v30-line'), (l) => l.lastChild.textContent);
+        const count = () => Array.from(document.querySelectorAll('#v30-captions .v30-line'), (l) => l.querySelector('b').nextSibling.textContent);   // the words after the name
         const before = count();
         V30.comms.captions('off');
         return { before, after: count() };
