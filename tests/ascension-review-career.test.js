@@ -547,3 +547,73 @@ test('The market\'s price tells no more than the stars do, and a signing is paid
     assert.deepEqual(r, { asStars: true, hidden: true, held: true, signed: true, paid: [true, true, true, true], valid: [], old: [], released: [true, 0] });
     assert.deepEqual(g.errors, []);
 });
+
+test('A title goes to whoever was on the winning club when it won', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, W = V30.world, out = {};
+        const world = () => cr.active().world;
+        const champions = (region) => W.winner(world().fixtures.find((f) => f.st === 'final' && f.r === region));
+        const strong = (id) => cr.mutate((c) => {
+            const t = W.teamOf(c.world, id);
+            for (const pid of t.st.concat(t.bn)) if (pid !== 'az_you') W.playerOf(c.world, pid).mmr = 2600;
+        }, 'test');
+        const offer = (teamId) => ({ id: 'of_test', teamId, team: 'X', kind: 'transfer', role: 'starter', salary: 500, bonus: 0, seasons: 3, guarantee: 99, goal: 'title', fit: 1, pros: [], cons: [] });
+        const join = (teamId) => { cr.mutate((c) => { c.offers = [offer(teamId)]; }, 'test'); return cr.accept('of_test').ok; };
+        const playTo = (done, us, them) => {
+            for (let i = 0; i < 30 && !done(); i++) {
+                if (!cr.nextFixture()) cr.advance();
+                else if (!cr.simulateFixture().ok) __play(us, them);
+            }
+        };
+        const finalsPlayed = () => cr.summary().week > 12;
+        const over = () => cr.summary().status === 'offseason';
+        const books = () => ({ trophies: cr.trophies().map((t) => [t.kind, t.team]), titles: cr.milestones().filter((m) => m.k === 'title').length,
+            goals: cr.milestones().filter((m) => m.k === 'goal').map((m) => m.t), rows: cr.seasons().map((x) => x.champion) });
+
+        // Losing a regional final, then signing with the side that won it, before the season closes
+        __signed({ seed: 1 });
+        const own = cr.summary().team;
+        strong(own.id);
+        playTo(() => { const f = cr.nextFixture(); return !!f && f.stage === 'final'; }, 7, 1);
+        __play(1, 7);
+        const champ = champions(own.region), name = W.teamOf(world(), champ).name;
+        const was = champ !== own.id && cr.summary().status === 'active', joined = join(champ);
+        const inSeason = cr.summary().status === 'active';
+        playTo(over, 7, 1);
+        const cup = W.winner(world().fixtures.find((f) => f.st === 'if')) === champ;   // won with you there, if it was
+        out.late = { setUp: [was, joined, inSeason, over()], books: books(), expect: cup ? [['intl', name]] : [] };
+
+        // Winning it, then leaving before the books close
+        __signed({ seed: 1 });
+        const first = cr.summary().team;
+        strong(first.id);
+        playTo(finalsPlayed, 7, 1);
+        const won = champions(first.region) === first.id, moved = join(cr.standings().find((x) => x.tid !== first.id).tid);
+        playTo(over, 7, 1);
+        out.moved = { setUp: won && moved, region: books().trophies.filter((t) => t[0] === 'region'), name: first.name };
+
+        // Winning it, then ending the season with no club at all
+        __signed({ seed: 1 });
+        const club = cr.summary().team;
+        strong(club.id);
+        playTo(finalsPlayed, 7, 1);
+        cr.mutate((c) => { c.status = 'deciding'; c.offers = [offer(club.id)]; }, 'test');
+        cr.decline('of_test');
+        const free = cr.summary().status;
+        for (let i = 0; i < 10 && cr.summary().season === 1; i++) cr.advance();
+        out.free = { status: free, region: books().trophies.filter((t) => t[0] === 'region'), name: club.name };
+        mainMenu.hide();
+        return out;
+    });
+    assert.deepEqual(r.late.setUp, [true, true, true, true], 'signed after the final and before the season closed');
+    assert.deepEqual(r.late.books.trophies, r.late.expect, 'no regional title for a final played before you joined');
+    assert.equal(r.late.books.titles, 0);
+    assert.deepEqual(r.late.books.goals, [], 'a title goal the club had already won is neither met nor missed');
+    assert.deepEqual(r.late.books.rows, [false]);
+    assert.equal(r.moved.setUp, true);
+    assert.deepEqual(r.moved.region, [['region', r.moved.name]]);
+    assert.equal(r.free.status, 'unsigned');
+    assert.deepEqual(r.free.region, [['region', r.free.name]]);
+    assert.deepEqual(g.errors, []);
+});

@@ -101544,18 +101544,24 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (c.world.phase === 'offseason') seasonEnd(c, asked);
             }
             const prize = (c, amount) => { c.money += amount; c.totals.earned += amount; };
-            // Files the season in progress and puts the titles the club has won in the cabinet: at the season's end, and
-            // when a career stops before it (a champion who retired after the regional final had nothing on record)
+            // The club you were with as it won this season's final of a stage. The history holds every match a club played
+            // with you on its books, so a title won before you joined is not in it, and one won before you left still is
+            function wonWith(c, stage) {
+                const h = c.history.find((x) => x.s === c.world.season && x.st === stage && x.us > x.them);
+                const f = h && c.world.fixtures.find((x) => x.id === h.id);
+                return f ? W.teamOf(c.world, W.winner(f)) : null;
+            }
+            // Files the season in progress and puts the titles you won in the cabinet: at the season's end, and when a
+            // career stops before it (a champion who retired after the regional final had nothing on record)
             function closeBooks(c) {
                 const t = myTeam(c);
-                const cup = c.world.fixtures.find((f) => f.st === 'if');
-                const rf = t && c.world.fixtures.find((f) => f.st === 'final' && f.r === t.region);
-                const champion = !!(t && rf && W.winner(rf) === t.id), intl = !!(t && cup && W.winner(cup) === t.id);
+                const region = wonWith(c, 'final'), cup = wonWith(c, 'if');
+                const champion = !!(t && region && region.id === t.id), intl = !!(t && cup && cup.id === t.id);
                 const table = t ? standingOf(c, t.id) : null;
-                // No finishing place while the league is still being played
+                // No finishing place while the league is still being played. The season's row is your present club's
                 fileSeason(c, t, c.world.week > W.LEAGUE_WEEKS ? table : null, champion, intl);
-                if (champion) { c.trophies.push({ s: c.world.season, kind: 'region', team: t.name }); prize(c, c.profile.path === 'coach' ? 10000 : 2000); milestone(c, 'title', `${regionName(t.region)} champion with ${t.name}`); }
-                if (intl) { c.trophies.push({ s: c.world.season, kind: 'intl', team: t.name }); prize(c, c.profile.path === 'coach' ? 25000 : 5000); milestone(c, 'cup', `Ascension Cup winner with ${t.name}`); }
+                if (region) { c.trophies.push({ s: c.world.season, kind: 'region', team: region.name }); prize(c, c.profile.path === 'coach' ? 10000 : 2000); milestone(c, 'title', `${regionName(region.region)} champion with ${region.name}`); }
+                if (cup) { c.trophies.push({ s: c.world.season, kind: 'intl', team: cup.name }); prize(c, c.profile.path === 'coach' ? 25000 : 5000); milestone(c, 'cup', `Ascension Cup winner with ${cup.name}`); }
                 while (c.trophies.length > 100) c.trophies.shift();
                 return { champion, table };
             }
@@ -101567,7 +101573,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const k = c.contract;
                 const auditioning = c.status === 'trial';   // the season ran out of matches before the trial did
                 const decided = c.status === 'deciding';    // the last audition was the season's last match
-                if (k && c.profile.path === 'player' && k.role !== 'trial') {
+                // A title your club had already won when you joined it is neither yours to be paid for nor yours to miss
+                const home = k && myTeam(c), final = home && c.world.fixtures.find((f) => f.st === 'final' && f.r === home.region);
+                const before = k && k.goal === 'title' && !champion && final && W.winner(final) === k.teamId;
+                if (k && c.profile.path === 'player' && k.role !== 'trial' && !before) {
                     const met = k.goal === 'title' ? champion : (k.goal === 'playoffs' ? !!(table && table.pos <= 4) : s.rm > 0 && s.rsum / s.rm >= 1);
                     c.coachTrust = clamp(c.coachTrust + (met ? 8 : -6), 0, 100);
                     if (met) prize(c, k.salary * 4);
@@ -101620,7 +101629,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         W.playWeek(c.world, { winTarget: winTargetFor(c) });
                         W.endWeek(c.world);
                         if (c.world.phase === 'offseason') {   // the year turns over for a free agent too
-                            if (c.season.m) fileSeason(c, null, null, false, false);
+                            if (c.season.m) closeBooks(c);   // with any title won before the club was left
                             c.season = tally();
                             W.offseason(c.world);
                             milestone(c, 'season', `Season ${c.world.season} begins`);

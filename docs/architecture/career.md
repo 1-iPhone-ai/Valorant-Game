@@ -97,7 +97,11 @@ fixture), `active`, `offseason`, `retired`.
   A trial whose last audition is the season's last match is decided on the offers it earned, in the offseason.
 - The trial contract keeps the terms its card showed (`contract.terms`). The club's offer after the trial, in the
   promised role or a better one, is never worse in salary, bonus or guarantee and runs the seasons it named.
-- Retiring in mid-season files that season first, with any title the club has already won.
+- A title, its trophy and its prize go to whoever was on the winning club as it won (read from the career's history), not
+  to whoever is on it when the books close. A move after a final keeps that title; joining the champion after its final
+  gets none, and a `title` season goal is then neither met nor missed. A season's row shows the titles won with its club.
+- Retiring in mid-season files that season first, with any title already won. So does the year turning over for a player
+  with no club.
 
 ## V30.store
 
