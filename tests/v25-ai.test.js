@@ -579,6 +579,66 @@ test('a squad bot caught between an ability wall and a crate goes round the wall
     assert.deepEqual(errors, []);
 });
 
+// A squad's own wall could shut the way altogether: on Ascent B the end of a Sage wall at the stairs leaves no way past the
+// tall crate, and the walk grid has no other to the spot south of it, so squadmates pressed against the crate until the
+// stuck recovery moved them. The Sage holds that wall back; one that leaves the way open she throws as before
+test('a squad Sage does not throw her wall where it would shut her own squad off', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        const set = V25.ai.setExternalRoster;   // a Sage in your squad
+        V25.ai.setExternalRoster = (roster) => {
+            if (roster) {
+                for (const m of roster.blue) if (m.agentId === 'sage') m.agentId = 'cypher';
+                roster.blue[0] = Object.assign({}, roster.blue[0], { agentId: 'sage' });
+            }
+            return set(roster);
+        };
+        game.userSettings.v30AiMind = 'off';
+        V30.on('simStep', () => { if (game.health > 0) { game.health = 100; game.shield = 50; } });
+        const run = (claimFirst) => {
+            V25.ai.dev.setSeed(5);
+            tacticalDirector.setGameMode('wave');
+            rebuildMapPreset('ascent');
+            tacticalDirector.setGameMode('match');
+            matchMode.round = 0;   // your squad attacks
+            matchMode.startRound(performance.now());
+            matchMode.phaseEndsAt = performance.now();
+            V25.ai.dev.fast(50);
+            const v30 = V25.ai.v30, S = v30.state(), B = S.team.blue, actors = V25.ai._actors();
+            const sage = actors.find((a) => a.team === 'blue' && a.agentId === 'sage');
+            const far = mapLayout().spawns.defend;
+            for (const a of actors) {
+                if (a === sage || a.kind === 'player') continue;
+                a.nextThink = Infinity; a.blindUntil = performance.now() + 60000; a.goal = null;
+                V25.ai.dev.place(a.id, a.team === 'red' ? far.x : -10 - 2 * (a.id % 5), a.team === 'red' ? far.z : 27);
+            }
+            // where an attack's two site smokes and walls go: either side of the line in, past the site
+            const s = v30.sitePos('B'), sp = v30.spawnOf('blue'), away = Math.atan2(s.x - sp.x, s.z - sp.z);
+            const spot = [-0.55, 0.55].map((off) => ({ x: s.x + Math.sin(away + off) * 7.5, z: s.z + Math.cos(away + off) * 7.5 }));
+            B.claims.length = 0;   // (in some rosters a teammate has smoked one of the spots as the round opened)
+            B.requests.length = 0;
+            if (claimFirst) B.claims.push({ kind: 'smoke', x: spot[0].x, z: spot[0].z, until: performance.now() + 60000, by: 0 });
+            sage.kit.c.charges = 1; sage.kit.c.readyAt = 0;
+            const mine = () => S.aiWalls.filter((w) => w.srcId === sage.id && w.blocksMove);
+            let thinks = 0;
+            for (; thinks < 80 && !mine().length; thinks++) {
+                B.plan.site = 'B'; B.plan.alt = 'A'; B.phase = 'execute'; B.phaseAt = performance.now();
+                V25.ai.dev.place(sage.id, 3, 25.5);
+                sage.nextThink = 0;
+                V25.ai.dev.fast(100);
+            }
+            const w = mine()[0];
+            return { thinks, charges: sage.kit.c.charges, at: w ? [+w.cx.toFixed(1), +w.cz.toFixed(1)] : null, spot: spot.map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]) };
+        };
+        const out = { open: run(false), shuts: run(true) };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.deepEqual(r.open.at, r.open.spot[0], `a wall that leaves the way open is thrown (${JSON.stringify(r.open)})`);
+    assert.deepEqual([r.shuts.at, r.shuts.charges], [null, 1], `one that would shut the squad off is kept (${JSON.stringify(r.shuts)})`);
+    assert.deepEqual(errors, []);
+});
+
 // The nearest teammate to a dropped spike is sent for it. "Nearest" was asked again at every think, as the crow flies: the
 // one going round a wall got further off for a while, the other one (on its own errand on the far side) became the nearest,
 // and the two swapped the job until the round ran out

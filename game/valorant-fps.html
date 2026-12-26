@@ -86609,6 +86609,50 @@
                 r.x = x; r.z = z;
                 return false;
             }
+            // V3.0: a squad does not wall itself in. Its own Sage wall could shut the only way the walk grid has to a spot it
+            // is making for (on Ascent B, the end of a wall at the stairs leaves no way past the tall crate), so a bot does
+            // not throw a wall that blocks walking where it would cut off a teammate, a teammate's goal or, attacking, a
+            // spot the squad takes on the site, from where the thrower stands. (A long way round still counts as a way.
+            // Squad bots do not choose Deadlock's wall by themselves; it is named here in case that changes)
+            const reached = new Uint8Array(navGrid.N * navGrid.N), queue = [];
+            function cellsFrom(x, z) {   // marks what can be walked to from (x, z), by the route search's own moves
+                const N = navGrid.N, bl = navGrid.blocked, start = navGrid._open(navGrid._cell(x, z), x, z);
+                reached.fill(0); queue.length = 0;
+                if (start >= 0) { reached[start] = 1; queue.push(start); }
+                for (let h = 0; h < queue.length; h++) {
+                    const c = queue[h], ci = c % N, cj = (c / N) | 0;
+                    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+                        const i = ci + di, j = cj + dj, n = j * N + i;
+                        if (i < 0 || j < 0 || i >= N || j >= N || reached[n] || bl[n] || (di && dj && (bl[cj * N + i] || bl[j * N + ci]))) continue;
+                        reached[n] = 1; queue.push(n);
+                    }
+                }
+            }
+            function wallsIn(a, kind, tx, tz, site) {
+                if (kind !== 'ice_wall' && kind !== 'barrier_mesh') return false;   // the walls that block walking
+                if (kind === 'ice_wall' && claimed(S.team[a.team], 'smoke', tx, tz, 5.5)) return false;   // (the cast turns it down anyway)
+                const me = posOf(a), yaw = Math.atan2(tx - me.x, tz - me.z), half = kind === 'ice_wall' ? 3.25 : 4.25;
+                const px = Math.cos(yaw) * half, pz = -Math.sin(yaw) * half, spots = [];
+                for (const m of mates(a)) {
+                    if (!isAlive(m)) continue;
+                    if (m !== a) spots.push(posOf(m));
+                    if (m.goal) spots.push(m.goal);
+                }
+                // (the attack's holds on the site; the defence never takes them)
+                if (sideOf(a.team) === 'attack') for (let i = 0; i < 5; i++) for (const off of [0.5, 2.5, 4.8]) spots.push(openNear(site.x + Math.sin(i * 2.2) * off, site.z + Math.cos(i * 2.2) * off, 0.6));
+                const join = () => {
+                    const shut = shutWalls();
+                    cellsFrom(me.x, me.z);
+                    const got = spots.map((s) => { const c = navGrid._open(navGrid._cell(s.x, s.z), s.x, s.z); return c >= 0 && reached[c] === 1; });
+                    for (const c of shut) navGrid.blocked[c] = 0;
+                    return got;
+                };
+                const before = join();
+                S.aiWalls.push({ x1: tx - px, z1: tz - pz, x2: tx + px, z2: tz + pz, blocksMove: true });
+                const after = join();
+                S.aiWalls.pop();
+                return before.some((open, i) => open && !after[i]);
+            }
 
             function moveActor(a, dt, now) {
                 const p = posOf(a), ox = p.x, oy = p.y, oz = p.z;
@@ -87866,6 +87910,7 @@
                     const wantPat = r.kind === 'smoke' ? /smoke|cage|wall/ : (r.kind === 'flash' ? /flash|leer|paranoia|dizzy/ : /recon|haunt|knife|drone|flash|leer/);
                     for (const s of ['e', 'q', 'c']) {
                         if (a.kit[s].charges > 0 && now >= a.kit[s].readyAt && wantPat.test(a.kit[s].kind)) {
+                            if (wallsIn(a, a.kit[s].kind, r.x, r.z, siteTarget)) continue;
                             if (castAgentAbility(a, s, r.x, r.z, now, `${a.kit[s].name} COMING!`)) { r.done = true; r.ackBy = a.id; return; }
                         }
                     }
@@ -87922,7 +87967,7 @@
                 const trySlot = (matchRe, tx, tz) => {
                     for (const s of ['e', 'q', 'c']) {
                         const ab = a.kit[s];
-                        if (ab.charges > 0 && now >= ab.readyAt && matchRe.test(ab.kind)) {
+                        if (ab.charges > 0 && now >= ab.readyAt && matchRe.test(ab.kind) && !wallsIn(a, ab.kind, tx, tz, siteTarget)) {
                             if (castAgentAbility(a, s, tx, tz, now)) return true;
                         }
                     }
