@@ -1,11 +1,15 @@
 // Ascension engineering (V3.0 division 16): entering and leaving every mode again and again leaves nothing behind
 // (subscriptions, listeners, timers, observers, looping sounds, DOM, GPU objects, heap), and a long career stays within
 // its bounds. The counting lives in tests/tools/lifecycle-probe.js, which tests/tools/ascension-perf.js also uses.
+// The five cycles are one measurement in one page, but each cycle is a test of its own, in order, so that no one time
+// limit has to hold all of them: at the full drawing resolution one cycle of every transition took about six minutes on
+// a two-core runner with software rendering.
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser } = require('./harness');
 const { PROBE, metrics, transitions } = require('./tools/lifecycle-probe');
+const { drawSmall } = require('./ascension-demos-kit');
 
 after(closeBrowser);
 
@@ -18,11 +22,18 @@ async function open(options) {
     return g;
 }
 
-test('every mode entered and left again and again releases what it took', { timeout: 1500000 }, async () => {
+const NAME = 'every mode entered and left again and again releases what it took';
+// match comes before debrief (something to review) and every transition ends back in Wave
+const ORDER = ['menu', 'wave', 'deathmatch', 'match', 'debrief', 'scenario', 'career', 'training', 'broadcast',
+    'retake', 'range', 'aim', 'spikerush', 'ranked', 'tdm', 'gungame', 'elim', 'duel', 'retakes', 'customEditor', 'playbookEditor'];
+
+// The page the five cycles share; done counts the cycles it has been through
+async function begin() {
     const g = await open();
-    const { page, evaluate, errors } = g;
-    const cdp = await page.context().newCDPSession(page);
-    await evaluate(() => {
+    // What is counted does not depend on how many pixels are drawn, and under software rendering they are most of a frame
+    await drawSmall(g);
+    const cdp = await g.page.context().newCDPSession(g.page);
+    await g.evaluate(() => {
         V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
         V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
         // Fights are played, but nobody can hurt you: what is measured is the leaving, not the outcome
@@ -30,34 +41,27 @@ test('every mode entered and left again and again releases what it took', { time
         window.takeDamage = function (amount, sourcePos, source) { return take.call(this, 0, sourcePos, source); };
     });
     const T = transitions(g);
-    // match comes before debrief (something to review) and every transition ends back in Wave
-    const ORDER = ['menu', 'wave', 'deathmatch', 'match', 'debrief', 'scenario', 'career', 'training', 'broadcast',
-        'retake', 'range', 'aim', 'spikerush', 'ranked', 'tdm', 'gungame', 'elim', 'duel', 'retakes', 'customEditor', 'playbookEditor'];
     assert.deepEqual(Object.keys(T).sort(), ORDER.slice().sort(), 'every transition the probe has is cycled');
-    const cycle = async (n) => {
-        for (const name of ORDER) {
-            const problem = await T[name]();
-            assert.equal(problem, null, `cycle ${n}, ${name}`);
-        }
-    };
-    // Transient toasts and announcements own timers of a few seconds: wait for those before counting
-    const settled = async () => {
-        await evaluate(() => { tacticalDirector.setGameMode('wave'); if (mainMenu.open) mainMenu.hide(); });
-        await page.waitForTimeout(8000);
-        return metrics(g, cdp);
-    };
-    const row = (m) => JSON.stringify({ heapMB: m.heapMB, nodes: m.nodes, elements: m.elements, listeners: m.jsListeners, timers: m.timers, rafs: m.rafs,
-        observers: m.observers, loops: m.loops, geometries: m.geometries, textures: m.textures, programs: m.programs, objects: m.objects });
+    return { g, cdp, T, done: 0, after2: null };
+}
+async function cycle(run, n) {
+    const started = Date.now();
+    for (const name of ORDER) {
+        const problem = await run.T[name]();
+        assert.equal(problem, null, `cycle ${n}, ${name}`);
+    }
+    console.log(`  cycle ${n}: ${((Date.now() - started) / 1000).toFixed(0)} s`);
+}
+// Transient toasts and announcements own timers of a few seconds: wait for those before counting
+async function settled(run) {
+    await run.g.evaluate(() => { tacticalDirector.setGameMode('wave'); if (mainMenu.open) mainMenu.hide(); });
+    await run.g.page.waitForTimeout(8000);
+    return metrics(run.g, run.cdp);
+}
+const row = (m) => JSON.stringify({ heapMB: m.heapMB, nodes: m.nodes, elements: m.elements, listeners: m.jsListeners, timers: m.timers, rafs: m.rafs,
+    observers: m.observers, loops: m.loops, geometries: m.geometries, textures: m.textures, programs: m.programs, objects: m.objects });
 
-    // Two cycles to fill the caches that are meant to stay (maps, rigs, compiled code, the last recording)
-    await cycle(1);
-    await cycle(2);
-    const a = await settled();
-    console.log('  after 2 cycles', row(a));
-    for (let n = 3; n <= 5; n++) await cycle(n);
-    const b = await settled();
-    console.log('  after 5 cycles', row(b));
-
+function compare(a, b) {
     assert.deepEqual(b.v30, a.v30, 'V3.0 subscriptions');
     assert.deepEqual(b.listeners, a.listeners, 'listeners on window, document and body');
     assert.equal(b.observers, a.observers, 'MutationObservers');
@@ -73,11 +77,32 @@ test('every mode entered and left again and again releases what it took', { time
     assert.ok(b.textures <= a.textures + 3, `textures ${a.textures} -> ${b.textures}`);
     // Room for code the engine compiles on the way; a kept recording or rig set each cycle would pass this
     assert.ok(b.heapMB - a.heapMB < 6, `heap ${a.heapMB} -> ${b.heapMB} MB over three cycles`);
+}
 
-    const replay = await evaluate(() => V30.debrief.memory('last'));
-    assert.ok(replay && replay.bytes > 0 && replay.bytes <= replay.budget, `the last recording is within its budget (${replay && replay.bytes})`);
-    assert.deepEqual(errors, []);
-});
+let lifecycle = null;
+// Two cycles fill the caches that are meant to stay (maps, rigs, compiled code, the last recording); what is there then
+// is compared with what is there three cycles later
+for (let n = 1; n <= 5; n++) {
+    test(`${NAME}: cycle ${n} of 5`, { timeout: 600000 }, async () => {
+        if (n === 1) lifecycle = await begin();
+        const run = lifecycle;
+        assert.ok(run && run.done === n - 1, `the ${n - 1} cycles before this one ran (select all five by "${NAME}")`);
+        await cycle(run, n);
+        if (n === 2) {
+            run.after2 = await settled(run);
+            console.log('  after 2 cycles', row(run.after2));
+        }
+        if (n === 5) {
+            const b = await settled(run);
+            console.log('  after 5 cycles', row(b));
+            compare(run.after2, b);
+            const replay = await run.g.evaluate(() => V30.debrief.memory('last'));
+            assert.ok(replay && replay.bytes > 0 && replay.bytes <= replay.budget, `the last recording is within its budget (${replay && replay.bytes})`);
+            assert.deepEqual(run.g.errors, []);
+        }
+        run.done = n;
+    });
+}
 
 test('a long career stays within its bounds and still saves', { timeout: 900000 }, async () => {
     const g = await open();
