@@ -373,6 +373,43 @@ test('a bot Viper\'s smoke or pit kill pays you nothing and an opposing bot\'s s
     assert.deepEqual(errors, []);
 });
 
+// Iso's Kill Contract paid on the target's death, whoever dealt it. (The active build: the fix is not in V2.5.)
+test('a teammate killing your Kill Contract target ends it unpaid; killing it yourself wins it', { timeout: 300000 }, async () => {
+    const { errors, frames, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    await evaluate(() => { agentSystem.selectAgent('iso'); V25.ai.dev.setSeed(11); document.getElementById('mode-match-btn').click(); });
+    await skipPhase(evaluate);
+    await frames(3);
+    const r = await evaluate(() => {
+        if (game.activeAgent !== 'iso') agentSystem.selectAgent('iso');
+        const actors = V25.ai._actors();
+        const ally = actors.find((a) => a.kind === 'ally' && a.alive);
+        // (nobody else is to hurt or heal you meanwhile, or your health would not say what the contract paid)
+        V25.ai.v30.state().noUtil = true;
+        for (const a of actors) if (a.team === 'red') a.blindUntil = performance.now() + 600000;
+        const duel = (kill) => {
+            game.ultPoints = game.maxUltPoints; game.ultActiveUntil = 0; game.ultAgent = null;
+            agentSystem.castAbility('x');
+            const kc = agentSystem.isoKillContract, target = actors.find((a) => a.ref === kc.targetEnemy);
+            if (!kc.active || !target) return { cast: false };
+            game.health = 40; game.shield = 0; agentSystem.isoDoubleTapUntil = 0;
+            target.selfReviveCount = 0; target.rewindUntil = 0; target.shieldHitBlock = 0; target.intangibleUntil = 0; target.ultPoints = 0;
+            kill(target);
+            V25.ai.dev.fast(50);
+            return { cast: true, down: !target.alive || !!target.ref.hit, open: kc.active, hp: game.health, shield: game.shield, doubleTap: agentSystem.isoDoubleTapUntil > 0 };
+        };
+        return {
+            phase: matchMode.phase,
+            mate: duel((t) => V25.ai.dev.hit(ally.id, t.id, 1e6)),
+            own: duel((t) => damageEnemyActor(t.ref, 1e6, performance.now(), Date.now(), 'VANDAL', 'torso'))
+        };
+    });
+    assert.equal(r.phase, 'live');
+    assert.deepEqual(r.mate, { cast: true, down: true, open: false, hp: 40, shield: 0, doubleTap: false }, 'a teammate\'s kill of your target pays you nothing');
+    // (40, and 35 for the duel, and 35 for a kill during your ultimate, as before)
+    assert.deepEqual(r.own, { cast: true, down: true, open: false, hp: 100, shield: 50, doubleTap: true }, 'your own kill wins the duel');
+    assert.deepEqual(errors, []);
+});
+
 test('AI against AI (spectate): a seeded match plays out on the fast simulation; plants, defuses, kills on both sides, nothing stuck for good', { timeout: 900000 }, async () => {
     const { errors, evaluate } = await boot({ quality: 'low', file: FILE });
     const res = await evaluate(() => {
