@@ -61,15 +61,21 @@ async function plantAt(g, site) {
 // The player buys a rifle with the pad, and in the live round the defenders are shot down one at a time with the right
 // trigger. What the test arranges: each defender in turn is put a few metres away on an open line (the squad AI's dev
 // placement hook) and the player is turned to face its chest; defenders are blinded so they do not shoot back;
-// teammates are held out of the fight (intangible, so they neither fire nor are hit) and bot abilities are off, so an
-// elimination can only be the pad's; and the round clock is held. Nothing calls winLive or endRound: the game ends the
-// round itself.
+// teammates are held out of the fight (intangible, so they neither fire nor are hit) and the squad AI's abilities are
+// off (its noUtil rule: the botAbilityAI setting does not reach it, and an ability can kill a defender, or put a
+// teammate's own shorter intangibility over the test's), so an elimination can only be the pad's. All of it is set in
+// the buy phase, before anyone can act; and the round clock is held. Nothing calls winLive or endRound: the game ends
+// the round itself.
 async function winByPadFire(g) {
     assert.equal(await toBuy(g), 'buy');
     const before = await g.evaluate(() => {
         matchMode.phaseEndsAt = performance.now() + 600000;
-        window.__abilityAi = game.userSettings.botAbilityAI;
-        game.userSettings.botAbilityAI = false;
+        const S = V25.ai.v30.state();
+        window.__noUtil = S.noUtil;
+        S.noUtil = true;
+        for (const a of S.blue) if (a.kind !== 'player') a.intangibleUntil = performance.now() + 1e9;
+        // Every defender from the start, not only the one being shot: none may shoot the player down while waiting
+        for (const a of S.red) agentSystem.applyEnemyBlind(a.ref, gameNow(), 600000);
         return { creds: game.creds, us: matchMode.us, kills: matchMode.stats.kills };
     });
     assert.ok(before.creds >= 2900, `a won pistol round pays for a rifle (${before.creds})`);
@@ -90,10 +96,12 @@ async function winByPadFire(g) {
     // Where a defender can be stood: open lines from the player's eye, nearest of the chosen distances first
     const spots = await g.evaluate(() => {
         matchMode.phaseEndsAt = performance.now() + 600000;
-        for (const a of V25.ai.v30.state().blue) if (a.kind !== 'player') a.intangibleUntil = performance.now() + 1e9;
-        window.__padRound = { kills: [], end: null, shots: 0 };
+        window.__padRound = { kills: [], others: [], end: null, shots: 0 };
         window.__padOff = [
-            V30.on('kill', ({ killer, victim, weapon }) => { if (killer && killer.kind === 'player') window.__padRound.kills.push({ id: victim && victim.id, weapon }); }),
+            V30.on('kill', ({ killer, victim, weapon }) => {
+                if (killer && killer.kind === 'player') window.__padRound.kills.push({ id: victim && victim.id, weapon });
+                else window.__padRound.others.push({ id: victim && victim.id, by: killer ? killer.kind + ' ' + killer.agentId : null, weapon });   // for the message
+            }),
             V30.on('roundEnd', ({ won, reason }) => { window.__padRound.end = { won, reason }; })
         ];
         const eye = camera.position, at = new THREE.Vector3(), out = [];
@@ -138,7 +146,7 @@ async function winByPadFire(g) {
     await until(g, () => matchMode.phase !== 'live');
     const round = await g.evaluate(() => {
         for (const off of window.__padOff) off();
-        game.userSettings.botAbilityAI = window.__abilityAi;
+        V25.ai.v30.state().noUtil = window.__noUtil;
         return Object.assign({ us: matchMode.us, stats: matchMode.stats.kills, defenders: V25.ai.v30.state().red.length, mouseDown: game.mouseDown }, window.__padRound);
     });
     const info = JSON.stringify(Object.assign({ pulls, spots: spots.length }, round));
