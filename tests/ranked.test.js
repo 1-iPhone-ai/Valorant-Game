@@ -234,7 +234,10 @@ test('ranked screen in the main menu, PLAY RANKED, the result bar moving from th
     const [start, bannerShown] = await evaluate(() => [document.getElementById('rk-bar-fill').style.width, document.getElementById('rank-up-ceremony').classList.contains('visible')]);
     assert.equal(start, '88%', 'the bar starts at the old RR');
     assert.ok(bannerShown, 'the promotion banner shows with the result');
-    await page.waitForFunction(() => document.getElementById('rk-bar-fill').style.width === document.getElementById('rk-bar-fill').dataset.to + '%', null, { timeout: 15000 });
+    // The bar gets there four animation frames and a 750 ms pause after the result. With software rendering one frame
+    // can take seconds (15 s was too short on a slow runner), so this waits as long as frames() does: it checks where
+    // the bar ends, not how fast it gets there
+    await page.waitForFunction(() => document.getElementById('rk-bar-fill').style.width === document.getElementById('rk-bar-fill').dataset.to + '%', null, { timeout: 120000 });
     const promo = await evaluate(() => ({
         to: document.getElementById('rk-bar-fill').dataset.to, rr: rankedLadder.rr,
         title: document.getElementById('rank-up-title').textContent,
