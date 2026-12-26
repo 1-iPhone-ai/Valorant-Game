@@ -336,6 +336,90 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     assert.deepEqual(errors, []);
 });
 
+test('a job can name a teammate: picked with a controller, kept at the call, and a reason when it cannot be', { timeout: 900000 }, async () => {
+    const t = await open({ initScript: fakePad, initArg: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)' });
+    const { page, errors, frames, evaluate, press } = t;
+    // A career on trial, for its squad's lasting identities; the match itself is a quick one, without that squad
+    const squad = await evaluate(() => {
+        V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
+        V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
+        return V30.career.relations().filter((r) => r.teammate).map((r) => ({ id: r.id, name: r.name }));
+    });
+    assert.ok(squad.length >= 4, JSON.stringify(squad));
+    await t.startMatch();
+    const seats = await evaluate(() => V25.ai.v30.state().blue.filter((a) => a.kind !== 'player').map((a) => ({ id: a.id, name: a.name.replace(/ \[AI\]$/, '') })));
+    assert.equal(seats.length, 4);
+
+    // The editor, from the pause menu: A on the WHO stepper walks the choices and keeps the focus on the button
+    await evaluate(() => { mainMenu.show('pause'); });
+    await frames(2);
+    await page.click('#main-menu [data-act="playbook"]');
+    await frames(2);
+    await page.click('#v30-view-playbook [data-do="load"]');
+    await frames(2);
+    const who = () => evaluate(() => document.querySelector('#v30-view-playbook [data-f="who"][data-i="0"][data-step="1"]').parentNode.querySelector('b').textContent);
+    assert.equal(await who(), 'BEST FIT');
+    await evaluate(() => gamepadController.setNavFocus(document.querySelector('#v30-view-playbook [data-f="who"][data-i="0"][data-step="1"]')));
+    const seen = [], want = `SEAT 3 · ${seats[2].name}`.toUpperCase();
+    for (let i = 0; i < squad.length + 8 && (await who()) !== want; i++) { await press(BTN.A); seen.push(await who()); }
+    assert.equal(await who(), want, seen.join(' | '));
+    for (const m of squad) assert.ok(seen.includes(m.name.toUpperCase()), `the career squad is offered: ${m.name} in ${seen.join(' | ')}`);
+    assert.ok(await evaluate(() => { const f = gamepadController.navFocus; return !!f && f.isConnected && f.dataset.f === 'who' && f.dataset.i === '0'; }), 'the focus stays on the stepper');
+    assert.match(await evaluate(() => document.querySelector('#v30-view-playbook canvas.v30-map').getAttribute('aria-label')), new RegExp(`teammate 1, ${seats[2].name},`));
+    await shot(page, 'playbook-who.png');
+    await page.click('#v30-view-playbook [data-do="save"]');
+    let saved = await evaluate(() => V30.playbook.saved()[0]);
+    assert.deepEqual(saved.roles[0].who, { seat: 3, name: seats[2].name });
+    assert.ok(saved.roles.slice(1).every((r) => !('who' in r)), 'the other jobs are as before');
+    await evaluate(() => mainMenu.hide());
+
+    // The call gives the job to that teammate
+    let r = await evaluate(() => V30.playbook.call('save:0'));
+    assert.equal(r.ok, true, r.reason);
+    assert.deepEqual(r.stoodIn, []);
+    assert.equal((await t.current()).mates[0].actor, seats[2].id);
+
+    // By roster identity: not in this match, then (the same identity on a teammate) honoured
+    const byId = JSON.parse(JSON.stringify(saved));
+    byId.roles[0].who = { id: squad[0].id, name: squad[0].name };
+    r = await evaluate((d) => V30.playbook.call(d), byId);
+    assert.deepEqual(r.stoodIn.map((x) => [x.job, x.reason]), [[0, `${squad[0].name} is not in this match`]]);
+    assert.equal((await t.current()).mates.length, 4, 'somebody else has the job');
+    await evaluate(([id, pid]) => { V25.ai.v30.state().byId[id].playerId = pid; }, [seats[3].id, squad[0].id]);
+    r = await evaluate((d) => V30.playbook.call(d), byId);
+    assert.deepEqual(r.stoodIn, []);
+    assert.equal((await t.current()).mates[0].actor, seats[3].id);
+
+    // Named twice, and named while down: the reason is stated, on the radio and on the log, and the job still goes out
+    const two = JSON.parse(JSON.stringify(saved));
+    two.roles[1].who = { seat: 3 };
+    two.roles[2].who = { seat: 2 };
+    assert.ok((await evaluate((d) => V30.playbook.validate(d), two)).warnings.some((w) => /Job 2: seat 3 already has a job/.test(w)));
+    await evaluate((id) => { const a = V25.ai.v30.state().byId[id]; a.alive = false; a.hp = 0; }, seats[1].id);
+    r = await evaluate((d) => V30.playbook.call(d), two);
+    assert.equal(r.ok, true, r.reason);
+    assert.deepEqual(r.stoodIn.map((x) => [x.job, x.reason]), [[1, `${seats[2].name} already has a job`], [2, `${seats[1].name} is down`]]);
+    const call = await t.current();
+    assert.deepEqual(call.mates.map((m) => m.actor).sort(), [seats[0].id, seats[2].id, seats[3].id].sort(), 'every living teammate has one job');
+    assert.equal(call.mates[0].actor, seats[2].id);
+    const log = await evaluate(() => V30.playbook.log()[0]);
+    assert.ok(log.events.some((e) => e.type === 'swap' && e.text.startsWith(`${seats[1].name} is down: `)), JSON.stringify(log.events.filter((e) => e.type === 'swap')));
+    await page.waitForFunction((n) => V30.comms.history().some((h) => h.text.includes(`${n} is down`) || h.text.includes(`${n} is down`.toLowerCase())), seats[1].name, { timeout: 60000 });
+
+    // A play saved before jobs could name anybody loads as it did, and a name that makes no sense is dropped
+    const old = JSON.parse(JSON.stringify(saved));
+    delete old.roles[0].who;
+    old.roles[1].who = { seat: 9 };
+    old.roles[2].who = { id: 7 };
+    old.roles[3].who = 'Vex';
+    assert.equal((await evaluate((d) => V30.playbook.save(1, d), old)).ok, true);
+    saved = await evaluate(() => V30.playbook.saved()[1]);
+    assert.ok(saved.roles.every((x) => !('who' in x)), JSON.stringify(saved.roles));
+    r = await evaluate(() => V30.playbook.call('save:1'));
+    assert.deepEqual([r.ok, r.stoodIn], [true, []]);
+    assert.deepEqual(errors, []);
+});
+
 test('utility is really thrown, a wrong kit is refused, and saved plays persist through the editor', { timeout: 900000 }, async () => {
     const t = await open();
     const { page, errors, frames, evaluate, key } = t;

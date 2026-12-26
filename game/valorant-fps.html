@@ -103121,7 +103121,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         // the per-round log the debrief reads. Teammates move and use utility through V25 (v25.planGoal, v25.go and the
         // V25.ai.v30 helpers); fighting, trading, planting and defusing stay V25's.
         //   V30.playbook.plays(side?, mapId?) -> [{ id, name, type, side, site, mode, blurb, custom, map }]
-        //   V30.playbook.call(id | play, opts?) -> { ok, reason, acks:[{actor,name,text}], refusals:[{actor,name,want,code,text}] }
+        //   V30.playbook.call(id | play, opts?) -> { ok, reason, acks:[{actor,name,text}], refusals:[{actor,name,want,code,text}],
+        //       stoodIn:[{ job, reason, actor, name }] }   a play's job may name a teammate (role.who = { id, name } by roster id,
+        //       or { seat:1..4, name }); when that teammate is away, down or already taken, stoodIn says why and who has it
         //   V30.playbook.go(by?) / fallback(reason?) / cancel(reason?) -> { ok, reason }
         //   V30.playbook.order(kind) -> { ok, reason, actor?, name? }   one squad order at the crosshair, as the [L] wheel
         //     gives it (follow, hold, regroup, push, defend, rotate, flank, smoke, recon, fallback), except that smoke and
@@ -103136,7 +103138,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //       plays: [{ no, id, name, type, site, mode, by, at, deadline }],  the calls in order (the last 20)
         //       mates: [{ actor, name, agent, role, play (the call's no), group, optional, stage, stageAt, diedAt, dropped,
         //           utility: [{ want, ability, target, status:'planned'|'used'|'refused'|'dropped', code, reason, at }] }],
-        //       events: [{ t, type:'call'|'ack'|'refuse'|'arrive'|'utility'|'ready'|'go'|'fallback'|'death'|'drop'|'cancel'|'end', who, text }],
+        //       events: [{ t, type:'call'|'ack'|'refuse'|'swap'|'arrive'|'utility'|'ready'|'go'|'fallback'|'death'|'drop'|'cancel'|'end', who, text }],
         //       go: { at, by:'player'|'ready'|'deadline'|'rush'|'squad', arrived, expected } | null,
         //       fallback: { at, reason } | null, cancelled, outcome?, result: { won, reason } | null, failure: string | null, notes: [string] }
         //     A saved play's entry in plays also keeps the play as it was called (draft); a teammate not in place at the go
@@ -103346,7 +103348,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             function fromDraft(d, id) {
                 return { id, type: 'custom', side: d.side, site: d.site, map: d.map, mode: d.mode, deadline: d.deadline, name: d.name, custom: true, draft: d,
-                    fallback: d.fallback, roles: d.roles.map((r, i) => ({ role: r.role, stage: r.stage, via: r.via || '', group: i % 2 + 1, site: d.side === 'defend' ? d.site : undefined,
+                    fallback: d.fallback, roles: d.roles.map((r, i) => ({ role: r.role, stage: r.stage, via: r.via || '', group: i % 2 + 1, site: d.side === 'defend' ? d.site : undefined, who: r.who,
                         util: r.util === 'none' ? [] : [util(r.util, r.target, d.side === 'defend' && r.when === 'go' ? 'contact' : r.when, r.when === 'go' ? 0.4 * i : 0)] })) };
             }
             // A job's stage or a utility's target as a point: a preset's key, or a callout name
@@ -103475,9 +103477,24 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
 
             // ---- Calling a play ------------------------------------------------------------------------------------
-            // Which teammate does which job: utility jobs go to a kit that can do them
-            function match(roles, list) {
-                const free = list.slice(), out = [];
+            // The teammate a job names (by roster id, else by seat: their place among your AI teammates). -> pinned[job] is
+            // the teammate when they are here and up; missed says why one is not
+            function named(roles) {
+                const all = bots(), pinned = [], missed = [];
+                roles.forEach((r, i) => {
+                    const w = r.who;
+                    if (!w) return;
+                    const a = w.id ? all.find((b) => b.playerId === w.id) : all[w.seat - 1];
+                    const name = a ? nm(a) : w.name || 'that teammate';
+                    const why = !a ? (w.id ? `${name} is not in this match` : `seat ${w.seat} is empty`)
+                        : !alive(a) ? `${name} is down` : pinned.indexOf(a) >= 0 ? `${name} already has a job` : '';
+                    if (why) missed.push({ job: i, why }); else pinned[i] = a;
+                });
+                return { pinned, missed };
+            }
+            // Which teammate does which job: named jobs keep their teammate, then utility jobs go to a kit that can do them
+            function match(roles, list, pinned) {
+                const out = pinned.slice(), free = list.filter((a) => pinned.indexOf(a) < 0);
                 const score = (a, r) => {
                     const prof = H().agentProfile(a.agentId);
                     let s = 0;
@@ -103490,6 +103507,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const order = roles.map((r, i) => ({ r, i })).sort((x, y) => ((x.r.role === 'lurker' && !x.r.faker) - (y.r.role === 'lurker' && !y.r.faker))
                     || (y.r.util.length - x.r.util.length) || (x.i - y.i));
                 for (const { r, i } of order) {
+                    if (out[i]) continue;
                     if (!free.length) break;
                     free.sort((a, b) => score(b, r) - score(a, r) || a.id - b.id);
                     out[i] = free.shift();
@@ -103531,7 +103549,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (R.plays.length > CALLS_MAX) R.plays.shift();
                 note('call', 'YOU', play.name, now);
                 say('YOU', play.name, 'plan', 3);
-                const who = match(spec.roles, list), acks = [], refusals = [], spread = {}, targets = [];
+                const want = named(spec.roles), who = match(spec.roles, list, want.pinned), acks = [], refusals = [], spread = {}, targets = [];
                 let order = 0;
                 spec.roles.forEach((r, i) => {
                     const a = who[i];
@@ -103582,12 +103600,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     say(f.m.a, text, 'refuse', 2, 1800 + i * 700);
                     cover(f.m, f.item, now, 2600 + i * 700);
                 });
+                // A named teammate who cannot take their job: say why, and who has it instead
+                const stoodIn = want.missed.map((x, i) => {
+                    const a = who[x.job], speaker = a || (play.mates[0] && play.mates[0].a);
+                    note('swap', a ? nm(a) : '', `${x.why}: ${a ? 'takes' : 'nobody is free for'} job ${x.job + 1}`, now);
+                    if (speaker) say(speaker, phrase(speaker, a ? 'standin' : 'refuse', { why: x.why }), a ? 'ack' : 'refuse', 2, 1200 + i * 700);
+                    return { job: x.job, reason: x.why, actor: a ? a.id : null, name: a ? nm(a) : '' };
+                });
                 if (play.side === 'attack') {
                     const P = B.plan;
                     if (P) { P.site = site; P.alt = other; P.strat = play.mode === 'now' ? 'rush' : 'execute'; P.switched = true; P.faked = true; }
                     if (B.phase === 'execute' || B.phase === 'fake') { B.phase = 'setup'; B.phaseAt = now; }
                 }
-                const result = { ok: true, reason: null, acks, refusals: refusals.map((f) => ({ actor: f.actor, name: f.name, want: f.want, code: f.code, text: f.text })) };
+                const result = { ok: true, reason: null, acks, stoodIn, refusals: refusals.map((f) => ({ actor: f.actor, name: f.name, want: f.want, code: f.code, text: f.text })) };
                 V30.emit('playbook.call', { play: current(), result });
                 hudKey = '';
                 return result;
@@ -104064,6 +104089,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const JOBS = ['entry', 'support', 'second', 'lurker', 'anchor'];
             const UTIL = ['none'].concat(TYPES), WHEN = ['go', 'arrive'], MODES = ['ready', 'call', 'now'];
             const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+            // The teammate a job names: { id, name } (their roster id) or { seat: 1..4, name }, else nobody in particular
+            const whoKey = (w) => (!w ? '' : w.id ? 'id:' + w.id : 'seat:' + w.seat);
+            function cleanWho(w) {
+                if (!w || typeof w !== 'object') return null;
+                if (typeof w.id === 'string' && w.id) return { id: w.id.slice(0, 64), name: str(w.name, 40) };
+                return Number.isInteger(w.seat) && w.seat >= 1 && w.seat <= 4 ? { seat: w.seat, name: str(w.name, 40) } : null;
+            }
             function clean(p) {
                 if (!p || typeof p !== 'object' || !Array.isArray(p.roles) || !p.roles.length) return null;
                 if (!MAP_PRESETS[p.map] || (p.side !== 'attack' && p.side !== 'defend') || !/^[ABC]$/.test(p.site)) return null;
@@ -104071,10 +104103,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     v: 1, name: str(p.name, 24).trim() || 'MY PLAY', map: p.map, side: p.side, site: p.site,
                     mode: MODES.indexOf(p.mode) >= 0 ? p.mode : 'ready', deadline: Math.max(10, Math.min(80, Math.round(+p.deadline) || 45)),
                     fallback: /^[ABC]$|^hold$|^other$/.test(p.fallback) ? p.fallback : 'other',
-                    roles: p.roles.slice(0, 4).map((r) => ({
-                        role: JOBS.indexOf(r && r.role) >= 0 ? r.role : 'second', via: str(r && r.via, 32), stage: str(r && r.stage, 32),
-                        util: UTIL.indexOf(r && r.util) >= 0 ? r.util : 'none', target: str(r && r.target, 32) || 'entrance', when: WHEN.indexOf(r && r.when) >= 0 ? r.when : 'go'
-                    }))
+                    roles: p.roles.slice(0, 4).map((r) => {
+                        const job = {
+                            role: JOBS.indexOf(r && r.role) >= 0 ? r.role : 'second', via: str(r && r.via, 32), stage: str(r && r.stage, 32),
+                            util: UTIL.indexOf(r && r.util) >= 0 ? r.util : 'none', target: str(r && r.target, 32) || 'entrance', when: WHEN.indexOf(r && r.when) >= 0 ? r.when : 'go'
+                        }, who = cleanWho(r && r.who);
+                        if (who) job.who = who;   // absent in plays saved before jobs could name a teammate
+                        return job;
+                    })
                 };
             }
             const cleanStore = (d) => ({ v: 1, slots: Array.from({ length: SLOTS }, (_, i) => clean(d && Array.isArray(d.slots) ? d.slots[i] : null)) });
@@ -104131,6 +104167,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 p.roles.forEach((r, i) => {
                     const job = `Job ${i + 1}`;
                     const stage = md.callouts.find((c) => c.name === r.stage), via = r.via ? md.callouts.find((c) => c.name === r.via) : null;
+                    if (r.who && p.roles.findIndex((q) => whoKey(q.who) === whoKey(r.who)) < i) warnings.push(`${job}: ${r.who.name || 'seat ' + r.who.seat} already has a job`);
                     if (!stage) { errors.push(`${job}: pick where to set up`); return; }
                     if (r.via && !via) errors.push(`${job}: unknown route point ${r.via}`);
                     const a = via || stage, first = navGrid.routeLength(spawn.x, spawn.z, a.x, a.z), second = via ? navGrid.routeLength(via.x, via.z, stage.x, stage.z) : 0;
@@ -104445,6 +104482,22 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const ed = { slot: 0, draft: null, from: 0, message: '' };
             const MODE_NAME = { ready: 'WHEN SET', call: 'ON MY CALL', now: 'AT ONCE' }, WHEN_NAME = { go: 'ON THE GO', arrive: 'ON ARRIVAL' };
             const starters = () => presets('attack', game.mapPreset).concat(presets('defend', game.mapPreset));
+            // Who a job can name: nobody in particular, your career squad and the match's lasting teammates (by roster
+            // id), then the seats. `now` is the job's own choice, kept in the list when that teammate is not around
+            function whoChoices(now) {
+                const out = [{ who: null, text: 'BEST FIT' }], seen = new Set();
+                const byId = (id, name) => { if (!seen.has(id)) { seen.add(id); out.push({ who: { id, name }, text: name }); } };
+                const live = inSquad() ? bots() : [];
+                const squad = V30.career && V30.career.relations ? V30.career.relations().filter((r) => r.teammate) : [];
+                squad.sort((a, b) => String(a.name).localeCompare(String(b.name))).forEach((r) => byId(r.id, String(r.name)));
+                for (const a of live) if (a.playerId && !/^practice_/.test(a.playerId)) byId(a.playerId, nm(a));
+                for (let seat = 1; seat <= 4; seat++) {
+                    const name = live[seat - 1] ? nm(live[seat - 1]) : '';
+                    out.push({ who: { seat, name }, text: `SEAT ${seat}${name ? ' · ' + name : ''}` });
+                }
+                if (now && !out.some((c) => whoKey(c.who) === whoKey(now))) out.push({ who: now, text: `${now.name || 'TEAMMATE'} (NOT HERE)` });
+                return out;
+            }
             function options(field, i) {
                 const md = mapData(), d = ed.draft, names = md.callouts.map((c) => c.name);
                 switch (field) {
@@ -104469,6 +104522,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (field === 'fallback') return v === 'other' ? 'NEXT SITE' : v === 'hold' ? 'SAME SITE' : v + ' SITE';
                 if (field === 'via' && !v) return 'DIRECT';
                 if (field === 'target') return { entrance: 'SITE ENTRANCE', site: 'SITE', flankentrance: 'FLANK ENTRANCE', corner: 'SITE CORNER' }[v] || v;
+                if (field === 'who') return (whoChoices(v).find((c) => whoKey(c.who) === whoKey(v)).text).toUpperCase();
                 return String(v).toUpperCase();
             }
             // A play's routes, top down, on the scenario editor's floor plan: from your spawn (through the route point)
@@ -104483,7 +104537,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 spec.roles.slice(0, 4).forEach((r, i) => {
                     const k = r.site || site, stage = pointOf(md, r.stage, k, other);
                     if (!stage) return;
-                    said.push(`teammate ${i + 1} to ${zoneAt(stage)}`);
+                    said.push(`teammate ${i + 1}${r.who ? `, ${r.who.name || 'seat ' + r.who.seat},` : ''} to ${zoneAt(stage)}`);
                     const via = r.via ? pointOf(md, r.via, k, other) : null;
                     g.strokeStyle = g.fillStyle = LINES[i];
                     g.lineWidth = 3; g.beginPath();
@@ -104525,7 +104579,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         html += `<div class="v30-row"><span>NAME</span><input type="text" maxlength="24" value="${V30.esc(d.name)}" aria-label="play name"></div>`
                             + ['side', 'site', 'mode', 'deadline', 'fallback'].map((f) => `<div class="v30-row"><span>${{ side: 'SIDE', site: 'SITE', mode: 'GO', deadline: 'DEADLINE', fallback: 'FALL BACK TO' }[f]}</span>${stepper(f, d[f], 0)}</div>`).join('');
                         d.roles.forEach((r, i) => {
-                            html += `<div class="v30-job"><span>TEAMMATE ${i + 1}</span>${stepper('role', r.role, i)}<span>VIA</span>${stepper('via', r.via, i)}<span>SET UP AT</span>${stepper('stage', r.stage, i)}`
+                            html += `<div class="v30-job"><span>JOB ${i + 1}</span>${stepper('role', r.role, i)}<span>WHO</span>${stepper('who', r.who || null, i)}<span>VIA</span>${stepper('via', r.via, i)}<span>SET UP AT</span>${stepper('stage', r.stage, i)}`
                                 + `<span>UTILITY</span>${stepper('util', r.util, i)}${r.util === 'none' ? '' : `<span>ON</span>${stepper('target', r.target, i)}<span>WHEN</span>${stepper('when', r.when, i)}`}</div>`;
                         });
                         const v = validate(d);
@@ -104553,7 +104607,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 else if (data.do === 'delete') { remove(ed.slot); ed.message = 'Slot cleared'; }
                 else if (data.do === 'captions') V30.comms.cycleCaptions();
                 else if (data.do === 'speech') V30.comms.speech(!V30.comms.speech());
-                else if (data.f && ed.draft) {
+                else if (data.f === 'who' && ed.draft) {
+                    const job = ed.draft.roles[+data.i], list = whoChoices(job.who), at = Math.max(0, list.findIndex((c) => whoKey(c.who) === whoKey(job.who)));
+                    const next = list[(at + +data.step + list.length) % list.length].who;
+                    if (next) job.who = Object.assign({}, next); else delete job.who;
+                } else if (data.f && ed.draft) {
                     const f = data.f, i = +data.i, obj = f in ed.draft ? ed.draft : ed.draft.roles[i];
                     const opts = options(f, i), at = Math.max(0, opts.indexOf(obj[f]));
                     obj[f] = opts[(at + +data.step + opts.length) % opts.length];
@@ -104618,6 +104676,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 death: { terse: '{who} down, {zone}.', calm: 'We lost {who}, {zone}.', hype: "{who}'s down! {zone}!", methodical: '{who} is down at {zone}.', dry: "{who} didn't make it. {zone}." },
                 killed: { terse: '{who} down. {foe} {zone}.', calm: 'We lost {who}. {foe} is {zone}.', hype: "{who}'s down! {foe} {zone}!", methodical: '{who} is down; {foe} at {zone}.', dry: "{who} didn't make it. Ask {foe}, {zone}." },
                 order: { terse: 'Copy.', calm: 'Alright, got it.', hype: 'On it!', methodical: 'Understood.', dry: 'Sure thing.' },
+                standin: { terse: '{Why}. Mine.', calm: '{Why}, I have that job.', hype: '{Why}, I got it!', methodical: '{Why}. Taking the job.', dry: '{Why}. Lucky me.' },
                 help: { terse: 'Low. Backing off.', calm: "I'm hurt, falling back.", hype: "I'm cracked, backing up!", methodical: 'Low health, repositioning.', dry: 'Bleeding a bit. Leaving.' }
             };
             // V25 call kinds -> priority

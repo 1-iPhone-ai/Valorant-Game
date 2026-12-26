@@ -112,6 +112,7 @@ Also in Ascension's own features.
 
 ### Gaps closed after an audit against the brief
 
+- **A saved play can name a teammate:** each job in the editor has a WHO choice (best fit, your career squad or a match teammate by identity, or a seat 1 to 4). When that teammate is away, down or already has a job, the job goes to the best fit and the radio says why. Plays saved before load as they were.
 - **Custom games set both sides' skill:** TEAMMATE SKILL beside ENEMY SKILL (the old BOT SKILL, which only changed the enemy). Old saves and share codes are unchanged and leave teammates at your setting.
 
 ### Engineering

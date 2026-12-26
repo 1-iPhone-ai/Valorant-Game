@@ -212,7 +212,7 @@ BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squa
 |---|---|---|
 | `V30.store.list/load/save/remove/exportCode/importCode` | STORE | slots |
 | `V30.career.active/create/load/unload/commit/nextFixture/playFixture/liveFixture/lastResult/registerData/rosterFor` | CAREER | everything that asks about the career |
-| `V30.playbook.plays/call/go/fallback/order/current/log/assess/restock` | PLAYBOOK | orders, the debrief, career call credit; `order(kind)` is one squad order at the crosshair (the `[L]` wheel's list, so the pad has it) |
+| `V30.playbook.plays/call/go/fallback/order/current/log/assess/restock` | PLAYBOOK | orders, the debrief, career call credit; `order(kind)` is one squad order at the crosshair (the `[L]` wheel's list, so the pad has it). A saved play's job may name a teammate (`who: { id, name }` by roster id, or `{ seat: 1..4, name }`); `call` gives it to them when they are here, up and not already taken, else to the best fit and says why (`stoodIn`, a `swap` log event and a radio line) |
 | `V30.pad.actions/bindings/bind/plan/problems/resetBindings/capture/calibrate/screen/translate` | CONTROLLER | remapping, calibration, the screen the pad is on |
 | `gamepadController.map`, `.glyphFor(action)`, `.glyphAt(button)`, `.glyph(name)` | game + CONTROLLER | which button does an action, and what to call it |
 | `V30.comms.say/captions/styleOf/mute` | COMMS | any spoken or captioned line |
