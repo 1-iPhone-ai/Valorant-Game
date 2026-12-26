@@ -27,6 +27,21 @@ async function open(options) {
     // they get the harness's loading budget
     g.page.setDefaultTimeout(180000);
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    // Some things last a few seconds of the page's clock, which a slow machine can spend between two steps of a test.
+    // __stopClock(at) holds that clock still while such a thing is read, __pass(ms) moves it on, and __goClock() lets it
+    // run again, never backwards
+    await g.evaluate(() => {
+        window.__stopClock = (from) => {
+            const real = performance.now.bind(performance);
+            let at = from === undefined ? real() : from;
+            performance.now = () => at;
+            window.__pass = (ms) => { at += ms; };
+            window.__goClock = () => {
+                const ahead = Math.max(0, at - real());
+                performance.now = () => real() + ahead;
+            };
+        };
+    });
     g.press = async (i) => {
         await g.evaluate((i) => __press(i, true), i);
         await g.frames(2);
@@ -66,7 +81,7 @@ const FINISH_MAP = (blueWins) => {
 // The first buy phase, which the intro card is read in, is wall clock, and so is the card's own 45 s fallback: on a slow
 // machine either can run out between two steps of a test. The desk starts both on the second frame of a match, when the
 // card is on screen. What is left of the buy phase there is noted, the phase is held open, and the page's clock stands
-// still until the card has gone; __pass(ms) moves it on. (Subscribed after the desk's own listener, so it runs after it.)
+// still until the card has gone. (Subscribed after the desk's own listener, so it runs after it.)
 const HOLD_INTRO_BUY = () => {
     let n = 0;
     const off = V30.on('frame', ({ now }) => {
@@ -74,14 +89,10 @@ const HOLD_INTRO_BUY = () => {
         window.__introBuy = { left: Math.round(matchMode.phaseEndsAt - now), whole: matchMode.cfg.buyMs };
         matchMode.phaseEndsAt = now + 900000;
         off();
-        const real = performance.now.bind(performance);
-        let at = now;
-        performance.now = () => at;
-        window.__pass = (ms) => { at += ms; };
+        __stopClock(now);
         const offCard = V30.on('frame', () => {
             if (document.getElementById('v30-bc-intro')) return;
-            const ahead = Math.max(0, at - real());   // the clock never goes back
-            performance.now = () => real() + ahead;
+            __goClock();
             offCard();
         });
     });
@@ -98,6 +109,20 @@ const SLOW_FIRST_FRAME = (ms) => {
         offDraw();
     });
 };
+// V26's own pre-match banner closes itself after 3.8 s, which can be over before a slow machine looks for it: note whether
+// it ever opened
+const WATCH_V26_BANNER = () => {
+    window.__v26Opened = false;
+    const seen = new MutationObserver(() => {
+        if (!document.querySelector('#v26-banner.open')) return;
+        window.__v26Opened = true;
+        seen.disconnect();
+    });
+    seen.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+};
+// The commentators' caption with this line is on screen
+const CAPTIONED = (text) => Array.from(document.querySelectorAll('#v30-captions .v30-line'))
+    .some((l) => /Quill|Vance/.test(l.querySelector('b').textContent) && l.textContent.endsWith(text));
 const CHROME = () => ({
     watching: V30.broadcast.watching(), bar: !!document.getElementById('v30-bc-bar'), intro: !!document.getElementById('v30-bc-intro'),
     cls: document.body.classList.contains('v30-bc'), squad: game.userSettings.aiSquad
@@ -120,12 +145,13 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     // card still has to be there to read
     await evaluate(SLOW_FIRST_FRAME, 16000);
     await evaluate(HOLD_INTRO_BUY);
+    await evaluate(WATCH_V26_BANNER);
     await page.click('[data-bc="watch"]');
     await frames(3);
 
     const start = await evaluate(() => ({
         w: V30.broadcast.watching(), squad: game.userSettings.aiSquad, saved: (JSON.parse(localStorage.getItem('valorant3d.settings') || '{}').aiSquad) || null,
-        se: V30.broadcast.series(), v26: !!document.querySelector('#v26-banner.open'), mode: matchMode.cfg.winTarget, spec: V25.ai.v30.state().specMode,
+        se: V30.broadcast.series(), v26: window.__v26Opened, mode: matchMode.cfg.winTarget, spec: V25.ai.v30.state().specMode,
         rows: Array.from(document.querySelectorAll('#v30-bc-intro li b')).map((b) => b.firstChild.textContent),
         text: (document.getElementById('v30-bc-intro') || {}).textContent || '', names: V25.ai.v30.state().actors.filter((a) => a.kind !== 'player').map((a) => a.name.replace(/ \[AI\]$/, ''))
     }));
@@ -217,13 +243,21 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     assert.equal(await evaluate(() => V30.broadcast.director().on), true);
 
     // ---- commentary: what happened, never twice in a row, and silent when turned off
+    // A caption is up for 5.2 s of the page's clock: the clock stands still while the first kill is called and its caption
+    // read, moved on first so that the desk is not still between two lines, which would keep this one back
+    await evaluate(() => { __stopClock(); __pass(2000); });
     const before = await evaluate(() => V30.broadcast.lines().length);
     const k1 = await evaluate(KILL, 'blue');
     await page.waitForFunction((n) => V30.broadcast.lines().length > n, before, { timeout: 30000 });
     const first = await evaluate(() => V30.broadcast.lines().slice(-1)[0]);
     const bare = (n) => n.replace(/ \[AI\]$/, '');
     assert.ok(first.text.includes(bare(k1.killer)) && first.text.includes(bare(k1.victim)), `the first kill is called: ${first.text}`);
-    await page.waitForFunction(() => Array.from(document.querySelectorAll('#v30-captions .v30-line b')).some((b) => /Quill|Vance/.test(b.textContent)), null, { timeout: 30000 });
+    await page.waitForFunction(CAPTIONED, first.text, { timeout: 30000 });
+    // and it stays up long enough to be read: it is still there three seconds of the page's clock later
+    await evaluate(() => __pass(3000));
+    await frames(2);
+    assert.equal(await evaluate(CAPTIONED, first.text), true, 'the caption is still up after 3 s');
+    await evaluate(() => __goClock());
     await page.keyboard.press('KeyT');
     await frames(1);
     const offAt = await evaluate(() => [V30.broadcast.lines().length, game.userSettings.v30Broadcast.commentary]);
@@ -235,6 +269,9 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     await page.keyboard.press('KeyT');
     await frames(1);
     await page.waitForTimeout(2000);
+    // The next round's buy phase is 15 s of the page's clock, and the replay cut's checks can take longer than that on a
+    // slow machine: it is held open from the frame it starts, so the series below still finds it
+    await evaluate(() => { const off = V30.on('roundStart', () => { off(); matchMode.phaseEndsAt = performance.now() + 900000; }); });
     await evaluate(KILL, 'blue');
     await evaluate(KILL, 'blue');
     await evaluate(KILL, 'blue');   // five dead: the round is won
@@ -448,10 +485,12 @@ test('Broadcast: a tournament series is the bracket\'s own score, and the next m
         return { a: m.winsA, b: m.winsB, se: V30.broadcast.series(), score: document.querySelector('.v30-bc-result').textContent };
     }, id);
     assert.deepEqual([after1.a + after1.b, after1.se.red, after1.se.blue, after1.se.done], [1, 1, 0, false]);
+    await evaluate(HOLD_INTRO_BUY);   // map 2's buy phase is held while it is looked at
+    await evaluate(WATCH_V26_BANNER);
     await page.click('#v30-bc-next');
     await page.waitForFunction(() => matchMode.phase === 'buy' && V30.broadcast.watching(), null, { timeout: 60000 });
     await frames(2);
-    const second = await evaluate(() => ({ se: V30.broadcast.series(), bar: document.getElementById('v30-bc-bar').textContent, v26: !!document.querySelector('#v26-banner.open') }));
+    const second = await evaluate(() => ({ se: V30.broadcast.series(), bar: document.getElementById('v30-bc-bar').textContent, v26: window.__v26Opened }));
     assert.deepEqual([second.se.map, second.se.red, second.v26], [2, 1, false]);
     assert.match(second.bar, /BO3 • MAP 2 /);
     await evaluate(() => tacticalDirector.setGameMode('wave'));
