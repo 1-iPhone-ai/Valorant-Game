@@ -33,9 +33,9 @@ run 51783766156 on `d87a1e0`. That run did not pass as a whole: see the
 - The controller is a script standing in for `navigator.getGamepads()` with the standard mapping. No physical pad was
   used: browser mappings for particular hardware, dead zones, rumble and Bluetooth reconnects are not covered.
 - Matches are hurried: the wait in a buy or post-round pause is cut, and once a round is live it is decided (every
-  defender is eliminated through the game's damage path, or `matchMode.endRound`). So no result here says anything
-  about balance, AI strength, or how a full match plays. Further shortcuts are named under the demonstration that uses
-  them.
+  defender is eliminated through the game's damage path, or `matchMode.endRound`). One round, in demonstration 1, is
+  instead shot by the pad. So no result here says anything about balance, AI strength, or how a full match plays.
+  Further shortcuts are named under the demonstration that uses them.
 - No person played or judged any of it. The screenshots were looked at by the agent that wrote the tests.
 
 ## 1. A career fixture by controller alone, reload, a changed playbook, the same opponent again
@@ -44,6 +44,13 @@ From the start menu, every press is from the controller: new career, a trial off
 (A RUSH called from the playbook wheel each round), the career report, a reload, the second audition, signing for the
 club, weeks 3 to 5, then the playbook editor (a B play saved to slot 1), a reload, and the return fixture in week 6
 with the saved play called from the wheel.
+
+"By controller alone" is about what presses the buttons. It does not mean the matches were played out: the test decides
+every round but one. In the second audition's second round the pad buys a Vandal and shoots all five defenders with the
+right trigger, and the game ends the round and takes the match into the career as usual. The test arranges that round:
+it stands each defender in turn a few metres away on an open line and turns the player to face it, blinds the
+defenders, keeps the teammates out of the fight, switches bot abilities off and holds the round clock. So it shows that
+pad fire reaches a career result, not that a fight was won by aiming or against bots that fight back.
 
 The reloads are the browser's, made by the test. A buy phase is held open while the playbook wheel is used, so that a
 slow machine does not run it out.

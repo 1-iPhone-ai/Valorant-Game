@@ -7,7 +7,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { closeBrowser, programState } = require('./harness');
-const { XBOX, report, padInit, open, reload, until, shot, tap, go, choose, k, padFocus, hq, toBuy, toLive, winLive,
+const { XBOX, PAD, report, padInit, open, reload, until, shot, tap, go, choose, k, padFocus, hq, toBuy, toLive, winLive,
     winRest, playStarted, backToHq } = require('./ascension-demos-kit');
 
 after(closeBrowser);
@@ -56,6 +56,97 @@ async function plantAt(g, site) {
         window.__open();
         return { planted: tacticalDirector.spikeState === 'planted' ? tacticalDirector.activeSpikeSiteKey : null, phase: matchMode.phase };
     });
+}
+// ---- One round won with the pad's own trigger ---------------------------------------------------------------------
+// The player buys a rifle with the pad, and in the live round the defenders are shot down one at a time with the right
+// trigger. What the test arranges: each defender in turn is put a few metres away on an open line (the squad AI's dev
+// placement hook) and the player is turned to face its chest; defenders are blinded so they do not shoot back;
+// teammates are held out of the fight (intangible, so they neither fire nor are hit) and bot abilities are off, so an
+// elimination can only be the pad's; and the round clock is held. Nothing calls winLive or endRound: the game ends the
+// round itself.
+async function winByPadFire(g) {
+    assert.equal(await toBuy(g), 'buy');
+    const before = await g.evaluate(() => {
+        matchMode.phaseEndsAt = performance.now() + 600000;
+        window.__abilityAi = game.userSettings.botAbilityAI;
+        game.userSettings.botAbilityAI = false;
+        return { creds: game.creds, us: matchMode.us, kills: matchMode.stats.kills };
+    });
+    assert.ok(before.creds >= 2900, `a won pistol round pays for a rifle (${before.creds})`);
+    // Hold Y for the buy menu, buy the Vandal, close it with B
+    await g.evaluate((y) => window.__press(y, true), PAD.Y);
+    await g.frames(2);
+    await g.page.waitForTimeout(600);
+    await g.frames(3);
+    await g.evaluate((y) => window.__press(y, false), PAD.Y);
+    await g.frames(2);
+    assert.equal(await g.evaluate(() => game.buyMenuOpen), true, 'holding Y opens the buy menu');
+    await choose(g, '.buy-card[data-buy="gun:vandal"]');
+    await g.frames(2);
+    await tap(g, 'B');
+    assert.deepEqual(await g.evaluate(() => [game.buyMenuOpen, game.weapons[game.activeWeapon].gunId]), [false, 'vandal']);
+    assert.ok(await g.evaluate((c) => game.creds < c, before.creds), 'the rifle was paid for');
+    await toLive(g);
+    // Where a defender can be stood: open lines from the player's eye, nearest of the chosen distances first
+    const spots = await g.evaluate(() => {
+        matchMode.phaseEndsAt = performance.now() + 600000;
+        for (const a of V25.ai.v30.state().blue) if (a.kind !== 'player') a.intangibleUntil = performance.now() + 1e9;
+        window.__padRound = { kills: [], end: null, shots: 0 };
+        window.__padOff = [
+            V30.on('kill', ({ killer, victim, weapon }) => { if (killer && killer.kind === 'player') window.__padRound.kills.push({ id: victim && victim.id, weapon }); }),
+            V30.on('roundEnd', ({ won, reason }) => { window.__padRound.end = { won, reason }; })
+        ];
+        const eye = camera.position, at = new THREE.Vector3(), out = [];
+        for (const d of [6, 8, 4]) {
+            for (let i = 0; i < 24 && out.length < 12; i++) {
+                const a = i * Math.PI / 12, x = eye.x + Math.sin(a) * d, z = eye.z + Math.cos(a) * d;
+                if ([1.6, 1.2, 0.6].every((h) => agentSystem.hasWallLineOfSight(eye, at.set(x, h, z), eye.distanceTo(at)))) out.push([x, z]);
+            }
+        }
+        return out;
+    });
+    assert.ok(spots.length, 'there is an open line from where the player stands');
+    let spot = 0, pulls = 0;
+    for (; pulls < 80; pulls++) {
+        if (await g.evaluate(() => matchMode.phase !== 'live')) break;
+        if (await g.evaluate(() => game.weapons[game.activeWeapon].ammo < 8 && !game.reloading)) await tap(g, 'X');
+        await until(g, () => !game.reloading);
+        const aimed = await g.evaluate(([x, z]) => {
+            const a = V25.ai.v30.state().red.find((r) => r.ref.isActive && !r.ref.hit);
+            if (!a) return null;
+            V25.ai.dev.place(a.id, x, z);
+            agentSystem.applyEnemyBlind(a.ref, gameNow(), 600000);
+            camera.lookAt(x, a.ref.mesh.position.y + 1.2, z);
+            camera.rotation.reorder('YXZ');
+            camera.updateMatrixWorld();
+            const was = { id: a.id, hp: a.ref.health + a.ref.armor, ammo: game.weapons[game.activeWeapon].ammo };
+            window.__press(7, true);
+            return was;
+        }, spots[spot]);
+        if (!aimed) { await g.frames(2); continue; }
+        await g.frames(2);
+        await g.evaluate(() => window.__press(7, false));
+        await g.frames(1);
+        const after = await g.evaluate(([id, ammo]) => {
+            const a = V25.ai.v30.state().red.find((r) => r.id === id);
+            window.__padRound.shots += Math.max(0, ammo - game.weapons[game.activeWeapon].ammo);
+            return { hp: a.ref.hit ? 0 : a.ref.health + a.ref.armor };
+        }, [aimed.id, aimed.ammo]);
+        // Nothing hit from there (a prop in the way): the next open line
+        if (after.hp >= aimed.hp) spot = (spot + 1) % spots.length;
+    }
+    await until(g, () => matchMode.phase !== 'live');
+    const round = await g.evaluate(() => {
+        for (const off of window.__padOff) off();
+        game.userSettings.botAbilityAI = window.__abilityAi;
+        return Object.assign({ us: matchMode.us, stats: matchMode.stats.kills, defenders: V25.ai.v30.state().red.length, mouseDown: game.mouseDown }, window.__padRound);
+    });
+    const info = JSON.stringify(Object.assign({ pulls, spots: spots.length }, round));
+    assert.equal(round.kills.length, round.defenders, 'every defender fell to the player: ' + info);
+    assert.equal(new Set(round.kills.map((x) => x.id)).size, round.defenders, info);
+    assert.ok(round.kills.every((x) => /Vandal/.test(x.weapon)), info);
+    assert.deepEqual([round.end && round.end.won, round.us, round.stats - before.kills, round.mouseDown], [true, before.us + 1, round.defenders, false], info);
+    return { defenders: round.defenders, shots: round.shots, reason: round.end.reason };
 }
 const meeting = (g) => g.evaluate(() => {
     const S = V25.ai.v30.state();
@@ -123,11 +214,22 @@ test('Demonstration 1: a career fixture by controller alone, reload, a changed p
     assert.deepEqual(await evaluate(() => V30.career.lastResult()), res1);
     assert.deepEqual(await evaluate((id) => V30.career.data('aimind').opp[id], rival.id), learned.mind);
 
-    // The second audition, then sign for the trial club, and three more league weeks
+    // The second audition (its second round won with the pad's own fire), then sign for the trial club, and three more
+    // league weeks
+    const audition = await evaluate(() => V30.career.nextFixture().id);
     await choose(g, k('play:'));
     await playStarted(g);
+    await toLive(g);
+    await winLive(g);
+    const fired = await winByPadFire(g);
     await winRest(g);
     await backToHq(g);
+    // The match with that round in it reaches the career like any other
+    const res = await evaluate(() => V30.career.lastResult());
+    const line = await evaluate(() => V30.career.history()[0]);
+    assert.deepEqual([res.fixtureId, line.id, line.us, line.them, line.us >= 2], [audition, audition, res.us, res.them, true]);
+    assert.ok(line.k >= fired.defenders, `the career counts the kills (${line.k})`);
+    report(1, { padFireRound: Object.assign({ result: `${res.us}-${res.them}`, kills: line.k }, fired) });
     assert.equal(await evaluate(() => V30.career.summary().status), 'deciding');
     for (let i = 0; i < 8 && (await hq(g)).page !== 'contract'; i++) await tap(g, 'RB');
     const sign = await evaluate((teamId) => V30.career.offers().find((o) => o.teamId === teamId), trial.teamId);

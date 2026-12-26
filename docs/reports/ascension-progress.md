@@ -289,7 +289,7 @@ status.
 
 | # | Demonstration | Test or tool | Status |
 |---|---|---|---|
-| 1 | Career fixture by controller, reload, changed playbook, same opponent | `ascension-demos-1-career` | Passed when reported. Shortcuts: the first fixture's hits on A are scripted; the test decides rounds. Not deterministic: it failed once with no read explained and passed on a rerun |
+| 1 | Career fixture by controller, reload, changed playbook, same opponent | `ascension-demos-1-career` | Passed when reported. Shortcuts: the first fixture's hits on A are scripted; the test decides rounds (all but one, shot with the pad at defenders it places). Not deterministic: it failed once with no read explained and passed on a rerun |
 | 2 | Ten seasons on several seeds | `ascension-demos-2-seasons` | Passed when reported: three seeds, no check failed |
 | 3 | Legacy profile, backup, damaged import, interrupted write, repeated result | `ascension-demos-3-saves` | Passed when reported. Failures were imitated in the page |
 | 4 | Record, review, practise, return, records unchanged | `ascension-debrief` | 8 of 8 when reported. The file now has 9 tests; 2 failed on `d87a1e0`, one of them the career fixture walk |
