@@ -253,7 +253,8 @@ Training history is `valorant_v30_training` in `localStorage` (at most 300 runs,
   `V30.emit('training.result', { runId, kind })` or `V30.cosmetics.training`, once per run (nothing in the game emits
   `training.result` today). Both do nothing during a custom run, and the event also ignores kind `aim` or `range`.
 
-Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.
+Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`,
+`playbook.event`, `training.run`, `training.session`, `cosmetics.unlock` `{ id, name, rewards }`.
 
 ## UI and design system (UI)
 
