@@ -452,7 +452,8 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
     // your own result screen is the game's own
     await evaluate(() => { replayDirector.stop(); });
     await page.waitForFunction(() => matchMode.phase !== 'live', null, { timeout: 60000 }).catch(() => {});
-    await evaluate(() => { matchMode.phase = 'live'; matchMode.playerDead = false; });
+    // (the round's clock may have run out by now: held, or the next frame ends it by time before the map is finished)
+    await evaluate(() => { matchMode.phase = 'live'; matchMode.playerDead = false; matchMode.phaseEndsAt = performance.now() + 900000; });
     await evaluate(FINISH_MAP, true);
     await page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
     const own = await evaluate(() => ({ next: !!document.getElementById('v30-bc-next'), box: !!document.querySelector('.v30-bc-result'), grid: getComputedStyle(document.querySelector('#match-result .match-result-grid')).display,
