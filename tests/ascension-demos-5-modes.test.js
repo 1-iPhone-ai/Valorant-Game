@@ -12,19 +12,39 @@ after(closeBrowser);
 // ---- Demonstration 5 ---------------------------------------------------------------------------------------------
 // What moved, shot and died while the game ran `ms` of its own time. untilMoved: and longer, until a bot has set off (at
 // most 30 s). A 1v1 defender holds its spot for the first 6 s of the live round and only then goes looking (the mode's
-// roam order, timed in real time): at a few frames a second 6 s of game time took far longer than that, drawn small not
+// roam order, timed in real time): at a few frames a second 6 s of game time took far longer than that.
+// In a match it is all measured inside one live round: 6 s of game time is 60 frames or more (a frame advances the game
+// by 0.1 s at most), which on a slow machine outlasts the 100 s round clock, and the next round puts the bots back where
+// they start. So the round's clock is held, and a round that bots end first ends the measurement, on what was last seen
 async function play(g, ms, { untilMoved = false } = {}) {
-    await g.evaluate(() => {
-        window.__start = { t: gameNow(), at: enemyObjects.concat(window.V25 && V25.ai.v30.state().active ? V25.ai.v30.state().blue.filter((a) => a.ref).map((a) => a.ref) : [])
-            .filter((e) => e.isActive && e.mesh).map((e) => [e, e.mesh.position.x, e.mesh.position.z]) };
-    });
+    for (let i = 0; ; i++) {
+        if (await g.evaluate(() => matchMode.active && matchMode.phase !== 'over')) await toLive(g);
+        // looked at and started in one call: the round can change between two
+        if (await g.evaluate(() => {
+            const round = matchMode.active ? matchMode.round : null;
+            if (round !== null && matchMode.phase !== 'live' && matchMode.phase !== 'over') return false;
+            if (round !== null) matchMode.phaseEndsAt = performance.now() + 900000;
+            const at = enemyObjects.concat(window.V25 && V25.ai.v30.state().active ? V25.ai.v30.state().blue.filter((a) => a.ref).map((a) => a.ref) : [])
+                .filter((e) => e.isActive && e.mesh).map((e) => [e, e.mesh.position.x, e.mesh.position.z]);
+            window.__start = { round, t: gameNow(), seen: gameNow(), at, end: at.map(([, x, z]) => [x, z]) };
+            return true;
+        })) break;
+        assert.ok(i < 5, 'no live round to measure in');
+    }
     await until(g, ([ms, untilMoved]) => {
-        const t = gameNow() - window.__start.t;
-        const set = () => window.__start.at.some(([e, x, z]) => Math.hypot(e.mesh.position.x - x, e.mesh.position.z - z) > 1);
-        return (t > ms && (!untilMoved || t > 30000 || set())) || (typeof matchMode !== 'undefined' && matchMode.active && matchMode.phase === 'over');
+        const s = window.__start;
+        if (s.round !== null && !(matchMode.active && matchMode.phase === 'live' && matchMode.round === s.round)) return true;
+        s.seen = gameNow();
+        s.end = s.at.map(([e]) => [e.mesh.position.x, e.mesh.position.z]);
+        const t = s.seen - s.t;
+        const set = () => s.at.some(([, x, z], i) => Math.hypot(s.end[i][0] - x, s.end[i][1] - z) > 1);
+        return t > ms && (!untilMoved || t > 30000 || set());
     }, [ms, untilMoved]);
-    return g.evaluate(() => ({ actors: window.__start.at.length, moved: window.__start.at.filter(([e, x, z]) => Math.hypot(e.mesh.position.x - x, e.mesh.position.z - z) > 1).length,
-        seconds: +((gameNow() - window.__start.t) / 1000).toFixed(1) }));
+    return g.evaluate(() => {
+        const s = window.__start;
+        return { actors: s.at.length, moved: s.at.filter(([, x, z], i) => Math.hypot(s.end[i][0] - x, s.end[i][1] - z) > 1).length,
+            seconds: +((s.seen - s.t) / 1000).toFixed(1) };
+    });
 }
 // Holds the pad's trigger until a round leaves the magazine
 async function fire(g) {
