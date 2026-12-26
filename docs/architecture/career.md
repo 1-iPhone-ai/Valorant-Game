@@ -92,6 +92,9 @@ fixture), `active`, `offseason`, `retired`.
 - The market asks by reputation: signing fee (four weeks) and wage come from a free agent's unscouted stars, not their
   rating. The wage agreed is what a signing is paid; the difference from their rating is kept (`career.deals`, optional
   in old saves), so the wage then moves with their rating like anyone's.
+- `freeAgents()` lists the most stars first (the estimate at your scouting level). Equal stars are ordered by a draw
+  seeded by the world seed and the player's id, never by the id itself: ids were handed out from about the best rating
+  down.
 - Trials and offers come from the region you play in. With an Ascension Cup, or a career rating of 1.2 or better over ten
   or more matches of your own, the transfer offer that "fits how you have played" comes from another region (it says why,
   and signing is news). `profile.region` stays the home region: it is where trials are offered to a player with no club.

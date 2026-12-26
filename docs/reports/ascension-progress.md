@@ -91,7 +91,7 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 - **Evidence:** `ascension-career`: "Career: a manager fixture is watched with the organisation squad, or simulated, and
   counts once", "Career: a player through seasons of offers, benching, transfers and retirement stays consistent",
   "Career: a title is awarded once with its prize, and a mid-season transfer moves the player"; `ascension-review-career`
-  (16 tests); `ascension-hq`; `ascension-rivals`: "The scouting report is not sold without the money for it, and
+  (23 tests); `ascension-hq`; `ascension-rivals`: "The scouting report is not sold without the money for it, and
   training says what it changes", "A manager sees the habits of a player once that player is scouted".
 - **Gaps:** money buys little. In matches you play, extra training moves only coach trust. Habit words are free in the
   brief and lineup, and the paid report repeats them; the price is not balance-tested. A manager cannot call plays.

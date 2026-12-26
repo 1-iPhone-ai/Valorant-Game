@@ -107,7 +107,7 @@ Also in Ascension's own features.
 - **Commentary with radio captions off:** watched-match commentary now shows whatever Radio captions is set to; that
   setting is for radio calls. It was not shown at Off, and at Important only its bigger moments were, while the desk bar
   said COMMENTARY ON. Commentary's own switch turns it off. If your HUD layout hides the caption box, the desk bar says so.
-- **Career market (manager):** a free agent's signing fee and wage gave away the rating that scouting is for. The market now asks by reputation (the stars before any report), and a signing is paid what was agreed.
+- **Career market (manager):** a free agent's signing fee, wage and place in the list gave away the rating that scouting is for. The market now asks by reputation (the stars before any report), a signing is paid what was agreed, and players with the same stars are listed in a seeded order that does not follow their rating.
 - **Career titles:** signing with the champion after its final no longer puts the title, trophy and prize in your name. A title you won stays yours if you move or lose your club before the season closes.
 - **Hall of Fame:** retiring no longer enters you whatever you did; it takes a great career, as it does for the circuit's other players.
 - **Team chemistry:** a club keeps its experience of playing together only as far as it keeps its five; each newcomer takes a fifth of it.

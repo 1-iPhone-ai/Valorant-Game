@@ -102001,7 +102001,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return { id: p.id, name: p.n, role: p.role, age: p.age, level, rating: estimate(C.world, p, level), potential: level >= 2 ? starsOf(400 + p.pot / 1000 * 2250) : null,
                     habits: level >= 1 ? habitsOf(p) : null, fee: cr.signingFee(p), wage: mine ? wageOf(C, p) : askingWage(C.world, p), teamId: p.tid };
             };
-            cr.freeAgents = () => (C ? W.freeAgents(C.world).map((p) => cr.scoutReport(p.id)).sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1)) : []);
+            // Best stars first. Ids were handed out from about the best rating down, so players with the same stars are
+            // ordered by a seeded draw of their own: it holds across loads and says nothing of the rating
+            cr.freeAgents = () => {
+                if (!C) return [];
+                const lot = new Map(W.freeAgents(C.world).map((p) => [p.id, W.rngFor(C.world.seed, 'market', p.id).next()]));
+                return Array.from(lot.keys(), (id) => cr.scoutReport(id)).sort((a, b) => b.rating - a.rating || lot.get(a.id) - lot.get(b.id));
+            };
 
             // ---- Read models for the screens ---------------------------------------------------------------------
             cr.team = (teamId) => {

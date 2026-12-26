@@ -548,6 +548,35 @@ test('The market\'s price tells no more than the stars do, and a signing is paid
     assert.deepEqual(g.errors, []);
 });
 
+test('Players the market shows with the same stars are listed in no order of their rating, the same after a reload', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, W = V30.world, out = { pairs: 0, better: 0, earlier: 0, sorted: true, same: true };
+        for (const [seed, difficulty] of [[2024, 'rookie'], [2024, 'pro'], [2024, 'elite'], [7, 'rookie'], [7, 'pro'], [7, 'elite']]) {
+            __org({ seed, difficulty });
+            const list = cr.freeAgents(), order = list.map((p) => p.id).join();
+            const mmr = (id) => W.playerOf(cr.active().world, id).mmr;
+            list.forEach((a, i) => {
+                if (i && a.rating > list[i - 1].rating) out.sorted = false;
+                for (const b of list.slice(i + 1)) {
+                    if (a.rating !== b.rating || mmr(a.id) === mmr(b.id)) continue;
+                    out.pairs++;
+                    if (mmr(a.id) > mmr(b.id)) out.better++;   // the one listed first is the better player
+                    if (a.id < b.id) out.earlier++;            // or was made first: ids went out from about the best down
+                }
+            });
+            out.same = out.same && cr.load(1).ok && cr.freeAgents().map((p) => p.id).join() === order;
+        }
+        mainMenu.hide();
+        return out;
+    });
+    assert.equal(r.sorted, true, 'most stars first');
+    assert.equal(r.same, true, 'the order holds across a reload');
+    assert.ok(r.pairs > 500, `${r.pairs} pairs with equal stars and unequal ratings`);
+    for (const k of ['better', 'earlier']) assert.ok(r[k] / r.pairs > 0.4 && r[k] / r.pairs < 0.6, `${k}: ${r[k]} of ${r.pairs}`);
+    assert.deepEqual(g.errors, []);
+});
+
 test('A title goes to whoever was on the winning club when it won', { timeout: 900000 }, async () => {
     const g = await open();
     const r = await g.evaluate(() => {
