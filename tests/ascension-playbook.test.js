@@ -5,6 +5,7 @@
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
 const path = require('path');
 const { boot, closeBrowser } = require('./harness');
 
@@ -621,11 +622,21 @@ const V25_SAYS = [
     ['util', 'HEALING YOU', ['heal', '\\byou\\b']], ['util', 'HEALING Rook [AI]', ['heal', 'Rook']], ['util', 'DEVOURING SOUL', ['soul|devour']],
     ['util', 'DISMISSING OUT', ['dismiss']], ['util', 'DOUBLE TAP SHIELD UP', ['Double Tap shield']], ['util', 'GATECRASH SNAP BACK', ['Gatecrash', 'back|return']],
     ['util', 'LEER ACTIVE', ['Leer']], ['util', 'TRADEMARK DEPLOYED', ['Trademark']], ['util', 'GATECRASH!', ['Gatecrash']],
-    ['info', 'GRABBED ULT ORB', ['orb']], ['info', 'RECON BOLT: 2 A SITE', ['Recon Bolt', '\\b2\\b', 'A site']], ['info', 'TRAPWIRE TRIGGERED B MAIN', ['Trapwire', 'B main']],
+    ['info', 'GRABBED ULT ORB', ['orb']], ['info', 'RECON BOLT: 2 A SITE', ['Recon Bolt', '\\b2\\b', 'A site']], ['info', 'TRAPWIRE TRIGGERED B MAIN', ['Trapwire', 'B main', '^(my )?Trapwire (tripped|went off|triggered|caught someone)']],
     // the buy phase's lines, which V25 puts on its HUD without a callout
     ['buy', "CAN'T AFFORD DROP FOR Vandal Rifle", ['Vandal Rifle', "can't|not enough|what money"]],
     ['buy', 'DROPPED YOU Vandal Rifle (-¤2900)', ['Vandal Rifle', '-¤2900']], ['buy', 'THANKS FOR THE Vandal Rifle!', ['Vandal Rifle', 'thank|cheers']]
 ];
+// The phrases that name an ability: [kind, what a line about that name n must say]. The device in 'tripped' caught an
+// enemy: it is what acted, never what was hit
+const ABILITY_PHRASES = [
+    ['at', () => /B site/], ['shown', () => /\b2\b.*B site/], ['placed', () => /\bset\b|place|\bout\b|deployed/],
+    ['coming', () => /coming|on (the|its) way|inbound/], ['on', () => /\bon\b|\bup\b|activated/], ['snap', () => /\bback\b|returning/i],
+    ['use', (n) => new RegExp(n)], ['suppress', () => /suppress/i], ['track', () => /tracking/], ['moving', () => /moving|reposition|off i go/i],
+    ['tripped', (n) => new RegExp(`^(My )?${n} (tripped|went off|triggered|caught someone)\\b.*B site`)]
+];
+// A verb that would have to agree with the name before it, written out or joined to it (the name ready for a RegExp)
+const AGREEING = "('s|'re|'ve| (are|were|have|do|isn't|aren't|wasn't|weren't|hasn't|haven't|doesn't|don't|[a-z]+s))\\b";
 
 test('radio: V25\'s own lines come in the speaker\'s voice with the same facts and priority', { timeout: 600000 }, async () => {
     const t = await open();
@@ -656,10 +667,113 @@ test('radio: V25\'s own lines come in the speaker\'s voice with the same facts a
     // In one voice, two different lines never read the same
     for (const list of said) assert.equal(new Set(list).size, list.length, JSON.stringify(list));
 
+    // Every ability name in every phrase that names one, in every voice
+    const named = await evaluate((kinds) => {
+        const who = {};
+        for (let i = 0; i < 500 && Object.keys(who).length < 5; i++) {
+            const a = { id: 9000 + i, name: 'N' + i, team: 'blue' };
+            who[V30.comms.styleOf(a)] = who[V30.comms.styleOf(a)] || a;
+        }
+        const names = new Set(Object.values(AGENT_DEFS).flatMap((d) => Object.values(d.abilities).map((x) => x.name)));
+        return Array.from(names, (name) => {
+            const what = name.toLowerCase().replace(/(^|[\s/-])([a-z])/g, (_, p, c) => p + c.toUpperCase());
+            return { what, lines: kinds.map((kind) => ['terse', 'calm', 'hype', 'methodical', 'dry']
+                .map((style) => V30.comms.phrase(who[style], kind, { what, zone: 'B site', n: '2' }))) };
+        });
+    }, ABILITY_PHRASES.map(([kind]) => kind));
+    assert.ok(named.length >= 100, `${named.length} ability names`);
+    for (const plural of ['Seekers', 'Hot Hands', 'Paint Shells', 'Convergent Paths']) assert.ok(named.some((x) => x.what === plural), plural);
+    for (const { what, lines } of named) {
+        const esc = what.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        ABILITY_PHRASES.forEach(([kind, means], i) => {
+            assert.equal(new Set(lines[i]).size, 5, `${kind}: five voices, ${JSON.stringify(lines[i])}`);
+            for (const line of lines[i]) {
+                assert.match(line, new RegExp(esc), `${kind} ${what}: ${line}`);
+                assert.match(line, means(esc), `keeps what V25 said, ${kind}: ${line}`);
+                // No verb has to agree with the name, so a plural one (Seekers, Paint Shells) reads right too
+                assert.doesNotMatch(line, new RegExp(`${esc}('s| [a-z]+s)\\b`), `${kind}: ${line}`);
+                assert.doesNotMatch(line, new RegExp(esc + AGREEING), `${kind}: ${line}`);
+                assert.doesNotMatch(line, /[{}]|undefined/, `${kind}: ${line}`);
+                assert.ok(line.length <= 50, `short enough for the caption box: ${line}`);
+            }
+        });
+    }
+
     // Through a real match: the answer to a squad order, in its speaker's voice, at an acknowledgement's priority.
     // The squad's calls are delivered once the round is live
     await t.startMatch();
     await t.goLive();
+    // The playbook's reasons for a refusal go out in the 'refuse' phrase. Two that name an ability, as the real code gives
+    // them, for a smoke with a plural name that one teammate alone carries:
+    // first while it recharges, then while a called play holds its only charge
+    const refused = await evaluate(() => {
+        const bots = V25.ai.v30.state().blue.filter((a) => a.kind === 'ally');
+        const smokes = /smoke|cage|cove|toxic_wall|water_wall|twin_wall|cascade_wall|moving_wall/;
+        for (const a of bots) for (const s of ['c', 'q', 'e']) if (smokes.test(a.kit[s].kind)) a.kit[s].kind = 'none';
+        const ab = bots[0].kit.q;
+        Object.assign(ab, { kind: 'smoke', name: 'PAINT SHELLS', charges: 1, readyAt: performance.now() + 600000 });
+        const cooling = V30.playbook.order('smoke');
+        ab.readyAt = 0;
+        const md = V30.playbook._map();
+        const call = V30.playbook.call({ name: 'HOLD THE SMOKE', map: game.mapPreset, side: matchMode.side, site: 'A', mode: 'call', deadline: 60, fallback: 'hold',
+            roles: [{ role: 'support', via: '', stage: md.callouts[0].name, util: 'smoke', target: 'entrance', when: 'go' }] });
+        const held = V30.playbook.order('smoke');
+        V30.playbook.cancel();
+        return { reasons: [cooling.reason, held.reason], call: { ok: call.ok, reason: call.reason, refusals: call.refusals },
+            radio: V30.comms.history().filter((h) => h.kind === 'refuse').map((h) => h.text) };
+    });
+    assert.equal(refused.call.ok, true, JSON.stringify(refused.call));
+    assert.deepEqual(refused.call.refusals, [], 'the play holds the charge');
+    assert.match(refused.reasons[0], /recharg.*PAINT SHELLS|PAINT SHELLS.*recharg/, JSON.stringify(refused));
+    assert.match(refused.reasons[1], /(promised|spoken for).*PAINT SHELLS|PAINT SHELLS.*(promised|spoken for)/, JSON.stringify(refused));
+    assert.equal(refused.radio.length, 2, JSON.stringify(refused));
+    const voiced = await evaluate((reasons) => {
+        const who = {};
+        for (let i = 0; i < 500 && Object.keys(who).length < 5; i++) {
+            const a = { id: 9000 + i, name: 'N' + i, team: 'blue' };
+            who[V30.comms.styleOf(a)] = who[V30.comms.styleOf(a)] || a;
+        }
+        return reasons.flatMap((why) => ['terse', 'calm', 'hype', 'methodical', 'dry'].map((style) => V30.comms.phrase(who[style], 'refuse', { why })));
+    }, refused.reasons);
+    assert.equal(new Set(voiced).size, 10, JSON.stringify(voiced));
+    for (const line of refused.radio.concat(voiced)) {
+        assert.match(line, /PAINT SHELLS/i, line);
+        assert.doesNotMatch(line, new RegExp('PAINT SHELLS' + AGREEING, 'i'), line);
+        assert.ok(line.length <= 50, `short enough for the caption box: ${line}`);
+    }
+    // The player reads these too (order wheel, round report, debrief), where "my" would be the player: the reason starts
+    // with the ability's own name and speaks of nobody
+    for (const why of refused.reasons) {
+        assert.match(why, /^PAINT SHELLS /, why);
+        assert.doesNotMatch(why, /\b(I|I'm|my|me|we|our)\b/i, why);
+    }
+    // ... and on the order wheel itself, through the keys: the line under SMOKE THERE, and the message once it is picked
+    const onWheel = async () => {
+        await t.key(await evaluate(() => game.userSettings.v30PlaybookKey));
+        for (let i = 0; i < 2; i++) await t.key('BracketRight');
+        const at = await evaluate(() => Array.from(document.querySelectorAll('#v30-wheel .v30-item b'), (b) => b.textContent).indexOf('SMOKE THERE'));
+        assert.ok(at >= 0 && at < 10, `the smoke order is on the wheel: ${at}`);
+        const line = await evaluate((i) => document.querySelectorAll('#v30-wheel .v30-item small')[i].textContent, at);
+        await t.key(`Digit${(at + 1) % 10}`);
+        const message = await evaluate(() => document.querySelector('#v30-wheel .v30-msg').textContent);
+        await t.key('Escape');
+        return { line, message };
+    };
+    await evaluate(() => { V25.ai.v30.state().blue.find((a) => a.kind === 'ally').kit.q.readyAt = performance.now() + 600000; });
+    assert.deepEqual(await onWheel(), { line: refused.reasons[0], message: refused.reasons[0] });
+    assert.equal(await evaluate(() => {
+        V25.ai.v30.state().blue.find((a) => a.kind === 'ally').kit.q.readyAt = 0;
+        const md = V30.playbook._map();
+        return V30.playbook.call({ name: 'HOLD THE SMOKE', map: game.mapPreset, side: matchMode.side, site: 'A', mode: 'call', deadline: 60, fallback: 'hold',
+            roles: [{ role: 'support', via: '', stage: md.callouts[0].name, util: 'smoke', target: 'entrance', when: 'go' }] }).ok;
+    }), true);
+    assert.deepEqual(await onWheel(), { line: refused.reasons[1], message: refused.reasons[1] });
+    await evaluate(() => V30.playbook.cancel());
+    // No reason, as written, puts a verb after an ability's name: this reads the game's source, so it also covers the
+    // refusal of a late throw
+    const source = fs.readFileSync(path.resolve(__dirname, '..', GAME), 'utf8');
+    assert.ok(source.includes('${ab.name}'), 'the reasons still name the ability this way');
+    assert.deepEqual(source.match(new RegExp('\\$\\{ab\\.name\\}' + AGREEING, 'g')) || [], []);
     await evaluate(() => V25.ai.v30.command('follow'));
     await page.waitForFunction(() => V30.comms.history().some((h) => h.kind === 'ack' && h.key !== 'YOU' && /follow/i.test(h.text)), null, { timeout: 120000 });
     const answer = await evaluate(() => {

@@ -103701,7 +103701,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 .sort((x, y) => KINDS[type].indexOf(a.kit[x].kind) - KINDS[type].indexOf(a.kit[y].kind));
             const held = (a, s) => { const r = reserved.get(a.id + s); return r ? r.n : 0; };
             const reachOf = (type, ab) => REACH[ab.kind] || REACH[type];
-            // { ok, slot, ab } or { ok: false, code, ability, text }; from = where they would cast from, or null
+            // { ok, slot, ab } or { ok: false, code, ability, text }; from = where they would cast from, or null.
+            // The text goes on the radio and is also read by the player (order wheel, round report, debrief), where "my" would be
+            // the player. Some ability names are plural (Paint Shells): no verb may have to agree with one
             function checkUtil(a, type, from, target, now) {
                 const bad = (code, text, ab) => ({ ok: false, code, ability: ab ? ab.name : '', text });
                 if (!alive(a)) return bad('down', nm(a) + ' is down');
@@ -103711,12 +103713,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!slot) {
                     const s = slots[0], ab = a.kit[s];
                     if ((startCharges.get(a.id + s) || 0) > ab.charges) return bad('used', `already used ${ab.name}`, ab);
-                    if (ab.charges > 0) return bad('used', `${ab.name} is already spoken for`, ab);
+                    if (ab.charges > 0) return bad('used', `${ab.name} already spoken for`, ab);
                     if (ab.cost > 0 && a.credits < ab.cost) return bad('money', `no money for ${ab.name}`, ab);
                     return bad('save', `didn't buy ${ab.name}, saving`, ab);
                 }
                 const ab = a.kit[slot], r = reserved.get(a.id + slot);
-                if ((r ? r.ready : ab.readyAt) > now) return bad('cooldown', `${ab.name} is recharging`, ab);
+                if ((r ? r.ready : ab.readyAt) > now) return bad('cooldown', `${ab.name} still recharging`, ab);
                 if (from && target && dist(from, target) > reachOf(type, ab)) return bad('far', `${zoneAt(target)} is out of ${ab.name} range`, ab);
                 return { ok: true, slot, ab };
             }
@@ -104213,7 +104215,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (dist(me, { x: u.tx, z: u.tz }) > reachOf(u.type, ab)) { if (late) refuse(m, u, 'far', `too far to land ${ab.name}`, now); continue; }
                     if (m.a.suppressedUntil > now) { if (late) refuse(m, u, 'suppressed', "I'm suppressed", now); continue; }
                     // A charge given back by a freed hold may be cooling down after Squad AI's own throw
-                    if (!reserved.has(m.a.id + u.slot) && ab.readyAt > now) { if (late) refuse(m, u, 'cooldown', `${ab.name} is recharging`, now); continue; }
+                    if (!reserved.has(m.a.id + u.slot) && ab.readyAt > now) { if (late) refuse(m, u, 'cooldown', `${ab.name} still recharging`, now); continue; }
                     if (cast(m, u, now)) {
                         u.log.status = 'used'; u.log.at = secs(now);
                         note('utility', m.log.name, `${ab.name} ${u.log.target}`, now);
@@ -105052,6 +105054,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return out.charAt(0).toUpperCase() + out.slice(1);
             }
             // V25's own lines in the same five voices (STYLES order): the same facts, and the kind (so the priority) is V25's
+            // {what} is an ability name, and some are plural (Seekers, Paint Shells): no verb may have to agree with it.
+            // 'tripped' is the speaker's device catching an enemy, never the device being hit
             for (const [key, v] of Object.entries({
                 follow: ['Following.', 'Okay, following you.', "Following, let's go!", 'Copy: following you.', 'Following. Lead on.'],
                 hold: ['Holding.', 'Okay, holding here.', 'Holding it down!', 'Holding position.', 'Holding. Thrilling.'],
@@ -105076,14 +105080,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 runback: ['Run it back, in.', 'Running it back, going in.', 'Run it back, here I go!', 'Run it back: entering.', 'Run it back. In I go.'],
                 revived: ['{name} is up.', "I've brought {name} back.", '{name} is back, go!', '{name} resurrected.', "Resurrected {name}. You're welcome."],
                 resready: ['Res ready.', 'My resurrection is ready.', 'Res is up!', 'Resurrection available.', 'Res ready, if anyone cares.'],
-                suppress: ['{what}: suppressing.', '{what} is suppressing the area.', '{what}! Suppressing!', '{what}: area suppression active.', '{what}, suppressing. Shush.'],
-                track: ['{what}: tracking.', "{what}'s tracking enemies.", '{what}, tracking them!', '{what}: tracking enemies.', '{what}, tracking. Lucky them.'],
+                suppress: ['{what}: suppressing.', '{what} up, suppressing the area.', '{what}! Suppressing!', '{what}: area suppression active.', '{what}, suppressing. Shush.'],
+                track: ['{what}: tracking.', "I've got {what} tracking enemies.", '{what}, tracking them!', '{what}: tracking enemies.', '{what}, tracking. Lucky them.'],
                 moving: ['{what}: moving.', 'Repositioning with {what}.', '{what}, moving!', '{what}: repositioning.', '{what}. Off I go.'],
-                on: ['{what} on.', '{what} is up.', '{what} activated!', '{what} activated.', "{what}'s on. Behold."],
-                placed: ['{what} set.', '{what} is placed.', '{what} is out!', '{what} deployed.', '{what} deployed. Ta-da.'],
+                on: ['{what} on.', '{what} up and running.', '{what} activated!', '{what} activated.', '{what} on. Behold.'],
+                placed: ['{what} set.', '{what} in place.', '{what} out there!', '{what} deployed.', '{what} deployed. Ta-da.'],
                 use: ['{what}.', 'Using {what}.', '{what}, go!', 'Deploying {what}.', '{what}. Obviously.'],
                 at: ['{what}, {zone}.', '{what} going {zone}.', '{what} {zone}!', '{what} on {zone}.', '{what} at {zone}. Enjoy.'],
-                coming: ['{what} coming.', "{what}'s on its way.", '{what} coming, go!', '{what} inbound.', "{what} coming. You're welcome."],
+                coming: ['{what} coming.', '{what} on the way.', '{what} coming, go!', '{what} inbound.', "{what} coming. You're welcome."],
                 ruse: ['Post-death Ruse.', 'Post-death Ruse going up.', 'Ruse from beyond!', 'Deploying post-death Ruse.', 'Ruse from the grave.'],
                 heal: ['Healing {name}.', 'Healing {name} now.', 'Healing {name}, hang on!', 'Applying heal to {name}.', 'Healing {name}, then.'],
                 devour: ['Devouring.', 'Devouring that soul.', "That soul's mine!", 'Consuming the soul.', 'Soul food. Devouring.'],
@@ -105091,8 +105095,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 shield: ['Double Tap shield.', 'My Double Tap shield is up.', 'Double Tap shield up!', 'Double Tap shield active.', 'Double Tap shield. Fancy.'],
                 snap: ['{what}, back.', 'Snapping back, {what}.', '{what}, snap back!', '{what}: returning.', '{what}. And back again.'],
                 orb: ['Got ult orb.', 'I picked up the ult orb.', 'Ult orb, mine!', 'Ultimate orb collected.', 'An ult orb. For me.'],
-                shown: ['{what}: {n}, {zone}.', '{what} shows {n} at {zone}.', '{what} tags {n}, {zone}!', '{what}: {n} detected, {zone}.', '{what} found {n} at {zone}.'],
-                tripped: ['{what} tripped, {zone}.', '{what} went off at {zone}.', '{what} triggered, {zone}!', '{what} triggered at {zone}.', 'Something hit my {what}, {zone}.'],
+                shown: ['{what}: {n}, {zone}.', '{what} showing {n} at {zone}.', '{what} tagged {n}, {zone}!', '{what}: {n} detected, {zone}.', '{what} found {n} at {zone}.'],
+                tripped: ['{what} tripped, {zone}.', '{what} went off at {zone}.', '{what} triggered, {zone}!', '{what} triggered at {zone}.', 'My {what} caught someone, {zone}.'],
                 broke: ["Can't drop {what}.", "Sorry, can't afford to drop a {what}.", "Can't afford that {what}, sorry!", 'Not enough credits to drop {what}.', 'A {what}? With what money?'],
                 drop: ['{what} for you (-¤{cost}).', "Here's a {what} for you (-¤{cost}).", '{what} for you, go! (-¤{cost})', 'Dropped you: {what} (-¤{cost}).', "Your {what}. Don't lose it (-¤{cost})."],
                 thanks: ['Thanks for the {what}.', 'Cheers for the {what}.', '{what}! Thank you!', '{what} received, thanks.', 'A {what}. Thanks, I suppose.']
