@@ -4295,6 +4295,8 @@
         #v30-db.mapmode .db-labels, #v30-db.mapmode .db-state { display: none; }
         .db-mapctl { display: flex; gap: 6px; flex: none; }
         .db-mapctl button { flex: 1; }
+        .db-key { margin: 0; flex: none; color: #8b99b2; font-size: 0.75em; line-height: 1.25; }
+        @media (max-height: 760px) { .db-right > .db-map { width: calc(100% - 32px); align-self: center; } }   /* room for the key */
         .db-roster { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; flex: none; }
         #v30-db .db-roster button { flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding: 2px 6px; line-height: 1.25; text-align: left; min-width: 0; font-weight: 700; letter-spacing: 0; overflow: hidden; border-left-width: 3px; }
         #v30-db .db-roster button.us { border-left-color: #38b6ff; }
@@ -87172,7 +87174,7 @@
                     scene.add(mesh);
                 }
                 S.aiWalls.push({
-                    srcId: src.id, team: src.team, x1, z1, x2, z2, cx, cz, yaw, length, mesh,
+                    srcId: src.id, team: src.team, x1, z1, x2, z2, cx, cz, y, yaw, length, mesh,   // y: the floor (the replay draws from it)
                     blocksSight: cfg.blocksSight !== false,
                     blocksMove: !!cfg.blocksMove,
                     dmg: cfg.dmg || 0, slowMs: cfg.slowMs || 0,
@@ -105006,6 +105008,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const LIVE_GAP = 117, IDLE_GAP = 480;                    // ms between samples: ~8 Hz live, 2 Hz around it
             const BUY_LEAD = 6000, POST_MS = 2500;                   // ms of buy phase and aftermath kept
             const MAX_ACT = 14, SAMPLE_CAP = 2400, EVENT_CAP = 600, ROUND_CAP = 64;
+            const UTIL_CAP = 160;                                    // walls, zones and devices a round, inside EVENT_CAP
             const BYTE_BUDGET = 8 * 1024 * 1024;
             const AP = 3, AA = 6;                                    // per actor and sample: 3 int16 (cm), 6 bytes
             const F_PRESENT = 1, F_ALIVE = 2, F_CROUCH = 4, F_CARRIER = 8, F_FIRED = 16;
@@ -105123,7 +105126,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!rec) return;
                 seal();
                 cur = { n: mode.round, side: mode.side, liveAt: 0, liveSeconds: 0, spikeSeconds: 0, endAt: 0, count: 0, lastAt: 0,
-                    events: [], plant: null, loadout: null, kit: null, end: null, result: null, zones: {} };
+                    events: [], plant: null, loadout: null, kit: null, end: null, result: null, zones: {}, standing: new Map(), utility: 0 };
                 firedNow.clear();
             }
             function clockAt(now) {
@@ -105138,6 +105141,55 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     cur.zones[type + i] = z.startAt;
                     push({ type, t, x: z.position.x, y: z.position.y, z: z.position.z, r: z.radius, dur: Math.max(0.5, (z.expireAt - z.startAt) / 1000) });
                 }
+            }
+            // Walls, zones and devices: the squad bots' (the AI's own lists) and yours (the ability system's; its smokes and
+            // mollies are read above). One event from the first sample that sees each; `dur` is set by the first that no longer
+            // does (a trap that fired is gone then); one still standing when the recording of the round ends has none.
+            // Not kept: what moves (thrown things, waves, roaming creatures), flashes and other instant bursts, dropped guns
+            const AI_DEVICE = { turret: 'turret', interceptor_drone: 'turret', spycam: 'camera' };
+            const zoneKind = (z) => (z.dmg >= 7 ? 'damage' : z.healTeam || z.healSelf ? 'heal' : z.blindMs ? 'blind' : z.slowMs || z.pull ? 'slow' : z.stimTeam ? 'stim' : 'other');
+            const YOUR_ZONES = { slowZones: 'slow', stimBeacons: 'stim', gekkoMoshPits: 'damage', vyseRazorvines: 'damage', vipersPit: 'damage', deadlockGravNets: 'slow',
+                waylaySaturateZones: 'slow', fadeSeizeZones: 'slow', astraGravityWells: 'slow', harborCoves: 'other', deadlockBarriers: 'other', vyseSteelGarden: 'other',
+                kjLockdown: 'other', orbitalStrike: 'damage', breachAftershocks: 'damage', tejoGuidedSalvos: 'damage', astraNovaPulses: 'other' };
+            const YOUR_DEVICES = { kjTurrets: 'turret', spycams: 'camera', trapwires: 'trap', deadlockSensors: 'trap', vyseArcRoses: 'trap' };
+            const r1c = (v) => Math.round((v || 0) * 10) / 10;
+            const listOf = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+            const out = (o) => !!(o && (o.inUse || o.active));
+            function scanUtility(S, t) {
+                const seen = new Set();
+                const keep = (o, x, z, what) => {
+                    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+                    let e = cur.standing.get(o);
+                    if (e && Math.hypot(e.x - x, e.z - z) > 0.5) { e.dur = t - e.t; e = null; }   // a pooled one, in use again elsewhere
+                    if (!e) {
+                        e = Object.assign({ t, x: r1c(x), z: r1c(z) }, what);
+                        if (cur.utility++ < UTIL_CAP) push(e);
+                        cur.standing.set(o, e);
+                    }
+                    seen.add(o);
+                };
+                const wall = (o, team, y, a, b) => keep(o, (a.x + b.x) / 2, (a.z + b.z) / 2, { type: 'wall', team, y: r1c(y), x1: r1c(a.x), z1: r1c(a.z), x2: r1c(b.x), z2: r1c(b.z) });
+                if (S) {
+                    const side = (o) => (o.team === 'blue' ? 'us' : 'them');
+                    for (const z of S.aiZones) keep(z, z.x, z.z, { type: 'zone', kind: zoneKind(z), team: side(z), y: r1c(z.y), r: r1c(z.radius) });
+                    for (const w of S.aiWalls) wall(w, side(w), w.y, { x: w.x1, z: w.z1 }, { x: w.x2, z: w.z2 });
+                    for (const d of S.aiDeployables) keep(d, d.x, d.z, { type: 'device', kind: AI_DEVICE[d.kind] || 'trap', team: side(d), y: r1c(d.y) });
+                }
+                for (const name in YOUR_ZONES) {
+                    for (const o of listOf(agentSystem[name])) if (out(o)) keep(o, o.position.x, o.position.z, { type: 'zone', kind: YOUR_ZONES[name], team: 'us', y: r1c(o.position.y), r: r1c(o.radius || 4) });
+                }
+                for (const name in YOUR_DEVICES) {
+                    for (const o of listOf(agentSystem[name])) if (out(o)) keep(o, o.position.x, o.position.z, { type: 'device', kind: YOUR_DEVICES[name], team: 'us', y: r1c(o.position.y) });
+                }
+                for (const o of agentSystem.iceWalls) {   // Sage's barrier is a box along x or along z
+                    if (!out(o)) continue;
+                    const p = o.group.position, h = Math.max(o.sizeX, o.sizeZ) / 2, dx = o.sizeX >= o.sizeZ ? h : 0, dz = dx ? 0 : h;
+                    wall(o, 'us', p.y - o.sizeY / 2, { x: p.x - dx, z: p.z - dz }, { x: p.x + dx, z: p.z + dz });
+                }
+                for (const o of [...listOf(agentSystem.toxicScreens), ...listOf(agentSystem.harborHighTides), ...listOf(agentSystem.astraCosmicDivide)]) {
+                    if (out(o)) wall(o, 'us', o.startPos.y, o.startPos, o.endPos);
+                }
+                for (const [o, e] of cur.standing) if (!seen.has(o)) { e.dur = Math.max(0.1, t - e.t); cur.standing.delete(o); }
             }
             function sample(now) {
                 const t = clockAt(now);
@@ -105161,6 +105213,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 cur.lastAt = now;
                 scanZones(agentSystem.smokes, 'smoke', t);
                 scanZones(agentSystem.mollies, 'molly', t);
+                scanUtility(S, t);
                 if (!cur.plant && tacticalDirector.spikeState === 'planted') {
                     const g = tacticalDirector.spikeGroup;
                     cur.plant = { t, site: tacticalDirector.activeSpikeSiteKey, x: g ? g.position.x : 0, y: g ? g.position.y : 0, z: g ? g.position.z : 0,
@@ -105244,7 +105297,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const book = V30.playbook && V30.playbook.log ? V30.playbook.log(r.n) : null;
                 rec.rounds.push({ n: r.n, side: r.side, liveSeconds: r.liveSeconds, spikeSeconds: r.spikeSeconds, count: n,
                     t: scratch.t.slice(0, n), pos: scratch.pos.slice(0, n * na * AP), att: scratch.att.slice(0, n * na * AA),
-                    events: r.events, plant: r.plant, end: r.end, result: r.result, loadout: r.loadout, kit: r.kit, playbook: book && book.matchId !== undefined ? book : null });
+                    events: r.events, plant: r.plant, end: r.end, result: r.result, loadout: r.loadout, kit: r.kit, playbook: book && book.matchId !== undefined ? book : null,
+                    utilityLost: Math.max(0, r.utility - UTIL_CAP) });
                 if (rec.rounds.length > ROUND_CAP) rec.rounds.shift();
                 trim(rec);
             }
@@ -105759,6 +105813,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const tracers = new THREE.LineSegments(tracerGeo, new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85 }));
             tracers.frustumCulled = false;
             for (const m of [spikeProp, ring, tracers]) { m.visible = false; stage.add(m); }
+            // Walls, zones and devices: a slab, a disc and a post. Zones are coloured by what they do, walls and posts by team
+            const ZONE_LOOK = { damage: ['#ff7a1a', 'D'], slow: ['#2dd4bf', 'S'], heal: ['#34d399', 'H'], blind: ['#a855f7', 'B'], stim: ['#facc15', '+'], other: ['#a0b2cd', ''] };
+            const TEAM_HEX = { us: '#38b6ff', them: '#ff4655' };
+            const DEVICE_GLYPH = { turret: 'T', camera: 'C', trap: 'X' };
+            const zoneMats = {}, wallMats = {}, postMats = {};
+            for (const k in ZONE_LOOK) zoneMats[k] = flat(ZONE_LOOK[k][0], 0.38);
+            for (const k in TEAM_HEX) { wallMats[k] = flat(TEAM_HEX[k], 0.55); postMats[k] = flat(TEAM_HEX[k], 0.95); }
+            const poolOf = (name, n, geo, mat) => Array.from({ length: n }, () => { const m = new THREE.Mesh(geo, mat); m.name = name; m.visible = false; stage.add(m); return m; });
+            const zonePool = poolOf('db-zone', 20, discGeo, zoneMats.other);
+            const wallPool = poolOf('db-wall', 14, new THREE.BoxGeometry(1, 3, 0.45), wallMats.us);
+            const postPool = poolOf('db-device', 30, new THREE.CylinderGeometry(0.28, 0.36, 0.8, 8), postMats.us);
+            // A wall, zone or device there at t: from its first sighting until it was seen to be gone
+            const standsAt = (e, t) => (e.type === 'zone' || e.type === 'wall' || e.type === 'device') && t >= e.t && !(t > e.t + e.dur);
             scene.add(stage);                       // compiled by the warm-up, then taken out again until a replay opens
             let parked = false;
 
@@ -105783,7 +105850,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 vw.ri = n;
                 const r = round();
                 vw.t = clampN(t === undefined ? firstT(r) : t, firstT(r), lastT(r));
-                if (changed) { vw.heatKey = ''; renderRounds(); renderBody(); }
+                if (changed) { vw.heatKey = ''; renderRounds(); renderBody(); renderKey(); }
                 paint(true);
                 return true;
             }
@@ -105843,12 +105910,20 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     <aside class="db-left"><div class="db-tabs"><button data-db="tab" data-v="notes">COACHING</button><button data-db="tab" data-v="order">TIMELINE</button><button data-db="tab" data-v="retry">PRACTICE</button></div><div class="db-body"></div></aside>
                     <div class="db-view"><div class="db-labels"></div><div class="db-state"></div></div>
                     <aside class="db-right"><canvas class="db-map" width="560" height="560" role="img" aria-label="Tactical map of the recorded positions"></canvas>
-                        <div class="db-mapctl"><button data-db="heat"></button><button data-db="scope"></button></div><div class="db-roster"></div></aside>
+                        <div class="db-mapctl"><button data-db="heat"></button><button data-db="scope"></button></div><p class="db-key"></p><div class="db-roster"></div></aside>
                     <footer class="db-bottom"><div class="db-rounds"></div>
                         <div class="db-line"><canvas class="db-ticks" width="1200" height="16"></canvas><input class="db-seek" type="range" min="0" step="1" aria-label="Seek through the match"></div>
                         <div class="db-ctl"><button data-db="back">-5 s</button><button data-db="play"></button><button data-db="fwd">+5 s</button><button data-db="speed"></button>
                             <button data-db="cam"></button><button data-db="next">NEXT PLAYER</button><span class="db-time"></span><span class="db-hints"></span></div></footer></div>`);
                 return node;
+            }
+            // What the shapes on the map mean, and what the replay leaves out
+            function renderKey() {
+                const r = round(), lost = r.utilityLost | 0, node = vw.el.querySelector('.db-key');
+                node.hidden = !lost && !r.events.some((e) => e.type === 'zone' || e.type === 'wall' || e.type === 'device');
+                node.textContent = 'D damage · S slow · H heal · B blind · T turret · C camera · X trap · lines: walls'
+                    + (lost ? ` · ${lost} more pieces of utility this round are not kept` : '');
+                node.title = 'Thrown and moving things, flashes and other instant bursts are not drawn';
             }
             function renderRounds() {
                 const box = vw.el.querySelector('.db-rounds'), r = vw.rec, half = matchMode.cfg && matchMode.cfg.halfRounds;
@@ -106078,6 +106153,24 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     g.fillStyle = e.type === 'smoke' ? 'rgba(160,178,205,0.55)' : 'rgba(255,122,26,0.55)';
                     g.beginPath(); g.arc(px, py, e.r * k, 0, TAU); g.fill();
                 }
+                // Walls, zones and devices, outlined in their team's colour; a letter says what each does without colour
+                g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${Math.round(7 * unit)}px sans-serif`;
+                for (const e of x.events) {
+                    if (!standsAt(e, vw.t)) continue;
+                    const [px, py] = toMap(e.x, e.z), team = TEAM_HEX[e.team] || TEAM_HEX.them;
+                    if (e.type === 'zone') {
+                        const look = ZONE_LOOK[e.kind] || ZONE_LOOK.other;
+                        g.globalAlpha = 0.34; g.fillStyle = look[0]; g.beginPath(); g.arc(px, py, Math.max(2 * unit, e.r * k), 0, TAU); g.fill();
+                        g.globalAlpha = 1; g.strokeStyle = team; g.lineWidth = unit; g.stroke();
+                        g.fillStyle = '#ffffff'; g.fillText(look[1], px, py);
+                    } else if (e.type === 'wall') {
+                        const [ax, ay] = toMap(e.x1, e.z1), [bx, by] = toMap(e.x2, e.z2);
+                        g.strokeStyle = team; g.lineWidth = 3.5 * unit; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+                    } else {
+                        g.fillStyle = team; g.fillRect(px - 4.5 * unit, py - 4.5 * unit, 9 * unit, 9 * unit);
+                        g.fillStyle = '#06101c'; g.fillText(DEVICE_GLYPH[e.kind] || 'X', px, py + 0.5 * unit);
+                    }
+                }
                 // The last six seconds of the selected player's path
                 if (x.t) {
                     const na = vw.rec.actors.length, i = vw.player;
@@ -106219,6 +106312,28 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 for (; sm < smokePool.length; sm++) smokePool[sm].visible = false;
                 for (; mo < mollyPool.length; mo++) mollyPool[mo].visible = false;
+                let zn = 0, wl = 0, po = 0;
+                for (const e of x.events) {
+                    if (!standsAt(e, vw.t)) continue;
+                    const m = e.type === 'zone' ? zonePool[zn++] : e.type === 'wall' ? wallPool[wl++] : postPool[po++];
+                    if (!m) continue;
+                    m.visible = true;
+                    if (e.type === 'zone') {
+                        m.material = zoneMats[e.kind] || zoneMats.other;
+                        m.position.set(e.x, e.y + 0.06, e.z);
+                        m.scale.setScalar(e.r);
+                    } else if (e.type === 'wall') {
+                        const dx = e.x2 - e.x1, dz = e.z2 - e.z1;
+                        m.material = wallMats[e.team] || wallMats.them;
+                        m.position.set(e.x, e.y + 1.5, e.z);
+                        m.rotation.y = Math.atan2(-dz, dx);
+                        m.scale.set(Math.max(0.4, Math.hypot(dx, dz)), 1, 1);
+                    } else {
+                        m.material = postMats[e.team] || postMats.them;
+                        m.position.set(e.x, e.y + 0.4, e.z);
+                    }
+                }
+                for (const [pool, n] of [[zonePool, zn], [wallPool, wl], [postPool, po]]) for (let i = n; i < pool.length; i++) pool[i].visible = false;
                 spikeProp.visible = !!(x.plant && vw.t >= x.plant.t);
                 if (spikeProp.visible) spikeProp.position.set(x.plant.x, x.plant.y + 0.35, x.plant.z);
             }
@@ -106513,6 +106628,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 bar.max = String(total());
                 renderRounds();
                 renderBody();
+                renderKey();
                 drawTicks();
                 paint(true);
                 shadowManager.markEvent();
@@ -106784,6 +106900,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 state: () => (vw ? { which: vw.which, from: vw.from, round: vw.ri, roundNo: round().n, t: vw.t, T: globalT(), total: total(), playing: vw.playing, speed: vw.speed,
                     camera: vw.cam, player: vw.player, heat: vw.heat, scope: vw.scope, heatCells: vw.heatCells, tab: vw.tab,
                     actors: vw.states.map((s) => ({ present: s.present, alive: s.alive, x: s.x, y: s.y, z: s.z, yaw: s.yaw, hp: s.hp })),
+                    utility: round().events.filter((e) => standsAt(e, vw.t)).map((e) => ({ type: e.type, kind: e.kind || '', team: e.team, x: e.x, z: e.z })),
                     eye: Object.assign({}, vw.eye) } : null),
                 recording: () => !!rec
             });

@@ -697,6 +697,114 @@ test('a defence round: the retake and the round start can be practised, and what
     assert.deepEqual(errors, []);
 });
 
+// ---- Utility that stands somewhere ------------------------------------------------------------------------------------
+// The bots' casts go through their own ability path (which agents were dealt does not matter: each caster is handed the
+// ability for the cast), yours through the ability system's. Bots are told to place nothing else.
+test('walls, zones and devices of both squads and of yours are recorded, drawn in the map and in 3D, until they go', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate, errors } = g;
+    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); document.getElementById('mode-match-btn').click(); });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 1, winByTwo: false }); });
+    await toLive(g);
+    const placed = await evaluate(() => {
+        const S = V25.ai.v30.state();
+        S.noUtil = true;
+        matchMode.phaseEndsAt = performance.now() + matchMode.cfg.roundMs;
+        const up = (a) => a.kind !== 'player' && V25.ai.v30.isAlive(a);
+        const mate = S.actors.find((a) => a.kind === 'ally' && up(a)), foe = S.actors.find((a) => a.kind === 'enemy' && up(a));
+        const cast = (a, slot, kind, name, dx, dz) => {
+            a.kit[slot] = { name, kind, charges: 1, maxCharges: 1, cooldownMs: 60000, readyAt: 0, cost: 0 };
+            a.suppressedUntil = 0;
+            const p = V25.ai.v30.posOf(a);
+            return V25.ai.dev.castAbility(a.id, slot, p.x + dx, p.z + dz);
+        };
+        const ok = [cast(mate, 'c', 'ice_wall', 'Barrier', 4, 1), cast(mate, 'q', 'slow_orb', 'Slow Orb', -5, 2), cast(mate, 'e', 'tripwire', 'Trapwire', 1, -3),
+            cast(foe, 'c', 'molly', 'Molly', 3, 3), cast(foe, 'q', 'turret', 'Turret', -3, -2)];
+        agentSystem.castSageBarrierOrb(gameNow());
+        agentSystem.castKilljoyTurret(gameNow());
+        V25.ai.dev.fast(2500);
+        const turret = S.aiDeployables.find((d) => d.kind === 'turret' && d.srcId === foe.id);
+        const at = turret ? { x: turret.x, z: turret.z } : null;
+        // gone early, as a device that fired is
+        V25.ai.dev.fast(1500);
+        if (turret) S.aiDeployables.splice(S.aiDeployables.indexOf(turret), 1);
+        V25.ai.dev.fast(1500);
+        return { ok, at, phase: matchMode.phase };
+    });
+    assert.deepEqual([placed.ok, !!placed.at, placed.phase], [[true, true, true, true, true], true, 'live'], JSON.stringify(placed));
+    await evaluate(() => {
+        matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now());
+        V25.ai.dev.fast(1500);
+    });
+    await finishMatch(g);
+    assert.equal((await evaluate(() => V30.debrief.open())).ok, true);
+    await frames(3);
+    // The moment with the most of it standing
+    const seen = await evaluate((at) => {
+        const isFoeTurret = (u) => u.type === 'device' && u.team === 'them' && Math.hypot(u.x - at.x, u.z - at.z) < 0.5;
+        let best = { n: -1 }, firstT = null, lastT = null, gone = false;
+        const end = (V30.debrief.seekRound(0, 1e9), V30.debrief.state().t);
+        for (let t = 0; t <= end; t += 0.25) {
+            V30.debrief.seekRound(0, t);
+            const u = V30.debrief.state().utility;
+            if (u.length > best.n) best = { n: u.length, t, u };
+            if (u.some(isFoeTurret)) { if (firstT === null) firstT = t; lastT = t; } else if (lastT !== null) gone = true;
+        }
+        const c = document.querySelector('#v30-db .db-map').getContext('2d'), letters = [], fill = c.fillText;
+        c.fillText = function (s) { letters.push(s); return fill.apply(this, arguments); };
+        V30.debrief.seekRound(0, best.t);
+        c.fillText = fill;
+        return { best, letters, gone, stood: lastT === null ? 0 : lastT - firstT, key: document.querySelector('#v30-db .db-key').textContent };
+    }, placed.at);
+    const has = (type, kind, team) => seen.best.u.filter((u) => u.type === type && u.kind === kind && u.team === team).length;
+    const all = JSON.stringify(seen.best.u);
+    assert.ok(has('wall', '', 'us') >= 2, 'the teammate’s wall and yours: ' + all);
+    assert.ok(has('zone', 'slow', 'us') >= 1 && has('zone', 'damage', 'them') >= 1, 'a slow zone and a fire zone: ' + all);
+    assert.ok(has('device', 'trap', 'us') >= 1 && has('device', 'turret', 'them') >= 1 && has('device', 'turret', 'us') >= 1, 'a trap and both turrets: ' + all);
+    assert.ok(['D', 'S', 'T', 'X'].every((l) => seen.letters.includes(l)), 'the map letters each kind: ' + JSON.stringify(seen.letters));
+    assert.ok(seen.gone && seen.stood > 1, 'the device that went is drawn until then and not after: ' + seen.stood);
+    assert.match(seen.key, /D damage/);
+    assert.doesNotMatch(seen.key, /not kept/);
+    await frames(3);
+    const solid = await evaluate(() => {
+        const n = {};
+        for (const m of scene.getObjectByName('v30-debrief-stage').children) if (m.visible && /^db-/.test(m.name)) n[m.name] = (n[m.name] || 0) + 1;
+        return n;
+    });
+    assert.ok(solid['db-wall'] >= 2 && solid['db-zone'] >= 2 && solid['db-device'] >= 3, 'and in the 3D view: ' + JSON.stringify(solid));
+    await shot(g, 'utility');
+    await evaluate(() => V30.debrief.setCamera('top'));
+    await shot(g, 'utility-top');
+    await evaluate(() => V30.debrief.close());
+
+    // Storage stays bounded: a round keeps 160 pieces and says how many more there were
+    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); document.getElementById('mode-match-btn').click(); });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 1, winByTwo: false }); });
+    await toLive(g);
+    await evaluate(() => {
+        const S = V25.ai.v30.state();
+        S.noUtil = true;
+        matchMode.phaseEndsAt = performance.now() + matchMode.cfg.roundMs;
+        const far = performance.now() + 1e7;
+        for (let i = 0; i < 200; i++) S.aiZones.push({ srcId: 0, team: 'red', x: 300 + i, y: 0, z: 300, radius: 1, until: far, nextTickAt: far, tickMs: 1000, mesh: null });
+        V25.ai.dev.fast(1000);
+        matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now());
+        V25.ai.dev.fast(1500);
+    });
+    await finishMatch(g);
+    const full = await evaluate(() => {
+        V30.debrief.open({ round: 0 });
+        V30.debrief.seekRound(0, 1e9);
+        return { n: V30.debrief.state().utility.length, key: document.querySelector('#v30-db .db-key').textContent };
+    });
+    assert.ok(full.n > 100 && full.n <= 160, 'kept: ' + full.n);
+    assert.match(full.key, /\d+ more pieces of utility this round are not kept/);
+    await evaluate(() => V30.debrief.close());
+    assert.deepEqual(errors, []);
+});
+
 // ---- Found in review --------------------------------------------------------------------------------------------------
 // A one-round quick match, lost, with a little fighting in it
 async function oneRound(g, atBuy) {
