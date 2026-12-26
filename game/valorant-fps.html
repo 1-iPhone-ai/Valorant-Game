@@ -78843,6 +78843,22 @@
                 this.playStoneDoorTurn(2.4, { x: d.x, y: 3.3, z: d.z });
                 return true;
             },
+            // While d turns open: will the walk grid's route from (sx, sz) to (tx, tz), once it is open, go through
+            // its doorway? The grid has its whole square solid until then, so it is made open for this one route
+            doorwayOnRoute: function(d, sx, sz, tx, tz) {
+                this._doorSolid(d, 'open');
+                const path = navGrid.findPath(sx, sz, tx, tz) || [];
+                this._doorSolid(d, 'turning');
+                // u along the lane and v across it, from the pivot: a leg crossing u = 0 within the slab's half length
+                const z = d.cfg.axis === 'z';
+                let u0 = z ? sz - d.z : sx - d.x, v0 = z ? sx - d.x : sz - d.z;
+                return path.some((w) => {
+                    const u = z ? w.z - d.z : w.x - d.x, v = z ? w.x - d.x : w.z - d.z;
+                    const through = u !== u0 && u * u0 <= 0 && Math.abs(v0 + (v - v0) * u0 / (u0 - u)) <= d.cfg.len / 2;
+                    u0 = u; v0 = v;
+                    return through;
+                });
+            },
             // V2.2: the node a placed sound's voices go to: through a 3D panner at at (x, y, z), as soundFX.at
             // places the bots' other sounds (straight out when 3D audio is off)
             _placedOut: function(ctx, at) {
@@ -84915,7 +84931,7 @@
                     lastSeenEnemyAt: 0, failedGoals: [],
                     pers: makePersonality(meta && meta.personality),
                     request: null, cmd: null, plantT: 0, defuseT: 0, carrier: false, deadAt: 0, killer: null,
-                    tpReadyAt: 0, mechCoolAt: 0, ropeState: null, doorWait: null, doorWaitT: 0,
+                    tpReadyAt: 0, mechCoolAt: 0, ropeState: null, doorWait: null,
                     assistHits: new Map()
                 };
                 a.path.slot = a.id;
@@ -86514,7 +86530,7 @@
                         if (d2(p.x, p.z, d.x, d.z) < 4.5 && a.goal && d2(a.goal.x, a.goal.z, d.x, d.z) > 2.5) {
                             if (tacticalEnhancements.botTurnDoor(d, true)) {
                                 a.mechCoolAt = now + 3200;
-                                a.doorWait = d; a.doorWaitT = 0;
+                                a.doorWait = { door: d, t: 0, goal: null, through: false };
                                 hear('door', a, d.x, d.z, now);
                                 return true;
                             }
@@ -86675,15 +86691,19 @@
                     else if (now - a.v30Mark.at > 3000) { a.v30PastUntil = now + 1200; a.v30Mark.at = now; }
                 } else a.v30Mark = null;
 
-                // A bot that turned a stone door open waits by it for the turn, if its goal is through it and it has
-                // nobody to fight: the walk grid has the door's whole square solid until then, so a route planned meanwhile
-                // led the long way round the map and the bot ran off that way. Then it plans afresh, through the door
+                // A bot that turned a stone door open waits by it for the turn, if its way, the door open, is through the
+                // doorway and it has nobody to fight: the walk grid has the door's whole square solid until then, so a route
+                // planned meanwhile led the long way round the map and the bot ran off that way. Then it plans afresh
                 let atDoor = false;
                 if (a.doorWait) {
-                    const d = a.doorWait, z = d.cfg && d.cfg.axis === 'z';
-                    if (d.turning && d.isOpen && (a.doorWaitT += dt) < 4) atDoor = !a.target && !!a.goal &&
-                        (z ? (p.z - d.z) * (a.goal.z - d.z) : (p.x - d.x) * (a.goal.x - d.x)) < 0;
-                    else {
+                    const w = a.doorWait, d = w.door;
+                    if (d.turning && d.isOpen && (w.t += dt) < 4) {
+                        if (!a.target && a.goal && d2(p.x, p.z, d.x, d.z) < 5.5) {   // (one that has walked on is not stopped)
+                            // (asked again only for a new goal: a goal that moves is a new object)
+                            if (w.goal !== a.goal) { w.goal = a.goal; w.through = tacticalEnhancements.doorwayOnRoute(d, p.x, p.z, a.goal.x, a.goal.z); }
+                            atDoor = w.through;
+                        }
+                    } else {
                         a.doorWait = null;
                         const nav = a.kind === 'enemy' ? a.ref : a.path;
                         nav.navLen = 0; nav.navReplanAt = 0;

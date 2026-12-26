@@ -526,6 +526,13 @@ test('OFF: bots move exactly as in V2.1 (same seeded rounds of Wave and Match on
     assert.deepEqual(out.v22.errors, []);
 });
 
+// Each Lotus door's [start, goal] pairs beside it: the goal across the door's line by a way round it; the goal on the
+// bot's own side by a way through it; and a goal far off on its own side, to walk on to
+const LOTUS_WAYS = [
+    [[[-28, -26], [19.5, -19.5]], [[-26, -25.5], [-42.5, -22.5]], [[-26, -25], [19.5, -31.5]]],
+    [[[-19, 19], [-34.5, 31.5]], [[-20, 25.5], [-28.5, 23.5]], [[-20, 19], [-31.5, 0.5]]]
+];
+
 test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens a shut Lotus door and goes through, shoots the Lotus wall open and goes through, and climbs the Icebox and Split ropes', { timeout: 600000 }, async () => {
     const { errors, evaluate } = await boot({ file: 'game/valorant-fps.html', quality: 'low' });
     await evaluate(HELPERS);
@@ -578,6 +585,34 @@ test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens
                 if (done(p, i / 10)) return i / 10;
             }
             return -1;
+        };
+        // Lotus, door di shut behind a squad bot at start making for goal (x, z pairs). Returns that run's record:
+        // the ground covered and the farthest from the door while it turns, when it opened, and when the bot got there
+        window.__doorRun = (di, start, goal, secs, each) => {
+            tacticalDirector.setGameMode('wave');
+            rebuildMapPreset('lotus');
+            tacticalDirector.setGameMode('match');
+            const d = tacticalEnhancements.lotusDoors[di];
+            __squadBot('lotus', start, { x: goal[0], z: goal[1] });
+            // (the walk grid takes in a practice target left hanging from Wave, and one over the eastern lane shuts it:
+            // built again without them, so the way there is the map's own every time)
+            for (const t of targetObjects) if (t.collider && t.collider.indexed) collisionIndex.remove(t.collider);
+            navGrid.build();
+            __shut(d);
+            const L = mapLayout();
+            __put(L.spawns.defend.x, L.spawns.defend.z);
+            const r = { openedAt: null, walked: 0, away: 0, secs: -1 };
+            let last = { x: start[0], z: start[1] };
+            r.secs = __squadRun(secs, (p, t) => {
+                if (r.openedAt === null && d.isOpen && !d.turning) r.openedAt = t;
+                if (r.openedAt === null) {
+                    r.walked += Math.hypot(p.x - last.x, p.z - last.z);
+                    r.away = Math.max(r.away, Math.hypot(p.x - d.x, p.z - d.z));
+                }
+                last = { x: p.x, z: p.z };
+                return each(p, t, d, r);
+            });
+            return r;
         };
     });
 
@@ -639,6 +674,26 @@ test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens
         }, di);
         assert.ok(past.turned, `Lotus door ${di}: a passing bot turns it too`);
         assert.ok(past.secs >= 0 && past.secs < 2, `Lotus door ${di}: and does not stop for it (${JSON.stringify(past)})`);
+
+        // It is the way there that counts, not the side of the door's line the goal is on. One whose goal is across
+        // the line by a way that does not use the doorway goes on while the door turns
+        const [round, mirror, far] = LOTUS_WAYS[di];
+        const by = await evaluate(([di, start, goal]) => __doorRun(di, start, goal, 8, (p, t, d, r) => r.openedAt !== null), [di, ...round]);
+        assert.ok(by.openedAt !== null && by.walked > 8, `Lotus door ${di}: it does not stop for a door its way does not use (${JSON.stringify(by)})`);
+        // one whose way is through the doorway waits, though its goal is on its own side of the line
+        const back = await evaluate(([di, start, goal]) => __doorRun(di, start, goal, 30, (p) => Math.hypot(p.x - goal[0], p.z - goal[1]) < 2), [di, ...mirror]);
+        assert.ok(back.openedAt !== null && back.away < 4.5 && back.secs >= 0, `Lotus door ${di}: it waits when the way to a goal on its own side is through it (${JSON.stringify(back)})`);
+        // and one that has walked on is not stopped where it is by a new goal whose way is through the door
+        const on = await evaluate(([di, start, goal]) => {
+            const d0 = tacticalEnhancements.lotusDoors[di], through = { x: d0.x, z: d0.z + 5 };
+            let sentAt = null, walked = 0;
+            const r = __doorRun(di, start, goal, 8, (p, t, d, r) => {
+                if (sentAt === null && Math.hypot(p.x - d.x, p.z - d.z) > 7) { sentAt = t; walked = r.walked; __squadTest.goal = through; }
+                return r.openedAt !== null;
+            });
+            return { sentAt, openedAt: r.openedAt, walkedAfter: r.walked - walked };
+        }, [di, ...far]);
+        assert.ok(on.sentAt !== null && on.openedAt !== null && on.walkedAfter > 3, `Lotus door ${di}: one that has walked on is not stopped (${JSON.stringify(on)})`);
     }
 
     // A squad bot's route goes round a standing wall (the walk grid has it solid) and it shoots only while next to it:
