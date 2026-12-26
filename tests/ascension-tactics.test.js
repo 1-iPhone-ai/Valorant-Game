@@ -379,8 +379,10 @@ test('the newest word wins: a GO or fall back ends single orders, and a buy-phas
     assert.equal((await evaluate(() => V30.playbook.call('split:B', { mode: 'call' }))).ok, true);
     await page.waitForTimeout(3000);
     from = await hold();
+    // Read as the key is handled: the regroup is over 6.5 s of real time later, which two slow frames can outlast
+    await evaluate(() => window.addEventListener('keydown', () => { window.__atKey = V30.playbook.current().state; }, { once: true }));
     await key('Digit6');
-    assert.equal(await evaluate(() => V30.playbook.current().state), 'fallback');
+    assert.equal(await evaluate(() => window.__atKey), 'fallback');
     assert.deepEqual(await evaluate(() => __mates().map((a) => a.cmd)), [null, null, null, null]);
 
     // The site arrows do nothing on the SQUAD tab (it has no site): the site is as it was on PLAYS

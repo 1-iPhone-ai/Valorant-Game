@@ -239,9 +239,12 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     assert.equal(log[0].go.by, 'player');
     assert.ok(log[0].go.at >= 0 && log[0].go.arrived < log[0].go.expected, 'went before anyone could be in position, and says so');
 
-    // 6 falls back; the squad regroups and V25 takes it on to the other site
+    // 6 falls back; the squad regroups and V25 takes it on to the other site. The regroup is over 6.5 s of real time
+    // after the key whether or not they have got there, which two slow frames can outlast: the state is read as the key
+    // is handled, by a listener that runs after the game's own
+    await evaluate(() => window.addEventListener('keydown', () => { window.__atKey = V30.playbook.current().state; }, { once: true }));
     await key('Digit6');
-    assert.equal((await t.current()).state, 'fallback');
+    assert.equal(await evaluate(() => window.__atKey), 'fallback');
     await page.waitForFunction(() => V30.playbook.current() && V30.playbook.current().state === 'done', null, { timeout: 120000, polling: 200 });
     assert.equal(await evaluate(() => V25.ai.v30.state().team.blue.plan.site), 'B');
     log = await evaluate(() => V30.playbook.log());
@@ -250,9 +253,10 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     // A new call mid-round: the squad is turned round, V25 waits for it again and they head for the new marks.
     // A call has until 15 s before the round's time is up to be carried out, counted in real time from the barriers.
     // Holding the round open does not hold that count: on a slow machine it has run out by now and the squad falls
-    // straight back to the other site. The barriers are announced again, which starts the count anew
-    await evaluate(() => V30.emit('roundLive', { mode: matchMode, now: performance.now() }));
+    // straight back to the other site. The barriers are announced again, which starts the count anew; with the wheel
+    // already open, so that the frames it takes to open do not come out of the new count
     await key('Backquote');
+    await evaluate(() => V30.emit('roundLive', { mode: matchMode, now: performance.now() }));
     await key('Digit3');
     const again = await t.current();
     assert.equal(again.id, 'split:A');
