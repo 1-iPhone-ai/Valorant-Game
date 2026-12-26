@@ -101393,14 +101393,17 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 }
                 const here = mine ? mine.region : c.profile.region;   // where you play now, else where you began
                 const others = rankedTeams(c, here).filter((t) => !mine || t.id !== mine.id);
-                // One side that fits how you have played, one that offers the other bargain. With a record worth the trip
-                // the first is from another region (home among them, once you have left it)
-                const seen = noticed(c), pool = seen ? rankedTeams(c).filter((t) => t.region !== here) : others;
-                const up = pool[rating >= 1.05 && c.coachTrust >= 55 ? 0 : Math.min(2, pool.length - 1)];
-                const down = others[others.length - 1];
-                if (up) {
-                    const offer = makeOffer(c, up, 'transfer', c.coachTrust >= 62 ? 'starter' : 'bench');
-                    if (seen) offer.pros.unshift(`From ${regionName(up.region)}: ${seen} was noticed there`);
+                // One side that fits how you have played, one that offers the other bargain
+                const fits = (pool) => pool[rating >= 1.05 && c.coachTrust >= 55 ? 0 : Math.min(2, pool.length - 1)];
+                const up = fits(others), down = others[others.length - 1];
+                const role = c.coachTrust >= 62 ? 'starter' : 'bench';
+                if (up) out.push(makeOffer(c, up, 'transfer', role));
+                // With a record worth the trip a side from another region asks as well (home among them, once you have left
+                // it). It comes second: the offseason keeps the first two transfer offers
+                const seen = noticed(c), far = seen && fits(rankedTeams(c).filter((t) => t.region !== here));
+                if (far) {
+                    const offer = makeOffer(c, far, 'transfer', role);
+                    offer.pros.unshift(`From ${regionName(far.region)}: ${seen} was noticed there`);
                     out.push(offer);
                 }
                 if (down && down !== up) out.push(makeOffer(c, down, 'transfer', 'starter'));
@@ -101804,7 +101807,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     // An unfinished trial is kept, and its remaining auditions are played next season
                     if (auditioning) { k.until = c.world.season + 1; c.offers = []; }
                     else if (!decided) {   // the offers a finished trial earned stay on the table
-                        const next = expiring ? contractOffers(c, 'renewal') : contractOffers(c, 'offseason').filter((o) => !k || o.teamId !== k.teamId).slice(0, 1);
+                        // Under contract: the one side that fits, and the one from abroad if there is one
+                        const next = expiring ? contractOffers(c, 'renewal') : contractOffers(c, 'offseason').filter((o) => !k || o.teamId !== k.teamId).slice(0, noticed(c) ? 2 : 1);
                         // Offers asked for in the season's last week are not lost to the season's end: they stay beside these
                         // (an expiring contract's own club speaks with its renewal)
                         const kept = (asked || []).filter((o) => !(expiring && k && o.teamId === k.teamId));

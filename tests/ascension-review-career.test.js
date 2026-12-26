@@ -229,9 +229,9 @@ test('The decline question and a manager\'s retirement card say what the career 
             root().querySelector('[data-a="yes"]').click();
             return text;
         };
-        // One offseason offer, with a contract that runs on
+        // One offseason offer, with a contract that runs on (a losing season: a cup would bring a second, from abroad)
         __signed({ region: 'sun', seed: 21 });
-        for (let i = 0; i < 40 && cr.summary().status !== 'offseason'; i++) { if (cr.nextFixture()) __play(7, 3); else cr.advance(); }
+        for (let i = 0; i < 40 && cr.summary().status !== 'offseason'; i++) { if (cr.nextFixture()) __play(3, 7); else cr.advance(); }
         out.offers = cr.offers().length;
         out.kept = [askDecline(), cr.offers().length, !!cr.active().contract];
         // The same question for the last offer of a contract that is over
@@ -795,25 +795,82 @@ test('A call earns its credit only when it lands', { timeout: 900000 }, async ()
     assert.deepEqual(g.errors, []);
 });
 
-test('A strong record brings an offer from another region, and the career goes on there', { timeout: 900000 }, async () => {
+test('A strong record brings an offer from another region beside the home ones, and the career goes on there', { timeout: 900000 }, async () => {
     const g = await open();
     const r = await g.evaluate(() => {
         const cr = V30.career, out = {};
         const region = (id) => cr.team(id).region;
+        const fromOthers = () => { const own = cr.summary().team; return cr.offers().filter((o) => o.teamId !== own.id); };
+        const flags = (list) => list.map((o) => [region(o.teamId) !== cr.summary().team.region, o.pros.some((p) => /was noticed there/.test(p))]);
+        const home = (list) => list.filter((o) => region(o.teamId) === cr.summary().team.region).map((o) => o.teamId);
+        const rated = (c) => { c.totals.rm = 40; c.totals.rsum = 56; };
+        const cup = (c) => { c.trophies.push({ s: 1, kind: 'intl', team: 'X' }); };
         // Ask for a transfer and play the week: the offers from other clubs, as [from abroad, says why]
         const ask = (record) => {
             __signed({ region: 'north', seed: 21 });
             if (record) cr.mutate(record, 'test');
             cr.requestTransfer();
             __play(4, 7);
-            const own = cr.summary().team;
-            return cr.offers().filter((o) => o.teamId !== own.id).map((o) => [region(o.teamId) !== own.region, o.pros.some((p) => /was noticed there/.test(p))]);
+            return fromOthers();
         };
-        out.none = ask(null);
-        out.rated = ask((c) => { c.totals.rm = 40; c.totals.rsum = 56; });
-        out.cup = ask((c) => { c.trophies.push({ s: 1, kind: 'intl', team: 'X' }); });
-        const home = cr.summary().team.region;
-        const offer = cr.offers().find((o) => region(o.teamId) !== home);
+        const none = ask(null);
+        out.none = flags(none);
+        const usual = home(none).join();
+        const byRating = ask(rated);
+        out.rated = flags(byRating);
+        out.stillHome = [home(byRating).join() === usual];
+        // The season's end: under contract one home side asks, with a contract run out both do
+        const atEnd = (record, until) => {
+            __signed({ region: 'north', seed: 21 }, { until });
+            if (record) cr.mutate(record, 'test');
+            for (let i = 0; i < 30 && cr.summary().status !== 'offseason'; i++) { if (cr.nextFixture()) __play(1, 7); else cr.advance(); }
+            return [cr.summary().status, fromOthers().map((o) => region(o.teamId) !== cr.summary().team.region), cr.validate(cr.active()).length];
+        };
+        out.ends = [atEnd(null, 3), atEnd(cup, 3), atEnd(null, 1), atEnd(cup, 1)];
+        const byCup = ask(cup);
+        out.cup = flags(byCup);
+        out.stillHome.push(home(byCup).join() === usual);
+        return out;
+    });
+    assert.deepEqual(r.none, [[false, false], [false, false]]);
+    assert.deepEqual(r.rated, [[false, false], [true, true], [false, false]]);
+    assert.deepEqual(r.cup, [[false, false], [true, true], [false, false]]);
+    assert.deepEqual(r.stillHome, [true, true], 'the home clubs that ask are the ones that asked without the record');
+    assert.deepEqual(r.ends, [
+        ['offseason', [false], 0], ['offseason', [false, true], 0],
+        ['offseason', [false, false], 0], ['offseason', [false, true, false], 0]]);
+
+    // Four cards, the most one window of offers holds, on small screens too
+    for (const [width, height] of [[1280, 720], [800, 600]]) {
+        await g.page.setViewportSize({ width, height });
+        await g.frames(3);
+        const fit = await g.evaluate(() => {
+            mainMenu.show();
+            V30.hq.open('contract');
+            const cards = Array.from(V30.viewContainer('hq').querySelectorAll('.hq-offer')), side = document.querySelector('#main-menu .mm-side');
+            const inside = (el) => { const b = el.getBoundingClientRect(); return !b.width || (b.left >= -1 && b.right <= innerWidth + 1); };
+            return {
+                cards: cards.length,
+                sideways: side.scrollWidth - side.clientWidth,
+                wide: cards.filter((c) => c.scrollWidth > c.clientWidth + 1 || ![c, ...c.querySelectorAll('*')].every(inside)).length,
+                reached: cards.every((c) => {
+                    const sign = c.querySelector('button.go');
+                    sign.scrollIntoView({ block: 'center' });
+                    const b = sign.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+                    return b.top >= 0 && b.bottom <= innerHeight && !!hit && sign.contains(hit);
+                })
+            };
+        });
+        assert.deepEqual(fit, { cards: 4, sideways: 0, wide: 0, reached: true }, `${width}x${height}`);
+    }
+    await g.page.setViewportSize({ width: 480, height: 270 });
+    await g.evaluate(() => mainMenu.hide());
+
+    const move = await g.evaluate(() => {
+        const cr = V30.career, out = {};
+        const region = (id) => cr.team(id).region;
+        const from = cr.summary().team.region;
+        const offer = cr.offers().find((o) => region(o.teamId) !== from);
         const to = region(offer.teamId);
         out.signed = cr.accept(offer.id).ok;
         V30.hq.open('home');
@@ -821,7 +878,7 @@ test('A strong record brings an offer from another region, and the career goes o
         const header = V30.viewContainer('hq').querySelector('.hq-who').textContent;
         out.there = [cr.summary().team.region === to, header.endsWith(name), cr.news(1)[0].t.includes(`moves to ${name}`),
             cr.standings().some((x) => x.mine), cr.validate(cr.active()).length === 0];
-        // The new club's fixtures are yours, and its region is where the next offers come from
+        // The new club's fixtures are yours, and its region is where the home offers come from
         out.fx = !!cr.nextFixture() && cr.nextFixture().region === to;
         cr.requestTransfer();
         __play(4, 7);
@@ -830,12 +887,9 @@ test('A strong record brings an offer from another region, and the career goes o
         mainMenu.hide();
         return out;
     });
-    assert.deepEqual(r.none, [[false, false], [false, false]]);
-    assert.deepEqual(r.rated, [[true, true], [false, false]]);
-    assert.deepEqual(r.cup, [[true, true], [false, false]]);
-    assert.equal(r.signed, true);
-    assert.deepEqual(r.there, [true, true, true, true, true]);
-    assert.equal(r.fx, true);
-    assert.deepEqual(r.next, [false, true], 'one from abroad still, and one from where you now play');
+    assert.equal(move.signed, true);
+    assert.deepEqual(move.there, [true, true, true, true, true]);
+    assert.equal(move.fx, true);
+    assert.deepEqual(move.next, [true, false, true], 'two from where you now play, one from abroad still');
     assert.deepEqual(g.errors, []);
 });

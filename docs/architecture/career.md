@@ -95,9 +95,12 @@ fixture), `active`, `offseason`, `retired`.
 - `freeAgents()` lists the most stars first (the estimate at your scouting level). Equal stars are ordered by a draw
   seeded by the world seed and the player's id, never by the id itself: ids were handed out from about the best rating
   down.
-- Trials and offers come from the region you play in. With an Ascension Cup, or a career rating of 1.2 or better over ten
-  or more matches of your own, the transfer offer that "fits how you have played" comes from another region (it says why,
-  and signing is news). `profile.region` stays the home region: it is where trials are offered to a player with no club.
+- Trials and offers come from the region you play in. Contract offers are your own club's and, from the other clubs
+  there, one that fits how you have played (the strongest side after a good season the coach trusts, else the third
+  strongest) and the weakest. With an Ascension Cup, or a career rating of 1.2 or better over ten or more matches of
+  your own, a club from another region, picked the same way among all of them, asks as well (it says why, and signing is
+  news). At the end of a season under contract you get the side that fits, and the one from abroad beside it.
+  `profile.region` stays the home region: it is where trials are offered to a player with no club.
 - Currency is fictional (MK) and only exists inside the career. It stops at the plus or minus 1e9 a save may hold.
   A manager's weekly income scales with the circuit's wage level (rookie 1, pro about 2.1, elite 3.5), so a squad can
   be paid at every strength.
