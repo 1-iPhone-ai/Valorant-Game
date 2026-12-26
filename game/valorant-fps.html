@@ -104793,8 +104793,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             function show(item, now) {
                 if (muted(item.player ? 'YOU' : item.key)) return;
-                const mode = U().v30Captions;
-                if (mode === 'all' || (mode === 'important' && item.priority >= 2)) {
+                const mode = U().v30Captions, cast = item.kind === 'cast';
+                // Watched-match commentary has its own switch (BROADCAST): Radio captions, for radio calls, does not silence it
+                if (cast || mode === 'all' || (mode === 'important' && item.priority >= 2)) {
                     if (!box) {
                         box = document.createElement('div');
                         box.id = 'v30-captions';
@@ -104809,7 +104810,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     el.appendChild(b);
                     el.appendChild(document.createTextNode(item.text));
                     box.appendChild(el);
-                    lines.push({ el, at: now, priority: item.priority });
+                    lines.push({ el, at: now, priority: item.priority, cast });
                     // Full: the oldest of the least important lines makes room
                     while (lines.length > MAX_LINES) {
                         let low = 0;
@@ -104898,7 +104899,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function captions(mode) {
                 if (mode !== undefined && CAPTIONS.indexOf(mode) >= 0) {
                     U().v30Captions = mode;
-                    if (mode === 'off') { for (const l of lines) l.el.remove(); lines.length = 0; }
+                    if (mode === 'off') for (let i = lines.length - 1; i >= 0; i--) if (!lines[i].cast) lines.splice(i, 1)[0].el.remove();
                     persist();
                 }
                 return U().v30Captions;
@@ -111052,7 +111053,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const d = S().specMode === 'auto';
                 const texts = [score,
                     `[${pad ? gamepadController.glyphFor('ult') : 'R'}] DIRECTOR ${d ? 'ON' : 'OFF'}`,
-                    `[${pad ? gamepadController.glyphFor('ability2') : 'T'}] COMMENTARY ${cfg().commentary === 'on' ? 'ON' : 'OFF'}`];
+                    `[${pad ? gamepadController.glyphFor('ability2') : 'T'}] COMMENTARY ${cfg().commentary === 'on' ? 'ON' : 'OFF'}`
+                        // the caption box is where it is read: say so when the HUD layout hides that box
+                        + (cfg().commentary === 'on' && document.body.classList.contains('v30a-o-captions') ? ' (CAPTION BOX HIDDEN)' : '')];
                 const key = texts.join('|');
                 if (key === desk.barKey) return;
                 desk.barKey = key;
@@ -111753,7 +111756,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- Options: one setter for the Accessibility page and the tour -----------------------------------------
             const ON_OFF = [['off', 'Off'], ['on', 'On']];
             const OPTIONS = {
-                captions: { label: 'Radio captions', note: 'Teammates\' calls as text', choices: [['all', 'All'], ['important', 'Important'], ['off', 'Off']], get: () => V30.comms.captions(), set: (v) => V30.comms.captions(v) },
+                captions: { label: 'Radio captions', note: 'Teammates\' calls as text. Match commentary has its own switch', choices: [['all', 'All'], ['important', 'Important'], ['off', 'Off']], get: () => V30.comms.captions(), set: (v) => V30.comms.captions(v) },
                 soundCaptions: { label: 'Sound captions', note: 'Footsteps, gunfire and the spike as text with a direction. Needs game audio on (any volume)', key: 'v30SoundCaptions' },
                 reducedMotion: { label: 'Reduced motion', note: 'No camera shake or slide tilt, steadier weapon, still menu camera, instant menus and HUD', key: 'reducedMotion', apply: applyMotion },
                 reduceFlashes: { label: 'Reduce flashes', note: 'Softer full-screen flashes, no pulsing warning', key: 'reduceFlashes', apply: () => settingsManager.applyAccessibility() },

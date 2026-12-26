@@ -89,6 +89,9 @@ Also in Ascension's own features.
 - **Radio voices:** answers to squad orders, requests, plan, rotate and execute calls, spike, ability and ultimate
   calls, sensor reports and buy-phase drop lines now come in each teammate's voice. Before, only sightings, deaths and
   the low-health fall-back did; the rest read the same from everyone. What a line tells you and its priority are as before.
+- **Commentary with radio captions off:** watched-match commentary now shows whatever Radio captions is set to; that
+  setting is for radio calls. It was not shown at Off, and at Important only its bigger moments were, while the desk bar
+  said COMMENTARY ON. Commentary's own switch turns it off. If your HUD layout hides the caption box, the desk bar says so.
 
 ### Known limits and open questions
 

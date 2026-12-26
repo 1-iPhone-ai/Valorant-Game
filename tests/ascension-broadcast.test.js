@@ -490,3 +490,59 @@ test('Broadcast: a pause between the intro card\'s first two frames leaves one b
     assert.equal(back.card, true, 'a pause longer than the card\'s fallback leaves the card up');
     assert.deepEqual(errors, []);
 });
+
+test('Broadcast: commentary is shown with radio captions off or on important only, and the bar says when the HUD hides it', { timeout: 900000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate, errors } = g;
+    // Radio captions are off before the match, so the desk's opening line is the first test. Lines go after 5.2 s,
+    // which a few slow frames can outlast: they are collected as they are put up
+    await evaluate(() => {
+        V30.comms.captions('off');
+        game.userSettings.v30Broadcast.intro = 'off';
+        window.__shown = [];
+        new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeType === 1 && n.classList.contains('v30-line')) window.__shown.push({ kind: n.dataset.kind, text: n.lastChild.textContent }); })
+            .observe(document.getElementById('ui-root'), { childList: true, subtree: true });
+    });
+    assert.equal(await evaluate(() => V30.broadcast.watch()), true);
+    await page.waitForFunction(() => V30.broadcast.watching() && V30.broadcast.lines().length > 0, null, { timeout: 120000 });
+    await page.waitForFunction(() => __shown.some((l) => l.text === V30.broadcast.lines()[0].text), null, { timeout: 60000 });
+    // ... while a teammate's call stays off the screen
+    await evaluate(() => { const a = V25.ai.v30.state().actors.find((x) => x.kind !== 'player' && x.team === 'blue'); V30.comms.say({ who: a, text: 'Holding.', kind: 'ack', priority: 3 }); });
+    await frames(3);
+    assert.deepEqual(await evaluate(() => __shown.filter((l) => l.kind !== 'cast')), []);
+
+    // Important only: the desk's ordinary kill lines (priority 1) are shown too
+    await evaluate(() => V30.comms.captions('important'));
+    await g.live();
+    await evaluate(CALM);
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+    await evaluate(KILL, 'blue');
+    await page.waitForTimeout(8000);   // the desk has finished talking, so the next kill's line is not dropped
+    await evaluate(KILL, 'blue');
+    const colour = await evaluate(() => V30.broadcast.lines().filter((l) => l.priority === 1).pop());
+    assert.ok(colour, `an ordinary kill was called: ${JSON.stringify(await evaluate(() => V30.broadcast.lines()))}`);
+    await page.waitForFunction((t) => __shown.some((l) => l.text === t), colour.text, { timeout: 60000 });
+
+    // Turning captions off takes the teammates' lines off the screen and leaves the commentary
+    const kept = await evaluate(() => {
+        V30.comms.captions('all');
+        const a = V25.ai.v30.state().actors.find((x) => x.kind !== 'player' && x.team === 'blue');
+        V30.comms.say({ who: a, text: 'Falling back.', kind: 'help', priority: 3 });
+        V30.comms.say({ who: { name: 'Booth', team: 'cast' }, text: 'Still here.', kind: 'cast', priority: 2, public: true });
+        const count = () => Array.from(document.querySelectorAll('#v30-captions .v30-line'), (l) => l.lastChild.textContent);
+        const before = count();
+        V30.comms.captions('off');
+        return { before, after: count() };
+    });
+    assert.ok(kept.before.includes('Falling back.') && kept.before.includes('Still here.'), JSON.stringify(kept));
+    assert.ok(!kept.after.includes('Falling back.') && kept.after.includes('Still here.'), JSON.stringify(kept));
+
+    // A HUD layout can hide the caption box itself: the desk's switch then says where the words went
+    const bar = () => evaluate(() => document.getElementById('v30-bc-bar').textContent);
+    await evaluate(() => V30.access.hud.set('captions', { on: false }));
+    await page.waitForFunction(() => /COMMENTARY ON \(CAPTION BOX HIDDEN\)/.test(document.getElementById('v30-bc-bar').textContent), null, { timeout: 60000 });
+    await evaluate(() => V30.access.hud.set('captions', { on: true }));
+    await page.waitForFunction(() => !/HIDDEN/.test(document.getElementById('v30-bc-bar').textContent), null, { timeout: 60000 });
+    assert.match(await bar(), /COMMENTARY ON/);
+    assert.deepEqual(errors, []);
+});

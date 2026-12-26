@@ -201,7 +201,7 @@ V25's own lines are reworded in the speaker's voice: a table in COMMS matches V2
 
 BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squads are spectated (Squad AI: Spectate, a career coach or manager, a week you sit out). A player who has died and follows a teammate is playing, not watching.
 
-- Commentary says public facts only (kill feed, spike planted, alive counts, round results, score). It goes through `V30.comms.say` with `public: true`, so caption and speech settings apply; `v30Broadcast.commentary` turns it off.
+- Commentary says public facts only (kill feed, spike planted, alive counts, round results, score). It goes through `V30.comms.say` with `public: true` and `kind: 'cast'`. COMMS shows `cast` lines whatever Radio captions says (that setting is for radio calls); the speech setting applies; `v30Broadcast.commentary` turns it off. A HUD layout that hides the caption box hides it too, and the desk bar says so.
 - An exhibition series is held in memory (a reload forgets it). A tournament series is the bracket's own `winsA` / `winsB`.
 - Replay cuts are `replayDirector` highlight clips with a `v30` field. `replayRec` records only the red bots and the camera, so BROADCAST records the blue team at the same ring indices and poses it in `preRender`, restoring it in `postRender`. The settings' Kill Cam switch turns the cuts off too.
 - A watched match started from the Broadcast Desk is a V26 spectated match, like the Competitive Hub's: the AI players' observed stats and tournament results are recorded, your rank and record are not.
