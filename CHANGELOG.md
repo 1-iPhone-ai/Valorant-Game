@@ -92,14 +92,15 @@ Also in Ascension's own features.
 - **Commentary with radio captions off:** watched-match commentary now shows whatever Radio captions is set to; that
   setting is for radio calls. It was not shown at Off, and at Important only its bigger moments were, while the desk bar
   said COMMENTARY ON. Commentary's own switch turns it off. If your HUD layout hides the caption box, the desk bar says so.
-Also in Ascension's own features.
-
 - **Career market (manager):** a free agent's signing fee and wage gave away the rating that scouting is for. The market now asks by reputation (the stars before any report), and a signing is paid what was agreed.
 - **Career titles:** signing with the champion after its final no longer puts the title, trophy and prize in your name. A title you won stays yours if you move or lose your club before the season closes.
 - **Hall of Fame:** retiring no longer enters you whatever you did; it takes a great career, as it does for the circuit's other players.
 - **Team chemistry:** a club keeps its experience of playing together only as far as it keeps its five; each newcomer takes a fifth of it.
 - **Leadership credit:** an order that never went or did not come off no longer raises your rating or a teammate's trust, and an order nobody could carry out is not counted as a call.
 - **Moving region:** with an Ascension Cup, or a career rating of 1.20 or better over ten matches, one of the transfer offers comes from another region. Before, no offer ever did.
+- **Replay shows the squads' utility:** walls, fire, slow, heal and blind zones, turrets, cameras and traps (yours too) are recorded and drawn on the tactical map and in the 3D view until they go, with a key beside the map. At most 160 a round are kept, and the viewer says when some are missing. Thrown and moving things, flashes and dropped guns are still not drawn.
+- **A saved play can name a teammate:** each job in the editor has a WHO choice (best fit, your career squad or a match teammate by identity, or a seat 1 to 4). When that teammate is away, down or already has a job, the job goes to the best fit and the radio says why. Plays saved before load as they were.
+- **Custom games set both sides' skill:** TEAMMATE SKILL beside ENEMY SKILL (the old BOT SKILL, which only changed the enemy). Old saves and share codes are unchanged and leave teammates at your setting.
 
 ### Known limits and open questions
 
@@ -117,12 +118,6 @@ Also in Ascension's own features.
 - The debrief also records benchmark matches.
 - A reviewer's browser crashed once after about 560 headless matches in one tab; this was not reproduced.
 - **For the owner:** the game's title says "VALORANT", its crosshair presets carry the names of real professional players and some text says "VCT". That conflicts with the original-branding rule for Ascension; these older texts were left as they were.
-
-### Gaps closed after an audit against the brief
-
-- **Replay shows the squads' utility:** walls, fire, slow, heal and blind zones, turrets, cameras and traps (yours too) are recorded and drawn on the tactical map and in the 3D view until they go, with a key beside the map. At most 160 a round are kept, and the viewer says when some are missing. Thrown and moving things, flashes and dropped guns are still not drawn.
-- **A saved play can name a teammate:** each job in the editor has a WHO choice (best fit, your career squad or a match teammate by identity, or a seat 1 to 4). When that teammate is away, down or already has a job, the job goes to the best fit and the radio says why. Plays saved before load as they were.
-- **Custom games set both sides' skill:** TEAMMATE SKILL beside ENEMY SKILL (the old BOT SKILL, which only changed the enemy). Old saves and share codes are unchanged and leave teammates at your setting.
 
 ### Engineering
 
