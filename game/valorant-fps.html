@@ -90596,11 +90596,12 @@
                     } catch (e) { reject(e); }
                 });
             }
+            // val may be a function: it is called once the database is open, in the same turn as put()
             async function idbSet(key, val) {
                 const db = await openIdb();
                 return new Promise((resolve, reject) => {
                     const tx = db.transaction(DB_STORE, 'readwrite');
-                    tx.objectStore(DB_STORE).put(val, key);
+                    tx.objectStore(DB_STORE).put(typeof val === 'function' ? val() : val, key);
                     tx.oncomplete = () => { db.close(); resolve(true); };
                     tx.onerror = () => { db.close(); reject(tx.error); };
                     tx.onabort = () => { db.close(); reject(tx.error || new Error('IDB transaction aborted')); };
@@ -90630,8 +90631,10 @@
                 E.perf.lastSaveBytes = jsonStr.length;
                 try {
                     // A copy: the payload holds live objects and put() clones them only after IndexedDB has opened,
-                    // so a change in between would be stored under a checksum that no longer matches it
-                    await idbSet('main', JSON.parse(jsonStr));
+                    // so a change in between would be stored under a checksum that no longer matches it. The copy is read
+                    // from the string just taken, but only once the database is open: parsing the whole record here kept
+                    // the page held for several milliseconds longer
+                    await idbSet('main', () => JSON.parse(jsonStr));
                     E.storageBackend = 'indexeddb';
                     try {
                         localStorage.setItem(META_KEY, JSON.stringify({

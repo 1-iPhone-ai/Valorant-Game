@@ -83,6 +83,10 @@ Also in Ascension's own features.
 - **Play panel:** the round's play line goes up as the round ends; with several seconds between frames the next round could begin before it was drawn.
 - **Watched matches:** a pause that opened while the intro card was first being drawn left a buy phase of up to 45 s instead of 15, and a pause of more than 45 s removed the card. The buy clock and the card now stand still with the pause.
 
+### Gaps closed after an audit against the brief
+
+- **Competitive (V2.6) save:** the copy of the record that the browser database is given is read back once the database is open, no longer in the turn that serialises the record, so that turn is shorter again (the record written is unchanged; [measurement](docs/branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle)).
+
 ### Known limits and open questions
 
 - Only a round's last call is judged. A go given while the barriers are still up counts as went, and a round won after a squad order counts for the call.
