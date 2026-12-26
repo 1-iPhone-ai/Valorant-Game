@@ -478,19 +478,26 @@ test('a squad bot gets past a teammate holding still between an ability wall and
 // A wall's line can also leave no way between itself and a crate, and the walk grid, knowing nothing of it, sent the bot
 // back the same way until the stuck recovery moved it. The commonest case measured on Ascent: a defuser between B site's
 // tall crate and a wall its own squad cast across the spike (wall and first position as in a measured round). A wall
-// that leaves only the far side of the map as the way round (a choke) does not send the bot there
-test('a squad bot caught between an ability wall and a crate goes round the wall', { timeout: 300000 }, async () => {
+// that leaves only the far side of the map as the way round is a choke, and the bot does not set off round it: not when
+// it is first met, nor when the goal or the walls change, or the bot is moved, while it is already going round another
+test('a squad bot caught between an ability wall and a crate goes round the wall, and never the long way', { timeout: 300000 }, async () => {
     const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
     const r = await evaluate(() => {
-        let wall = null;
+        let walls = [];
         V30.on('simStep', () => {
             if (game.health > 0) { game.health = 100; game.shield = 50; }
-            const w = V25.ai.v30.state().aiWalls;   // the test's wall alone
-            for (let i = w.length - 1; i >= 0; i--) if (w[i] !== wall) w.splice(i, 1);
+            const w = V25.ai.v30.state().aiWalls;   // the test's walls alone
+            for (let i = w.length - 1; i >= 0; i--) if (!walls.includes(w[i])) w.splice(i, 1);
         });
         game.userSettings.v30AiMind = 'off';
-        const walk = ([from, goal, line]) => {
-            wall = null;
+        const cast = (line) => {
+            const w = { team: 'blue', x1: line[0], z1: line[1], x2: line[2], z2: line[3], blocksMove: true, blocksSight: false, mesh: null, until: performance.now() + 60000 };
+            walls.push(w);
+            V25.ai.v30.state().aiWalls.push(w);
+        };
+        // then: what happens 0.3 s after the bot has started to go round (stop: leave the walk there)
+        const walk = ([from, goal, lines, then = {}]) => {
+            walls = [];
             V25.ai.dev.setSeed(5);
             tacticalDirector.setGameMode('wave');
             rebuildMapPreset('ascent');
@@ -507,40 +514,68 @@ test('a squad bot caught between an ability wall and a crate goes round the wall
             for (const a of V25.ai._actors()) if (a.team === 'red' && a !== bot) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
             for (const a of blue) V25.ai.dev.hit(bot.id, a.id, 1e6);
             V25.ai.dev.fast(50);
-            wall = { team: 'blue', x1: line[0], z1: line[1], x2: line[2], z2: line[3], blocksMove: true, blocksSight: false, mesh: null, until: performance.now() + 60000 };
-            S.aiWalls.push(wall);
+            for (const line of lines) cast(line);
             V25.ai.dev.place(bot.id, from[0], from[1]);
             v30.setGoal(bot, goal[0], goal[1], 'run', 'test');
-            // (it does not think again and does not sidestep: the walk alone is under test)
+            // (it does not think again, and starts with the stuck recovery's first sidestep marked as taken: the walk alone
+            // is under test)
             bot.nextThink = Infinity; bot.blindUntil = 0; bot.target = null; bot.stuckT = 0; bot.stuckStage = 1;
             const tel = () => V25.ai.dev.telemetry().tel, before = [tel().stuck, tel().recover];
-            const vx = line[2] - line[0], vz = line[3] - line[1];
-            let secs = -1, nearest = Infinity, strayed = 0;
+            navGrid.ensure();
+            const grid = Array.from(navGrid.blocked);
+            let origin = from, to = goal, secs = -1, strayed = 0, round = 0, after = -1;
             for (let i = 0; i < 80 && secs < 0; i++) {
                 V25.ai.dev.fast(100);
+                if (bot.v30RoundUntil > performance.now()) round++;
+                if (then.stop && round) break;
+                if (after < 0 && round >= 3) {
+                    after = 0;
+                    if (then.goal) { to = then.goal; v30.setGoal(bot, to[0], to[1], 'run', 'test'); }
+                    if (then.wall) cast(then.wall);
+                    if (then.move) { origin = then.move; strayed = 0; V25.ai.dev.place(bot.id, origin[0], origin[1]); }
+                }
                 const p = v30.posOf(bot);
-                strayed = Math.max(strayed, Math.hypot(p.x - from[0], p.z - from[1]));
-                const t = Math.max(0, Math.min(1, ((p.x - line[0]) * vx + (p.z - line[1]) * vz) / (vx * vx + vz * vz)));
-                nearest = Math.min(nearest, Math.hypot(p.x - line[0] - vx * t, p.z - line[1] - vz * t));
-                if (Math.hypot(p.x - goal[0], p.z - goal[1]) < 1.45) secs = i / 10;   // (near enough to defuse)
+                strayed = Math.max(strayed, Math.hypot(p.x - origin[0], p.z - origin[1]));
+                if (Math.hypot(p.x - to[0], p.z - to[1]) < 1.45) secs = i / 10;   // (near enough to defuse)
             }
             const p = v30.posOf(bot);
-            return { secs, at: [+p.x.toFixed(2), +p.z.toFixed(2)], nearest: +nearest.toFixed(2), strayed: +strayed.toFixed(1), stuck: tel().stuck - before[0], recover: tel().recover - before[1] };
+            return { secs, at: [+p.x.toFixed(2), +p.z.toFixed(2)], strayed: +strayed.toFixed(1), round, stuck: tel().stuck - before[0], recover: tel().recover - before[1],
+                cellsLeftShut: navGrid.blocked.reduce((n, v, c) => n + (v !== grid[c] ? 1 : 0), 0) };
         };
+        const crate = [1.27, 29.33, 2.73, 35.67], link = [-3.5, 25.8, 4, 25.8];
         const out = {
-            atTheCrate: walk([[2.6, 29.9], [2, 32.5], [1.27, 29.33, 2.73, 35.67]]),
-            behindTheCrate: walk([[4, 29.7], [2, 32.5], [1.27, 29.33, 2.73, 35.67]])
+            atTheCrate: walk([[2.6, 29.9], [2, 32.5], [crate]]),
+            behindTheCrate: walk([[4, 29.7], [2, 32.5], [crate]])
         };
-        const sealed = walk([[-3.4, 34.88], [-0.82, 32.14], [3.11, 31.18, -2.76, 33.97]]);
+        const long = {
+            sealed: walk([[-3.4, 34.88], [-0.82, 32.14], [[3.11, 31.18, -2.76, 33.97]]]),
+            newGoal: walk([[2.6, 29.9], [2, 32.5], [crate, link], { goal: [0, 16] }]),
+            newWall: walk([[2.6, 29.9], [2, 32.5], [crate], { wall: [-3, 27.6, 6, 27.6] }]),
+            movedAcross: walk([[2.6, 29.9], [2, 32.5], [crate, link], { move: [0, 23.5] }])
+        };
+        // a round that starts while the bot is going round clears that
+        walk([[2.6, 29.9], [2, 32.5], [crate], { stop: true }]);
+        const bot = V25.ai._actors().find((a) => a.team === 'red' && a.v30RoundUntil > performance.now());
+        let reset = null;
+        if (bot) {
+            matchMode.round++;
+            matchMode.startRound(performance.now());
+            reset = [bot.v30RoundUntil, bot.v30TryAt, bot.v30Round || null];
+        }
         tacticalDirector.setGameMode('wave');
-        return { out, sealed };
+        return { out, long, reset };
     });
-    assert.ok(r.sealed.strayed < 10, `a wall with only the long way round: the bot does not set off across the map (${JSON.stringify(r.sealed)})`);
     for (const [name, c] of Object.entries(r.out)) {
         assert.ok(c.secs >= 0, `${name}: the bot gets to its spot within 8 s (${JSON.stringify(c)})`);
         assert.deepEqual([c.stuck, c.recover], [0, 0], `${name}: without sticking (${JSON.stringify(c)})`);
-        assert.ok(c.nearest > 1, `${name}: round the wall, not through it (${JSON.stringify(c)})`);
+        assert.ok(c.round > 0, `${name}: by going round (${JSON.stringify(c)})`);
+        assert.equal(c.cellsLeftShut, 0, `${name}: the wall is left off everyone else's walk grid (${JSON.stringify(c)})`);
     }
+    for (const [name, c] of Object.entries(r.long)) {
+        assert.ok(c.strayed < 10, `${name}: with only the long way round, the bot does not set off across the map (${JSON.stringify(c)})`);
+        if (name !== 'sealed') assert.ok(c.round >= 3, `${name}: it was going round when that changed (${JSON.stringify(c)})`);
+    }
+    assert.deepEqual(r.reset, [0, 0, null], 'a new round starts with no way round in hand');
     assert.deepEqual(errors, []);
 });
 

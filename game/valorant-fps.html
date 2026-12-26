@@ -85764,6 +85764,7 @@
                     a.aimYawVel = 0; a.aimPitchVel = 0; a.failedGoals = []; a.ropeState = null;
                     a.request = null; a.stuckT = 0; a.stuckStage = 0; a.cmd = null; a.hold = null; a.defusing = false; a.planting = false;
                     a.path = { slot: a.id }; a.lastX = posOf(a).x; a.lastY = posOf(a).y; a.lastZ = posOf(a).z;
+                    a.v30RoundUntil = 0; a.v30TryAt = 0; a.v30Round = null;
                     a.speed = 0; a.firedAt = 0; a.dmgRound = 0; a.roundKills = 0; a.clutchMarked = false;
                     if (a.kind === 'player') { a.alive = !S.spectator; a.hp = game.health; }
                 }
@@ -86565,7 +86566,8 @@
             // and a crate stays there: the grid sends it back the same way until the stuck recovery moves it. For a bot
             // marking time beside a wall, the walls go on the grid while its own route is planned, and come off again
             // (only where the way round is short: a wall across a choke leaves only the far side of the map, and a bot sent
-            // that way plays on alone, so that is left to the stuck recovery)
+            // that way plays on alone, so that is left to the stuck recovery). "Short" is measured for one goal, one set of
+            // walls and from where the bot walks: a new goal or wall, or a dash or teleport, and it is measured again
             function wallDist(w, x, z) {
                 const vx = w.x2 - w.x1, vz = w.z2 - w.z1, t = clamp(((x - w.x1) * vx + (z - w.z1) * vz) / (vx * vx + vz * vz || 1), 0, 1);
                 return d2(x, z, w.x1 + vx * t, w.z1 + vz * t);
@@ -86585,6 +86587,27 @@
                     }
                 }
                 return shutCells;
+            }
+
+            // the bot plans round the walls for a while if that way is at most 25 m longer than the open route from (x, z),
+            // and not at all if it is longer
+            function goRound(a, x, z, now) {
+                const shut = shutWalls(), len = navGrid.routeLength(x, z, a.goal.x, a.goal.z);
+                for (const c of shut) navGrid.blocked[c] = 0;
+                const short = len >= 0 && len <= navGrid.routeLength(x, z, a.goal.x, a.goal.z) + 25;
+                a.v30RoundUntil = short ? now + Math.max(5000, len * 300) : 0;
+                a.v30Round = short ? { x, z, goal: a.goal, walls: S.aiWalls.filter((w) => w.blocksMove) } : null;
+                return short;
+            }
+            // Has what that was measured for changed? (A tick's walk is centimetres, a sidestep 1.4 m)
+            function roundStale(a, x, z) {
+                const r = a.v30Round;
+                if (!r || r.goal !== a.goal || d2(x, z, r.x, r.z) > 2) return true;
+                let n = 0;
+                for (const w of S.aiWalls) if (w.blocksMove && r.walls[n++] !== w) return true;
+                if (n !== r.walls.length) return true;
+                r.x = x; r.z = z;
+                return false;
             }
 
             function moveActor(a, dt, now) {
@@ -86617,6 +86640,10 @@
                 if (a.goal && a.pace !== 'hold') {
                     const dist = d2(p.x, p.z, a.goal.x, a.goal.z);
                     if (dist > 0.35) {
+                        if (a.v30RoundUntil > now && roundStale(a, p.x, p.z)) {
+                            goRound(a, p.x, p.z, now);
+                            (a.kind === 'enemy' ? a.ref : a.path).navLen = 0;
+                        }
                         const shut = a.v30RoundUntil > now ? shutWalls() : null;
                         const wp = navGrid.steerTo(a.kind === 'enemy' ? a.ref : a.path, p, a.goal.x, a.goal.z, now, 0);
                         if (shut) for (const c of shut) navGrid.blocked[c] = 0;
@@ -86719,13 +86746,8 @@
                         d2(q.x, q.z, posOf(b).x, posOf(b).z) < 1.3)) a.v30PastUntil = now + 900;
                     // (marking time beside an ability wall: route round it, for long enough to get there)
                     if (a.stuckT > 0.6 && !(a.v30RoundUntil > now) && !(a.v30TryAt > now) && S.aiWalls.some((w) => w.blocksMove && wallDist(w, q.x, q.z) < 1.3)) {
-                        const shut = shutWalls(), len = navGrid.routeLength(q.x, q.z, a.goal.x, a.goal.z);
-                        for (const c of shut) navGrid.blocked[c] = 0;
                         a.v30TryAt = now + 500;
-                        if (len >= 0 && len <= navGrid.routeLength(q.x, q.z, a.goal.x, a.goal.z) + 25) {
-                            a.v30RoundUntil = now + Math.max(5000, len * 300);
-                            (a.kind === 'enemy' ? a.ref : a.path).navLen = 0;
-                        }
+                        if (goRound(a, q.x, q.z, now)) (a.kind === 'enemy' ? a.ref : a.path).navLen = 0;
                     }
                     if (a.stuckT > 1.1 && a.stuckStage < 1) {
                         a.stuckStage = 1;
