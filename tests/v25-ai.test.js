@@ -251,6 +251,128 @@ test('a teammate\'s kill gives you no ultimate point, signature charge, orb or k
     assert.deepEqual(errors, []);
 });
 
+// The squad bots' smokes come from your smoke pool: a bot Viper's poison used to damage your opponents as your own
+// damage (also an opposing Viper's, on her own side), and an opposing Omen or Cypher smoke marked her own side for you.
+test('a bot Viper\'s smoke or pit kill pays you nothing and an opposing bot\'s smoke leaves its own side alone; your own smoke kill pays', { timeout: 300000 }, async () => {
+    const { errors, frames, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    await evaluate(() => {
+        const squad = (ids) => ids.map((agentId) => ({ agentId }));
+        agentSystem.selectAgent('vyse');
+        V25.ai.dev.setSeed(11);
+        V25.ai.setExternalRoster({ player: null, blue: squad(['viper', 'omen', 'sage', 'jett']), red: squad(['viper', 'omen', 'cypher', 'sage', 'jett']) });
+        V25.ai.setExternalRoster = () => {};   // starting a match sets its own squads: keep these
+        document.getElementById('mode-match-btn').click();
+    });
+    await skipPhase(evaluate);
+    await frames(3);
+    assert.deepEqual(await evaluate(() => V25.ai._actors().map((a) => a.team + ' ' + a.agentId)), [
+        'blue vyse', 'blue viper', 'blue omen', 'blue sage', 'blue jett', 'red viper', 'red omen', 'red cypher', 'red sage', 'red jett'
+    ], 'the squads the casts need');
+    const r = await evaluate(() => {
+        const S = V25.ai.v30.state();
+        S.noUtil = true;   // only the casts below
+        const actors = V25.ai._actors();
+        const bot = (team, agent) => actors.find((a) => a.team === team && a.agentId === agent && a.kind !== 'player');
+        const mateViper = bot('blue', 'viper'), mateOmen = bot('blue', 'omen');
+        const redViper = bot('red', 'viper'), redOmen = bot('red', 'omen'), redCypher = bot('red', 'cypher'), redSage = bot('red', 'sage'), redJett = bot('red', 'jett');
+        for (const a of actors) if (a.kind !== 'player') a.blindUntil = performance.now() + 600000;   // nobody shoots
+        const at = V25.ai.v30.posOf(redSage), x = at.x, z = at.z;
+        const kills = [];
+        V30.on('kill', ({ killer, victim }) => kills.push([killer && killer.id, victim.id]));
+
+        const clear = () => {
+            for (const s of agentSystem.smokes) { s.inUse = false; s.group.visible = false; }
+            for (const zone of S.aiZones) if (zone.mesh) scene.remove(zone.mesh);
+            S.aiZones.length = 0; S.pending.length = 0;
+            S.team.blue.claims.length = 0; S.team.red.claims.length = 0;
+        };
+        const ready = () => {
+            const sig = agentSystem.stateByAgent[game.activeAgent].e;
+            sig.charges = 0; sig.rechargeEnd = gameNow() + 600000;   // only a kill brings it back, not its cooldown
+            game.ultPoints = 0; game.signatureKillCounter = 0; game.health = 50; game.shield = 0;
+            for (const o of agentSystem.soulOrbs.concat(agentSystem.isoEnergyOrbs)) o.inUse = false;
+        };
+        const stats = () => ({
+            score: game.score, credits: game.creds, matchKills: matchMode.stats.kills, xpKills: progression.stats.kills, xp: progression.totalXp,
+            ult: game.ultPoints, signature: agentSystem.stateByAgent[game.activeAgent].e.charges, towards: game.signatureKillCounter,
+            orbs: agentSystem.soulOrbs.concat(agentSystem.isoEnergyOrbs).filter((o) => o.inUse).length, hp: game.health, shield: game.shield
+        });
+        const changed = (before) => Object.fromEntries(Object.entries(stats()).filter(([k, v]) => v !== before[k]).map(([k, v]) => [k, v - before[k]]));
+        const weaken = (a, hp) => {
+            a.selfReviveCount = 0; a.rewindUntil = 0; a.shieldHitBlock = 0; a.intangibleUntil = 0; a.ultPoints = 0;
+            a.hp = hp; a.armor = 0; a.ref.health = hp; a.ref.armor = 0;
+            a.ref.revealedUntil = 0; a.ref.slowedUntil = 0; a.ref.burningUntil = 0;
+        };
+        // every opponent back up and whole before a cast, so no cast depends on the last and no bystander falls
+        const heal = () => {
+            for (const a of actors) {
+                if (a.team !== 'red') continue;
+                if (!a.alive) V25.ai.v30.revive(a, x + 20, z, 0);
+                weaken(a, 100);
+            }
+        };
+        // cast a bot's smoke (q or e) or pit (x) over a target held at (x, z), for up to 3 s or until it falls
+        const over = (caster, slot, target, hp) => {
+            clear(); ready(); heal(); weaken(target, hp);
+            caster.suppressedUntil = 0;
+            if (slot === 'x') { V25.ai.dev.place(caster.id, x + 3, z); caster.ultPoints = caster.kit.x.ultCost; }
+            else { caster.kit[slot].charges = 1; caster.kit[slot].readyAt = 0; }
+            V25.ai.dev.place(target.id, x, z);
+            const before = stats();
+            const cast = V25.ai.dev.castAbility(caster.id, slot, x, z);
+            let inside = false, revealed = false, slowed = false;
+            for (let i = 0; i < 60 && target.alive; i++) {
+                V25.ai.dev.place(target.id, x, z);
+                V25.ai.dev.fast(50);
+                const p = V25.ai.v30.posOf(target);
+                inside = inside || agentSystem.smokes.some((s) => s.inUse && Math.hypot(s.position.x - p.x, s.position.z - p.z) <= s.radius);
+                revealed = revealed || target.ref.revealedUntil > gameNow();
+                slowed = slowed || target.ref.slowedUntil > gameNow();
+            }
+            return { cast, inside, alive: target.alive, hp: target.ref.health, revealed, slowed, player: changed(before) };
+        };
+
+        const out = { ids: { mateViper: mateViper.id, redSage: redSage.id, redJett: redJett.id, redCypher: redCypher.id } };
+        // the opposing bots' smokes over their own side: nothing happens to it
+        out.redViperSmoke = over(redViper, 'q', redOmen, 6);
+        out.redViperPit = over(redViper, 'x', redOmen, 6);
+        out.redDarkCover = over(redOmen, 'e', redCypher, 100);
+        out.redCage = over(redCypher, 'q', redSage, 100);
+        // a teammate's smoke still marks an opponent
+        out.mateDarkCover = over(mateOmen, 'e', redCypher, 100);
+        // a teammate Viper's smoke and pit kill, as the Viper's own kills
+        out.mateViperSmoke = over(mateViper, 'q', redSage, 6);
+        out.mateViperPit = over(mateViper, 'x', redJett, 6);
+        out.kills = kills.slice();
+        // your own Viper smoke, thrown as you throw it
+        clear(); agentSystem.selectAgent('viper'); ready();
+        agentSystem.castViperPoisonCloud(gameNow());
+        let cloud = null;
+        for (let i = 0; i < 100 && !cloud; i++) { V25.ai.dev.fast(50); cloud = agentSystem.smokes.find((s) => s.inUse && s.isPoisonCloud); }
+        heal(); weaken(redCypher, 6);
+        const before = stats();
+        for (let i = 0; cloud && i < 60 && redCypher.alive; i++) { V25.ai.dev.place(redCypher.id, cloud.position.x, cloud.position.z); V25.ai.dev.fast(50); }
+        out.own = { cloud: !!cloud, alive: redCypher.alive, player: changed(before) };
+        out.phase = matchMode.phase;
+        return out;
+    });
+    const untouched = { cast: true, inside: true, alive: true, revealed: false, slowed: false, player: {} };
+    assert.deepEqual(r.redViperSmoke, Object.assign({ hp: 6 }, untouched), 'an opposing Viper\'s smoke does not hurt or mark her own side');
+    assert.deepEqual(r.redViperPit, Object.assign({ hp: 6 }, untouched), 'nor does her pit');
+    assert.deepEqual(r.redDarkCover, Object.assign({ hp: 100 }, untouched), 'an opposing Omen\'s smoke does not mark his own side');
+    assert.deepEqual(r.redCage, Object.assign({ hp: 100 }, untouched), 'nor does an opposing Cypher\'s cage');
+    assert.deepEqual([r.mateDarkCover.inside, r.mateDarkCover.revealed, r.mateDarkCover.slowed, r.mateDarkCover.player], [true, true, true, {}], 'a teammate\'s smoke marks an opponent, as before');
+    for (const k of ['mateViperSmoke', 'mateViperPit']) {
+        assert.deepEqual([r[k].cast, r[k].inside, r[k].alive, r[k].player], [true, true, false, {}], `${k}: the opponent falls and nothing of yours changes`);
+    }
+    assert.deepEqual(r.kills, [[r.ids.mateViper, r.ids.redSage], [r.ids.mateViper, r.ids.redJett]], 'both kills are the teammate Viper\'s');
+    assert.deepEqual([r.own.cloud, r.own.alive], [true, false], 'your own smoke kills');
+    const p = r.own.player;
+    assert.deepEqual([p.matchKills, p.xpKills, p.ult, p.credits > 0, p.score > 0], [1, 1, 1, true, true], `your own smoke kill pays you: ${JSON.stringify(p)}`);
+    assert.equal(r.phase, 'live');
+    assert.deepEqual(errors, []);
+});
+
 test('AI against AI (spectate): a seeded match plays out on the fast simulation; plants, defuses, kills on both sides, nothing stuck for good', { timeout: 900000 }, async () => {
     const { errors, evaluate } = await boot({ quality: 'low', file: FILE });
     const res = await evaluate(() => {

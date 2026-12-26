@@ -49619,12 +49619,14 @@
                 else abilityLook.bindNow(item, 'ring', now);   // V2.0: from this frame on, even if the pool reuses the item before the next
             },
 
-            spawnSmokeSphere: function(x, y, z, colorHex, radius, durationMs, now, isDarkCover) {
+            spawnSmokeSphere: function(x, y, z, colorHex, radius, durationMs, now, isDarkCover, botTeam) {
                 let item = this.smokes[0];
                 for (let i = 0; i < this.smokes.length; i++) {
                     if (!this.smokes[i].inUse) { item = this.smokes[i]; break; }
                 }
                 item.inUse = true;
+                // 'blue' or 'red' for a squad bot's smoke, null for yours; set on every spawn (the pool is shared)
+                item.botTeam = botTeam || null;
                 item.position.set(x, Math.max(radius * 0.65, y), z);
                 item.lookKey = abilityLook.smokeKey(colorHex);   // V2.0: High Fidelity draws Omen's Dark Cover (V2.2: the tag, or the smoke's colour)
                 if (!abilityLook.claims(item, 'smoke')) fxKit.smokeCloud(x, item.position.y, z, colorHex, radius);   // V1.7 rolling puffs
@@ -50731,7 +50733,9 @@
                 // 2M. Step Viper Poison Clouds (Toxin Gas Smoke Sphere: 30 DPS Decay + Slow + Reveal)
                 for (let i = 0; i < this.smokes.length; i++) {
                     const s = this.smokes[i];
-                    if (!s.inUse || !s.isPoisonCloud) continue;
+                    // An opposing bot's cloud marks and hurts nothing here: it is its own side's (the squad AI's zone
+                    // poisons your team, with that bot as the source)
+                    if (!s.inUse || !s.isPoisonCloud || s.botTeam === 'red') continue;
                     if (now >= s.nextTickAt) {
                         s.nextTickAt = now + AGENT_TUNING.viper.q.tickMs; // 5 ticks/sec = 30 DPS (6 dmg/tick)
                         const rSq = (s.radius + AGENT_TUNING.viper.q.hitPadM) * (s.radius + AGENT_TUNING.viper.q.hitPadM);
@@ -50744,7 +50748,9 @@
                                 e.burningUntil = now + AGENT_TUNING.viper.q.burnMs;
                                 e.slowedUntil = Math.max(e.slowedUntil, now + AGENT_TUNING.viper.q.slowMs);
                                 e.revealedUntil = Math.max(e.revealedUntil, now + AGENT_TUNING.viper.q.revealMs);
-                                damageEnemyActor(e, AGENT_TUNING.viper.q.damagePerTick, now, nowMs, "Poison Cloud Decay", false);
+                                // damageEnemyActor is your damage (score, credits, ult, orbs): a teammate's cloud does its
+                                // damage in the squad AI's zone instead, with that bot as the source
+                                if (!s.botTeam) damageEnemyActor(e, AGENT_TUNING.viper.q.damagePerTick, now, nowMs, "Poison Cloud Decay", false);
                             }
                         }
                     }
@@ -53090,7 +53096,8 @@
 
                     // V2.2: Cypher's numbers are in AGENT_TUNING.cypher (the Cyber Cage side of this debuff)
                     // Omen Dark Cover, Cypher Cyber Cage, Clove Ruse & Astra Nebula debuff: enemies inside sphere are slowed & revealed
-                    if (s.isDarkCover || s.isCyberCage || s.isRuseSmoke || s.isNebulaSmoke) {
+                    // (your smoke or a teammate's; an opposing bot's smoke does nothing to its own side)
+                    if (s.botTeam !== 'red' && (s.isDarkCover || s.isCyberCage || s.isRuseSmoke || s.isNebulaSmoke)) {
                         const rSq = (s.radius + 0.6) * (s.radius + 0.6);
                         for (let j = 0; j < enemyObjects.length; j++) {
                             const e = enemyObjects[j];
@@ -87501,7 +87508,7 @@
                         S.pending.push({ at: now + 750, fn: () => {
                             if (!S.active) return;
                             const sy = floorAt(ex, 0, ez);
-                            agentSystem.spawnSmokeSphere(ex, sy + 1.5, ez, col, rad, dur, gameNow(), kind === 'dark_smoke');
+                            agentSystem.spawnSmokeSphere(ex, sy + 1.5, ez, col, rad, dur, gameNow(), kind === 'dark_smoke', a.team);
                             if (kind === 'toxic_smoke') spawnAiZone(a, ex, ez, { radius: rad, durationMs: dur, dmg: 7, slowMs: 600, color: 0x22c55e, label: ab.name }, performance.now());
                             if (kind === 'cove_dome') spawnAiZone(a, ex, ez, { radius: rad, durationMs: dur, healTeam: 5, slowMs: 600, color: 0x0ea5e9, label: ab.name }, performance.now());
                             if (kind === 'waveform_smoke' || kind === 'cyber_cage') spawnAiZone(a, ex, ez, { radius: rad, durationMs: dur, slowMs: 700, color: col, label: ab.name }, performance.now());
@@ -87801,7 +87808,7 @@
                     }
                     case 'ult_pit': {
                         const dur = ab.durationMs || 14000;
-                        agentSystem.spawnSmokeSphere(me.x, me.y + 1.8, me.z, 0x22c55e, 10, dur, gameNow(), false);
+                        agentSystem.spawnSmokeSphere(me.x, me.y + 1.8, me.z, 0x22c55e, 10, dur, gameNow(), false, a.team);
                         spawnAiZone(a, me.x, me.z, { radius: 10, durationMs: dur, dmg: 10, slowMs: 900, blindMs: 700, healSelf: 4, color: 0x22c55e, label: ab.name }, now);
                         callout(a, 'ult', "VIPER'S PIT DEPLOYED!", 0, me.x, me.z, 1, 'inferred', now);
                         return true;
