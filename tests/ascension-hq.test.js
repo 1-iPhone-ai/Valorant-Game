@@ -535,6 +535,8 @@ test('Keyboard and mouse on the result screen; the season ends and a career reti
             if (fx.playing) bench();
             cr.simulateFixture();
         }
+        // One match on the field is no great career: give the player one, for the Hall of Fame check at the end
+        cr.mutate((c) => { const me = c.world.players.find((p) => p.id === 'az_you'); me.c[0] = 30; me.c[7] = 14; }, 'test');
         V30.hq.open('home');
     });
     await frames(3);

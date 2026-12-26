@@ -96,6 +96,7 @@ Also in Ascension's own features.
 
 - **Career market (manager):** a free agent's signing fee and wage gave away the rating that scouting is for. The market now asks by reputation (the stars before any report), and a signing is paid what was agreed.
 - **Career titles:** signing with the champion after its final no longer puts the title, trophy and prize in your name. A title you won stays yours if you move or lose your club before the season closes.
+- **Hall of Fame:** retiring no longer enters you whatever you did; it takes a great career, as it does for the circuit's other players.
 
 ### Known limits and open questions
 

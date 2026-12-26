@@ -100469,6 +100469,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 p.rd = Math.round(clamp(p.rd * 1.15, 40, 140));
             }
             const notable = (p) => (p.c[M] >= 30 && (p.ti + p.it >= 2 || p.it >= 1 || p.c[MVP] >= 6)) || p.c[MVP] >= 14;
+            W.notable = notable;
             W.removeFromTeams = (world, id) => {
                 for (const t of world.teams) {
                     let i = t.st.indexOf(id); if (i >= 0) t.st.splice(i, 1);
@@ -101690,9 +101691,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (c.status !== 'offseason' && c.season.m) { closeBooks(c); c.season = tally(); }
                     if (c.profile.path === 'player') {
                         const me = W.playerOf(c.world, YOU);
-                        W.hallEntry(c.world, me, t && t.name);
-                        const h = c.world.hof[0];
-                        Object.assign(h, { m: c.totals.m, w: c.totals.w, k: c.totals.k, ti: c.trophies.filter((x) => x.kind === 'region').length, it: c.trophies.filter((x) => x.kind === 'intl').length });
+                        const ti = c.trophies.filter((x) => x.kind === 'region').length, it = c.trophies.filter((x) => x.kind === 'intl').length;
+                        // A great career only: the bar every player passes, or a title with a league season of your own matches
+                        if (W.notable(Object.assign({}, me, { ti, it })) || (ti + it > 0 && me.c[W.STATS.M] >= W.LEAGUE_WEEKS)) {
+                            W.hallEntry(c.world, me, t && t.name);
+                            Object.assign(c.world.hof[0], { m: c.totals.m, w: c.totals.w, k: c.totals.k, ti, it });
+                        }
                         leaveTeam(c);
                         c.contract = null;
                     }
@@ -102553,7 +102557,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         + `<div class="hq-actions">${btn('return', '', 'RETURN TO THE MATCH ▸', { primary: true, cls: 'go' })}</div>`, 'hq-next');
                 }
                 if (s.status === 'retired') {
-                    return card('CAREER COMPLETE', `<p class="hq-stakes">${plural(s.totals.m, 'match', 'matches')}, ${s.totals.w} won. ${plural(cr.trophies().length, 'trophy', 'trophies')}. Your record stays in this slot${s.path === 'player' ? ' and in the Hall of Fame' : ''}.</p>`
+                    return card('CAREER COMPLETE', `<p class="hq-stakes">${plural(s.totals.m, 'match', 'matches')}, ${s.totals.w} won. ${plural(cr.trophies().length, 'trophy', 'trophies')}. Your record stays in this slot${cr.hallOfFame().some((h) => h.human) ? ' and in the Hall of Fame' : ''}.</p>`
                         + `<div class="hq-actions">${btn('open', 'record', 'SEE THE RECORD', { primary: true, cls: 'go' })}${btn('open', 'slots', 'SAVE SLOTS')}</div>`, 'hq-next');
                 }
                 if (s.status === 'unsigned') {

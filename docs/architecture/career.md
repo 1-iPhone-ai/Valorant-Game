@@ -100,6 +100,9 @@ fixture), `active`, `offseason`, `retired`.
 - A title, its trophy and its prize go to whoever was on the winning club as it won (read from the career's history), not
   to whoever is on it when the books close. A move after a final keeps that title; joining the champion after its final
   gets none, and a `title` season goal is then neither met nor missed. A season's row shows the titles won with its club.
+- The user is entered in the Hall of Fame on retiring only for a great career: the bar AI players pass (30 matches with
+  two titles, an Ascension Cup or six MVPs; or fourteen MVPs), or a title with at least ten matches of their own.
+  Matches watched from the bench do not count towards either.
 - Retiring in mid-season files that season first, with any title already won. So does the year turning over for a player
   with no club.
 

@@ -731,6 +731,9 @@ test('Career: a player through seasons of offers, benching, transfers and retire
         }
         const before = cr.summary();
         out.before = { season: before.season, money: before.money, matches: before.totals.m, seasons: cr.seasons().length };
+        // This run never put the player on the field, so the record below is given to them: the Hall of Fame takes a great
+        // career only, and the line that follows checks that it takes this one, once
+        cr.mutate((c) => { const me = c.world.players.find((p) => p.id === 'az_you'); me.c[0] = 30; me.c[7] = 14; }, 'test');
         act(cr.retire(), 'retire');
         out.after = { status: cr.summary().status, team: cr.summary().team, next: cr.nextFixture(), hall: cr.hallOfFame().filter((h) => h.human).length,
             again: cr.retire().reason, advance: cr.advance().reason, play: cr.playFixture().reason };

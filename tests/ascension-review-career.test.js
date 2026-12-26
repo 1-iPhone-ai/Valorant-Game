@@ -617,3 +617,27 @@ test('A title goes to whoever was on the winning club when it won', { timeout: 9
     assert.deepEqual(r.free.region, [['region', r.free.name]]);
     assert.deepEqual(g.errors, []);
 });
+
+test('The Hall of Fame takes a great career, not every career', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, out = {};
+        const root = () => V30.viewContainer('hq');
+        // [matches of your own, MVP awards]: signed up and retired at once, then either side of the bar
+        out.entered = [[0, 0], [29, 13], [30, 5], [30, 6], [14, 14]].map(([m, mvps]) => {
+            localStorage.clear();
+            cr.create({ slot: 1, overwrite: true, name: 'Nobody', path: 'player', region: 'north', seed: 3 });
+            cr.mutate((c) => { const me = c.world.players.find((p) => p.id === 'az_you'); me.c[0] = m; me.c[7] = mvps; }, 'test');
+            cr.retire();
+            V30.hq.open('home');
+            const card = /Hall of Fame/.test(root().querySelector('.hq-next').textContent);
+            V30.hq.open('record');
+            return [cr.hallOfFame().filter((h) => h.human).length, card, /Nobody/.test(root().textContent.split('HALL OF FAME')[1])];
+        });
+        mainMenu.hide();
+        return out;
+    });
+    const no = [0, false, false], yes = [1, true, true];
+    assert.deepEqual(r.entered, [no, no, no, yes, yes]);
+    assert.deepEqual(g.errors, []);
+});
