@@ -193,6 +193,10 @@ Events: `debrief.recorded { matchId, fixtureId, rounds, bytes }`, `debrief.open 
 
 `gamepadController` (outside the blocks) reads the pad and acts through `gamepadController.map`, an action to button index table (`GP_ACTIONS`; `null` = unbound). Read it instead of a button number: `pad.map.playbook`, not `15`. Menus keep fixed buttons (D-pad, A, B, LB/RB, Menu). A screen is reachable by pad when `overlayRoot` returns it and its controls are buttons, inputs or selects; add `overlay.close` for B. The D-pad walks a scrolled list to its end before leaving it, and the right stick scrolls what cannot be focused. Stick and look tuning is `userSettings.v30Pad`.
 
+## Radio (COMMS)
+
+V25's own lines are reworded in the speaker's voice: a table in COMMS matches V25's wording by call kind and gives each line five variants. The kind, and so the caption priority, stays V25's. A V25 line with no row is shown in plain sentence case, so a new line needs a row.
+
 ## Broadcast (watched matches)
 
 BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squads are spectated (Squad AI: Spectate, a career coach or manager, a week you sit out). A player who has died and follows a teammate is playing, not watching.

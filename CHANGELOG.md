@@ -86,6 +86,9 @@ Also in Ascension's own features.
 ### Gaps closed after an audit against the brief
 
 - **Competitive (V2.6) save:** the copy of the record that the browser database is given is read back once the database is open, no longer in the turn that serialises the record, so that turn is shorter again (the record written is unchanged; [measurement](docs/branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle)).
+- **Radio voices:** answers to squad orders, requests, plan, rotate and execute calls, spike, ability and ultimate
+  calls, sensor reports and buy-phase drop lines now come in each teammate's voice. Before, only sightings, deaths and
+  the low-health fall-back did; the rest read the same from everyone. What a line tells you and its priority are as before.
 
 ### Known limits and open questions
 

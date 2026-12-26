@@ -328,7 +328,9 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     assert.match(rules.death, /Rook/);
     assert.match(rules.death, /B site/);
     assert.doesNotMatch(rules.death, /\[AI\]/);
-    assert.equal(rules.plan, 'Rotating B');
+    // A plan call is in its caller's voice too (it was 'Rotating B' from everyone, the fault an audit found)
+    const turn = { terse: 'Rotating B.', calm: "Okay, we're rotating B.", hype: 'Rotate B, move!', methodical: 'Rotating to B now.', dry: 'B it is. Rotating.' };
+    assert.equal(rules.plan, turn[rules.styles[0]]);
     assert.equal(rules.enemy, 'ENEMY A MAIN', 'the other team\'s calls are not touched');
     assert.equal(rules.styles[0], rules.styles[1]);
     assert.deepEqual(errors, []);
@@ -487,5 +489,74 @@ test('defence: a stack sets up on its site, and a retake waits back and goes in 
     assert.deepEqual(log.plays.map((p) => p.id), ['stack:A', 'retake:A']);
     await page.waitForFunction(() => V25.ai.v30.state().team.blue.phase === 'retakeGo', null, { timeout: 120000 });
     assert.equal(await evaluate(() => V30.playbook.call('stack:A').ok), true, 'a defence call is still allowed after the plant');
+    assert.deepEqual(errors, []);
+});
+
+// V25's lines: [kind, as V25 writes it, what every voice must still say]
+const V25_SAYS = [
+    ['ack', 'FOLLOWING', ['follow']], ['ack', 'HOLDING', ['holding']], ['ack', 'COMING TO YOU', ['coming|on my way|regrouping']],
+    ['ack', 'PUSHING', ['push']], ['ack', 'HOLDING THAT', ['that']], ['ack', 'FALLING BACK', ['falling back']], ['ack', 'WATCHING FLANK', ['flank']],
+    ['ack', 'SMOKE ON THE WAY', ['smoke']], ['ack', 'UTILITY OUT', ['util']], ['ack', 'NO SMOKES LEFT', ['smoke', 'no |out of|gone']],
+    ['ack', 'NO UTILITY LEFT', ['util', 'no |out of|gone']], ['ack', 'ROTATING B', ['rotat', '\\bB\\b']], ['req', 'FLASH ME IN', ['flash']],
+    ['plan', 'STACKED A — ROTATING B', ['stacked|packed', '\\bA\\b', '\\bB\\b']], ['plan', 'EXECUTE B — GO!', ['execut', '\\bB\\b', 'go']],
+    ['plan', 'RETAKE A TOGETHER', ['retake', '\\bA\\b', 'together|group']], ['spike', 'SPIKE DOWN A MAIN', ['spike', 'A main']],
+    ['spike', 'GOT THE SPIKE', ['spike']], ['ult', 'REWINDING TO ANCHOR!', ['rewind|anchor']], ['ult', 'Rook [AI]: NOT DEAD YET!', ['not dead yet']],
+    ['ult', 'RUN IT BACK — GOING IN!', ['run(ning)? it back']], ['ult', 'RESURRECTED Rook [AI]!', ['Rook']], ['ult', 'RESURRECTION READY!', ['res']],
+    ['ult', 'NULL/CMD — SUPPRESSING AREA!', ['Null/Cmd', 'suppress']], ['ult', 'SEEKERS — TRACKING ENEMIES!', ['Seekers', 'track']],
+    ['ult', 'EMPRESS ACTIVATED!', ['Empress']], ['ult', 'FROM THE SHADOWS REPOSITION!', ['From The Shadows']], ['ult', "VIPER'S PIT DEPLOYED!", ["Viper's Pit"]],
+    ['ult', 'ORBITAL STRIKE ON B SITE!', ['Orbital Strike', 'B site']], ['ult', 'TOUR DE FORCE!', ['Tour De Force']],
+    ['util', 'SKY SMOKE A SITE', ['Sky Smoke', 'A site']], ['util', 'CURVEBALL COMING!', ['Curveball']], ['util', 'POST-DEATH RUSE', ['Ruse']],
+    ['util', 'HEALING YOU', ['heal', '\\byou\\b']], ['util', 'HEALING Rook [AI]', ['heal', 'Rook']], ['util', 'DEVOURING SOUL', ['soul|devour']],
+    ['util', 'DISMISSING OUT', ['dismiss']], ['util', 'DOUBLE TAP SHIELD UP', ['Double Tap shield']], ['util', 'GATECRASH SNAP BACK', ['Gatecrash', 'back|return']],
+    ['util', 'LEER ACTIVE', ['Leer']], ['util', 'TRADEMARK DEPLOYED', ['Trademark']], ['util', 'GATECRASH!', ['Gatecrash']],
+    ['info', 'GRABBED ULT ORB', ['orb']], ['info', 'RECON BOLT: 2 A SITE', ['Recon Bolt', '\\b2\\b', 'A site']], ['info', 'TRAPWIRE TRIGGERED B MAIN', ['Trapwire', 'B main']],
+    // the buy phase's lines, which V25 puts on its HUD without a callout
+    ['buy', "CAN'T AFFORD DROP FOR Vandal Rifle", ['Vandal Rifle', "can't|not enough|what money"]],
+    ['buy', 'DROPPED YOU Vandal Rifle (-¤2900)', ['Vandal Rifle', '-¤2900']], ['buy', 'THANKS FOR THE Vandal Rifle!', ['Vandal Rifle', 'thank|cheers']]
+];
+
+test('radio: V25\'s own lines come in the speaker\'s voice with the same facts and priority', { timeout: 600000 }, async () => {
+    const t = await open();
+    const { page, evaluate, errors } = t;
+    const said = await evaluate((lines) => {
+        // One teammate of each voice (without career traits it comes from the name)
+        const who = {};
+        for (let i = 0; i < 500 && Object.keys(who).length < 5; i++) {
+            const a = { id: 9000 + i, name: 'N' + i, team: 'blue' };
+            who[V30.comms.styleOf(a)] = who[V30.comms.styleOf(a)] || a;
+        }
+        return ['terse', 'calm', 'hype', 'methodical', 'dry'].map((style) => lines.map(([kind, text]) => {
+            if (kind !== 'buy') return V30.filter('v25.callout', text, { a: who[style], kind });
+            V30.claim('v25.hudCall', { from: who[style], text });
+            return V30.comms.history().pop().text;
+        }));
+    }, V25_SAYS);
+    V25_SAYS.forEach(([, text, facts], i) => {
+        const voices = said.map((list) => list[i]);
+        assert.equal(new Set(voices).size, 5, `${text}: five voices, ${JSON.stringify(voices)}`);
+        for (const line of voices) {
+            for (const f of facts) assert.match(line, new RegExp(f, 'i'), `${text} -> ${line}`);
+            assert.doesNotMatch(line, /\[AI\]|[{}]|undefined/, `${text} -> ${line}`);
+            assert.notEqual(line, text);
+            assert.ok(line.length <= 50, `short enough for the caption box: ${line}`);
+        }
+    });
+    // In one voice, two different lines never read the same
+    for (const list of said) assert.equal(new Set(list).size, list.length, JSON.stringify(list));
+
+    // Through a real match: the answer to a squad order, in its speaker's voice, at an acknowledgement's priority.
+    // The squad's calls are delivered once the round is live
+    await t.startMatch();
+    await t.goLive();
+    await evaluate(() => V25.ai.v30.command('follow'));
+    await page.waitForFunction(() => V30.comms.history().some((h) => h.kind === 'ack' && h.key !== 'YOU' && /follow/i.test(h.text)), null, { timeout: 120000 });
+    const answer = await evaluate(() => {
+        const h = V30.comms.history().filter((l) => l.kind === 'ack' && l.key !== 'YOU' && /follow/i.test(l.text)).pop();
+        const a = V25.ai.v30.state().blue.find((x) => x.name.replace(/ \[AI\]$/, '') === h.key);
+        return { text: h.text, priority: h.priority, style: V30.comms.styleOf(a) };
+    });
+    const follow = { terse: 'Following.', calm: 'Okay, following you.', hype: "Following, let's go!", methodical: 'Copy: following you.', dry: 'Following. Lead on.' };
+    assert.equal(answer.text, follow[answer.style]);
+    assert.equal(answer.priority, 1);
     assert.deepEqual(errors, []);
 });

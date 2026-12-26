@@ -104667,16 +104667,91 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 for (const n of names) out = out.split(n.toLowerCase()).join(n);
                 return out.charAt(0).toUpperCase() + out.slice(1);
             }
+            // V25's own lines in the same five voices (STYLES order): the same facts, and the kind (so the priority) is V25's
+            for (const [key, v] of Object.entries({
+                follow: ['Following.', 'Okay, following you.', "Following, let's go!", 'Copy: following you.', 'Following. Lead on.'],
+                hold: ['Holding.', 'Okay, holding here.', 'Holding it down!', 'Holding position.', 'Holding. Thrilling.'],
+                regroup: ['Coming.', 'On my way to you.', 'Coming to you, hang on!', 'Regrouping on you.', 'Coming. Miss me?'],
+                push: ['Pushing.', 'Alright, pushing up.', "Pushing, let's go!", 'Advancing: pushing.', 'Pushing. Joy.'],
+                defend: ['Holding that.', "I've got that spot.", "That's ours, holding it!", 'Holding that position.', 'Holding that. Sure.'],
+                fallback: ['Falling back.', 'Okay, falling back.', 'Falling back, go!', 'Withdrawing: falling back.', 'Falling back. Bravely.'],
+                flank: ['Watching flank.', "I'll watch the flank.", "I've got flank!", 'Covering our flank.', 'Flank duty. Lovely.'],
+                smoke: ['Smoke coming.', "Smoke's on the way.", 'Smoke going out!', 'Sending the smoke now.', 'One smoke, coming up.'],
+                recon: ['Util out.', "Utility's going out.", 'Utility out, go!', 'Sending utility now.', 'There goes my utility.'],
+                nosmoke: ['No smokes.', "Sorry, we're out of smokes.", 'No smokes left, sorry!', 'Negative: no smokes left.', 'Smokes? All gone.'],
+                noutil: ['No util.', "Sorry, we're out of utility.", 'No utility left, sorry!', 'Negative: no utility left.', 'Utility? All gone.'],
+                flash: ['Flash me.', 'Can I get a flash in?', 'Flash me in, go!', 'Requesting a flash to enter.', 'A flash in would be nice.'],
+                turn: ['Rotating {site}.', "Okay, we're rotating {site}.", 'Rotate {site}, move!', 'Rotating to {site} now.', '{site} it is. Rotating.'],
+                stacked: ['{from} stacked. Rotate {site}.', "{from}'s stacked, let's rotate {site}.", "{from}'s stacked! Go {site}!", '{from} is stacked. Rotating to {site}.', '{from} is packed. {site} it is.'],
+                execute: ['Execute {site}. Go.', 'Okay, execute {site}, go.', 'Execute {site}, go go go!', 'Executing {site}: go now.', '{site} execute. Go, then.'],
+                retake: ['Retake {site}, together.', "Let's retake {site} together.", 'Retake {site}, all together!', 'Retake {site} as a group.', 'Retake {site}. Together, please.'],
+                dropped: ['Spike down, {zone}.', "Spike's down at {zone}.", 'Spike down at {zone}!', 'Spike dropped at {zone}.', "Spike's lying about at {zone}."],
+                carry: ['Got spike.', "I've got the spike.", "Spike's mine!", 'Spike secured.', "Fine, I'll carry the spike."],
+                rewind: ['Rewinding.', 'Rewinding to my anchor.', 'Rewinding to anchor!', 'Returning to anchor.', 'Back to the anchor I go.'],
+                alive: ['Not dead yet.', "I'm not dead yet.", "I'm NOT dead yet!", 'Still active: not dead yet.', 'Not dead yet. Sorry.'],
+                runback: ['Run it back, in.', 'Running it back, going in.', 'Run it back, here I go!', 'Run it back: entering.', 'Run it back. In I go.'],
+                revived: ['{name} is up.', "I've brought {name} back.", '{name} is back, go!', '{name} resurrected.', "Resurrected {name}. You're welcome."],
+                resready: ['Res ready.', 'My resurrection is ready.', 'Res is up!', 'Resurrection available.', 'Res ready, if anyone cares.'],
+                suppress: ['{what}: suppressing.', '{what} is suppressing the area.', '{what}! Suppressing!', '{what}: area suppression active.', '{what}, suppressing. Shush.'],
+                track: ['{what}: tracking.', "{what}'s tracking enemies.", '{what}, tracking them!', '{what}: tracking enemies.', '{what}, tracking. Lucky them.'],
+                moving: ['{what}: moving.', 'Repositioning with {what}.', '{what}, moving!', '{what}: repositioning.', '{what}. Off I go.'],
+                on: ['{what} on.', '{what} is up.', '{what} activated!', '{what} activated.', "{what}'s on. Behold."],
+                placed: ['{what} set.', '{what} is placed.', '{what} is out!', '{what} deployed.', '{what} deployed. Ta-da.'],
+                use: ['{what}.', 'Using {what}.', '{what}, go!', 'Deploying {what}.', '{what}. Obviously.'],
+                at: ['{what}, {zone}.', '{what} going {zone}.', '{what} {zone}!', '{what} on {zone}.', '{what} at {zone}. Enjoy.'],
+                coming: ['{what} coming.', "{what}'s on its way.", '{what} coming, go!', '{what} inbound.', "{what} coming. You're welcome."],
+                ruse: ['Post-death Ruse.', 'Post-death Ruse going up.', 'Ruse from beyond!', 'Deploying post-death Ruse.', 'Ruse from the grave.'],
+                heal: ['Healing {name}.', 'Healing {name} now.', 'Healing {name}, hang on!', 'Applying heal to {name}.', 'Healing {name}, then.'],
+                devour: ['Devouring.', 'Devouring that soul.', "That soul's mine!", 'Consuming the soul.', 'Soul food. Devouring.'],
+                dismiss: ['Dismissing.', "I'm dismissing out.", "Dismiss, I'm out!", 'Dismissing out now.', 'Dismissing. Bye.'],
+                shield: ['Double Tap shield.', 'My Double Tap shield is up.', 'Double Tap shield up!', 'Double Tap shield active.', 'Double Tap shield. Fancy.'],
+                snap: ['{what}, back.', 'Snapping back, {what}.', '{what}, snap back!', '{what}: returning.', '{what}. And back again.'],
+                orb: ['Got ult orb.', 'I picked up the ult orb.', 'Ult orb, mine!', 'Ultimate orb collected.', 'An ult orb. For me.'],
+                shown: ['{what}: {n}, {zone}.', '{what} shows {n} at {zone}.', '{what} tags {n}, {zone}!', '{what}: {n} detected, {zone}.', '{what} found {n} at {zone}.'],
+                tripped: ['{what} tripped, {zone}.', '{what} went off at {zone}.', '{what} triggered, {zone}!', '{what} triggered at {zone}.', 'Something hit my {what}, {zone}.'],
+                broke: ["Can't drop {what}.", "Sorry, can't afford to drop a {what}.", "Can't afford that {what}, sorry!", 'Not enough credits to drop {what}.', 'A {what}? With what money?'],
+                drop: ['{what} for you (-¤{cost}).', "Here's a {what} for you (-¤{cost}).", '{what} for you, go! (-¤{cost})', 'Dropped you: {what} (-¤{cost}).', "Your {what}. Don't lose it (-¤{cost})."],
+                thanks: ['Thanks for the {what}.', 'Cheers for the {what}.', '{what}! Thank you!', '{what} received, thanks.', 'A {what}. Thanks, I suppose.']
+            })) PHRASES[key] = STYLES.reduce((set, style, i) => { set[style] = v[i]; return set; }, {});
+            const ZONE = '((?:[ABC] )?(?:SITE|MAIN)|MID)';
+            const zone = (z) => z.toLowerCase().replace(/^([abc])\b/, (c) => c.toUpperCase());
+            // V25 names abilities in capitals
+            const titled = (n) => clean(n).toLowerCase().replace(/(^|[\s/-])([a-z])/g, (_, p, c) => p + c.toUpperCase());
+            const site = (m) => ({ site: m[1] }), what = (m) => ({ what: titled(m[1]) }), place = (m) => ({ zone: zone(m[1]) });
+            const whatZone = (m) => ({ what: titled(m[1]), zone: zone(m[2]) });
+            // V25 call kind -> [its wording, the phrase, the facts in it]. 'buy': the buy-phase lines it puts straight on its HUD
+            const V25_LINES = {
+                ack: [['FOLLOWING', 'follow'], ['HOLDING', 'hold'], ['COMING TO YOU', 'regroup'], ['PUSHING', 'push'], ['HOLDING THAT', 'defend'],
+                    ['FALLING BACK', 'fallback'], ['WATCHING FLANK', 'flank'], ['SMOKE ON THE WAY', 'smoke'], ['UTILITY OUT', 'recon'],
+                    ['NO SMOKES LEFT', 'nosmoke'], ['NO UTILITY LEFT', 'noutil'], ['ROTATING ([ABC])', 'turn', site]],
+                req: [['FLASH ME IN', 'flash']],
+                plan: [['ROTATING ([ABC])', 'turn', site], ['STACKED ([ABC]) — ROTATING ([ABC])', 'stacked', (m) => ({ from: m[1], site: m[2] })],
+                    ['EXECUTE ([ABC]) — GO!', 'execute', site], ['RETAKE ([ABC]) TOGETHER', 'retake', site]],
+                spike: [['SPIKE DOWN ' + ZONE, 'dropped', place], ['GOT THE SPIKE', 'carry']],
+                ult: [['REWINDING TO ANCHOR!', 'rewind'], ['.*: NOT DEAD YET!', 'alive'], ['RUN IT BACK — GOING IN!', 'runback'],
+                    ['RESURRECTED (.*)!', 'revived', (m) => ({ name: clean(m[1]) })], ['RESURRECTION READY!', 'resready'],
+                    ['(.*) — SUPPRESSING AREA!', 'suppress', what], ['(.*) — TRACKING ENEMIES!', 'track', what], ['(.*) REPOSITION!', 'moving', what],
+                    ['(.*) ACTIVATED!', 'on', what], ['(.*) DEPLOYED!', 'placed', what], ['(.*?) ON ' + ZONE + '!', 'at', whatZone], ['(.*)!', 'use', what]],
+                util: [['(.*) COMING!', 'coming', what], ['POST-DEATH RUSE', 'ruse'],
+                    ['HEALING (.*)', 'heal', (m) => ({ name: m[1] === 'MYSELF' || m[1] === 'YOU' ? m[1].toLowerCase() : clean(m[1]) })],
+                    ['DEVOURING SOUL', 'devour'], ['DISMISSING OUT', 'dismiss'], ['DOUBLE TAP SHIELD UP', 'shield'], ['(.*) SNAP BACK', 'snap', what],
+                    ['(.*) ACTIVE', 'on', what], ['(.*) DEPLOYED', 'placed', what], ['(.*?) ' + ZONE, 'at', whatZone], ['(.*)!', 'use', what]],
+                info: [['GRABBED ULT ORB', 'orb'], ['(.*?): (\\d+) ' + ZONE, 'shown', (m) => ({ what: titled(m[1]), n: m[2], zone: zone(m[3]) })],
+                    ['(.*?) TRIGGERED ' + ZONE, 'tripped', whatZone]],
+                buy: [["CAN'T AFFORD DROP FOR (.*)", 'broke', what], ['DROPPED YOU (.*) \\(-¤(\\d+)\\)', 'drop', (m) => ({ what: titled(m[1]), cost: m[2] })],
+                    ['THANKS FOR THE (.*)!', 'thanks', what]]
+            };
+            for (const rows of Object.values(V25_LINES)) for (const row of rows) row[0] = new RegExp('^' + row[0] + '$');
             // The same facts, in the caller's voice. Never returns null: V25 posts the call to its team board regardless
             function restyle(a, kind, text) {
                 let m;
-                const zone = (z) => z.toLowerCase().replace(/^([abc])\b/, (c) => c.toUpperCase());
-                const ZONE = '((?:[ABC] )?(?:SITE|MAIN)|MID)';
                 if (kind === 'spot' && (m = new RegExp('^(.*?) ' + ZONE + '$').exec(text))) return phrase(a, 'spot', { who: m[1] === 'ENEMY' ? 'one' : clean(m[1]), zone: zone(m[2]) });
                 if (kind === 'death' && (m = new RegExp('^(.*?) DOWN — (.*?) ' + ZONE + '$').exec(text))) return phrase(a, 'killed', { who: clean(m[1]), foe: m[2] === 'ENEMY' ? 'enemy' : clean(m[2]), zone: zone(m[3]) });
                 if (kind === 'death' && (m = new RegExp('^(.*?) DOWN AT ' + ZONE + '$').exec(text))) return phrase(a, 'death', { who: clean(m[1]), zone: zone(m[2]) });
                 if (kind === 'help' && /FALLING BACK/.test(text)) return phrase(a, 'help', {});
-                return sentence(text);
+                const row = (V25_LINES[kind] || []).find((r) => r[0].test(text));
+                if (row) return phrase(a, row[1], row[2] ? row[2](row[0].exec(text)) : {});
+                return sentence(text);   // a line added to V25 later is still shown, in plain words
             }
 
             // ---- Delivery ------------------------------------------------------------------------------------------
@@ -104780,7 +104855,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             });
             V30.on('v25.hudCall', ({ from, text }) => {
                 const kind = v25Kinds.get(from.id + '|' + text) || 'info';
-                say({ who: from, text: v25Kinds.has(from.id + '|' + text) ? text : sentence(text), kind, priority: V25_PRIORITY[kind] === undefined ? 1 : V25_PRIORITY[kind], v25: true });
+                say({ who: from, text: v25Kinds.has(from.id + '|' + text) ? text : restyle(from, 'buy', text), kind, priority: V25_PRIORITY[kind] === undefined ? 1 : V25_PRIORITY[kind], v25: true });
                 return true;
             });
             const nearestMate = (s, p, not) => {
