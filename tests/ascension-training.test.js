@@ -634,7 +634,8 @@ test('Training: a play called in a real match is kept for the plan, and a round 
         await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
         await page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 180000 });
         await frames(2);
-        await evaluate(() => matchMode.endRound(true, 'TEST ROUND WON', performance.now()));
+        // (the pause after the round is held: it is 4.5 s, which three slow frames outlast)
+        await evaluate(() => { matchMode.endRound(true, 'TEST ROUND WON', performance.now()); matchMode.phaseEndsAt = performance.now() + 240000; });
         await frames(3);
         assert.equal(await evaluate(() => matchMode.phase), 'post');
     };

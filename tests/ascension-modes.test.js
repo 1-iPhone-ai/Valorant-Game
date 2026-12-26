@@ -103,6 +103,16 @@ test('Scenario: no ranked, career, competitive or profile records, and everythin
     const before = await stored(g), was = await setting(g);
     assert.equal(was.map, 'haven');
 
+    // The spike is a wall-clock timer (40 s here): at a few seconds a frame it was read late, and ran out before the
+    // defuse below was through. As the round goes live and puts the spike down, the time is noted and the timer is pushed
+    // back by ten minutes; the read below takes both off again
+    await evaluate(() => {
+        const off = V30.on('roundLive', () => {
+            off();
+            window.__plantedAt = performance.now();
+            tacticalDirector.spikeDetonateAt += 600000;
+        });
+    });
     const started = await evaluate((def) => V30.scenario.start(def), RETAKE);
     assert.deepEqual(started, { ok: true });
     await frames(5);
@@ -127,7 +137,7 @@ test('Scenario: no ranked, career, competitive or profile records, and everythin
 
     await live(g);
     await frames(3);
-    const planted = await evaluate(() => ({ spike: tacticalDirector.spikeState, site: tacticalDirector.activeSpikeSiteKey, left: (tacticalDirector.spikeDetonateAt - performance.now()) / 1000, canPlant: matchMode.canPlayerPlant(), sub: document.getElementById('round-substatus').textContent }));
+    const planted = await evaluate(() => ({ spike: tacticalDirector.spikeState, site: tacticalDirector.activeSpikeSiteKey, left: (tacticalDirector.spikeDetonateAt - 600000 - window.__plantedAt) / 1000, canPlant: matchMode.canPlayerPlant(), sub: document.getElementById('round-substatus').textContent }));
     assert.equal(planted.spike, 'planted');
     assert.equal(planted.site, 'B');
     assert.ok(planted.left > 25 && planted.left <= 40, 'spike timer ' + planted.left);
@@ -144,6 +154,8 @@ test('Scenario: no ranked, career, competitive or profile records, and everythin
         characterController.prevSimPosition.copy(characterController.position);
     });
     await page.keyboard.down('f');
+    // The defuse is 4 s of play, 40 frames at the least: stepped on the game's clock, with the key held
+    await evaluate(() => V25.ai.dev.fast(8000));
     await until(g, () => V30.scenario.active().result !== null);
     await page.keyboard.up('f');
     const end = await evaluate(() => __events.filter((x) => x.n === 'scenario.end').map((x) => ({ won: x.e.won, reason: x.e.reason, id: x.e.def.id, kills: x.e.stats.kills })));
@@ -190,6 +202,9 @@ test('Scenario: post-plant, clutch and plant drills reach their ends; a match in
     const g = await open();
     const { frames, evaluate } = g;
     const run = async (def) => {
+        // A drill's time limit is wall clock (30 s here), which the frames between going live and the next steps can
+        // outlast: the round is held from the moment it goes live, and the drills that want it out of time end it below
+        await evaluate(() => { const off = V30.on('roundLive', ({ mode }) => { mode.phaseEndsAt = performance.now() + 900000; off(); }); });
         const r = await evaluate((d) => V30.scenario.start(d), def);
         assert.deepEqual(r, { ok: true });
         await frames(4);
@@ -958,7 +973,14 @@ test('The tournament start buttons and the armory map card ask before they end a
     const stay = async () => { await page.click('#main-menu [data-a="no"]'); await evaluate(() => mainMenu.resume()); await frames(3); };
     await evaluate(() => tacticalDirector.setGameMode('ranked'));
     await oneRound(g);
-    await skipPhase(g);
+    // The armory is a buy-phase screen, and the clicks below outlast the 15 s buy phase at a few seconds a frame: round
+    // two's is held. (The pause before it may already have ended by itself)
+    await evaluate(() => {
+        const hold = (mode) => { mode.phaseEndsAt = performance.now() + 900000; };
+        if (matchMode.phase === 'buy') { hold(matchMode); return; }
+        const off = V30.on('roundStart', ({ mode }) => { hold(mode); off(); });
+        matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+    });
     await until(g, () => matchMode.phase === 'buy');
     const before = await state();
 

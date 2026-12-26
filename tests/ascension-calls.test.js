@@ -32,9 +32,13 @@ async function toLive(g) {
     if (await skipFrom(g, 'buy')) await g.frames(3);
     await g.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
 }
-// The round in play is won through the game's damage path, as soon as it is live
-async function winNow(g) {
-    const before = await g.evaluate(() => matchMode.us);
+// Every buy phase from here on waits for the test to end it (toLive). It is 15 s of wall clock, 8 s in a practice, and the
+// pause before it 4.5 s: at a few seconds a frame both can pass between two steps
+const holdBuys = (g) => g.evaluate(() => { V30.on('roundStart', ({ mode }) => { mode.phaseEndsAt = performance.now() + 600000; }); });
+// The round in play is won through the game's damage path, as soon as it is live. before: your score ahead of the round,
+// from a caller that has dealt the damage already
+async function winNow(g, before) {
+    if (before === undefined) before = await g.evaluate(() => matchMode.us);
     for (let i = 0; i < 12; i++) {
         if (await g.evaluate((b) => matchMode.us > b || matchMode.phase !== 'live', before)) break;
         await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
@@ -91,6 +95,7 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     const { page, frames, evaluate, errors } = g;
     await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
     await frames(3);
+    await holdBuys(g);
     await evaluate(() => {
         V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
         V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
@@ -110,10 +115,20 @@ test('the calls of a fixture: what they are credited with, what the debrief find
         return [V30.playbook.call('split:A', {}), V30.playbook.go()];
     });
     assert.deepEqual(first.map((r) => r.ok), [true, true], JSON.stringify(first));
+    // The squad is called back in the frame its armed go is given. The times the report and the debrief give further down
+    // are counted from the round going live: at a few seconds a frame a call made later read well past their "0:0x"
+    await evaluate(() => {
+        const off = V30.on('frame', () => {
+            const c = V30.playbook.current();
+            if (!c || c.state !== 'go') return;
+            off();
+            window.__fellBack = V30.playbook.fallback().ok;
+        });
+    });
     await toLive(g);
     const cast = await evaluate(people), tiers = await evaluate(level);
-    await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
-    assert.equal(await evaluate(() => V30.playbook.fallback().ok), true);
+    await page.waitForFunction(() => window.__fellBack !== undefined, null, { timeout: 60000, polling: 100 });
+    assert.equal(await evaluate(() => window.__fellBack), true);
     // The line is on the HUD as the round ends, before any frame is drawn: one that comes late finds the next round begun
     const atOnce = await evaluate(() => {
         for (let i = 0; i < 6 && matchMode.phase === 'live'; i++) V25.ai.dev.fast(1000);
@@ -131,9 +146,25 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     await skipFrom(g, 'post');
     await page.waitForFunction(() => matchMode.phase === 'buy' && matchMode.round === 2, null, { timeout: 120000 });
     await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 600000; V30.playbook.call('split:A', {}); });
-    await toLive(g);
-    assert.equal(await evaluate(() => V30.playbook.current().state), 'setup', 'the split has not gone');
-    await winNow(g);
+    // The play's deadline runs on the round's clock. At a few seconds a frame it passed between the round going live and
+    // the win, and the squad fell back: the round is won in a frame of the game's, once the play's own tick (every 100 ms)
+    // has seen it live
+    await evaluate(() => {
+        let liveAt = 0;
+        const off = V30.on('frame', ({ now }) => {
+            if (matchMode.phase !== 'live') return;
+            if (!liveAt) liveAt = now;
+            if (now - liveAt < 250) return;
+            off();
+            window.__split = { us: matchMode.us, state: V30.playbook.current().state };
+            for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
+        });
+        matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+    });
+    await page.waitForFunction(() => window.__split, null, { timeout: 120000, polling: 100 });
+    const split = await evaluate(() => window.__split);
+    assert.equal(split.state, 'setup', 'the split has not gone');
+    await winNow(g, split.us);
     assert.equal(await summaryOf(g, 2), 'A SPLIT: never went, round won');
 
     // ---- Rounds 3 and 5: a play that goes at the barriers, and the round is won -----------------------------------
@@ -358,6 +389,7 @@ test('a play of your own, called in defence, is practised again as it was, also 
     g.page.setDefaultTimeout(180000);
     const { page, frames, evaluate, errors } = g;
     await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    await holdBuys(g);
     // An unranked match cut to two rounds: the second is a defence
     await evaluate(() => document.getElementById('mode-match-btn').click());
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });

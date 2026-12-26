@@ -25,15 +25,24 @@ const reload = async (g) => {
     await g.frames(6);
 };
 const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+// Skips the named phase only if the match is still in it, looked at and skipped in one call: at a few seconds a frame a buy
+// phase runs out between two calls, and "skipping" it then timed out the live round that had followed
+const skipFrom = (g, phase) => g.evaluate((p) => {
+    if (matchMode.phase !== p) return false;
+    matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+    return true;
+}, phase);
 // Ends the round in play: a win by eliminating every defender through the damage path, a loss through the engine
 async function playRound(g, won) {
-    if (await g.evaluate(() => matchMode.phase === 'post')) { await skipPhase(g); await g.frames(3); }
-    if (await g.evaluate(() => matchMode.phase === 'buy')) { await skipPhase(g); await g.frames(3); }
+    if (await skipFrom(g, 'post')) await g.frames(3);
+    if (await skipFrom(g, 'buy')) await g.frames(3);
     const before = await g.evaluate(() => matchMode.us + matchMode.them);
     for (let i = 0; i < 12; i++) {
         await g.evaluate((won) => {
             if (!won) matchMode.endRound(false, 'TEST', performance.now());
             else for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
+            // The pause after the round is held from the moment it begins: its 4.5 s can pass before the caller reads it
+            if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now() + 600000;
         }, won);
         await g.frames(3);
         if (await g.evaluate((b) => matchMode.us + matchMode.them > b, before)) return;

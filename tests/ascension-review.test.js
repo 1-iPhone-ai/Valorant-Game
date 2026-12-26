@@ -27,7 +27,8 @@ const trialCareer = (g) => g.evaluate(() => {
     return { fixtureMap: map, map: game.mapPreset, agent: game.activeAgent };
 });
 const launch = async (g) => {
-    const r = await g.evaluate(() => V30.career.playFixture());
+    // (the buy phase is held from the start: it is 15 s of wall clock, which the frames below can outlast)
+    const r = await g.evaluate(() => { const r = V30.career.playFixture(); matchMode.phaseEndsAt = performance.now() + 600000; return r; });
     assert.equal(r.ok, true, JSON.stringify(r));
     await g.page.waitForFunction(() => matchMode.active && V25.ai.v30.state().active, null, { timeout: 120000 });
     await g.frames(3);
@@ -204,7 +205,11 @@ test('A fixture resumed after a reload gives the player the gun, armour and ult 
     await skip();
     await g.frames(3);
     for (let i = 0; i < 12 && !(await g.evaluate(() => matchMode.us > 0)); i++) {
-        await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
+        await g.evaluate(() => {
+            for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
+            // What the player holds is read in the pause after the round, so the next round has not begun
+            if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now() + 600000;
+        });
         await g.frames(3);
     }
     const held = await g.evaluate(() => ({ primary: loadout.primary, shield: game.shield, ult: game.ultPoints, us: matchMode.us, dead: matchMode.playerDead }));

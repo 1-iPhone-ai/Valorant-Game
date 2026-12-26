@@ -413,6 +413,8 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
     assert.deepEqual(await careerSaves(g), saves, 'starting it leaves the career untouched');
     await snap(g, 'story-23-quick-match');
     // A round of it and then its end: a game writes what it keeps at both
+    // (the new page has lost the hold of the buy phases: the round after this one is read in its own)
+    await holdBuys(g);
     await toLive(g);
     await winLive(g);
     assert.equal(await toBuy(g), 'buy');

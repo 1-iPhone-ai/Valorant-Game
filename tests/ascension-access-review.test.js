@@ -229,7 +229,10 @@ test('Menus: the offer in a small window, the tour keys, the pad under an overla
     assert.ok(await evaluate(() => {
         const made = V30.career.create({ slot: 1, name: 'Tess', role: 'CONTROLLER', agent: 'omen', region: 'north', path: 'player', seed: 2024 });
         const accepted = V30.career.accept(V30.career.offers().find((o) => o.role === 'starter').id);
-        return made.ok && accepted.ok && V30.career.playFixture().ok;
+        const started = made.ok && accepted.ok && V30.career.playFixture().ok;
+        // (the shop is a buy-phase screen and the buy phase is 15 s of wall clock: held, the frames below can outlast it)
+        matchMode.phaseEndsAt = performance.now() + 900000;
+        return started;
     }));
     await frames(4);
     await evaluate(() => { if (mainMenu.open) mainMenu.resume(); });

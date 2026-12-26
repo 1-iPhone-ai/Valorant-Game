@@ -34,7 +34,9 @@ async function open(options) {
         await g.frames(2);
     };
     g.live = async () => {
-        await g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); });
+        // Not over a live round: a buy phase that ran out by itself since the caller last looked has been followed by it,
+        // and ending "the phase" would then time the round out
+        await g.evaluate(() => { if (matchMode.phase !== 'live') matchMode.phaseEndsAt = performance.now(); });
         await g.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 60000, polling: 20 });
     };
     return g;

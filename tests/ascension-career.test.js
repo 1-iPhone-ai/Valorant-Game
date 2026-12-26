@@ -27,14 +27,23 @@ const skipPhase = (g) => g.evaluate(() => { matchMode.phaseEndsAt = performance.
 // Starts the fixture and holds its buy phase open: the briefing card goes when the first round goes live, which a slow
 // machine can reach before the card is read (winRound skips the buy phase)
 const playHeld = (g) => g.evaluate(() => { const r = V30.career.playFixture(); matchMode.phaseEndsAt = performance.now() + 600000; return r; });
+// Skips the named phase only if the match is still in it, looked at and skipped in one call: at a few seconds a frame a buy
+// phase runs out between two calls, and "skipping" it then timed out the live round that had followed
+const skipFrom = (g, phase) => g.evaluate((p) => {
+    if (matchMode.phase !== p) return false;
+    matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+    return true;
+}, phase);
 // Wins the round in play: out of the buy phase, then every defender is eliminated through the game's damage path
 async function winRound(g) {
-    if (await g.evaluate(() => matchMode.phase === 'post')) { await skipPhase(g); await g.frames(3); }
-    if (await g.evaluate(() => matchMode.phase === 'buy')) { await skipPhase(g); await g.frames(3); }
+    if (await skipFrom(g, 'post')) await g.frames(3);
+    if (await skipFrom(g, 'buy')) await g.frames(3);
     const before = await g.evaluate(() => matchMode.us);
     for (let i = 0; i < 12; i++) {
         await g.evaluate(() => {
             for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso');
+            // The pause after the round is held from the moment it begins: its 4.5 s can pass before the caller reads it
+            if (matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now() + 600000;
         });
         await g.frames(3);
         if (await g.evaluate((b) => matchMode.us > b, before)) return;

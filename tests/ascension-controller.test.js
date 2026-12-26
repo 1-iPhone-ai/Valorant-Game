@@ -684,6 +684,8 @@ test('Xbox: start menu, agent select, buy, play, pause, results and the other sc
 
     // Play: move, fire, reload
     await goLive(t);
+    // The round is held: it is 100 s of wall clock, and the frames of the taps below, up to the result, can outlast it
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
     const at = await evaluate(() => [characterController.position.x, characterController.position.z]);
     await evaluate(() => { __pad.axes[1] = -1; });
     await frames(10);
@@ -814,8 +816,9 @@ test('Screens under the pause menu: Options still pauses from them, and the menu
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy', null, { timeout: 180000 });
     // A round can only end once it is live (endRound does nothing in the buy phase: the squads then had to decide it)
     await goLive(t);
-    await evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; matchMode.endRound(true, 'TEST', performance.now()); });
-    assert.equal(await evaluate(() => matchMode.phase), 'post', 'the deciding round has ended');
+    // (read in the call that ends the round: the pause after it is 4.5 s, which one slow frame can outlast)
+    const ended = await evaluate(() => { matchMode.us = matchMode.cfg.winTarget - 1; matchMode.endRound(true, 'TEST', performance.now()); return matchMode.phase; });
+    assert.equal(ended, 'post', 'the deciding round has ended');
     await page.waitForFunction(() => { const el = document.getElementById('match-result'); return el && el.classList.contains('visible'); }, null, { timeout: 180000 });
     await frames(3);
     await tap(BTN.MENU);

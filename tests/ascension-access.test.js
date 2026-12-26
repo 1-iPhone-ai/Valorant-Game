@@ -451,8 +451,14 @@ test('HUD and crosshair profiles: edited by keyboard, mouse and controller, shar
 
 // Wins the round in play through the game's damage path
 async function winRound(g) {
-    const skip = () => g.evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
-    if (await g.evaluate(() => matchMode.phase === 'buy')) { await skip(); await g.frames(3); }
+    // The buy phase is looked at and skipped in one call: at a few seconds a frame it runs out between two calls, and
+    // "skipping" it then timed out the live round that had followed
+    const skipped = await g.evaluate(() => {
+        if (matchMode.phase !== 'buy') return false;
+        matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+        return true;
+    });
+    if (skipped) await g.frames(3);
     const before = await g.evaluate(() => matchMode.us);
     for (let i = 0; i < 12; i++) {
         await g.evaluate(() => { for (const e of enemyObjects) if (e.isActive && !e.hit) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });

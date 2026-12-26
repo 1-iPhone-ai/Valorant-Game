@@ -79,8 +79,13 @@ const killDefence = (g) => g.evaluate(() => { for (const e of enemyObjects) if (
 // Into the live part of the round that is about to start or is in its pause (damage dealt earlier would not count)
 async function live(g) {
     for (let i = 0; i < 40; i++) {
-        if (await g.evaluate(() => matchMode.phase === 'live')) return;
-        await skipPhase(g);
+        // Looked at and skipped in one call: a buy phase that runs out between two calls has been followed by the live
+        // round, and "skipping" it then times that round out
+        if (await g.evaluate(() => {
+            if (matchMode.phase === 'live') return true;
+            matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
+            return false;
+        })) return;
         await g.frames(2);
     }
     assert.fail('no live round');
