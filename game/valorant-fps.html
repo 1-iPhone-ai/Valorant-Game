@@ -4563,10 +4563,47 @@
 
 
         /* ===== V3.0 CSS BROADCAST ===== */
-        #v30-bc-bar { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 8px; white-space: nowrap; pointer-events: auto; }
-        #v30-bc-bar .v30-bc-series { padding: 5px 12px; background: rgba(8, 12, 22, 0.86); border: 1px solid rgba(253, 230, 138, 0.45); border-radius: 3px; color: #fde68a; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; }
+        /* One row, as wide as it needs, up to the window. Where the window is narrower than its usual size needs, and at 740 px
+           and below, it is set compact (10 px type at the least), and a series score still too long wraps inside its own box. No
+           second row: the radio captions of a short window lie just above and below this one */
+        #v30-bc-bar { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 45; display: flex; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 8px); white-space: nowrap; pointer-events: auto; }
+        #v30-bc-bar .v30-bc-series { white-space: normal; overflow-wrap: anywhere; text-align: center; padding: 5px 12px; background: rgba(8, 12, 22, 0.86); border: 1px solid rgba(253, 230, 138, 0.45); border-radius: 3px; color: #fde68a; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; }
         #v30-bc-bar button { padding: 5px 10px; background: rgba(8, 12, 22, 0.82); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 3px; color: #e2e8f0; font-family: inherit; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; cursor: pointer; }
         #v30-bc-bar button[aria-pressed="true"] { border-color: rgba(56, 246, 255, 0.7); }
+        /* A narrow window: set closer, then smaller (10 px at the least), so that long team names still go on the one row */
+        @media (max-width: 900px) {
+            #v30-bc-bar { bottom: 97px; }   /* lower chips, a pixel higher: their feet lie on no more of the captions than before */
+            #v30-bc-bar .v30-bc-series { padding: 4px 8px; letter-spacing: 0.02em; }
+            #v30-bc-bar button { padding: 4px 7px; letter-spacing: 0.02em; }
+        }
+        @media (max-width: 780px) { #v30-bc-bar .v30-bc-series, #v30-bc-bar button { font-size: 11px; } }
+        @media (max-width: 740px) { #v30-bc-bar .v30-bc-series, #v30-bc-bar button { padding: 4px 6px; font-size: 10px; letter-spacing: 0; } }
+        /* ... and compact at once where the window is still narrower than the bar is so set (v30-bc-tight, by refreshBar) */
+        #v30-bc-bar.v30-bc-tight { bottom: 97px; }
+        #v30-bc-bar.v30-bc-tight .v30-bc-series, #v30-bc-bar.v30-bc-tight button { padding: 4px 6px; font-size: 10px; letter-spacing: 0; }
+        /* The spectator line under the bar keeps between the health panel and the score (the weapon list stands above that), and
+           its type comes down with the window so that it stays under the bar */
+        body.v30-bc #v25-spec {
+            --bc-health: calc(var(--hud-scale, 1) * (20px + 235px * var(--v30a-vitals-s, 1)) + 4px);
+            --bc-l: var(--bc-health);
+            --bc-r: calc(var(--hud-scale, 1) * max(220px, 20px + 111px * var(--v30a-weapons-s, 1)) + 4px);
+            --bc-w: calc(100vw - var(--bc-l) - var(--bc-r));
+            box-sizing: border-box; left: var(--bc-l); right: var(--bc-r); width: fit-content; margin: 0 auto; transform: none;
+            text-align: center; font-size: clamp(11px, calc(1vw + 4.6px), 16px); line-height: 1.15; }
+        /* A window taller than 560 px has the radio captions down its left side: the line starts to their right where that
+           leaves it 300 px (16 px + their width + 4 px; not when the HUD layout hides them), and its type also comes down with
+           the room it then has */
+        @media (min-height: 561px) {
+            body.v30-bc:not(.v30a-o-captions) #v25-spec {
+                --bc-captions: calc(20px + min(290px * var(--v30a-captions-s, 1), 50vw - 36px));
+                --bc-l: max(var(--bc-health), min(var(--bc-captions), (100vw - var(--bc-captions) - var(--bc-r) - 299px) * 100000)); }
+            body.v30-bc #v25-spec { font-size: clamp(11px, min(1vw + 4.6px, var(--bc-w) / 38), 16px); }
+        }
+        /* room to spare: the same margin on both sides, so the line stays in the middle */
+        @media (min-width: 1281px) { body.v30-bc #v25-spec { left: max(var(--bc-l), var(--bc-r)); right: max(var(--bc-l), var(--bc-r)); --bc-w: calc(100vw - 2 * max(var(--bc-l), var(--bc-r))); } }
+        @media (max-width: 1100px) { body.v30-bc #v25-spec { padding: 4px 12px; } }
+        @media (max-width: 700px) { body.v30-bc #v25-spec { padding: 3px 6px; letter-spacing: 0; } }
+        @media (min-height: 561px) and (max-width: 780px) { body.v30-bc #v25-spec { padding: 3px 6px; letter-spacing: 0; } }
         #v30-bc-intro { position: fixed; inset: 0; z-index: 2150; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 14, 0.66); pointer-events: auto; }
         .v30-bc-card { width: min(760px, 94vw); max-height: 94vh; overflow-y: auto; box-sizing: border-box; padding: 20px 26px; background: rgba(12, 18, 32, 0.97); border: 1px solid rgba(148, 163, 184, 0.35); border-top: 3px solid #ff4655; border-radius: 6px; color: #e2e8f0; text-align: center; }
         .v30-bc-head { color: #ff8a93; font-size: 12px; font-weight: 900; letter-spacing: 0.18em; text-transform: uppercase; }
@@ -111568,6 +111605,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             });
 
             // ---- The bar: series score and the two switches ----------------------------------------------------------
+            // How wide the bar's words make it on a window this wide, as the CSS above sets it above 740 px before any compacting
+            // (type, letter spacing, padding and border, 8 px between). measureText reads no layout
+            let meter = null;
+            const barWidth = (texts, family, win) => texts.filter(Boolean).reduce((sum, t, i) => {
+                const score = t === texts[0], closer = win <= 900, size = score && win > 780 ? 12 : 11;
+                meter = meter || document.createElement('canvas').getContext('2d');
+                meter.font = `${score ? 800 : 700} ${size}px ${family}`;
+                return sum + (i ? 8 : 0) + meter.measureText(t).width + t.length * size * (closer ? 0.02 : 0.08)
+                    + (closer ? (score ? 18 : 16) : (score ? 26 : 22));
+            }, 0);
             function refreshBar() {
                 if (!desk || !desk.bar) return;
                 const se = seriesOf(desk.cm);
@@ -111579,9 +111626,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     `[${pad ? gamepadController.glyphFor('ability2') : 'T'}] COMMENTARY ${cfg().commentary === 'on' ? 'ON' : 'OFF'}`
                         // the caption box is where it is read: say so when the HUD layout hides that box
                         + (cfg().commentary === 'on' && document.body.classList.contains('v30a-o-captions') ? ' (CAPTION BOX HIDDEN)' : '')];
-                const key = texts.join('|');
+                const key = texts.join('|') + '|' + window.innerWidth;
                 if (key === desk.barKey) return;
                 desk.barKey = key;
+                // a window narrower than that: compact, so that a long score keeps to the one row where it can
+                desk.bar.classList.toggle('v30-bc-tight', barWidth(texts, desk.family, window.innerWidth) > window.innerWidth - 16);
                 const [label, a, b] = desk.bar.children;
                 label.textContent = texts[0];
                 label.style.display = texts[0] ? '' : 'none';
@@ -111601,8 +111650,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 });
                 document.getElementById('ui-root').appendChild(el);
                 desk.bar = el;
+                desk.family = getComputedStyle(el).fontFamily;
                 refreshBar();
             }
+            window.addEventListener('resize', () => refreshBar());
 
             // ---- Life of a watched match -----------------------------------------------------------------------------
             function close() {

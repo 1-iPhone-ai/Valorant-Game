@@ -586,3 +586,178 @@ test('Broadcast: commentary is shown with radio captions off or on important onl
     assert.match(await bar(), /COMMENTARY ON/);
     assert.deepEqual(errors, []);
 });
+
+// How a watched match lies on the window: the HUD panels the spectator line lies on, as it reads now and at its longest,
+// and how much of the radio captions' visible text that line and the desk bar cover, each beside what it covered as it was
+// (the line centred, at most half the window wide; the bar one row of any length). Given `say`, the caption box is first filled with six lines of commentary, so that it is measured full and in the
+// same turn (a line lasts a few seconds, which a slow machine can spend between two steps)
+const LAYOUT = (say) => {
+    // (v25: a line from V25's own radio, which is not spaced out from the speaker's last one)
+    if (say) for (let i = 1; i <= 6; i++) V30.comms.say({ who: { name: 'DESK', team: 'cast' }, public: true, v25: true, kind: 'cast', priority: 2,
+        text: `Line ${i} at ${say}: both sides are setting up for the round, and nobody has shown yet.` });
+    const rect = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+    const over = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const up = (e) => { const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity !== 0 && e.getBoundingClientRect().width > 0; };
+    const bar = document.getElementById('v30-bc-bar'), spec = document.getElementById('v25-spec');
+    const parts = () => Array.from(bar.children).filter(up).map(rect);
+
+    const panels = ['.hud .vitals-panel', '#weapon-selector', '.hud-right-column .score', '#controls-hint-pill', '#minimap-container', '#kill-feed', '#tactical-top-bar']
+        .map((sel) => [sel, document.querySelector(sel)]).filter(([, e]) => e && up(e)).map(([sel, e]) => [sel, rect(e)]);
+    const lies = () => panels.filter(([, p]) => over(rect(spec), p) > 0).map(([sel]) => sel);
+    // Each caption line, cut to its box
+    const box = document.getElementById('v30-captions'), text = [];
+    if (box && up(box)) {
+        const b = rect(box);
+        for (const l of box.querySelectorAll('.v30-line')) {
+            const r = rect(l), seen = { left: r.left, right: r.right, top: Math.max(r.top, b.top), bottom: Math.min(r.bottom, b.bottom) };
+            if (seen.bottom > seen.top) text.push(seen);
+        }
+    }
+    const covered = (rects) => text.reduce((sum, l) => sum + rects.reduce((t, r) => t + over(l, r), 0), 0);
+    // The spectator line as it was: a copy under another id, so that none of today's rules reach it, placed as its rules then
+    // were (V25's font shorthand is not valid CSS, so the copy, like the line, takes its type from the page)
+    const lineBefore = () => {
+        const c = spec.cloneNode(true);
+        c.id = 'v25-spec-before';
+        c.style.cssText = 'display:block;position:fixed;left:50%;bottom:36px;transform:translateX(-50%);padding:6px 16px;border:1px solid transparent;letter-spacing:0.06em;visibility:hidden';
+        for (const e of c.querySelectorAll('span, i')) e.style.cssText = 'margin-left:8px;font-style:normal';
+        spec.parentNode.appendChild(c);
+        const r = rect(c);
+        c.remove();
+        return r;
+    };
+    const onCaptions = (as) => ({ as, now: covered([rect(spec)]), before: covered([lineBefore()]) });
+    const specOn = lies(), said = spec.innerHTML, captions = [onCaptions('as it reads')];
+    spec.innerHTML = 'SPECTATING <b>Strider_Mako [AI]</b> <small>(BRIMSTONE)</small> <span>OPERATOR 30/90 [RELOADING] • 100 HP • ULT 7/8</span> <i>[L] NEXT • [V] CAM:OVERVIEW</i>';
+    const longest = { on: lies(), bar: parts().filter((p) => over(rect(spec), p) > 0).length, box: rect(spec) };
+    captions.push(onCaptions('at its longest'));
+    spec.innerHTML = said;
+    // The bar as it was: a copy under another id, so that none of today's rules reach it, styled as its rules then were
+    const before = bar.cloneNode(true);
+    before.id = 'v30-bc-bar-before';
+    before.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;white-space:nowrap;visibility:hidden';
+    const chip = ';border:1px solid transparent;font-weight:800;letter-spacing:0.08em';
+    before.querySelector('.v30-bc-series').style.cssText += chip + ';padding:5px 12px;font-size:12px';
+    for (const b of before.querySelectorAll('button')) b.style.cssText += chip + ';padding:5px 10px;font-family:inherit;font-size:11px;font-weight:700';
+    bar.parentNode.appendChild(before);
+    const old = Array.from(before.children).filter((c) => c.getBoundingClientRect().width).map(rect);
+    before.remove();
+    return { specOn, longest, captions, lines: text.length, covered: covered(parts()), coveredBefore: covered(old) };
+};
+// The spectator line lies on no HUD panel, does not run under the bar and covers no more of the captions' text than the old
+// line did, as it reads now and at its longest
+const specWrong = (at, lies) => [
+    ...lies.captions.filter((c) => c.now > c.before + 1)
+        .map((c) => `${at}: the spectator line, ${c.as}, covers ${Math.round(c.now)} px² of the captions' text, before ${Math.round(c.before)}`),
+    lies.specOn.length && `${at}: the spectator line lies on ${lies.specOn.join(', ')}`,
+    lies.longest.on.length && `${at}: the longest spectator line lies on ${lies.longest.on.join(', ')}`,
+    lies.longest.bar && `${at}: the longest spectator line runs under the bar`
+].filter(Boolean);
+// The window sizes the desk bar and the spectator line are checked at
+const SIZES = [[640, 360], [800, 450], [800, 600], [960, 540], [1024, 768], [1152, 648], [1280, 720], [1366, 768], [1920, 1080]];
+
+test('Broadcast: with a series on and the caption box hidden the desk bar fits the window and keeps the score', { timeout: 900000 }, async () => {
+    const g = await open({ viewport: { width: 640, height: 360 } });
+    const { page, frames, evaluate, errors } = g;
+    // Long team names, so that the score line is as long as it gets; the hidden caption box gives the longest switch
+    const names = ['Northern Lights Collective', 'Southern Cross Athletic Club'];
+    assert.equal(await evaluate(([teamBlueName, teamRedName]) => {
+        game.userSettings.v30Broadcast.intro = 'off';
+        V30.access.hud.set('captions', { on: false });
+        const mm = V26.competitive.findMatch({ spectator: true, humanAgent: 'jett', teamBlueName, teamRedName });
+        return V30.broadcast.watch({ series: 3, mm });
+    }, names), true);
+    await page.waitForFunction(() => /CAPTION BOX HIDDEN/.test((document.getElementById('v30-bc-bar') || {}).textContent || ''), null, { timeout: 120000 });
+
+    const wrong = [];
+    for (const [width, height] of SIZES) {
+        const at = `${width}x${height}`;
+        await page.setViewportSize({ width, height });
+        await frames(3);
+        const seen = await evaluate(() => {
+            const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width }; };
+            const spec = document.getElementById('v25-spec');
+            return {
+                parts: Array.from(document.getElementById('v30-bc-bar').children, (c) => Object.assign(box(c), { text: c.textContent, cut: c.scrollWidth > c.clientWidth + 1 })),
+                spec: box(spec)
+            };
+        });
+        const [score, director, talk] = seen.parts;
+        assert.match(score.text, /^BO3 • MAP 1 • /, at);
+        for (const name of names) assert.ok(score.text.includes(name), `${at}: ${score.text}`);
+        assert.match(talk.text, /COMMENTARY ON \(CAPTION BOX HIDDEN\)$/, at);
+        for (const p of seen.parts) {
+            assert.ok(p.width > 0 && !p.cut, `${at}: shown whole: ${JSON.stringify(p)}`);
+            assert.ok(p.left >= 0 && p.top >= 0 && p.right <= width && p.bottom <= height, `${at}: inside the window: ${JSON.stringify(p)}`);
+        }
+        const clash = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+        assert.ok(!clash(score, director) && !clash(score, talk) && !clash(director, talk), `${at}: ${JSON.stringify(seen.parts)}`);
+        // ... and it stays off the line that says who is being watched
+        assert.ok(seen.spec.width > 0, `${at}: the spectator line is up`);
+        assert.ok(seen.parts.every((p) => !clash(p, seen.spec)), `${at}: ${JSON.stringify(seen)}`);
+        // A wide window has room for one row, as before
+        if (width >= 1280) assert.ok(seen.parts.every((p) => p.top < score.bottom && p.bottom > score.top), `${at}: one row: ${JSON.stringify(seen.parts)}`);
+        // The spectator line lies on no HUD panel and keeps under the bar, however long it reads
+        wrong.push(...specWrong(at, await evaluate(LAYOUT)));
+    }
+    assert.deepEqual(wrong, []);
+    assert.deepEqual(errors, []);
+});
+
+test('Broadcast: with the caption box shown the desk bar keeps inside the window and hides no more of the captions than before', { timeout: 900000 }, async () => {
+    const g = await open({ viewport: { width: 640, height: 360 } });
+    const { page, frames, evaluate, errors } = g;
+    let lined = 0, lineLined = 0;
+    const wrong = [];
+    const SHORT = ['BLUE SQUAD', 'RED SQUAD'], LONG = ['Northern Lights Collective', 'Southern Cross Athletic Club'];
+    // An organisation's name may be 32 long: one of W's is checked at the widths where one row can hold the score
+    const WIDE = ['W'.repeat(32), LONG[1]];
+    // ... and the Large HUD preset, whose caption column is wider
+    const CASES = [[SHORT, 'default', SIZES], [LONG, 'default', SIZES], [SHORT, 'large', SIZES], [WIDE, 'default', SIZES.filter(([width]) => width >= 900)]];
+    for (const [names, preset, sizes] of CASES) {
+        await page.setViewportSize({ width: 640, height: 360 });
+        assert.equal(await evaluate(([[teamBlueName, teamRedName], preset]) => {
+            game.userSettings.v30Broadcast.intro = 'off';
+            V30.access.hud.preset(preset);
+            const mm = V26.competitive.findMatch({ spectator: true, humanAgent: 'jett', teamBlueName, teamRedName });
+            return V30.broadcast.watch({ series: 3, mm });
+        }, [names, preset]), true);
+        await page.waitForFunction((n) => (document.querySelector('#v30-bc-bar .v30-bc-series') || {}).textContent.includes(n), names[0], { timeout: 120000 });
+        await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+
+        for (const [width, height] of sizes) {
+            const at = `${names[0]}, ${preset}, ${width}x${height}`;
+            await page.setViewportSize({ width, height });
+            await frames(3);
+            const seen = await evaluate(() => ({
+                type: getComputedStyle(document.querySelector('#v30-bc-bar .v30-bc-series')).fontSize,
+                parts: Array.from(document.getElementById('v30-bc-bar').children, (c) => {
+                    const r = c.getBoundingClientRect();
+                    return { text: c.textContent, left: r.left, top: r.top, right: r.right, bottom: r.bottom, cut: c.scrollWidth > c.clientWidth + 1 };
+                })
+            }));
+            for (const p of seen.parts) {
+                if (p.cut || p.left < 0 || p.top < 0 || p.right > width || p.bottom > height) wrong.push(`${at}: not whole inside the window: ${p.text}`);
+            }
+            for (const name of names) assert.ok(seen.parts[0].text.includes(name), `${at}: ${seen.parts[0].text}`);
+            // The usual type where the words fit at it, compact where they do not (and there, still one row)
+            if (names === SHORT && width >= 960 && seen.type !== '12px') wrong.push(`${at}: short names set at ${seen.type}`);
+            if (names === WIDE && width <= 1024 && seen.type !== '10px') wrong.push(`${at}: a very long score set at ${seen.type}`);
+            if (names === WIDE && seen.parts[0].bottom - seen.parts[0].top > 30) wrong.push(`${at}: the score wraps`);
+            const lies = await evaluate(LAYOUT, `${width}x${height}, ${names[1]}`);
+            assert.ok(lies.lines >= 2, `${at}: the commentary is up (${lies.lines} lines in view)`);
+            if (lies.coveredBefore > 0) lined++;
+            if (lies.captions.some((c) => c.before > 0)) lineLined++;
+            // A tall window 900 px wide or more has room beside the captions: the line is clear of their text
+            if (height > 560 && width >= 900 && lies.captions.some((c) => c.now > 0)) wrong.push(`${at}: the spectator line covers caption text`);
+            // (one px² for rounding: where the bar is styled as before, the two figures are the same)
+            if (lies.covered > lies.coveredBefore + 1) wrong.push(`${at}: the bar covers ${Math.round(lies.covered)} px² of the captions' text, before ${Math.round(lies.coveredBefore)}`);
+            wrong.push(...specWrong(at, lies));
+        }
+    }
+    assert.deepEqual(wrong, []);
+    // The comparisons meant something: at some of these sizes the old bar and the old line did lie over the words
+    assert.ok(lined >= 6, `${lined} sizes where the old bar covered caption text`);
+    assert.ok(lineLined >= 6, `${lineLined} sizes where the old spectator line covered caption text`);
+    assert.deepEqual(errors, []);
+});
