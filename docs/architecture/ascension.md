@@ -62,7 +62,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `pad.connect`, `pad.disconnect`, `pad.active` | a controller is taken up or lost; the prompts change between pad and keyboard | `{ pad, gp }`, `{ pad }`, `true` / `false` |
 | `v25.matchStart`, `v25.roundStart`, `v25.assigned`, `v25.command` | squads | `{ S }`, `{ S, side, now }`, `{ list, side, p, team }`, `{ kind }` |
 | `menu.init`, `menu.render` | menu built, redrawn | `{ menu }` |
-| `matchStopped`, `dmStop` | the Match or Deathmatch engine has finished stopping | `{ mode }` |
+| `dmStop` | the Deathmatch engine has finished stopping (`matchStopped`, above, is the Match one) | `{ mode }` |
 | `spec.input` | the viewer took the spectator camera: `[L]` / `[V]` or the pad's equivalents | `{ kind: 'next' \| 'camera' }` |
 | `broadcast.cut`, `broadcast.line`, `broadcast.replay` | BROADCAST: a director cut, a commentary line, a replay cut queued | `{ id, level, why }`, `{ text, kind }`, the clip |
 
@@ -178,7 +178,7 @@ Utility that stands somewhere is one event per object (`type: 'zone' | 'wall' | 
 - the squad bots' walls, zones and deployables (turrets, cameras and traps, and their versions of roaming creatures and the decoy, which stay where put), and their teleport anchors and Run It Back points, which have no object in the match;
 - yours: walls (a Shear's once raised, a Cascade once it stops) and zones; turrets, the Interceptor, spycams, traps and the ZERO/point blade; the recon dart, the Haunt and Leer eyes; the Rendezvous, Refract, Crosscut and Run It Back points, and a Gatecrash tether once it rests; the orbs kills leave and Gekko's globules; the lanes of Fault Line, Armageddon, Convergent Paths and Bassquake.
 
-Smokes and your fire zones are `smoke` and `molly` events. The map draws discs, lines, squares and bands, the 3D view simple meshes, and the key lists what the round has. At most 160 of these a round, inside the 600 events; the round keeps `utilityLost` and the viewer says how many are missing. A new ability that leaves something standing needs a line in `scanUtility`: the debrief test casts every agent's abilities and fails on one that is up and not in the replay.
+Smokes and your fire zones are `smoke` and `molly` events. The map draws discs, lines, squares and bands, the 3D view simple meshes, and the key lists what the round has. At most 160 of these a round, inside the 600 events; the round keeps `utilityLost` and the viewer says how many are missing. A new ability that leaves something standing needs a line in `scanUtility`. A debrief test casts every agent's abilities as the player, with the squad bots' utility off, and fails on a standing thing it finds in an `agentSystem` pool that the replay lacks; it skips the pools on its `NOT_STANDING` list. The squad bots' own devices are checked by the other utility test.
 
 Not recorded:
 
@@ -233,7 +233,7 @@ BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squa
 | `V30.broadcast.watching/watch/series/nextMap/director/lines/replay/setDirector/setCommentary` | BROADCAST | watched matches: whether one is on, the series score, starting one |
 | `V30.aimind.tendencies/tendenciesFor/describe/explanations/memory/stats` | AIMIND | debrief, scouting |
 | `V30.debrief.open/close/isOpen/record/memory/coaching/order/moments/retryDef` | DEBRIEF | review after a match, practice from it |
-| `V30.training.drills/start/scenarioFor/seed/trend/analyse/plan/session/data` | TRAINING | starting a drill from a debrief or headquarters |
+| `V30.training.drills/start/scenarioFor/seed/trend/analyse/plan/session/data` | TRAINING | the TRAINING screen's drills, seeds, trends and sessions; COSMETICS reads `drills()` |
 | `V30.cosmetics.list/owns/lockText/equip/equipped/card/evaluate/training` | COSMETICS | achievements, rewards, the player card on any screen |
 | `V30.access.option(name, value?)/volume(cat, value?)/voiceVolume/onboarding/search/hud/crosshair/resumeInfo/resumeNote` | ACCESS | comfort options, sound levels, the tour, HUD and crosshair profiles, the resume wording |
 
@@ -248,9 +248,10 @@ Training history is `valorant_v30_training` in `localStorage` (at most 300 runs,
 - Most achievements read existing records (profile stats, the competitive record, the loaded career, aim bests), so
   nothing is counted twice and an older profile is recognised. What no record keeps (play calls, full-squad rounds,
   aces, comebacks, drills) is counted under an event id: career fixture and round, V26 match and round, or a run id.
-- A training module reports a finished drill with `V30.emit('training.result', { runId, kind })` (or
-  `V30.cosmetics.training`), once per run; the aim trainer (when something was hit) and the range challenge are counted
-  already, so an event of kind `aim` or `range` is ignored. Nothing is counted during a custom run.
+- Drills: TRAINING's situation drills are counted from its `training.run` event; its aim drills run in the aim trainer,
+  which is counted by a wrapper (when something was hit), as is the range challenge. Any other reporter can use
+  `V30.emit('training.result', { runId, kind })` or `V30.cosmetics.training`, once per run (nothing in the game emits
+  `training.result` today). Both do nothing during a custom run, and the event also ignores kind `aim` or `range`.
 
 Events the services emit: `career.loaded`, `career.changed`, `career.result` (after consequences apply), `playbook.call`, `playbook.event`.
 

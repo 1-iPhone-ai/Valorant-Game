@@ -16,12 +16,14 @@ node --test --test-concurrency=1 ascension-debrief.test.js    # demonstration 4
 ```
 
 Name one file to run one. `DEMO_SHOTS=<folder>` saves screenshots as `demo-*.png`.
-Each test prints its measured numbers on lines beginning `# demo N`. The numbers below are from those lines, in runs
-made while the four were one file drawing at full size. Match seeds come from the clock, so round-by-round details differ
-between runs, and distances walked and the like also move with the frame rate. Demonstrations 1, 2, 3 and 5 passed
-together in one run of the committed files (9 minutes on this machine; 26 as one file). Their tests also passed in CI
-run 51783766156 on `d87a1e0`. That run did not pass as a whole: see the
-[progress record](ascension-progress.md#full-suite-status).
+Each test prints its measured numbers on lines beginning `# demo N`. The numbers below are from those lines, mostly in
+runs made while the four were one file drawing at full size (section 2's were taken again after `af4893e`). Match seeds
+come from the clock, so round-by-round details differ between runs, and distances walked and the like also move with the
+frame rate. Demonstrations 1, 2, 3 and 5 passed together in one run of the committed files (9 minutes on this machine; 26
+as one file). Their tests also passed in CI run 51783766156 on `d87a1e0`. That run did not pass as a whole: see the
+[progress record](ascension-progress.md#full-suite-status). Later CI runs failed demonstration 5 (on `37cfa16`) and
+demonstration 1 (on `5fc3e5f`). Both tests were changed (`9b4bbfd`, `1806e07`); demonstration 1 then passed in CI on
+`ab286c1`, and demonstration 5 passed locally.
 
 ## What is true of every demonstration
 
@@ -38,15 +40,15 @@ run 51783766156 on `d87a1e0`. That run did not pass as a whole: see the
   Further shortcuts are named under the demonstration that uses them.
 - No person played or judged any of it. The screenshots were looked at by the agent that wrote the tests.
 
-## 1. A career fixture by controller alone, reload, a changed playbook, the same opponent again
+## 1. A career fixture, every press by controller, reload, a changed playbook, the same opponent again
 
 From the start menu, every press is from the controller: new career, a trial offer, the headquarters, the fixture
 (A RUSH called from the playbook wheel each round), the career report, a reload, the second audition, signing for the
 club, weeks 3 to 5, then the playbook editor (a B play saved to slot 1), a reload, and the return fixture in week 6
 with the saved play called from the wheel.
 
-"By controller alone" is about what presses the buttons. It does not mean the matches were played out: the test decides
-every round but one. In the second audition's second round the pad buys a Vandal and shoots all five defenders with the
+"Every press by controller" (the test's name says "by controller alone") is about what presses the buttons. It does not
+mean the matches were played out: the test decides every round but one. In the second audition's second round the pad buys a Vandal and shoots all five defenders with the
 right trigger, and the game ends the round and takes the match into the career as usual. The test arranges that round:
 it stands each defender in turn a few metres away on an open line and turns the player to face it, blinds the
 defenders, keeps the teammates out of the fight, switches bot abilities off and holds the round clock. So it shows that
@@ -167,14 +169,16 @@ What this does not prove:
 retry, comes back, and checks that the ranked, competitive and career records did not change. When this section was
 written its 8 tests passed (760 s on this machine), and the five-round recording took 115,754 bytes of an 8 MB budget.
 
-**It has not passed in full on the current head.** The file has 9 tests now. In CI run 51783766156 on `d87a1e0`, 7
-passed and 2 failed: the career fixture walk described above (the round it expects to win was lost) and a check that a
-respawn waits while the game is held.
+The file has 11 tests now. In CI run 51783766156 on `d87a1e0` two of the 9 it then had failed: the career fixture walk
+described above (on that slow machine the round had ended before the test could win it) and a check that a respawn waits
+while the game is held. Both were made independent of the frame rate (`7352830`), and the commit that extended the replay
+(`b3beb34`) reports all 11 and `smoke` passing. In a local run on 2026-12-26 the five-round recording took 123,336 bytes.
 
 ## 5. Every mode, the old quick play, AI off, spectating, controller reconnect, keyboard fallback
 
 From the start menu with a scripted pad, at 1280×720. Where a number differed between the three passing runs,
-each value is given.
+each value is given. The counts of bots that moved are from before `7307f93`, which made the test measure them inside one
+live round.
 
 | Part | What happened |
 |---|---|

@@ -4,9 +4,9 @@ Status: **in development** on `work/main/ascension`. "V3.0 Ascension" is a proje
 Nothing is tagged or released. The [versioning guide](../development/versioning.md) reserves 2.9 for graphics and names
 2.10 as the next feature release, so the V3.0 number is a proposal for the owner.
 
-Written against `d87a1e0`; the base is `main` at `93358d0`. The game is `game/valorant-fps.html`. All browser runs are
-headless Chromium with software rendering (SwiftShader), and every controller is a script standing in for a gamepad. No
-real controller, GPU or touch device was used, and no person has played it.
+Brought up to date against `0d108cb`; the base is `main` at `93358d0`. The game is `game/valorant-fps.html`. All browser
+runs are headless Chromium with software rendering (SwiftShader), and every controller is a script standing in for a
+gamepad. No real controller, GPU or touch device was used, and no person has played it.
 
 A test named below shows **what is checked**, not that it passes on the current head. Test files are in `tests/`.
 Block names are the `V3.0 BLOCK` markers in the game file ([architecture](../architecture/ascension.md),
@@ -14,22 +14,20 @@ Block names are the `V3.0 BLOCK` markers in the game file ([architecture](../arc
 
 ## Full-suite status
 
-**Full-suite status** (newest full run when this was written:
-<https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/51783766156>, still being triaged):
+**Full-suite status:**
 FULL-SUITE-STATUS-PLACEHOLDER
 
-Checked without a browser on `d87a1e0` while writing: the archive checksums match, and `v23-static.test.js` passes
-20 of 20.
+Checked without a browser on `0d108cb`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
 
 ## The brief's story
 
 | Step | Where it is checked |
 |---|---|
-| Trial with a fictional team, four named teammates | `ascension-career`: "Career: trial, a fixture with the career rosters, a call, the result once, reload, resume, forfeit and next roster" |
-| Split called by controller in the buy phase, acknowledged, a refusal with its reason, a change of call | `ascension-playbook`: "controller: a split called in the buy phase, a refusal, a change of call, movement, a death and the go" (a quick match, not a career fixture) |
-| After the loss, where the timing broke down, and practice of it | `ascension-calls`: "the calls of a fixture: what they are credited with, what the debrief finds, and the lost one practised again" (failed once in CI on `d87a1e0`, on an assertion that depends on timing; passed in the last local run) |
-| The same opponents adjust to what they saw, and that can be used | `ascension-rivals`: "The rival who saw you hit A says so before the rematch, and the report says when you beat their read" (did not pass on `d87a1e0`: one local run and one CI shard, at different assertions); `ascension-demos-1-career` |
-| Teammates, results, contract and rivalry survive closing the browser | the career test above and demonstration 1 (page reloads made by the test) |
+| Trial with a fictional team, four named teammates | `ascension-career`: "Career: trial, a fixture with the career rosters, a call, the result once, reload, resume, forfeit and next roster"; `ascension-story` |
+| Split called by controller in the buy phase, acknowledged, a refusal with its reason, a change of call | `ascension-playbook`: "controller: a split called in the buy phase, a refusal, a change of call, movement, a death and the go" (a quick match, not a career fixture); `ascension-story` does it in a career trial, emptying the teammates' flash charges and credits to force the refusal |
+| After the loss, where the timing broke down, and practice of it | `ascension-calls`: "the calls of a fixture: what they are credited with, what the debrief finds, and the lost one practised again" (failed in CI on `d87a1e0` and again on `37cfa16`, when the split's deadline passed first; test fixed in `d88f0d2`, passed locally on 2026-12-26); `ascension-story` |
+| The same opponents adjust to what they saw, and that can be used | `ascension-rivals`: "The rival who saw you hit A says so before the rematch, and the report says when you beat their read" (failed on `d87a1e0` in a local run and a CI shard; passed locally on 2026-12-26 and in CI on `ab286c1`); `ascension-demos-1-career`; `ascension-story` (with the rematch's match seed fixed) |
+| Teammates, results, contract and rivalry survive closing the browser | `ascension-story` closes the browser and opens it again on the same profile; the career test above and demonstration 1 reload the page |
 
 **Played from start to finish in one sitting, by controller:** STORY-RESULT-PLACEHOLDER
 
@@ -53,7 +51,7 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
   applied once, keyed by the fixture.
 - **Evidence:** the career test above; `ascension-hq`: "Controller only: new career, trial, headquarters, fixture,
   report, reload, next fixture" and "Keyboard and mouse: menu, new career, pages, back steps and confirmations";
-  demonstration 1.
+  demonstration 1; `ascension-story`.
 - **Gaps:** the tests decide rounds themselves, so the loop is shown to work, not to be enjoyable or balanced.
 - **Next:** a person plays two fixtures.
 
@@ -78,7 +76,8 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 
 - **Implementation:** COMMS (voice styles, priorities, per-speaker cooldown, captions, mute, optional speech, off by
   default); PLAYBOOK for orders and refusal reasons.
-- **Evidence:** `ascension-playbook`: "keyboard: open, call, go, fall back, mouse safety, captions and mute";
+- **Evidence:** `ascension-playbook`: "keyboard: open, call, go, fall back, mouse safety, captions and mute" and
+  "radio: V25's own lines come in the speaker's voice with the same facts and priority";
   `ascension-tactics`: "controller: single squad orders from the wheel, at the crosshair, with answers and refusals";
   `ascension-review-oldgame`: "Teammate Callouts off: no teammate is captioned".
 - **Gaps:** spoken output has never been listened to. No test covers interruption or cooldown. Lines are fixed phrases.
@@ -133,7 +132,8 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 - **Evidence:** `ascension-gunplay` (13 tests), for example "automatic fire keeps each gun's rate at every frame rate,
   mouse and controller", "recoil recovery takes the same time at every frame rate and returns the view", "footsteps fall
   at the same spacing at every frame rate"; [gunplay drills](../branches/main/BENCHMARKS.md#gunplay-drills) at 30, 60
-  and 144 Hz on a virtual clock.
+  and 144 Hz on a virtual clock; hit feedback and low-health warning: `audio-feedback.test.js` (an older test, unchanged
+  on this branch).
 - **Gaps:** nobody has judged the feel; no device latency was measured. Left as they are: no buffer for an early
   semi-automatic click, one shared last-shot timer, mouse aim not re-entered after a reload. The mouse-wheel weapon
   switch has no dead check (older code).
@@ -155,32 +155,38 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 
 - **Implementation:** UI and the `V3.0 CSS UI` styles: one visual system, two main actions, a layout pass that keeps HUD
   panels apart, arrow keys in the buy menu.
-- **Evidence:** `ascension-ui` (3 tests): "Start menu and menu screens at three sizes: two main actions first, nothing
+- **Evidence:** `ascension-ui` (4 tests): "Start menu and menu screens at three sizes: two main actions first, nothing
   clipped or covered, focus visible, no trap", "Career, match HUD, buy menu, pause, results and a custom scenario at
   three sizes", "Narrow windows and large sizes: nothing crosses the briefing, tag, announcement or feed; buy menu by
-  arrows; readable dim text; result names click"; `ascension-review`: "At 1280x720 the whole pause menu is on screen,
+  arrows; readable dim text; result names click", "Radio captions: clear of the crosshair at short and narrow windows,
+  all six lines of a split call where there is room"; `ascension-review`: "At 1280x720 the whole pause menu is on screen,
   and keyboard focus stays visible on a shorter one".
 - **Gaps:**
   - The older screens were restyled and repaired, not rebuilt.
   - On a phone held sideways the fixture brief still overlaps the playbook box and kill feed (a reviewer's
     measurement); the layout pass does not run on windows narrower than 761 or shorter than 481 px.
-  - On small windows the brief or announcement can reach past the crosshair in the buy phase. The rival test's 900x600
-    check of this failed in a local run after the last merges (brief bottom 508.5 px, crosshair 300).
+  - On small windows the brief or announcement can reach past the crosshair in the buy phase. `ascension-rivals` checks
+    that the brief alone stays above it at 1280x720 and 900x600. At 960x540 and with HUD Size 130 it may not: `3c63924`
+    measured the card from 2 px above to 13 px below the crosshair at 960x540, depending on the font, and the later fix
+    (`6153842`) did not test either.
   - At 900x600 the pause menu's career card scrolls.
-- **Next:** keep the brief above the crosshair at 900x600.
+- **Next:** measure the brief and announcement against the crosshair at 960x540 and at HUD Size 130.
 
 ### 09. Replay and coaching
 
 - **Implementation:** DEBRIEF: match recording, seekable timeline, speeds, player and free cameras, heatmaps, coaching
-  notes with time and evidence, order timing, practice retry labelled as reconstructed, optionally with the same call.
-- **Evidence:** `ascension-debrief` (9 tests): "a career fixture is recorded, reviewed, practised and returned to;
-  records do not move; headquarters opens it again", "controller and keyboard alone: quick play result, replay controls,
-  practice and back; the world is left as it was"; `ascension-calls`: "a play of your own, called in defence, is
-  practised again as it was, also once its slot is gone".
+  notes with time and evidence, order timing, practice retry labelled as reconstructed, optionally with the same call;
+  utility that stands (walls, zones, devices) is recorded and drawn.
+- **Evidence:** `ascension-debrief` (11 tests), for example "a career fixture is recorded, reviewed, practised and
+  returned to; records do not move; headquarters opens it again", "controller and keyboard alone: quick play result,
+  replay controls, practice and back; the world is left as it was", "walls, zones and devices of both squads and of yours
+  are recorded, drawn in the map and in 3D, until they go", "every agent’s every ability: whatever it leaves standing is
+  in the replay"; `ascension-calls`: "a play of your own, called in defence, is practised again as it was, also once its
+  slot is gone"; `ascension-story` drives the notes, the order timeline and the practice tab by controller.
 - **Gaps:** practice does not restore ultimate points, smokes, walls, traps, dropped weapons or what a side had noticed.
   Benchmark matches are recorded too, so one can replace your last-match debrief. Only the last match, and the last
-  career fixture on disk, are kept. The newer debrief items have no committed controller test.
-- **Next:** do not record during a benchmark; add the controller test.
+  career fixture on disk, are kept.
+- **Next:** do not record during a benchmark.
 
 ### 10. Training center
 
@@ -197,7 +203,7 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 
 - **Implementation:** MODES: Team Deathmatch, Gun Game, Elimination, 1v1 Duel, Team Retakes, custom rules, scenario
   editor, share codes. From a fresh start QUICK PLAY is a 5v5 Match.
-- **Evidence:** `ascension-modes` (17 tests), for example "Scenario: no ranked, career, competitive or profile records,
+- **Evidence:** `ascension-modes` (18 tests), for example "Scenario: no ranked, career, competitive or profile records,
   and everything comes back on exit", "Modes: elimination, 1v1 and team retakes are played to a result", "Share codes: a
   round trip keeps the scenario; damaged and crafted codes are refused"; `ascension-front`: "a fresh start: QUICK PLAY
   and a lock-in are a 5v5 Match with your squad, career untouched; the next visit offers the last mode picked";
@@ -211,10 +217,11 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 
 - **Implementation:** BROADCAST, for watched matches only: director camera with manual override, replay cuts,
   introductions, series score, optional commentary on public events.
-- **Evidence:** `ascension-broadcast`: "Broadcast Desk: intro, director holds and priorities, manual override,
-  commentary from real events, replay cut, series", "Broadcast from the controller, the settings it keeps, and nothing
-  of it while you play", "Broadcast: a tournament series is the bracket's own score, and the next map follows from the
-  result".
+- **Evidence:** `ascension-broadcast` (5 tests), for example "Broadcast Desk: intro, director holds and priorities,
+  manual override, commentary from real events, replay cut, series", "Broadcast from the controller, the settings it
+  keeps, and nothing of it while you play", "Broadcast: a tournament series is the bracket's own score, and the next map
+  follows from the result", "Broadcast: commentary is shown with radio captions off or on important only, and the bar
+  says when the HUD hides it".
 - **Gaps:** an exhibition series is forgotten on reload; turning Kill Cam off also turns the cuts off; nobody has judged
   the camera or the lines.
 - **Next:** a person watches a series.
@@ -258,13 +265,15 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 ### 16. Engineering and performance
 
 - **Implementation:** guarded hooks, release on leaving a mode, comparison tools, CI in 20 shards.
-- **Evidence:** `ascension-lifecycle`: "every mode entered and left again and again releases what it took";
-  `tests/tools/ascension-perf.js` with [the comparison](../branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
+- **Evidence:** `ascension-lifecycle`: "every mode entered and left again and again releases what it took: cycle 1 of 5"
+  to "cycle 5 of 5" (split in `90ffffb` after the single test ran out of time in CI on `5fc3e5f`; all passed locally on
+  2026-12-26); `tests/tools/ascension-perf.js` with
+  [the comparison](../branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
 - **Gaps:** the comparison is of build `95f52a0`, before later work. Nothing was measured on real hardware. A reviewer's
-  tab crashed after about 560 career matches in one page; not reproduced. On `d87a1e0`, CI logs show
-  `replay-identity.test.js` and `showroom.test.js` failing their "no layout read" checks on reads made by the UI layout
-  pass.
-- **Next:** check the layout reads in the full-suite triage; run the comparison again on the head.
+  tab crashed after about 560 career matches in one page; not reproduced. The "no layout read" checks of
+  `replay-identity.test.js` and `showroom.test.js` failed on `d87a1e0` on reads made by the UI layout pass; `8239177`
+  moved the pass out of the frame and both files passed locally.
+- **Next:** run the comparison again on the head.
 
 ## Older behaviour noticed, not changed
 
@@ -282,18 +291,17 @@ mention "VCT". This conflicts with the brief's rule on original branding. It was
 ## The six demonstrations
 
 Details, numbers and what each does not prove: [Ascension demonstrations](ascension-demonstrations.md). The Status column
-gives the results reported when each was written, on earlier builds. In CI run 51783766156 on `d87a1e0`, read while it was
-still running, the tests of demonstrations 1, 2, 3 and 5 passed, and in demonstration 4's file 7 tests passed and 2 failed
-(the recorded career fixture, which did not end in the round the test expects to win, and a held respawn). See Full-suite
-status.
+gives what was reported when each was written, on earlier builds, and what has changed since. In CI run 51783766156 on
+`d87a1e0`, read while it was still running, the tests of demonstrations 1, 2, 3 and 5 passed, and two tests in
+demonstration 4's file failed. See Full-suite status.
 
 | # | Demonstration | Test or tool | Status |
 |---|---|---|---|
-| 1 | Career fixture by controller, reload, changed playbook, same opponent | `ascension-demos-1-career` | Passed when reported. Shortcuts: the first fixture's hits on A are scripted; the test decides rounds (all but one, shot with the pad at defenders it places). Not deterministic: it failed once with no read explained and passed on a rerun |
+| 1 | Career fixture by controller, reload, changed playbook, same opponent | `ascension-demos-1-career` | Failed in CI on `5fc3e5f` (the fifth defender of the pad-fire round did not fall to the pad), changed in `1806e07`, passed in CI on `ab286c1`. Shortcuts: the first fixture's hits on A are scripted; the test decides rounds (all but one, shot with the pad at defenders it places). Not deterministic: it failed once with no read explained and passed on a rerun |
 | 2 | Ten seasons on several seeds | `ascension-demos-2-seasons` | Passed when reported: three seeds, no check failed |
 | 3 | Legacy profile, backup, damaged import, interrupted write, repeated result | `ascension-demos-3-saves` | Passed when reported. Failures were imitated in the page |
-| 4 | Record, review, practise, return, records unchanged | `ascension-debrief` | 8 of 8 when reported. The file now has 9 tests; 2 failed on `d87a1e0`, one of them the career fixture walk |
-| 5 | Every new mode, quick play, AI off, spectating, reconnect, keyboard | `ascension-demos-5-modes` | Passed when reported. Modes ran a few seconds each; screenshots were looked at by the agent |
+| 4 | Record, review, practise, return, records unchanged | `ascension-debrief` | 8 of 8 when reported. The file now has 11 tests. The career fixture walk and a held respawn failed on `d87a1e0` (fixed in `7352830`); `b3beb34` reports all 11 passing |
+| 5 | Every new mode, quick play, AI off, spectating, reconnect, keyboard | `ascension-demos-5-modes` | Failed in CI on `37cfa16` (the intro card had gone before the pad reached it), changed in `9b4bbfd` and `7307f93`, passed locally with each change. Modes ran a few seconds each; screenshots were looked at by the agent |
 | 6 | Baseline against candidate | `tests/tools/ascension-perf.js` | Measured once, `93358d0` against `95f52a0`, software rendering only; not repeated since |
 
 ## How to run the tests
@@ -321,8 +329,9 @@ commands are in [benchmarks](../branches/main/BENCHMARKS.md#ascension-engineerin
 
 ## How to resume
 
-Branch `work/main/ascension`, head `d87a1e0` when written. To play it, open `game/valorant-fps.html` in a desktop browser
-(Three.js loads from a CDN). From a fresh start QUICK PLAY is a match; career mode is the second main button.
+Branch `work/main/ascension`; this record was last brought up to date at `0d108cb`. To play it, open
+`game/valorant-fps.html` in a desktop browser (Three.js loads from a CDN). From a fresh start QUICK PLAY is a match;
+career mode is the second main button.
 
 Next, in order:
 

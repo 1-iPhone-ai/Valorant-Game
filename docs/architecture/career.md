@@ -1,7 +1,8 @@
 # Ascension career services (STORE, WORLD, CAREER)
 
 The services behind the career, for HQ and the other V3.0 modules. None of them builds a career screen. The blocks are
-in `game/valorant-fps.html`; the tests are `tests/ascension-career.test.js`.
+in `game/valorant-fps.html`; the tests are `tests/ascension-career.test.js`, `-review-career`, `-review-saves` and
+`-rivals`, with `-hq` for headquarters.
 
 ## Using them
 
@@ -37,7 +38,7 @@ slot; nothing is written over it.
 | `create(opts)` -> `{ ok, career, saved, reason }` | `opts`: `slot` 1-3, `overwrite`, `name`, `role`, `agent`, `region` (`north`, `sun`, `coast`, `verd`), `path` (`player`, `coach`), `difficulty` (`rookie`, `pro`, `elite`), `format` (`short`, `competitive`), `seed`, `org {name, tag, color, accent, emblem}` (coach path). Reasons: `bad-slot`, `occupied`, `live`, `invalid` |
 | `load(slot)` -> `{ ok, recovered, quarantined, reason }` | reasons `empty`, `corrupt`, `newer`, `bad-slot`, `live`. The last used slot loads at boot |
 | `unload()` | leaving a live fixture first |
-| `active()`, `slot()`, `summary()` | `summary()`: name, role, agent, region, path, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, transferWish, wages, tally, totals |
+| `active()`, `slot()`, `summary()` | `summary()`: slot, name, role, agent, region, regionName, path, difficulty, format, status, season, week, phase, team, starter, contract, money, coachTrust, trialLeft, transferWish, wages, tally, totals |
 | `offers()`, `accept(offerId)`, `decline(offerId)` | offer: `{ id, teamId, team, kind, role, salary, bonus, seasons, guarantee, goal, fit, pros[], cons[] }`. Signing as a substitute starts coach trust at 40 or less (the recall line is 48). `accept` is refused while the due fixture has a round played: `started` when a closed page left it that way, `live` when the stored checkpoint does |
 | `nextFixture()` | `null`, or `{ id, season, week, stage, stageName, region, map, format, formatLabel, winTarget, home, myTeam, opponent, lineup[], opposition[], playing, trial, blocked: null\|'decide', resume: null\|{round, us, them, decided}, notes[], rivalNote, report }`. `lineup[]` and `opposition[]` are `{ id, name, habits[] }`; `rivalNote` is the line about what the opponents saw of you (also in `notes`), `report` a line from the scouting report once it is bought |
 | `playFixture()` | works from the main menu and from a pause menu mid-other-match (that match is left first). `{ ok, fixtureId, spectator, resumedFrom }`, or `{ ok, applied: true, result }` when a finished but unsaved result is applied. Reasons: `no-career`, `live`, `loading`, `benchmark`, `no-fixture`, `decide`, `lineup`, `launch` |
@@ -45,7 +46,7 @@ slot; nothing is written over it.
 | `advance()` | time without a match of yours: missed playoffs, offseason, free agency. Reasons: `fixture-due`, `decide`, `retired`, `live`. It also stops when requested transfer offers arrive |
 | `liveFixture()` | `null`, `{ fixtureId, inMatch: true, round, us, them, resumedFrom }`, or `{ fixtureId, inMatch: false, resumable: true, round, us, them, decided }` |
 | `lastResult()` | `{ fixtureId, season, week, stage, stageName, map, opponent, us, them, won, playing, simulated, forfeit, rounds, line, rating, parts {combat, support, objective, leadership}, calls, callWins, moments?, mvp, relations[{id, n, d, trust, why[]}], chem, chemAfter, coach {trust, d, change}, money {bonus, salary}, standing, trial, reads }`. `reads` (optional): each time their side planned around what it had seen, `{ r (round), k: 'stack'\|'avoid'\|'hold'\|'push', s (site), to (where the round went), won }` |
-| `rivalRead(teamId, mapId?)` | what that team has on your side, or `null`: `{ teamId, tag, name, met, w, l, headline, seen[], expect[], short }`. From `rivalMemory` and `V30.aimind.outlook` only, so nothing they did not observe |
+| `rivalRead(teamId, mapId?)` | what that team has on your side: `{ teamId, tag, name, met, w, l, headline, seen[], expect[], short }` (`null` with no career or no such team; a team you have not met has `met: 0` and no headline). From `rivalMemory` and `V30.aimind.outlook` only, so nothing they did not observe |
 | `buyReport()`, `matchReport()`, `REPORT_COST` | the paid report on the next opponent (400 MK; `career.report` = its fixture id): `matchReport()` is `null` until bought, else `{ fixtureId, team[] (lines: how fast they adapt, season and map record, top fragger), players[{ id, name, role, agent, words[], does[], adaptation }] }`. Reasons `no-fixture`, `decide`, `started` (a part-played match), `already-bought`, `money` |
 | `moments()` | rounds a called play won, newest first (at most 40): `{ fx, s, w, st, opp, tag, r, play, us, them }` |
 | `requestTransfer()` (`not-now`), `retire()`, `setAgent(id)`, `setFormat(f)` | |
@@ -80,9 +81,10 @@ fixture), `active`, `offseason`, `retired`.
   in the match history, tagged with its fixture id.
 - Leaving a fixture after a round has been played is a forfeit; before that, nothing happens. Leaving once the deciding
   round is over, before the result screen, records the match as it was played.
-- A closed page resumes at the start of the next round from the checkpoint beside the slot: scores, loss streaks,
+- A closed page resumes from the checkpoint beside the slot, written when a round ends: scores, loss streaks,
   money, kept guns and armour, ability charges and ult points (yours and the squads'), stats, and call and trade facts.
-  A new half or overtime still starts with fresh guns and armour. Positions and the round in progress are not kept. If
+  A new half or overtime still starts with fresh guns and armour. Positions and the round in progress are not kept: the
+  round that was being played starts again. If
   the deciding round had already been played, the result is recorded when the career loads. The checkpoint as stored at
   play time counts, so rounds played in another tab are not replayed. Only the due fixture resumes. A decided result
   that could not be saved (storage full) stays in the checkpoint, and later fixtures go on without one until a save
@@ -95,8 +97,8 @@ fixture), `active`, `offseason`, `retired`.
 - `freeAgents()` lists the most stars first (the estimate at your scouting level). Equal stars are ordered by a draw
   seeded by the world seed and the player's id, never by the id itself: ids were handed out from about the best rating
   down.
-- Trials and offers come from the region you play in. Contract offers are your own club's and, from the other clubs
-  there, one that fits how you have played (the strongest side after a good season the coach trusts, else the third
+- Trials and offers come from the region you play in. Contract offers are your own club's (with coach trust of 28 or
+  more) and, from the other clubs there, one that fits how you have played (the strongest side after a good season the coach trusts, else the third
   strongest) and the weakest. With an Ascension Cup, or a career rating of 1.2 or better over ten or more matches of
   your own, a club from another region, picked the same way among all of them, asks as well (it says why, and signing is
   news). At the end of a season under contract you get the side that fits, and the one from abroad beside it.
@@ -173,4 +175,5 @@ directly under QUICK PLAY. They only read and act through the services above.
   generated lists. Importing a code by controller alone needs the browser to hand over the clipboard.
 - On the result screen of a career fixture it adds the CAREER REPORT from `lastResult()` to the panel CAREER creates,
   and makes BACK TO HEADQUARTERS reachable with Enter, A, or the mouse.
-- Every control has `data-a`/`data-v`/`data-k` (`action:value`), which tests use.
+- The pages' action buttons have `data-a`/`data-v`/`data-k` (`action:value`), which tests use; BACK has `data-act` and
+  `data-k`.

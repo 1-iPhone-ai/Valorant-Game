@@ -18,7 +18,7 @@ The table above is the last released version. Nothing newer is released.
 |---|---|
 | Branch | `work/main/ascension`, from `main` at `93358d0`; not merged, not tagged, not released |
 | Version | A project name, proposed as `v3.0.0` ([versioning](../../development/versioning.md#proposed-major-release-v30-ascension)); the game's title still reads V2.8.1 |
-| Build | `game/valorant-fps.html` at `d87a1e0`, SHA-256 `6825eb9b98cc75444599d3f29204e1e9dde1ed9a77219d209a1eed6fbb84e019` |
+| Build | `game/valorant-fps.html` as of `0d108cb`, SHA-256 `37211bec4521f1f58af8d8e6db16f9f5e521ed0b48eeff57f3fbea2c8256a836` |
 | Design | [Ascension](../../architecture/ascension.md), [career](../../architecture/career.md) |
 | Rollback | `93358d0` or the archived V2.8.1. Careers are kept under their own storage keys; the competitive save's format is unchanged |
 
@@ -33,10 +33,12 @@ The table above is the last released version. Nothing newer is released.
 | Controller 3.0; gunplay fixes and hit settings | `controller`, `gunplay` |
 | Interface, accessibility, collection, QUICK PLAY as a match | `ui`, `access`, `access-review`, `cosmetics`, `front` |
 | Lifecycle and performance comparison | `lifecycle`, and `tests/tools/ascension-perf.js` |
+| One sequence from trial to reopened browser, by controller | `story` |
+| Checks added by review passes | `review`, `review-oldgame` |
 
 The six demonstrations asked for are described in [the demonstrations report](../../reports/ascension-demonstrations.md) (1 to 5) and [benchmarks](BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle) (6).
 
-Every run so far was in headless Chromium with software rendering (SwiftShader) and a scripted gamepad; matches in the demonstrations are hurried and decided by the test. No person has played it, and it has not run on a physical controller, a real GPU, a phone or a touch screen.
+Every run so far was in headless Chromium with software rendering (SwiftShader) and a scripted gamepad; matches in the demonstrations are hurried and decided by the test (one round of demonstration 1 is shot with the pad). No person has played it, and it has not run on a physical controller, a real GPU, a phone or a touch screen.
 
 ### Full-suite status
 
