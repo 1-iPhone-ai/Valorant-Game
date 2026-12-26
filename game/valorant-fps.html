@@ -100320,6 +100320,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return V26.competitive.computeTeamChemistry({ rosterIds: team.st, matchesTogether: team.tg }, byId);
             }
             W.chemistry = chemistry;
+            // Matches together belong to the five who played them: each newcomer to the five takes a fifth of it away.
+            // Every change of a starting five comes through here, with the five as it stood before
+            W.regroup = (world, team, before) => {
+                const fresh = team.st.filter((id) => !before.includes(id)).length;
+                if (!fresh) return;
+                team.tg = Math.round(team.tg * Math.max(0, 5 - fresh) / 5);
+                team.chem = chemistry(world, team, W.index(world));
+            };
 
             // ---- Calendar --------------------------------------------------------------------------------------
             const fixture = (world, week, st, region, i, a, b, rng) => ({
@@ -100497,7 +100505,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // Every team has five starters (and at most three on the bench): promote, sign a free agent, or a rookie
             W.fillRosters = (world) => {
                 for (const t of world.teams) {
-                    const I = W.index(world);
+                    const I = W.index(world), before = t.st.slice();
                     while (t.st.length < 5) {
                         const have = t.st.map((id) => I.players.get(id).role);
                         const want = SQUAD.slice();
@@ -100513,16 +100521,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         const out = t.bn.map((id) => I.players.get(id)).filter((p) => !p.human).sort((a, b) => a.mmr - b.mmr)[0];
                         t.bn.splice(t.bn.indexOf(out.id), 1); out.tid = null;
                     }
+                    W.regroup(world, t, before);
                 }
             };
             // Swaps one roster spot; the leaving player becomes a free agent
             W.replaceStarter = (world, team, outId, inP) => {
                 const i = team.st.indexOf(outId);
                 if (i < 0) return false;
-                const out = W.playerOf(world, outId);
+                const out = W.playerOf(world, outId), before = team.st.slice();
                 W.removeFromTeams(world, inP.id);
                 team.st[i] = inP.id; inP.tid = team.id;
                 if (out) out.tid = null;
+                W.regroup(world, team, before);
                 return true;
             };
             function transfers(world) {
@@ -100546,8 +100556,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const mine = theirs && buyer.st.map((id) => W.playerOf(world, id)).filter((p) => p && !p.human && p.role === theirs.role).sort((a, b) => a.mmr - b.mmr)[0];
                     if (!mine || theirs.mmr < mine.mmr + 70) continue;
                     const bi = buyer.st.indexOf(mine.id), si = seller.st.indexOf(theirs.id);
+                    const was = [buyer.st.slice(), seller.st.slice()];
                     buyer.st[bi] = theirs.id; seller.st[si] = mine.id;
                     theirs.tid = buyer.id; mine.tid = seller.id;
+                    W.regroup(world, buyer, was[0]);
+                    W.regroup(world, seller, was[1]);
                     W.news(world, 'transfer', `${theirs.n} moves from ${seller.name} to ${buyer.name}; ${mine.n} goes the other way.`, [buyer.id, seller.id]);
                     moves++;
                 }
@@ -101100,7 +101113,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function setRole(c, role) {
                 const t = myTeam(c), I = W.index(c.world);
                 if (!t) return;
-                const me = I.players.get(YOU);
+                const me = I.players.get(YOU), before = t.st.slice();
                 const order = (ids) => ids.map((id) => I.players.get(id)).filter((p) => !p.human);
                 if (role === 'bench' && t.st.includes(YOU)) {
                     const sub = order(t.bn).sort((a, b) => (b.role === me.role) - (a.role === me.role) || b.mmr - a.mmr)[0]
@@ -101114,6 +101127,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     t.st[t.st.indexOf(out.id)] = YOU;
                     t.bn[t.bn.indexOf(YOU)] = out.id;
                 }
+                W.regroup(c.world, t, before);
                 W.fillRosters(c.world);
             }
             function leaveTeam(c) {
@@ -101123,7 +101137,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             function joinTeam(c, teamId, role) {
                 if (myTeamId(c) === teamId && W.teamOf(c.world, teamId).st.concat(W.teamOf(c.world, teamId).bn).includes(YOU)) { setRole(c, role); return; }
                 leaveTeam(c);
-                const t = W.teamOf(c.world, teamId), I = W.index(c.world), me = I.players.get(YOU);
+                const t = W.teamOf(c.world, teamId), I = W.index(c.world), me = I.players.get(YOU), before = t.st.slice();
                 if (role === 'bench') t.bn.push(YOU);
                 else {   // the weakest starter of your role makes way
                     const out = t.st.map((id) => I.players.get(id)).sort((a, b) => (b.role === me.role) - (a.role === me.role) || a.mmr - b.mmr)[0];
@@ -101131,6 +101145,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (t.bn.length < 3) t.bn.unshift(out.id); else out.tid = null;
                 }
                 me.tid = t.id;
+                W.regroup(c.world, t, before);
                 W.fillRosters(c.world);
             }
 
@@ -101744,9 +101759,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!managing(c)) return refuse('not-a-manager');
                 const t = myTeam(c), all = t.st.concat(t.bn);
                 if (!Array.isArray(ids) || ids.length !== 5 || new Set(ids).size !== 5 || !ids.every((id) => all.includes(id))) return refuse('need-five-of-your-players');
+                const before = t.st;
                 t.st = ids.slice();
                 t.bn = all.filter((id) => !ids.includes(id));
                 if (t.bn.length > 3) return refuse('bench-full');
+                W.regroup(c.world, t, before);
             }, 'lineup');
             cr.sign = (playerId) => cr.mutate((c) => {
                 if (!managing(c)) return refuse('not-a-manager');

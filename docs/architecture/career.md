@@ -133,7 +133,12 @@ To change the career shape: raise `SCHEMA` in the CAREER block and add a migrati
 
 Pure data, no DOM, deterministic from `world.seed`. `create({ seed, difficulty, org })`, `standings(world, region)`,
 `simFixture`, `playWeek` (one week at most), `endWeek`, `offseason`, `simulateSeasons(world, n)`, `validate(world, errs)`,
-`toMatchPlayer(player)` (the V26 player shape), `teamOf`, `playerOf`, `teamStrength`, `wage`, `freeAgents`.
+`toMatchPlayer(player)` (the V26 player shape), `teamOf`, `playerOf`, `teamStrength`, `wage`, `freeAgents`, `notable`,
+`regroup(world, team, before)`.
+
+A team's `tg` is the matches its starting five has played together (up to 60 of them raise its chemistry). Each newcomer
+to the five takes a fifth of it away: transfers, signings promoted, retirements filled, lineup changes and your own
+moves all go through `regroup`. A new path that changes a five must call it.
 
 A season: ten league weeks (double round robin in each of four regions of six), regional semi-finals and finals
 (weeks 11-12), an eight-team international cup (weeks 13-15), then the offseason. Compact stored records: team

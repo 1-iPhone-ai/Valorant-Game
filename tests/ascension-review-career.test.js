@@ -641,3 +641,48 @@ test('The Hall of Fame takes a great career, not every career', { timeout: 60000
     assert.deepEqual(r.entered, [no, no, no, yes, yes]);
     assert.deepEqual(g.errors, []);
 });
+
+test('A club loses a fifth of its matches together with each newcomer to its five', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, W = V30.world, out = {};
+        // The circuit's own moves
+        const world = W.create({ seed: 5, difficulty: 'rookie' });
+        const team = world.teams[0];
+        team.tg = 60;
+        team.chem = W.chemistry(world, team, W.index(world));
+        const fa = W.freeAgents(world)[0];
+        W.replaceStarter(world, team, team.st[0], fa);
+        out.one = [team.tg, team.chem === W.chemistry(world, team, W.index(world))];
+        for (const id of team.st.slice(0, 2)) W.removeFromTeams(world, id);
+        W.fillRosters(world);
+        out.two = [team.tg, team.st.length, team.chem === W.chemistry(world, team, W.index(world))];
+        // A season on: whoever changed players at the offseason has less than a season's matches more than they had
+        for (let i = 0; i < 20 && world.phase !== 'offseason'; i++) { W.playWeek(world); W.endWeek(world); }
+        const was = world.teams.map((t) => [t.tg, t.st.slice()]);
+        W.offseason(world);
+        const moved = world.teams.map((t, i) => ({ tg: t.tg, was: was[i][0], fresh: t.st.filter((id) => !was[i][1].includes(id)).length }));
+        out.season = [moved.some((t) => t.fresh), moved.filter((t) => t.fresh).every((t) => t.tg <= Math.round(t.was * 0.8)),
+            moved.some((t) => !t.fresh && t.tg === t.was), moved.every((t) => t.tg <= t.was)];
+        // A manager's own moves
+        __org();
+        cr.mutate((c) => { c.money = 1000000; W.teamOf(c.world, 'az_t_org').tg = 50; }, 'test');
+        const tg = () => W.teamOf(cr.active().world, 'az_t_org').tg;
+        const five = () => cr.rosterFor().filter((p) => p.starter).map((p) => p.id);
+        const sub = cr.rosterFor().find((p) => !p.starter).id;
+        cr.setLineup(five().reverse());
+        out.order = tg();
+        cr.setLineup([sub].concat(five().slice(1)));
+        out.swap = tg();
+        cr.sign(cr.freeAgents()[0].id);
+        out.signed = tg();
+        cr.release(five()[0]);
+        out.released = tg();
+        return out;
+    });
+    assert.deepEqual(r.one, [48, true]);
+    assert.deepEqual(r.two, [29, 5, true]);
+    assert.deepEqual(r.season, [true, true, true, true], 'every five with a newcomer lost experience, and one left alone kept it');
+    assert.deepEqual([r.order, r.swap, r.signed, r.released], [50, 40, 40, 32]);
+    assert.deepEqual(g.errors, []);
+});
