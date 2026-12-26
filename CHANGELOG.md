@@ -92,6 +92,9 @@ Also in Ascension's own features.
 - **Commentary with radio captions off:** watched-match commentary now shows whatever Radio captions is set to; that
   setting is for radio calls. It was not shown at Off, and at Important only its bigger moments were, while the desk bar
   said COMMENTARY ON. Commentary's own switch turns it off. If your HUD layout hides the caption box, the desk bar says so.
+Also in Ascension's own features.
+
+- **Career market (manager):** a free agent's signing fee and wage gave away the rating that scouting is for. The market now asks by reputation (the stars before any report), and a signing is paid what was agreed.
 
 ### Known limits and open questions
 

@@ -100747,6 +100747,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (Array.isArray(c.seasons) && !c.seasons.every((x) => !x || numberOrNone(x.rating))) bad('season rating');
                 if (record(c.relations) && !Object.values(c.relations).every((r) => !r || !Array.isArray(r.hist) || r.hist.every(record))) bad('relation history');
                 if (!map(c.scouting, 400) || !Object.values(c.scouting).every((v) => int(v, 0, 3))) bad('scouting');
+                // Optional (older saves have none): what each of a manager's signings was agreed at
+                if (c.deals !== undefined && !(map(c.deals, 40) && Object.values(c.deals).every((v) => int(v, -3000, 3000)))) bad('wage deals');
                 for (const t of [c.season, c.totals]) if (!t || !int(t.m, 0, 1e6) || !int(t.w, 0, 1e6) || !Object.keys(tally()).every((key) => Number.isFinite(t[key]))) bad('tally');
                 if (!map(c.ext, 24) || Object.values(c.ext).some((v) => JSON.stringify(v === undefined ? null : v).length > 200000)) bad('module data');
                 const me = I.players.get(YOU);
@@ -101515,7 +101517,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const i = rows.findIndex((r) => r.tid === tid);
                 return i < 0 ? null : { pos: i + 1, w: rows[i].w, l: rows[i].l, rd: rows[i].rw - rows[i].rl, region: t.region };
             }
-            const wages = (c) => { const t = myTeam(c); return t ? t.st.concat(t.bn).reduce((s, id) => s + W.wage(W.playerOf(c.world, id)), 0) : 0; };
+            const wages = (c) => { const t = myTeam(c); return t ? t.st.concat(t.bn).reduce((s, id) => s + wageOf(c, W.playerOf(c.world, id)), 0) : 0; };
             // The rest of the week is played, salaries are paid and the calendar moves on: once per week
             function closeWeek(c, res) {
                 const tid = myTeamId(c);
@@ -101714,7 +101716,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             // ---- Manager path: lineup, signings, releases, scouting ----------------------------------------------
             const managing = (c) => c.profile.path === 'coach' && c.status !== 'retired';
             cr.SCOUT_COST = 400;
-            cr.signingFee = (p) => W.wage(p) * 4;
+            // The scouts' error is one draw per player, narrowed by each report. The market asks by reputation, which is
+            // the stars with no report bought: a price worked out from the rating itself gave that rating away
+            const SCOUT_ERR = [260, 160, 80, 0];
+            const starsOf = (v) => clamp(Math.round((v - 600) / 320 * 2) / 2, 0.5, 5);
+            const estimate = (world, p, level) => starsOf(p.mmr + (W.rngFor(world.seed, 'scout', p.id).next() * 2 - 1) * SCOUT_ERR[level]);
+            const reputation = (world, p) => 600 + estimate(world, p, 0) * 320;
+            const askingWage = (world, p) => W.wage({ mmr: reputation(world, p) });
+            // What one of yours is paid: a signing keeps the difference agreed (career.deals) and moves with their rating
+            const wageOf = (c, p) => W.wage({ mmr: p.mmr + ((c.deals && c.deals[p.id]) || 0) });
+            cr.signingFee = (p) => (C ? askingWage(C.world, p) : W.wage(p)) * 4;
             const inMatch = () => !!(live && matchMode.active);
             cr.setLineup = (ids) => inMatch() ? { ok: false, reason: 'live' } : cr.mutate((c) => {
                 if (!managing(c)) return refuse('not-a-manager');
@@ -101732,6 +101743,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (c.money < cr.signingFee(p)) return refuse('money');
                 c.money -= cr.signingFee(p);
                 p.tid = t.id; t.bn.push(p.id);
+                const deals = Object.fromEntries(Object.entries(c.deals || {}).filter(([id]) => t.bn.includes(id) || t.st.includes(id)));
+                deals[p.id] = reputation(c.world, p) - p.mmr;
+                c.deals = deals;
                 milestone(c, 'sign', `Signed ${p.n}`);
                 W.news(c.world, 'signing', `${t.name} sign ${p.n}.`, [t.id]);
             }, 'sign');
@@ -101743,6 +101757,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const p = W.playerOf(c.world, playerId);
                 W.removeFromTeams(c.world, playerId);
                 W.fillRosters(c.world);
+                if (c.deals) delete c.deals[playerId];
                 W.news(c.world, 'release', `${t.name} release ${p.n}.`, [t.id]);
             }, 'release');
             cr.scout = (playerId) => cr.mutate((c) => {
@@ -101760,12 +101775,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!C) return null;
                 const p = W.playerOf(C.world, playerId);
                 if (!p) return null;
-                const level = C.scouting[playerId] || 0, err = [260, 160, 80, 0][level];
-                const rng = W.rngFor(C.world.seed, 'scout', playerId);
-                const off = (rng.next() * 2 - 1) * err;
-                const stars = (v) => clamp(Math.round((v - 600) / 320 * 2) / 2, 0.5, 5);
-                return { id: p.id, name: p.n, role: p.role, age: p.age, level, rating: stars(p.mmr + off), potential: level >= 2 ? stars(400 + p.pot / 1000 * 2250) : null,
-                    habits: level >= 1 ? habitsOf(p) : null, fee: cr.signingFee(p), wage: W.wage(p), teamId: p.tid };
+                const level = C.scouting[playerId] || 0;
+                const mine = C.profile.path === 'coach' && p.tid === ORG;
+                return { id: p.id, name: p.n, role: p.role, age: p.age, level, rating: estimate(C.world, p, level), potential: level >= 2 ? starsOf(400 + p.pot / 1000 * 2250) : null,
+                    habits: level >= 1 ? habitsOf(p) : null, fee: cr.signingFee(p), wage: mine ? wageOf(C, p) : askingWage(C.world, p), teamId: p.tid };
             };
             cr.freeAgents = () => (C ? W.freeAgents(C.world).map((p) => cr.scoutReport(p.id)).sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1)) : []);
 
@@ -101783,7 +101796,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return t.st.concat(t.bn).map((id) => {
                     const p = W.playerOf(C.world, id), rel = C.relations[id];
                     return { id, name: p.n, role: p.role, agent: field[id] || p.ag[0], age: p.age, mmr: p.mmr, starter: t.st.includes(id), isHuman: !!p.human,
-                        habits: habitsOf(p), trust: rel ? rel.trust : null, wage: p.human ? (C.contract ? C.contract.salary : 0) : W.wage(p),
+                        habits: habitsOf(p), trust: rel ? rel.trust : null, wage: p.human ? (C.contract ? C.contract.salary : 0) : wageOf(C, p),
                         season: { matches: p.s[s.M], wins: p.s[s.WIN], kills: p.s[s.K], deaths: p.s[s.D], assists: p.s[s.A] },
                         career: { matches: p.c[s.M], wins: p.c[s.WIN], kills: p.c[s.K], deaths: p.c[s.D], assists: p.c[s.A], mvps: p.c[s.MVP] } };
                 });
@@ -102745,7 +102758,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     chips('role', [['', 'ALL ROLES']].concat(W.ROLES.map((r) => [r, r])), ui.role)
                     + table(['PLAYER', 'ROLE', 'RATING', 'POTENTIAL', 'SIGNING', ''], rows, 'hq-market')
                     + `<div class="hq-actions">${btn('prev', '', '‹ PREVIOUS', { off: start === 0 })}<span class="hq-dim">${all.length ? `${start + 1}–${Math.min(all.length, start + PAGE)} of ${all.length}` : 'none'}</span>${btn('next', '', 'NEXT ›', { off: start + PAGE >= all.length })}</div>`
-                    + `<p class="hq-dim">Stars are your scouts' estimate. Each report narrows it; the second shows potential.${full ? ' Your squad is full: release a player first.' : ''}</p>`);
+                    + `<p class="hq-dim">Stars are your scouts' estimate. Each report narrows it; the second shows potential. Fees and wages follow reputation (the stars before any report), so a report can show who is worth the price.${full ? ' Your squad is full: release a player first.' : ''}</p>`);
             }
 
             // ---- News, record, Hall of Fame -----------------------------------------------------------------------------

@@ -51,7 +51,7 @@ slot; nothing is written over it.
 | `requestTransfer()` (`not-now`), `retire()`, `setAgent(id)`, `setFormat(f)` | |
 | `train(skill)` | player path under contract, `TRAIN_COST` (1500 MK), once a week: the skill and `TRAIN_TRUST` (2) coach trust. Reasons `unknown-skill`, `no-coach`, `once-a-week`, `coach-full`, `money` |
 | `setLineup(fiveIds)`, `sign(id)`, `release(id)`, `scout(id)` | manager path. `setLineup` and `release` are refused (`live`) during a career match. Reasons: `not-a-manager`, `need-five-of-your-players`, `bench-full`, `not-a-free-agent`, `roster-full`, `money`, `not-your-player`, `need-five-players`, `nothing-to-learn` |
-| `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), habits (from level 1), fee, wage, teamId }`; the estimate error shrinks with level |
+| `scoutReport(id)`, `freeAgents()` | `{ id, name, role, age, level 0-3, rating (stars), potential (from level 2), habits (from level 1), fee, wage, teamId }`; the estimate error shrinks with level. `fee` and `wage` are the asking price, worked out from the stars at level 0, so they tell no more than those (for your own player `wage` is what you pay) |
 | `team(id?)`, `rosterFor(id?)`, `standings(region?)`, `fixtures({week, team, region})` | read models; no argument means your team or region. A roster entry has `habits[]` (the words `V30.aimind.describe` gives that player) and `agent`: for a starter of your team or of the next fixture's opponent (during a career match, of the two teams playing it), the one the match fields them on (the same pick `playFixture` makes); for anyone else (a substitute, or any other team's player) the first on their record |
 | `news(n)`, `rivals()`, `rivalMemory(teamId)`, `relations()`, `history()`, `seasons()`, `milestones()`, `trophies()`, `hallOfFame()` | |
 | `money(n)`, `CURRENCY`, `FORMATS`, `TRAIN_COST`, `SCOUT_COST`, `signingFee(player)` | |
@@ -87,6 +87,9 @@ fixture), `active`, `offseason`, `retired`.
   succeeds. The fixture keeps the match length it started with, whatever `setFormat` says by then.
 - Career fixtures are always 5v5 with Squad AI; the player's own Squad AI setting is put back afterwards, and so are
   the map and agent the fixture changed (unless something else has changed them since).
+- The market asks by reputation: signing fee (four weeks) and wage come from a free agent's unscouted stars, not their
+  rating. The wage agreed is what a signing is paid; the difference from their rating is kept (`career.deals`, optional
+  in old saves), so the wage then moves with their rating like anyone's.
 - Currency is fictional (MK) and only exists inside the career. It stops at the plus or minus 1e9 a save may hold.
   A manager's weekly income scales with the circuit's wage level (rookie 1, pro about 2.1, elite 3.5), so a squad can
   be paid at every strength.

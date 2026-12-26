@@ -511,3 +511,39 @@ test('A season goal that is met is paid and recorded when the season closes', { 
     assert.ok(r.gained >= r.salary * 4, `${r.gained} paid on a salary of ${r.salary}`);
     assert.deepEqual(g.errors, []);
 });
+
+test('The market\'s price tells no more than the stars do, and a signing is paid what was agreed', { timeout: 600000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        __org({ seed: 2024, difficulty: 'pro' });
+        const cr = V30.career, W = V30.world, out = {};
+        const mmr = (id) => W.playerOf(cr.active().world, id).mmr;
+        cr.mutate((c) => { c.money = 1000000; }, 'test');
+        const agents = cr.freeAgents();
+        // Unscouted, the wage and the fee are exactly what the stars say
+        out.asStars = agents.every((a) => a.wage === W.wage({ mmr: 600 + a.rating * 320 }) && a.fee === a.wage * 4);
+        // so players far apart in rating can ask the same
+        out.hidden = agents.some((a) => agents.some((b) => a.wage === b.wage && Math.abs(mmr(a.id) - mmr(b.id)) >= 150));
+        // A report narrows the stars and leaves the price
+        out.held = agents.slice(0, 12).every((a) => {
+            cr.scout(a.id); cr.scout(a.id); cr.scout(a.id);
+            const s = cr.scoutReport(a.id);
+            return s.level === 3 && s.wage === a.wage && s.fee === a.fee;
+        });
+        // A signing costs the fee shown and adds the wage shown to the weekly bill
+        const pick = agents.find((a) => a.wage !== W.wage({ mmr: mmr(a.id) }));
+        const before = [cr.summary().money, cr.summary().wages];
+        out.signed = cr.sign(pick.id).ok;
+        out.paid = [before[0] - cr.summary().money === pick.fee, cr.summary().wages - before[1] === pick.wage,
+            cr.rosterFor().find((p) => p.id === pick.id).wage === pick.wage, cr.scoutReport(pick.id).wage === pick.wage];
+        out.valid = cr.validate(cr.active());
+        // A save from before the agreed wages were kept is still a career
+        const old = JSON.parse(JSON.stringify(cr.active()));
+        delete old.deals;
+        out.old = cr.validate(old);
+        out.released = [cr.release(pick.id).ok, Object.keys(cr.active().deals).length];
+        return out;
+    });
+    assert.deepEqual(r, { asStars: true, hidden: true, held: true, signed: true, paid: [true, true, true, true], valid: [], old: [], released: [true, 0] });
+    assert.deepEqual(g.errors, []);
+});
