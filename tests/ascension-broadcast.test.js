@@ -61,9 +61,10 @@ const FINISH_MAP = (blueWins) => {
     replayDirector.stop();
     matchMode.phaseEndsAt = performance.now();
 };
-// The first buy phase, which the intro card is read in, is wall clock: on a slow machine it can run out between two steps
-// of a test. The desk starts that clock on the second frame of a match, when the card is on screen: what is left of it
-// there is noted and the phase is held open. (Subscribed after the desk's own listener, so it runs after it.)
+// The first buy phase, which the intro card is read in, is wall clock, and so is the card's own 45 s fallback: on a slow
+// machine either can run out between two steps of a test. The desk starts both on the second frame of a match, when the
+// card is on screen. What is left of the buy phase there is noted, the phase is held open, and the page's clock stands
+// still until the card has gone; __pass(ms) moves it on. (Subscribed after the desk's own listener, so it runs after it.)
 const HOLD_INTRO_BUY = () => {
     let n = 0;
     const off = V30.on('frame', ({ now }) => {
@@ -71,6 +72,16 @@ const HOLD_INTRO_BUY = () => {
         window.__introBuy = { left: Math.round(matchMode.phaseEndsAt - now), whole: matchMode.cfg.buyMs };
         matchMode.phaseEndsAt = now + 900000;
         off();
+        const real = performance.now.bind(performance);
+        let at = now;
+        performance.now = () => at;
+        window.__pass = (ms) => { at += ms; };
+        const offCard = V30.on('frame', () => {
+            if (document.getElementById('v30-bc-intro')) return;
+            const ahead = Math.max(0, at - real());   // the clock never goes back
+            performance.now = () => real() + ahead;
+            offCard();
+        });
     });
 };
 // A slow machine: the first frame drawn of the next match takes `ms`
@@ -128,9 +139,12 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     assert.equal(introBuy.left, introBuy.whole, 'the whole buy phase is still ahead of the card once it is on screen');
     assert.match(start.text, /BEST OF 3/);
     assert.match(start.text, /first to 2 maps/);
-    // it stays through the buy phase however slow the frames are, and a key sends it away
+    // it stays through the buy phase however slow the frames are, and a key sends it away: ten seconds are waited out (for
+    // a timer of its own), and the page's clock is moved on all but the last half second of a buy phase
     await page.waitForTimeout(10000);
-    assert.equal(await evaluate(() => !!document.getElementById('v30-bc-intro') || matchMode.phase !== 'buy'), true, 'the card is still up in the buy phase');
+    await evaluate(() => __pass(matchMode.cfg.buyMs - 500));
+    await frames(2);
+    assert.deepEqual(await evaluate(() => [!!document.getElementById('v30-bc-intro'), matchMode.phase]), [true, 'buy'], 'the card is still up in the buy phase');
     await page.keyboard.press('Space');
     await frames(2);
     assert.equal(await evaluate(() => !!document.getElementById('v30-bc-intro')), false);
