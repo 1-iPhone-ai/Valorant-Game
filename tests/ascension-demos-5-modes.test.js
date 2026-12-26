@@ -93,6 +93,23 @@ async function pickMode(g, mode, keyboard) {
     await until(g, () => !mainMenu.open);
     await g.frames(3);
 }
+// A watched match's intro card is up for its first buy phase: 15 s of wall clock from the second frame of the match, which
+// a few slow frames use up before the pad has got to the card's button. The page's clock stands still from that frame until
+// the card has gone. (Subscribed after the desk's own listener, so it runs after it.)
+const HOLD_CARD_CLOCK = () => {
+    let n = 0;
+    const off = V30.on('frame', ({ now }) => {
+        if (!V30.broadcast.watching() || matchMode.phase !== 'buy' || ++n < 2) return;
+        off();
+        const real = performance.now.bind(performance);
+        performance.now = () => now;
+        const offCard = V30.on('frame', () => {
+            if (document.getElementById('v30-bc-intro')) return;
+            performance.now = real;
+            offCard();
+        });
+    });
+};
 const resultCard = (g) => g.evaluate(() => { const el = document.getElementById('v30-md-result'); return el && el.classList.contains('visible') ? el.textContent.replace(/\s+/g, ' ') : null; });
 
 test('Demonstration 5: quick play, every added mode, spectating, AI off, controller reconnect and keyboard fallback', { timeout: 3600000 }, async () => {
@@ -227,13 +244,14 @@ test('Demonstration 5: quick play, every added mode, spectating, AI off, control
 
     // Spectating: the broadcast desk
     await choose(g, '[data-act="broadcast"]');
+    await evaluate(HOLD_CARD_CLOCK);
     await choose(g, '[data-bc="watch"]');
     await until(g, () => matchMode.active && V25.ai.v30.state().spectator);
     await frames(3);
-    if (await evaluate(() => !!document.querySelector('.v30-bc-go'))) {
-        await until(g, () => !!(gamepadController.navFocus && gamepadController.navFocus.classList.contains('v30-bc-go'))).catch(() => {});
-        await choose(g, '.v30-bc-go');
-    }
+    assert.equal(await evaluate(() => !!document.querySelector('.v30-bc-go')), true, 'a watched match opens with its intro card');
+    await until(g, () => !!(gamepadController.navFocus && gamepadController.navFocus.classList.contains('v30-bc-go'))).catch(() => {});
+    await choose(g, '.v30-bc-go');
+    assert.equal(await evaluate(() => !!document.getElementById('v30-bc-intro')), false, 'the pad sends the card away');
     await frames(5);
     await toLive(g);
     const watched = await play(g, 6000);
