@@ -48670,6 +48670,35 @@
                 }
             },
 
+            // Squad bots (V25.ai's moveActor): would a wall of yours push a bot off the spot (x, z), walking at height y?
+            // Each as the code that pushes has it. The Barrier Orb's box stops every bot (resolveEnemyMapCollision, at
+            // the bots' 0.6); the Shear wall, the Barrier Mesh and the Kill Contract arena move hostiles only (enemy: the
+            // bot's enemyObjects record, null for your teammates). A new wall of yours that stands against a bot belongs
+            // here (Cascade's wave pushes each bot once and then lets it by; pulls are not walls)
+            wallPushesBot: function(x, y, z, enemy) {
+                for (let i = 0; i < this.iceWalls.length; i++) {
+                    const c = this.iceWalls[i].inUse && this.iceWalls[i].collider;
+                    if (c && c.maxY > y + 0.15 && c.minY < y + 2.1 && x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6) return true;
+                }
+                if (!enemy) return false;
+                for (let i = 0; i < this.vyseShears.length; i++) {
+                    const vs = this.vyseShears[i];
+                    if (!vs.inUse || !vs.popped) continue;
+                    const sx = vs.endPos.x - vs.startPos.x, sz = vs.endPos.z - vs.startPos.z, px = x - vs.startPos.x, pz = z - vs.startPos.z;
+                    const t = Math.max(0, Math.min(1, (px * sx + pz * sz) / Math.max(0.01, sx * sx + sz * sz)));
+                    if (Math.hypot(px - t * sx, pz - t * sz) <= AGENT_TUNING.vyse.c.wallHalfWidthM) return true;
+                }
+                for (let i = 0; i < this.deadlockBarriers.length; i++) {
+                    const db = this.deadlockBarriers[i];
+                    if (!db.inUse) continue;
+                    const dx = x - db.position.x, dz = z - db.position.z, cos = Math.cos(db.yaw), sin = Math.sin(db.yaw);
+                    const lx = Math.abs(dx * cos - dz * sin), lz = Math.abs(dx * sin + dz * cos), arm = AGENT_TUNING.deadlock.e.armHalfWidthM;
+                    if (lx <= db.radius && lz <= db.radius && (lx < arm || lz < arm)) return true;
+                }
+                const kc = this.isoKillContract;
+                return !!kc && kc.active && kc.targetEnemy === enemy && Math.hypot(x - kc.position.x, z - kc.position.z) > kc.radius - AGENT_TUNING.iso.x.arenaPadM;
+            },
+
             // --- X: Ultimates (Jett Blade Storm, Phoenix Run It Back, Sova Hunter's Fury, Sage Resurrection, Reyna Empress, Omen From the Shadows, Raze Showstopper, Killjoy Lockdown, Cypher Neural Theft, Brimstone Orbital Strike) ---
             // V2.2: Omen's, Brimstone's, Viper's, Clove's, Astra's and Miks's branches read AGENT_TUNING.<agent>.x (Harbor's branch has no numbers)
             // V2.2: KAY/O's numbers are in AGENT_TUNING.kayo (its branch here: charges and pulse interval)
@@ -86788,10 +86817,13 @@
                         const wl = Math.hypot(wx, wz) || 1;
                         wx /= wl; wz /= wl;
                         // (a straight leg can graze a doorway's jamb, the walk grid being a metre coarse: blocked, the bot
-                        // heads for the middle of the grid cell ahead, where the grid knows there is room)
+                        // heads for the middle of the grid cell ahead, where the grid knows there is room. The grid does
+                        // not have ability walls: where one would push the bot off that spot, it keeps to its way)
                         if (a.stuckT > 0.3) {
                             const E = navGrid.EXT, cx = Math.floor(p.x + wx + E) - E + 0.5 - p.x, cz = Math.floor(p.z + wz + E) - E + 0.5 - p.z, cl = Math.hypot(cx, cz);
-                            if (cl > 0.2) { wx = cx / cl; wz = cz / cl; }
+                            const gx = p.x + cx, gz = p.z + cz;   // (that middle; 1.15: how far a bot's wall pushes, below)
+                            if (cl > 0.2 && !S.aiWalls.some((w) => w.blocksMove && wallDist(w, gx, gz) < 1.15) &&
+                                !agentSystem.wallPushesBot(gx, p.y, gz, a.kind === 'enemy' ? a.ref : null)) { wx = cx / cl; wz = cz / cl; }
                         }
                         const pace = a.pace === 'run' ? RUN : (a.pace === 'walk' ? WALK : CROUCH);
                         sp = Math.min(pace * speedMult, dist / dt);

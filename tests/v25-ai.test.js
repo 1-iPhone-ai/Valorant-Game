@@ -641,6 +641,209 @@ test('a squad bot held up at the end of an ability wall goes round it', { timeou
     assert.deepEqual(errors, []);
 });
 
+// A bot marking time is steered at the middle of the grid cell ahead (for a doorway's jamb), and the grid knows nothing
+// of ability walls: beside one, that turned its step into the wall, and the push sent it straight back. On Bind a wall
+// across Caravan Road held a bot by its north end like that (the wall as it stood in a seeded round)
+test('a squad bot marking time against an ability wall is not steered into it, and gets round its end', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let bot = null, wall = null;
+        const goal = { x: 10, z: 38 };
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            const w = V25.ai.v30.state().aiWalls;   // the test's wall alone
+            for (let i = w.length - 1; i >= 0; i--) if (w[i] !== wall) w.splice(i, 1);
+            if (!bot) return;
+            for (const a of V25.ai._actors()) if (a !== bot && a.kind !== 'player') { a.nextThink = Infinity; a.pace = 'hold'; a.target = null; a.blindUntil = performance.now() + 1000; }
+            // (facing east all the way: the stuck recovery's first sidestep goes to one side of the way the bot faces, by its
+            // id, and for this bot that is due north, along the wall)
+            bot.yaw = bot.aimYaw = Math.PI / 2;
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('bind');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = 0;
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const far = mapLayout().spawns.attack, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        const S = V25.ai.v30.state();
+        bot = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player' && a !== S.spike.carrier && a.id % 2 === 0).sort((x, y) => x.id - y.id)[0];
+        wall = { team: 'red', x1: -9.31, z1: 37.33, x2: -8.77, z2: 43.81, blocksMove: true, blocksSight: false, mesh: null, until: performance.now() + 60000 };
+        S.aiWalls.push(wall);
+        V25.ai.dev.place(bot.id, -16, 43.8);
+        V25.ai.v30.setGoal(bot, goal.x, goal.z, 'run', 'test');
+        bot.nextThink = Infinity; bot.blindUntil = 0; bot.target = null; bot.stimUntil = bot.hasteUntil = bot.slowedUntil = bot.concussedUntil = 0;
+        const tel = () => V25.ai.dev.telemetry().tel, before = [tel().stuck, tel().recover];
+        // (which side of a, b the point c is on: a step goes through the wall where each segment's ends are on both sides)
+        const side = (a, b, c) => Math.sign((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
+        const w1 = { x: wall.x1, z: wall.z1 }, w2 = { x: wall.x2, z: wall.z2 };
+        let secs = -1, through = 0, was = { x: -16, z: 43.8 };
+        for (let i = 0; i < 100 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            const p = V25.ai.v30.posOf(bot), at = { x: p.x, z: p.z };
+            if (side(was, at, w1) !== side(was, at, w2) && side(w1, w2, was) !== side(w1, w2, at)) through++;
+            was = at;
+            if (Math.hypot(p.x - goal.x, p.z - goal.z) < 1.45) secs = i / 10;
+        }
+        const out = { secs, through, at: [+was.x.toFixed(2), +was.z.toFixed(2)], stuck: tel().stuck - before[0], recover: tel().recover - before[1] };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.ok(r.secs >= 0, `the bot gets to its spot within 10 s (${JSON.stringify(r)})`);
+    assert.equal(r.through, 0, `round the wall's end, not through it (${JSON.stringify(r)})`);
+    assert.deepEqual([r.stuck, r.recover], [0, 0], `without sticking (${JSON.stringify(r)})`);
+    assert.deepEqual(errors, []);
+});
+
+// Nor does the grid know your Barrier Orb, which stops a bot by its box, as the map's boxes do. On Ascent, with the Orb
+// across its way, a bot marking time against it was steered into it until the stuck recovery moved it
+test('a squad bot marking time against your Barrier Orb is not steered into it, and gets round it', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let bot = null;
+        const goal = { x: 27.5, z: 4.5 }, spot = { x: 36.04, z: 19.93 };
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            V25.ai.v30.state().aiWalls.length = 0;   // your Orb is the only wall
+            if (!bot) return;
+            for (const a of V25.ai._actors()) if (a !== bot && a.kind !== 'player') { a.nextThink = Infinity; a.pace = 'hold'; a.target = null; a.blindUntil = performance.now() + 1000; }
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('ascent');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = 0;
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const cc = characterController, put = (x, z) => { cc.position.set(x, cc.standHeight, z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0); };
+        // cast as you would: a step short of the spot, looking north, level
+        put(spot.x, spot.z + AGENT_TUNING.sage.c.spawnAheadM);
+        camera.rotation.x = 0; camera.rotation.y = 0;
+        agentSystem.castSageBarrierOrb(gameNow());
+        const orb = agentSystem.iceWalls.find((w) => w.inUse), box = orb.collider;
+        const far = mapLayout().spawns.attack;
+        put(far.x, far.z);
+        const S = V25.ai.v30.state();
+        bot = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player' && a !== S.spike.carrier && a.id % 2 === 0).sort((x, y) => x.id - y.id)[0];
+        V25.ai.dev.place(bot.id, 37.6, 30.57);
+        V25.ai.v30.setGoal(bot, goal.x, goal.z, 'run', 'test');
+        bot.nextThink = Infinity; bot.blindUntil = 0; bot.target = null; bot.stimUntil = bot.hasteUntil = bot.slowedUntil = bot.concussedUntil = 0;
+        // (facing up the map, with no look point left from its plan and a fresh route: the sidestep of the stuck recovery
+        // goes to one side of the way the bot faces, by its id)
+        bot.look = null; bot.yaw = bot.aimYaw = Math.PI; bot.speed = 0; bot.stuckT = bot.stuckStage = 0;
+        bot.path.navLen = 0; bot.path.navReplanAt = 0;
+        const tel = () => V25.ai.dev.telemetry().tel, before = [tel().stuck, tel().recover];
+        const mid = (box.minZ + box.maxZ) / 2;
+        let secs = -1, through = 0, against = 0, was = V25.ai.v30.posOf(bot).clone();
+        for (let i = 0; i < 130 && secs < 0; i++) {
+            V25.ai.dev.fast(100);
+            const p = V25.ai.v30.posOf(bot);
+            if ((was.z - mid) * (p.z - mid) < 0 && p.x > box.minX && p.x < box.maxX) through++;
+            if (bot.stuckT > 0.3 && Math.hypot(p.x - spot.x, p.z - spot.z) < 3.5) against++;
+            was = p.clone();
+            if (Math.hypot(p.x - goal.x, p.z - goal.z) < 1.45) secs = i / 10;
+        }
+        const out = { secs, through, against, standing: orb.inUse, size: [+(box.maxX - box.minX).toFixed(2), +(box.maxZ - box.minZ).toFixed(2)],
+            at: [+was.x.toFixed(2), +was.z.toFixed(2)], stuck: tel().stuck - before[0], recover: tel().recover - before[1] };
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.deepEqual(r.size, [4.8, 1.15], 'your Orb stands across the way, long side along x');
+    assert.ok(r.secs >= 0, `the bot gets to its spot within 13 s (${JSON.stringify(r)})`);
+    assert.ok(r.standing && r.against > 0, `it marked time by the Orb, which still stands (${JSON.stringify(r)})`);
+    assert.equal(r.through, 0, `round the Orb, not through it (${JSON.stringify(r)})`);
+    assert.deepEqual([r.stuck, r.recover], [0, 0], `without sticking (${JSON.stringify(r)})`);
+    assert.deepEqual(errors, []);
+});
+
+// The steering rule keeps off the spots your walls would push a bot from (agentSystem.wallPushesBot), which has its own
+// copy of each wall's shape. Held against the code that does the pushing, each wall cast for real
+test('what the steering treats as one of your walls is where that wall pushes a bot', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('ascent');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = 0;
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const cc = characterController, sys = agentSystem, out = {};
+        const red = V25.ai._actors().find((a) => a.team === 'red'), e = red.ref, pos = e.mesh.position;
+        for (const x of enemyObjects) if (x !== e) x.isActive = false;   // one hostile, the one moved about
+        const alive = () => { e.isActive = true; e.hit = false; e.health = e.maxHealth; };
+        const aim = () => { cc.position.set(36, cc.standHeight, 25); cc.prevSimPosition.copy(cc.position); cc.supportY = 0; camera.position.copy(cc.position); camera.rotation.set(-0.2, 0, 0, 'YXZ'); camera.updateMatrixWorld(); };
+        // every spot of a grid round (cx, cz) that push() moves a bot from, against what the steering is told
+        const hold = (name, cx, cz, reach, push) => {
+            const t = { pushed: 0, spots: 0, wrong: [], mates: 0 };
+            for (let x = cx - reach; x <= cx + reach; x += 0.37) for (let z = cz - reach; z <= cz + reach; z += 0.37) {
+                alive(); pos.set(x, 0, z);
+                const told = sys.wallPushesBot(x, 0, z, e), mate = sys.wallPushesBot(x, 0, z, null);
+                const moved = push();
+                if (moved === null) continue;   // (the map itself pushes from this spot: nothing to tell apart)
+                t.spots++; if (moved) t.pushed++; if (mate) t.mates++;
+                if (told !== moved && t.wrong.length < 5) t.wrong.push([+x.toFixed(2), +z.toFixed(2), told, moved]);
+            }
+            out[name] = t;
+        };
+        const stepped = () => { const x = pos.x, z = pos.z; sys.stepSimulation(1 / 60, performance.now()); return Math.hypot(pos.x - x, pos.z - z) > 1e-6; };
+        const bumped = () => { const q = pos.clone(); resolveEnemyMapCollision(q, 0.6, false, true); return Math.hypot(q.x - pos.x, q.z - pos.z) > 1e-6; };
+        aim(); camera.rotation.set(0, 0, 0, 'YXZ'); camera.updateMatrixWorld();
+        sys.castSageBarrierOrb(gameNow());
+        const orb = sys.iceWalls.find((w) => w.inUse), ox = orb.group.position.x, oz = orb.group.position.z;
+        cc.position.set(-30, cc.standHeight, -30); cc.prevSimPosition.copy(cc.position);
+        // (the Orb pushes by the collision the map's boxes push by: asked without it first)
+        hold('orb', ox, oz, 4, () => {
+            collisionIndex.remove(orb.collider);
+            const map = bumped();
+            collisionIndex.insert(orb.collider);
+            return map ? null : bumped();
+        });
+        sys.deactivateIceWall(orb);
+        aim();
+        sys.castVyseShear(gameNow());
+        const vs = sys.vyseShears.find((w) => w.inUse);
+        alive(); pos.set(vs.position.x, 0, vs.position.z); sys.stepSimulation(1 / 60, performance.now());   // a hostile springs it
+        cc.position.set(-30, cc.standHeight, -30); cc.prevSimPosition.copy(cc.position);
+        out.sprung = vs.popped;
+        hold('shear', vs.position.x, vs.position.z, 6, stepped);
+        vs.inUse = false;
+        aim();
+        sys.castDeadlockBarrierMesh(gameNow());
+        const db = sys.deadlockBarriers.find((w) => w.inUse);
+        db.nextTickAt = Infinity;   // (no shocks: the hostile is to stay alive)
+        cc.position.set(-30, cc.standHeight, -30); cc.prevSimPosition.copy(cc.position);
+        hold('mesh', db.position.x, db.position.z, 7, stepped);
+        db.inUse = false;
+        aim();
+        sys.spawnIsoKillContract(gameNow());
+        const kc = sys.isoKillContract;
+        cc.position.set(-30, cc.standHeight, -30); cc.prevSimPosition.copy(cc.position);
+        out.target = kc.active && kc.targetEnemy === e;
+        hold('contract', kc.position.x, kc.position.z, 11, stepped);
+        kc.active = false; kc.group.visible = false;
+        out.after = sys.wallPushesBot(kc.position.x + 10, 0, kc.position.z, e);
+        tacticalDirector.setGameMode('wave');
+        return out;
+    });
+    assert.ok(r.sprung && r.target && !r.after, JSON.stringify([r.sprung, r.target, r.after]));
+    for (const name of ['orb', 'shear', 'mesh', 'contract']) {
+        const t = r[name];
+        assert.ok(t.pushed > 20 && t.pushed < t.spots, `${name} pushes from some spots (${t.pushed} of ${t.spots})`);
+        assert.deepEqual(t.wrong, [], `${name}: [x, z, told, pushed]`);
+    }
+    assert.ok(r.orb.mates === r.orb.pushed && !r.shear.mates && !r.mesh.mates && !r.contract.mates, 'your Orb stops your teammates too; your traps only hostiles');
+    assert.deepEqual(errors, []);
+});
+
 // A squad bot's walk is stopped by a teammate that holds still, when that is all there is room for: on Icebox's B site a
 // Sage wall cast across the spike leaves a strip beside the container stack, and the defuser filled it (positions from a
 // measured round). Head-on, the sidestep only came back to the same spot, and the walk waited for the stuck recovery
