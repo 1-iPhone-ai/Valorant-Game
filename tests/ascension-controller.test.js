@@ -355,7 +355,9 @@ test('DualSense: remap with conflicts on the settings page, saved, then played, 
     await frames(3);
     await tap(BTN.Y);   // lock in
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active && !mainMenu.open, null, { timeout: 120000 });
-    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
+    // (the buy phase is held open: what follows is some forty rendered frames, which can take seconds each, and the
+    // phase's clock is the wall's. At 240 s it once ran out before the go, on CI's slowest runner)
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
     await frames(3);
 
     // The remapped buttons act; the old jobs moved with the swap
@@ -387,7 +389,11 @@ test('DualSense: remap with conflicts on the settings page, saved, then played, 
     await hold(BTN.EXTRA1, 700);
     await tap(BTN.R3);
     await frames(3);
-    assert.ok(await evaluate(() => { const c = V30.playbook.current(); return !!c && (c.armed || c.state === 'go'); }), 'R3 gave the go');
+    const gave = await evaluate(() => {
+        const c = V30.playbook.current();
+        return { go: !!c && !!(c.armed || c.state === 'go'), play: c && { state: c.state, armed: c.armed }, phase: matchMode.phase, down: matchMode.playerDead };
+    });
+    assert.ok(gave.go, `R3 gave the go: ${JSON.stringify(gave)}`);
     assert.equal(await evaluate(() => V30.playbook.isOpen()), false);
     assert.deepEqual(errors, []);
 });
@@ -668,7 +674,7 @@ test('Xbox: start menu, agent select, buy, play, pause, results and the other sc
     await choose('[data-mode="match"]');
     await choose('[data-act="play"]');
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && !mainMenu.open, null, { timeout: 120000 });
-    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });   // held open: see the DualSense test
     await frames(3);
 
     // Buy: hold Y, buy with A, close with B
