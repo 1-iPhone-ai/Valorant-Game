@@ -87201,7 +87201,9 @@
                     syncEnemyBroadphase(e);
                     V23.bots && V23.bots.onKilled(e, head ? 'head' : 'torso', weaponName || (k ? activeGunDef(k).name : 'VANDAL'));
                     animateEnemyDeath(e);
-                    agentSystem.onActorEliminated('enemy', e.mesh.position);
+                    // The ultimate point, signature recharge, orbs and kill passives are for your own kills. Yours go
+                    // through damageEnemyActor, not through here: a teammate's kill gives you none of them
+                    if (k && k.kind === 'player') agentSystem.onActorEliminated('enemy', e.mesh.position);
                     enemyTactics.onKilled(e);
                     matchMode.onEnemyKilled(e, head, now, true);
                 }

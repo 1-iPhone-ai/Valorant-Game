@@ -193,6 +193,64 @@ test('rounds with you in them: you go down and the team plays on (spectating); a
     assert.deepEqual(errors, []);
 });
 
+// A squad bot's kill used to reward you as your own: an ultimate point, a step to the signature recharge, the orbs and
+// the kill passives. (The active build: the fix is not in V2.5.)
+test('a teammate\'s kill gives you no ultimate point, signature charge, orb or kill passive; your own kill does', { timeout: 300000 }, async () => {
+    const { errors, frames, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    await evaluate(() => { V25.ai.dev.setSeed(11); document.getElementById('mode-match-btn').click(); });
+    await skipPhase(evaluate);
+    await frames(3);
+    const r = await evaluate(() => {
+        const actors = V25.ai._actors();
+        const ally = actors.find((a) => a.kind === 'ally' && a.alive);
+        const foes = actors.filter((a) => a.team === 'red' && a.alive);
+        // (whatever would keep a foe up: a revive, a one-hit shield, a moment untouchable)
+        const bare = (a) => { a.selfReviveCount = 0; a.rewindUntil = 0; a.shieldHitBlock = 0; a.intangibleUntil = 0; a.ultPoints = 0; };
+        const teammates = (a) => { bare(a); V25.ai.dev.hit(ally.id, a.id, 1e6); return !a.alive; };
+        const yours = (a) => { bare(a); damageEnemyActor(a.ref, 1e6, performance.now(), Date.now(), 'VANDAL', 'torso'); return a.ref.hit; };
+        const ready = (agent) => {
+            agentSystem.selectAgent(agent);
+            const sig = agentSystem.stateByAgent[agent].e;
+            sig.charges = 0; sig.rechargeEnd = 0;
+            game.ultPoints = 0; game.signatureKillCounter = 0; game.health = 50; game.shield = 0;
+            game.ultAgent = null; game.ultActiveUntil = 0; agentSystem.miksHarmonizeUntil = 0; agentSystem.isoDoubleTapUntil = 0;
+            for (const o of agentSystem.soulOrbs.concat(agentSystem.isoEnergyOrbs)) o.inUse = false;
+        };
+        const got = () => ({
+            ult: game.ultPoints, signature: agentSystem.stateByAgent[game.activeAgent].e.charges, towards: game.signatureKillCounter,
+            soulOrbs: agentSystem.soulOrbs.filter((o) => o.inUse).length, isoOrbs: agentSystem.isoEnergyOrbs.filter((o) => o.inUse).length,
+            hp: game.health, shield: game.shield, kills: matchMode.stats.kills
+        });
+        const none = { ult: 0, signature: 0, towards: 0, soulOrbs: 0, isoOrbs: 0, hp: 50, shield: 0, kills: 0 };
+        const out = { phase: matchMode.phase, foes: foes.length, none };
+
+        // two teammate's kills: the ultimate point, the two-kill signature recharge, soul orbs, Vyse's heal and armour
+        ready('vyse');
+        out.down = [teammates(foes[0]), teammates(foes[1])];
+        out.mate = got();
+        // one more during your Jett ultimate, Iso's Double Tap and Miks's Harmonize
+        ready('jett');
+        const now = gameNow();
+        game.ultAgent = 'jett'; game.ultActiveUntil = now + 5000;
+        agentSystem.isoDoubleTapUntil = now + 5000; agentSystem.miksHarmonizeUntil = now + 2000;
+        game.weapons[game.activeWeapon].ammo = 1;
+        out.down.push(teammates(foes[2]));
+        out.mateInUlt = Object.assign(got(), {
+            ammo: game.weapons[game.activeWeapon].ammo, ultLeft: Math.round(game.ultActiveUntil - now), harmonizeLeft: Math.round(agentSystem.miksHarmonizeUntil - now)
+        });
+        // two of your own: all of it, as before
+        ready('vyse');
+        out.down.push(yours(foes[3]), yours(foes[4]));
+        out.own = got();
+        return out;
+    });
+    assert.deepEqual([r.phase, r.foes, r.down], ['live', 5, [true, true, true, true, true]], 'five opponents go down in the live round');
+    assert.deepEqual(r.mate, r.none, 'a teammate\'s kills give you nothing');
+    assert.deepEqual(r.mateInUlt, Object.assign({}, r.none, { ammo: 1, ultLeft: 5000, harmonizeLeft: 2000 }), 'nor your ultimate\'s and abilities\' kill bonuses');
+    assert.deepEqual(r.own, { ult: 2, signature: 2, towards: 0, soulOrbs: 2, isoOrbs: 0, hp: 74, shield: 30, kills: 2 }, 'your own kills do');
+    assert.deepEqual(errors, []);
+});
+
 test('AI against AI (spectate): a seeded match plays out on the fast simulation; plants, defuses, kills on both sides, nothing stuck for good', { timeout: 900000 }, async () => {
     const { errors, evaluate } = await boot({ quality: 'low', file: FILE });
     const res = await evaluate(() => {
