@@ -724,10 +724,11 @@ test('Modes: elimination, 1v1 and team retakes are played to a result', { timeou
     assert.deepEqual([duel.end.won, duel.end.stats.us], [true, 5]);
     assert.deepEqual(duel.sides.sort(), ['attack', 'defend']);
 
+    // The spike counts down in wall time, a defuse advances by at most 0.1 s a frame, and a slow runner can spend the
+    // whole 40 s before the test has done a thing. This test is of the modes' rules, so the spike waits for the defuser:
+    // its timer is pushed back as each round goes live with it down
+    await evaluate(() => { window.__waits = V30.on('roundLive', () => { tacticalDirector.spikeDetonateAt = performance.now() + 600000; }); });
     const retakes = await playOut('retakes', [4, 3], async () => {
-        // The spike counts down in wall time, a defuse advances by at most 0.1 s a frame: at a few frames a second the
-        // spike goes off first. This test is of the modes' rules, so the spike waits for the defuser
-        await evaluate(() => { tacticalDirector.spikeDetonateAt = performance.now() + 600000; });
         await killAll();
         await frames(2);
         await evaluate(() => {
@@ -740,6 +741,7 @@ test('Modes: elimination, 1v1 and team retakes are played to a result', { timeou
         await until(g, () => tacticalDirector.spikeState !== 'planted');
         await page.keyboard.up('f');
     });
+    await evaluate(() => window.__waits());
     assert.deepEqual([retakes.end.won, retakes.end.stats.us, retakes.end.stats.defuses], [true, 4, 4]);
     assert.deepEqual(retakes.sides, ['defend']);
     assert.match(retakes.card, /VICTORY.*4 : 0/);
