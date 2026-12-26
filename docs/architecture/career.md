@@ -81,7 +81,7 @@ fixture), `active`, `offseason`, `retired`.
   in the match history, tagged with its fixture id.
 - Leaving a fixture after a round has been played is a forfeit; before that, nothing happens. Leaving once the deciding
   round is over, before the result screen, records the match as it was played.
-- A closed page resumes from the checkpoint beside the slot, written when a round ends: scores, loss streaks,
+- A closed page resumes from the checkpoint beside the slot, written as the first round starts and when each round ends: scores, loss streaks,
   money, kept guns and armour, ability charges and ult points (yours and the squads'), stats, and call and trade facts.
   A new half or overtime still starts with fresh guns and armour. Positions and the round in progress are not kept: the
   round that was being played starts again. If
