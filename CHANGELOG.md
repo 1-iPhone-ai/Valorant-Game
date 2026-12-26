@@ -110,6 +110,10 @@ Also in Ascension's own features.
 - A reviewer's browser crashed once after about 560 headless matches in one tab; this was not reproduced.
 - **For the owner:** the game's title says "VALORANT", its crosshair presets carry the names of real professional players and some text says "VCT". That conflicts with the original-branding rule for Ascension; these older texts were left as they were.
 
+### Gaps closed after an audit against the brief
+
+- **Custom games set both sides' skill:** TEAMMATE SKILL beside ENEMY SKILL (the old BOT SKILL, which only changed the enemy). Old saves and share codes are unchanged and leave teammates at your setting.
+
 ### Engineering
 
 - Still one file: marked `V3.0 BLOCK` sections, reached from older code through guarded hooks. New data is stored under its own keys; the V26 save format and database version are unchanged.

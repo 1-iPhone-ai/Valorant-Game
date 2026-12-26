@@ -108717,7 +108717,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const ARMOR = [0, 25, 50], SIDES = ['attack', 'defend'], OBJECTIVES = ['elim', 'plant', 'retake', 'defuse'];
             const SPIKE_STATES = ['none', 'carried', 'planted'], NOTES = ['', 'reconstructed'];
             const PROFILES = ['default', 'beginner', 'intermediate', 'advanced', 'expert', 'elite'];
-            const DEF_KEYS = ['id', 'label', 'map', 'side', 'objective', 'team', 'enemies', 'spike', 'timeLimit', 'botProfile', 'seed', 'note', 'buySeconds', 'credits', 'abilities', 'rounds'];
+            const DEF_KEYS = ['id', 'label', 'map', 'side', 'objective', 'team', 'enemies', 'spike', 'timeLimit', 'botProfile', 'teamProfile', 'seed', 'note', 'buySeconds', 'credits', 'abilities', 'rounds'];
             const UNIT_KEYS = ['agentId', 'weapon', 'armor', 'hp', 'spawn'], SPIKE_KEYS = ['state', 'site', 'secondsLeft'], SPAWN_KEYS = ['x', 'z', 'yaw'];
             const DEFAULT_TIME = { elim: 60, plant: 100, retake: 45, defuse: 100 };
             const GOAL = { elim: 'ELIMINATE THE ENEMY', plant: 'PLANT AND WIN THE ROUND', retake: 'RETAKE: DEFUSE THE SPIKE', defuse: 'STOP THE PLANT OR DEFUSE' };
@@ -108778,8 +108778,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (NOTES.indexOf(note) < 0) fail('The note is empty or "reconstructed"');
                 const timeLimit = opt('timeLimit', DEFAULT_TIME[objective] || 100);
                 if (!isInt(timeLimit, 15, 600)) fail('The time limit is 15 to 600 seconds');
-                const botProfile = opt('botProfile', 'default');
+                const botProfile = opt('botProfile', 'default');   // the enemy's skill; teamProfile is your teammates'
                 if (PROFILES.indexOf(botProfile) < 0) fail('Unknown bot skill profile');
+                const teamProfile = opt('teamProfile', 'default');
+                if (PROFILES.indexOf(teamProfile) < 0) fail('Unknown teammate skill profile');
                 const seed = opt('seed', 1);
                 if (!isInt(seed, 0, 4294967295)) fail('The seed is a whole number from 0 to 4294967295');
                 const buySeconds = opt('buySeconds', 0);
@@ -108871,7 +108873,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const rng = V30.rng(seed ^ 0x51ce);
                 pickAgents(team, rng, game.activeAgent && AGENT_DEFS[game.activeAgent] ? game.activeAgent : null);
                 pickAgents(enemies, rng);
-                return { ok: true, errors, def: { id, label: label.trim(), map, side, objective, team, enemies, spike, timeLimit, botProfile, seed, note, buySeconds, credits, abilities, rounds } };
+                const def = { id, label: label.trim(), map, side, objective, team, enemies, spike, timeLimit, botProfile, seed, note, buySeconds, credits, abilities, rounds };
+                if (teamProfile !== 'default') def.teamProfile = teamProfile;   // left out otherwise: codes and saves from before stay as written
+                return { ok: true, errors, def };
             }
 
             // Where nobody can stand or walk to (only meaningful with the scenario's map built)
@@ -109156,7 +109160,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 game.userSettings.aiSquad = 'on';
                 st.devSeed = def.seed;
                 const cast = run.cast;
-                st.devTiers = (cast && cast.tiers) || (def.botProfile === 'default' ? null : { red: def.botProfile });
+                const tiers = {};   // a side the scenario leaves unsaid plays at your setting; a practice brings its own
+                if (def.botProfile !== 'default') tiers.red = def.botProfile;
+                if (def.teamProfile) tiers.blue = def.teamProfile;
+                st.devTiers = (cast && cast.tiers) || (Object.keys(tiers).length ? tiers : null);
                 st.noUtil = !def.abilities;
                 const who = (m, u) => Object.assign({}, m, { agentId: u.agentId });
                 V25.ai.setExternalRoster({ exact: true, player: null, blue: def.team.slice(1).map((u, i) => who(cast && cast.blue[i + 1], u)),
@@ -109884,7 +109891,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 return validate(Object.assign(base, t)).def;
             }
             function edit(def, slot) {
-                ui.draft = clone(def);
+                ui.draft = Object.assign({ teamProfile: 'default' }, clone(def));
                 showMap(def.map);
                 ui.slot = isInt(slot, 0, SLOTS - 1) ? slot : -1;
                 ui.place = null; ui.msg = '';
@@ -109912,6 +109919,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             const summary = (d) => `${mapName(d.map)} • ${d.side.toUpperCase()} • ${d.objective.toUpperCase()} • ${d.team.length} v ${d.enemies.length}${d.spike.state === 'planted' ? ` • planted ${d.spike.site}, ${d.spike.secondsLeft} s` : ''}`;
             const btn = (a, v, label, cls, off) => `<button class="md-btn${cls ? ' ' + cls : ''}" data-a="${a}" data-v="${esc(String(v))}"${off ? ' disabled' : ''}>${label}</button>`;
+            const skillName = (p) => (!p || p === 'default' ? 'MY SETTING' : p.toUpperCase());
             const stepper = (name, value, key) => `<div class="md-row"><span>${name}</span>${btn('set', key + ':-1', '‹', 'md-step')}<b>${esc(String(value))}</b>${btn('set', key + ':1', '›', 'md-step')}</div>`;
 
             function homeHtml() {
@@ -109963,7 +109971,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                         ${stepper('BUY TIME', d.buySeconds ? d.buySeconds + ' s' : 'NONE', 'buySeconds')}
                         ${stepper('CREDITS', d.credits, 'credits')}
                         ${stepper('ABILITIES', d.abilities ? 'ON' : 'OFF', 'abilities')}
-                        ${stepper('BOT SKILL', d.botProfile === 'default' ? 'MY SETTING' : d.botProfile.toUpperCase(), 'botProfile')}
+                        ${stepper('TEAMMATE SKILL', skillName(d.teamProfile), 'teamProfile')}
+                        ${stepper('ENEMY SKILL', skillName(d.botProfile), 'botProfile')}
                         ${stepper('BOT SEED', d.seed % 100000, 'seed')}
                         </div>
                         <h3>YOUR TEAM ${btn('add', 'team', '+ ADD', '', d.team.length >= 5)}</h3>
@@ -110116,7 +110125,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             // Editor values: what each stepper steps through
             const CYCLE = {
-                map: () => Object.keys(MAP_PRESETS), objective: () => OBJECTIVES, side: () => SIDES, spike: () => SPIKE_STATES, botProfile: () => PROFILES,
+                map: () => Object.keys(MAP_PRESETS), objective: () => OBJECTIVES, side: () => SIDES, spike: () => SPIKE_STATES, botProfile: () => PROFILES, teamProfile: () => PROFILES,
                 secondsLeft: () => [10, 15, 20, 25, 30, 35, 40, 45, 60], timeLimit: () => [15, 20, 30, 45, 60, 90, 100, 120, 180, 300, 600],
                 rounds: () => [1, 2, 3, 4, 5, 7, 9, 13], buySeconds: () => [0, 5, 10, 20, 30], credits: () => [0, 800, 2000, 3900, 5000, 9000], abilities: () => [true, false]
             };

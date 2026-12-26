@@ -372,6 +372,51 @@ test('Share codes: a round trip keeps the scenario; damaged and crafted codes ar
     noErrors(g);
 });
 
+test('Bot skill: teammates and enemy are set apart in the editor, and codes from before stay as written', { timeout: 900000 }, async () => {
+    const g = await open({ menu: true, viewport: { width: 1100, height: 680 } });
+    const { page, frames, evaluate } = g;
+    // Codes: a scenario that leaves teammates unsaid is written as it always was; one that names them round-trips
+    const codes = await evaluate((base) => {
+        const SC = V30.scenario, old = SC.encode(base).code, back = SC.decode(old);
+        const set = SC.decode(SC.encode(Object.assign({}, base, { botProfile: 'beginner', teamProfile: 'elite' })).code);
+        const unsaid = SC.encode(Object.assign({}, base, { teamProfile: 'default' })).code;
+        return { same: SC.encode(back.def).code === old && unsaid === old, key: 'teamProfile' in back.def, set: [set.def.teamProfile, set.def.botProfile],
+            bad: SC.validate(Object.assign({}, base, { teamProfile: 'godlike' })).errors };
+    }, RETAKE);
+    assert.deepEqual(codes, { same: true, key: false, set: ['elite', 'beginner'], bad: ['Unknown teammate skill profile'] });
+
+    // The editor names both, and each steps on from MY SETTING by itself
+    const click = async (sel) => { await page.click('#main-menu ' + sel, { timeout: 180000 }); await frames(1); };
+    const rows = () => evaluate(() => Object.fromEntries(Array.from(V30.viewContainer('custom').querySelectorAll('.md-row'))
+        .map((r) => [r.querySelector('span').textContent, r.querySelector('b').textContent]).filter(([k]) => / SKILL$/.test(k))));
+    await click('[data-act="modes"]');
+    await click('[data-act="custom"]');
+    await click('[data-a="new"][data-v="retake"]');
+    assert.deepEqual(await rows(), { 'TEAMMATE SKILL': 'MY SETTING', 'ENEMY SKILL': 'MY SETTING' });
+    await click('[data-a="set"][data-v="teamProfile:1"]');
+    assert.deepEqual(await rows(), { 'TEAMMATE SKILL': 'BEGINNER', 'ENEMY SKILL': 'MY SETTING' });
+    await click('[data-a="set"][data-v="teamProfile:-1"]');
+    await click('[data-a="set"][data-v="teamProfile:-1"]');
+    await click('[data-a="set"][data-v="botProfile:1"]');
+    assert.deepEqual(await rows(), { 'TEAMMATE SKILL': 'ELITE', 'ENEMY SKILL': 'BEGINNER' });
+    await evaluate(() => mainMenu.hide());
+
+    // A run takes each side's own, and your settings come back after it
+    const tiers = () => evaluate(() => V25.ai.v30.state().devTiers);
+    const before = await tiers();
+    const run = async (extra) => {
+        assert.deepEqual(await evaluate((d) => V30.scenario.start(d, { leave: true }), Object.assign({}, RETAKE, extra)), { ok: true });
+        return tiers();
+    };
+    assert.deepEqual(await run({ teamProfile: 'elite', botProfile: 'beginner' }), { red: 'beginner', blue: 'elite' });
+    assert.deepEqual(await run({ teamProfile: 'advanced' }), { blue: 'advanced' });
+    assert.deepEqual(await run({ botProfile: 'expert' }), { red: 'expert' });
+    assert.equal(await run({}), null);
+    await evaluate(() => V30.scenario.exit());
+    assert.deepEqual(await tiers(), before);
+    noErrors(g);
+});
+
 test('Editor with the mouse: template, rules, spawn picking, save, share, load, play, restart, exit', { timeout: 900000 }, async () => {
     const g = await open({ menu: true, viewport: { width: 1100, height: 680 } });
     const { page, frames, evaluate } = g;
