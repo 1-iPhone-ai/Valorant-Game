@@ -30,6 +30,22 @@ const profile = (g) => g.evaluate(() => {
         settings: { skin: s.weaponSkin, sensitivity: s.sensitivity, crosshairColor: s.crosshairColor, crosshairDot: s.crosshairDot, difficulty: s.botDifficulty }
     };
 });
+// What a player who had run the V2.8.1 benchmark and applied a calibration also has. The fixture was written by V2.6.1,
+// which had neither, so the two keys are added to it here in the shapes V2.8.1 writes
+const benchRun = (id, day, score) => ({ schema: 'agpe.benchmark', schemaVersion: '1.0', scoreMethod: 'agpe-score/1', id, createdAt: `2026-12-${day}T10:00:00.000Z`,
+    mode: 'standard', scope: 'full', pathway: 'personal', status: 'complete', scores: { cpu: { value: score } }, calibration: { recommendations: [] } });
+const BENCH = {
+    valorant_v281_bench_history: JSON.stringify([benchRun('bfirst', '01', 812), benchRun('bsecond', '02', 845)]),
+    valorant_v281_calibration_rollback: JSON.stringify({ quality: 'medium', qualityMode: 'auto', resolutionScale: 100, animQuality: 'high', at: '2026-12-02T10:05:00.000Z' })
+};
+const OLDER = Object.assign({}, LEGACY, { localStorage: Object.assign({}, LEGACY.localStorage, BENCH) });
+// The two keys as they are stored, and as the benchmark and the calibration read them
+const bench = (g) => g.evaluate((keys) => ({
+    stored: keys.map((k) => localStorage.getItem(k)), runs: V28.lab.history.map((r) => [r.id, r.scores.cpu.value]), rollback: V28.calib.rollback
+}), Object.keys(BENCH));
+const BENCH_READ = {
+    stored: Object.values(BENCH), runs: [['bfirst', 812], ['bsecond', 845]], rollback: JSON.parse(BENCH.valorant_v281_calibration_rollback)
+};
 const hubSave = async (g) => {
     await g.page.click('#mm-v26-hub-btn');
     await g.page.click('.v26-tab[data-htab="save"]');
@@ -44,7 +60,7 @@ const hubAct = async (g, act, expect) => {
 };
 
 test('Demonstration 3: an older profile, a restored backup, damaged imports, interrupted writes and a result sent twice', { timeout: 3600000 }, async () => {
-    let g = await open({ menu: true, viewport: { width: 1280, height: 720 }, initScript: seedProfile, initArg: LEGACY });
+    let g = await open({ menu: true, viewport: { width: 1280, height: 720 }, initScript: seedProfile, initArg: OLDER });
     const out = {};
 
     // (a) A profile written by V2.6.1: nothing is lost, after the first load and after a reload
@@ -60,9 +76,12 @@ test('Demonstration 3: an older profile, a restored backup, damaged imports, int
     assert.deepEqual([p0.profile.level, p0.profile.xp, p0.profile.unlocked, p0.profile.card, p0.profile.spray, p0.profile.matches],
         [old.prog.level, old.prog.totalXp, old.prog.unlocked, old.prog.card, old.prog.spray, old.prog.stats.matches]);
     assert.deepEqual(p0.settings, { skin: old.set.weaponSkin, sensitivity: old.set.sensitivity, crosshairColor: old.set.crosshairColor, crosshairDot: old.set.crosshairDot, difficulty: old.set.botDifficulty });
+    assert.deepEqual(await bench(g), BENCH_READ, 'benchmark history and calibration rollback survive the upgrade');
     await reload(g);
     assert.deepEqual(await profile(g), p0, 'unchanged by a reload');
+    assert.deepEqual(await bench(g), BENCH_READ, 'and a reload');
     out.legacy = p0;
+    out.benchmarkRuns = BENCH_READ.runs.length;
 
     // (b) Back up, lose the record, restore it, from the Competitive Hub's own buttons
     await hubSave(g);
@@ -75,8 +94,10 @@ test('Demonstration 3: an older profile, a restored backup, damaged imports, int
     assert.equal((await profile(g)).competitive.history, 0);
     await hubAct(g, 'backup-restore', /Restored backup/);
     assert.deepEqual(await profile(g), p0, 'restored in memory');
+    assert.deepEqual(await bench(g), BENCH_READ, 'a restore leaves the benchmark keys as they were');
     await reload(g);
     assert.deepEqual(await profile(g), p0, 'restored on disk');
+    assert.deepEqual(await bench(g), BENCH_READ);
 
     // (c) Damaged imports are refused and change nothing
     await hubSave(g);

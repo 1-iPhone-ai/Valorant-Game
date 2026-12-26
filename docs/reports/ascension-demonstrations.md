@@ -129,6 +129,7 @@ platinum.
 | Step | What happened |
 |---|---|
 | Old profile loaded, then reloaded | every value above unchanged |
+| Benchmark history and calibration rollback (the V2.8.1 keys, added to the fixture: V2.6.1 had neither) | stored text unchanged and read by the benchmark and calibration after the upgrade, a reload and the backup restore |
 | Backup made, record emptied, backup restored (Competitive Hub buttons) | record back, in memory and after a reload |
 | Import of half a file, of a file that is not a save, of a changed rating, of a changed rank, of a changed match history | all five rejected with a reason on screen, nothing changed |
 | Import of the untouched export | accepted |
