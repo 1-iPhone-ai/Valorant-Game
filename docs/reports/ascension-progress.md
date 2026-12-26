@@ -104,7 +104,7 @@ Checked without a browser on `d87a1e0` while writing: the archive checksums matc
 - **Evidence:** `ascension-career`: "World: ten seasons from three seeds keep rosters, schedules, standings and size
   bounded", "Career: ten manager seasons through the public API stay consistent and under the size limit";
   `ascension-demos-2-seasons`; `ascension-lifecycle`: "a long career stays within its bounds and still saves".
-- **Gaps:** direct club-to-club moves are rare (3 to 6 per seed in ten seasons). Whether the circuit is interesting or
+- **Gaps:** direct club-to-club moves are rare (4 to 5 per seed in ten seasons). Whether the circuit is interesting or
   balanced was not judged.
 - **Next:** decide whether the transfer market should be busier.
 

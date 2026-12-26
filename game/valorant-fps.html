@@ -100494,15 +100494,22 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const members = team.st.map((id) => idx.players.get(id)).filter(Boolean).map(W.toMatchPlayer);
                 const byId = {};
                 for (const m of members) byId[m.id] = m;
-                return V26.competitive.computeTeamChemistry({ rosterIds: team.st, matchesTogether: team.tg }, byId);
+                return V26.competitive.computeTeamChemistry({ rosterIds: team.st, matchesTogether: W.together(team) }, byId);
             }
             W.chemistry = chemistry;
-            // Matches together belong to the five who played them: each newcomer to the five takes a fifth of it away.
+            // Matches together belong to the five who played them. While a team's five differs from the one that last
+            // played, that five is kept (team.lp) and each newcomer to it takes a fifth of the experience away. The charge
+            // lasts once the changed five plays (W.recordFixture): putting the old five back before then costs nothing
+            W.together = (team) => {
+                if (!team.lp) return team.tg;
+                const fresh = team.st.filter((id) => !team.lp.includes(id)).length;
+                return Math.round(team.tg * Math.max(0, 5 - fresh) / 5);
+            };
             // Every change of a starting five comes through here, with the five as it stood before
             W.regroup = (world, team, before) => {
-                const fresh = team.st.filter((id) => !before.includes(id)).length;
-                if (!fresh) return;
-                team.tg = Math.round(team.tg * Math.max(0, 5 - fresh) / 5);
+                if (team.st.every((id) => before.includes(id))) return;
+                if (!team.lp) team.lp = before.slice();
+                if (team.st.every((id) => team.lp.includes(id))) delete team.lp;
                 team.chem = chemistry(world, team, W.index(world));
             };
 
@@ -100567,7 +100574,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (mvpId) f.mvp = mvpId;
                 const I = W.index(world);
                 const winner = I.teams.get(sa > sb ? f.a : f.b);
-                for (const tid of [f.a, f.b]) { const t = I.teams.get(tid); if (t) { t.tg = Math.min(500, t.tg + 1); t.chem = chemistry(world, t, I); } }
+                for (const tid of [f.a, f.b]) { const t = I.teams.get(tid); if (t) { t.tg = Math.min(500, W.together(t) + 1); delete t.lp; t.chem = chemistry(world, t, I); } }
                 if (mvpId && I.players.get(mvpId)) { I.players.get(mvpId).s[MVP]++; I.players.get(mvpId).c[MVP]++; }
                 if (winner && (f.st === 'final' || f.st === 'if')) {
                     const intl = f.st === 'if';
@@ -100657,7 +100664,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             W.notable = notable;
             W.removeFromTeams = (world, id) => {
                 for (const t of world.teams) {
-                    let i = t.st.indexOf(id); if (i >= 0) t.st.splice(i, 1);
+                    let i = t.st.indexOf(id); if (i >= 0) { if (!t.lp) t.lp = t.st.slice(); t.st.splice(i, 1); }
                     i = t.bn.indexOf(id); if (i >= 0) t.bn.splice(i, 1);
                 }
                 const p = W.playerOf(world, id);
@@ -100831,6 +100838,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (!world.regions.includes(t.region)) bad('team ' + t.id + ' region');
                     if (!Array.isArray(t.st) || !Array.isArray(t.bn) || t.st.length !== 5 || t.bn.length > 3) bad('team ' + t.id + ' roster size');
                     if (typeof t.chem !== 'number' || !(t.chem >= 0.9 && t.chem <= 1.1)) bad('team ' + t.id + ' chemistry');
+                    // Optional (older saves have none): the five that last played, while the present one differs from it
+                    if (t.lp !== undefined && !(Array.isArray(t.lp) && t.lp.length <= 5 && t.lp.every((id) => str(id, 12)))) bad('team ' + t.id + ' last five');
                 }
                 const seat = new Map();
                 for (const t of world.teams) for (const id of (t.st || []).concat(t.bn || [])) {

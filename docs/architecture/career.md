@@ -142,15 +142,18 @@ To change the career shape: raise `SCHEMA` in the CAREER block and add a migrati
 Pure data, no DOM, deterministic from `world.seed`. `create({ seed, difficulty, org })`, `standings(world, region)`,
 `simFixture`, `playWeek` (one week at most), `endWeek`, `offseason`, `simulateSeasons(world, n)`, `validate(world, errs)`,
 `toMatchPlayer(player)` (the V26 player shape), `teamOf`, `playerOf`, `teamStrength`, `wage`, `freeAgents`, `notable`,
-`regroup(world, team, before)`.
+`together(team)`, `regroup(world, team, before)`.
 
-A team's `tg` is the matches its starting five has played together (up to 60 of them raise its chemistry). Each newcomer
-to the five takes a fifth of it away: transfers, signings promoted, retirements filled, lineup changes and your own
-moves all go through `regroup`. A new path that changes a five must call it.
+A team's `tg` is the matches the five that last played has played together (up to 60 of them raise its chemistry).
+While the present five differs from that one, the team also keeps the five that last played (`lp`, optional in saves),
+and `together(team)`, which chemistry is worked out from, takes a fifth of `tg` for each newcomer to it. A match fixes
+the charge (`tg` becomes `together(team) + 1` and `lp` goes); putting the old five back before then costs nothing.
+Transfers, signings promoted, retirements filled, lineup changes and your own moves all go through `regroup`, and
+`removeFromTeams` keeps `lp` before it takes a starter out. A new path that changes a five must do the same.
 
 A season: ten league weeks (double round robin in each of four regions of six), regional semi-finals and finals
 (weeks 11-12), an eight-team international cup (weeks 13-15), then the offseason. Compact stored records: team
-`{ id, tag, name, color, accent, emblem, region, strat, favMaps, st[5], bn[<=3], chem, tg, titles, intl, user? }`,
+`{ id, tag, name, color, accent, emblem, region, strat, favMaps, st[5], bn[<=3], chem, tg, lp?, titles, intl, user? }`,
 player `{ id, n, ic, role, ag, ag2, fm, sk[14], pe[11], mmr, rd, fo, age, pot, tid, s[8], c[8], ti, it, born, human? }`
 (`sk`, `pe`, `fo`, `pot` in thousandths; `s` and `c` are season and career stats in `V30.world.STATS` order), fixture
 `{ id, s, w, st, r, a, b, map, done, sa, sb, mvp }`.

@@ -103,24 +103,24 @@ season's.
 
 | Seed | Fixtures | Free agents into clubs | Club to club | Left the circuit | New players | Hall of Fame | Players at the end |
 |---|---|---|---|---|---|---|---|
-| 11 | 1390 | 81 | 4 | 118 | 96 | 31 | 166 |
-| 2027 | 1390 | 73 | 3 | 116 | 93 | 29 | 165 |
-| 90210 | 1390 | 73 | 6 | 120 | 97 | 30 | 165 |
+| 11 | 1390 | 82 | 4 | 118 | 96 | 31 | 166 |
+| 2027 | 1390 | 70 | 4 | 117 | 94 | 29 | 165 |
+| 90210 | 1390 | 72 | 5 | 120 | 97 | 29 | 165 |
 
 | Seed | Career save, end | Largest save seen | Slot with its previous copy |
 |---|---|---|---|
-| 11 | 127,069 chars | 131,735 chars | 258,843 chars |
-| 2027 | 126,017 chars | 130,945 chars | 257,010 chars |
-| 90210 | 126,577 chars | 132,142 chars | 258,716 chars |
+| 11 | 127,986 chars | 132,155 chars | 260,136 chars |
+| 2027 | 126,491 chars | 130,933 chars | 257,470 chars |
+| 90210 | 126,828 chars | 132,037 chars | 258,856 chars |
 
 Sizes differ by a few characters from run to run (they hold dates and times).
 
 No check failed. Each seed had 40 regional semi-final pairs and 40 regional finals, three different cup winners in ten
 seasons, no duplicate names, departures aged 28 to 35, and a population that settled near 165 players. The most a
 player appeared in was 143 to 148 matches. The news list stayed capped at 120 entries and the match history at 80. The
-three slots together held 774,874 characters. Every slot loaded again at the end.
+three slots together held 776,767 characters. Every slot loaded again at the end.
 
-Direct club-to-club moves are rare: 3 to 6 in ten seasons of a whole circuit. Rosters change mostly through retirements
+Direct club-to-club moves are rare: 4 to 5 in ten seasons of a whole circuit. Rosters change mostly through retirements
 and free agents. That is how the career module behaves, not a fault the test found, but someone expecting a busy
 transfer market will not see one.
 

@@ -671,38 +671,68 @@ test('The Hall of Fame takes a great career, not every career', { timeout: 60000
     assert.deepEqual(g.errors, []);
 });
 
-test('A club loses a fifth of its matches together with each newcomer to its five', { timeout: 600000 }, async () => {
+test('A club loses a fifth of its matches together with each newcomer to its five, from when that five plays', { timeout: 600000 }, async () => {
     const g = await open();
     const r = await g.evaluate(() => {
         const cr = V30.career, W = V30.world, out = {};
         // The circuit's own moves
         const world = W.create({ seed: 5, difficulty: 'rookie' });
         const team = world.teams[0];
+        const fits = () => team.chem === W.chemistry(world, team, W.index(world));
         team.tg = 60;
         team.chem = W.chemistry(world, team, W.index(world));
+        const first = team.st[0], whole = team.chem;
         const fa = W.freeAgents(world)[0];
-        W.replaceStarter(world, team, team.st[0], fa);
-        out.one = [team.tg, team.chem === W.chemistry(world, team, W.index(world))];
-        for (const id of team.st.slice(0, 2)) W.removeFromTeams(world, id);
+        W.replaceStarter(world, team, first, fa);
+        out.one = [W.together(team), fits()];
+        // Nothing is lost until that five plays: put the man back and it has all it had
+        W.replaceStarter(world, team, fa.id, W.playerOf(world, first));
+        out.back = [W.together(team), team.chem === whole, 'lp' in team];
+        W.replaceStarter(world, team, first, fa);
+        W.recordFixture(world, world.fixtures.find((f) => f.w === 1 && (f.a === team.id || f.b === team.id)), 7, 1);
+        out.played = [W.together(team), team.tg, 'lp' in team, fits()];
+        for (const id of team.st.slice(0, 2)) {   // two leave the circuit, as retirements do
+            W.removeFromTeams(world, id);
+            world.players.splice(world.players.findIndex((p) => p.id === id), 1);
+        }
         W.fillRosters(world);
-        out.two = [team.tg, team.st.length, team.chem === W.chemistry(world, team, W.index(world))];
+        out.two = [W.together(team), team.st.length, fits()];
         // A season on: whoever changed players at the offseason has less than a season's matches more than they had
         for (let i = 0; i < 20 && world.phase !== 'offseason'; i++) { W.playWeek(world); W.endWeek(world); }
-        const was = world.teams.map((t) => [t.tg, t.st.slice()]);
+        const was = world.teams.map((t) => [W.together(t), t.st.slice()]);
         W.offseason(world);
-        const moved = world.teams.map((t, i) => ({ tg: t.tg, was: was[i][0], fresh: t.st.filter((id) => !was[i][1].includes(id)).length }));
+        const moved = world.teams.map((t, i) => ({ tg: W.together(t), was: was[i][0], fresh: t.st.filter((id) => !was[i][1].includes(id)).length }));
         out.season = [moved.some((t) => t.fresh), moved.filter((t) => t.fresh).every((t) => t.tg <= Math.round(t.was * 0.8)),
             moved.some((t) => !t.fresh && t.tg === t.was), moved.every((t) => t.tg <= t.was)];
+        // and the next week's matches fix what each new five is left with
+        W.playWeek(world);
+        out.kept = world.teams.every((t, i) => t.tg === moved[i].tg + 1 && !('lp' in t));
+
         // A manager's own moves
         __org();
-        cr.mutate((c) => { c.money = 1000000; W.teamOf(c.world, 'az_t_org').tg = 50; }, 'test');
-        const tg = () => W.teamOf(cr.active().world, 'az_t_org').tg;
+        const mine = () => W.teamOf(cr.active().world, 'az_t_org');
+        cr.mutate((c) => { c.money = 1000000; const t = W.teamOf(c.world, 'az_t_org'); t.tg = 50; t.chem = W.chemistry(c.world, t, W.index(c.world)); }, 'test');
+        const tg = () => W.together(mine());
         const five = () => cr.rosterFor().filter((p) => p.starter).map((p) => p.id);
         const sub = cr.rosterFor().find((p) => !p.starter).id;
         cr.setLineup(five().reverse());
         out.order = tg();
-        cr.setLineup([sub].concat(five().slice(1)));
-        out.swap = tg();
+        const start = five(), chem = mine().chem, swapped = [sub].concat(start.slice(1));
+        const swaps = [0, 1, 2].map(() => {
+            cr.setLineup(swapped);
+            const there = tg();
+            cr.setLineup(start);
+            return [there, tg(), mine().chem === chem];
+        });
+        out.swaps = swaps;
+        // The change is kept by the save while it waits, and a save without the field is still a career
+        cr.setLineup(swapped);
+        out.saved = [cr.load(1).ok, tg(), cr.validate(cr.active()).length];
+        const old = JSON.parse(JSON.stringify(cr.active()));
+        for (const t of old.world.teams) delete t.lp;
+        out.old = cr.validate(old).length;
+        // A match with the changed five settles the charge
+        out.match = [cr.simulateFixture().ok, tg(), mine().tg, 'lp' in mine()];
         cr.sign(cr.freeAgents()[0].id);
         out.signed = tg();
         cr.release(five()[0]);
@@ -710,9 +740,17 @@ test('A club loses a fifth of its matches together with each newcomer to its fiv
         return out;
     });
     assert.deepEqual(r.one, [48, true]);
+    assert.deepEqual(r.back, [60, true, false], 'a change undone before a match costs nothing');
+    assert.deepEqual(r.played, [49, 49, false, true]);
     assert.deepEqual(r.two, [29, 5, true]);
     assert.deepEqual(r.season, [true, true, true, true], 'every five with a newcomer lost experience, and one left alone kept it');
-    assert.deepEqual([r.order, r.swap, r.signed, r.released], [50, 40, 40, 32]);
+    assert.equal(r.kept, true);
+    assert.equal(r.order, 50);
+    assert.deepEqual(r.swaps, [[40, 50, true], [40, 50, true], [40, 50, true]], 'swap and swap back, as often as you like');
+    assert.deepEqual(r.saved, [true, 40, 0]);
+    assert.equal(r.old, 0);
+    assert.deepEqual(r.match, [true, 41, 41, false]);
+    assert.deepEqual([r.signed, r.released], [41, 33], 'the bench costs nothing; replacing a starter who played does');
     assert.deepEqual(g.errors, []);
 });
 
