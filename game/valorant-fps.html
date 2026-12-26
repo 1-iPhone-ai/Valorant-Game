@@ -84915,7 +84915,7 @@
                     lastSeenEnemyAt: 0, failedGoals: [],
                     pers: makePersonality(meta && meta.personality),
                     request: null, cmd: null, plantT: 0, defuseT: 0, carrier: false, deadAt: 0, killer: null,
-                    tpReadyAt: 0, mechCoolAt: 0, ropeState: null,
+                    tpReadyAt: 0, mechCoolAt: 0, ropeState: null, doorWait: null, doorWaitT: 0,
                     assistHits: new Map()
                 };
                 a.path.slot = a.id;
@@ -85761,7 +85761,7 @@
                     a.anchorPos = null; a.anchorUntil = 0; a.selfReviveCount = 0; a.rewindPos = null; a.rewindUntil = 0;
                     a.soulOrbUntil = 0; a.soulOrbPos = null; a.askedFlash = false; a.requestedDrop = null;
                     a.burstLeft = 0; a.shotsInBurst = 0; a.recoilPitch = 0; a.recoilYaw = 0; a.recoilHeat = 0;
-                    a.aimYawVel = 0; a.aimPitchVel = 0; a.failedGoals = []; a.ropeState = null;
+                    a.aimYawVel = 0; a.aimPitchVel = 0; a.failedGoals = []; a.ropeState = null; a.doorWait = null;
                     a.request = null; a.stuckT = 0; a.stuckStage = 0; a.cmd = null; a.hold = null; a.defusing = false; a.planting = false;
                     a.path = { slot: a.id }; a.lastX = posOf(a).x; a.lastY = posOf(a).y; a.lastZ = posOf(a).z;
                     a.v30RoundUntil = 0; a.v30TryAt = 0; a.v30Round = null;
@@ -86514,6 +86514,7 @@
                         if (d2(p.x, p.z, d.x, d.z) < 4.5 && a.goal && d2(a.goal.x, a.goal.z, d.x, d.z) > 2.5) {
                             if (tacticalEnhancements.botTurnDoor(d, true)) {
                                 a.mechCoolAt = now + 3200;
+                                a.doorWait = d; a.doorWaitT = 0;
                                 hear('door', a, d.x, d.z, now);
                                 return true;
                             }
@@ -86674,6 +86675,21 @@
                     else if (now - a.v30Mark.at > 3000) { a.v30PastUntil = now + 1200; a.v30Mark.at = now; }
                 } else a.v30Mark = null;
 
+                // A bot that turned a stone door open waits by it for the turn, if its goal is through it and it has
+                // nobody to fight: the walk grid has the door's whole square solid until then, so a route planned meanwhile
+                // led the long way round the map and the bot ran off that way. Then it plans afresh, through the door
+                let atDoor = false;
+                if (a.doorWait) {
+                    const d = a.doorWait, z = d.cfg && d.cfg.axis === 'z';
+                    if (d.turning && d.isOpen && (a.doorWaitT += dt) < 4) atDoor = !a.target && !!a.goal &&
+                        (z ? (p.z - d.z) * (a.goal.z - d.z) : (p.x - d.x) * (a.goal.x - d.x)) < 0;
+                    else {
+                        a.doorWait = null;
+                        const nav = a.kind === 'enemy' ? a.ref : a.path;
+                        nav.navLen = 0; nav.navReplanAt = 0;
+                    }
+                }
+
                 // Speed modifiers (stim, haste, slow, concuss, weapon weight)
                 let speedMult = gun.moveMult || 0.96;
                 if (a.stimUntil > now) speedMult *= 1.20;
@@ -86681,7 +86697,7 @@
                 if (a.slowedUntil > now || (a.kind === 'enemy' && a.ref.slowedUntil > gameNow())) speedMult *= 0.48;
                 if (a.concussedUntil > now) speedMult *= 0.72;
 
-                if (a.goal && a.pace !== 'hold') {
+                if (a.goal && a.pace !== 'hold' && !atDoor) {
                     const dist = d2(p.x, p.z, a.goal.x, a.goal.z);
                     if (dist > 0.35) {
                         if (a.v30RoundUntil > now && roundStale(a, p.x, p.z)) {
@@ -86739,9 +86755,9 @@
                     if (a.look && sp === 0) updateAim(a, a.look.x, floorAt(a.look.x, p.y, a.look.z) + 1.35, a.look.z, dt, sk);
                 }
 
-                // Collision resolution + actor separation + AI solid walls
+                // Collision resolution + actor separation + AI solid walls (one waiting at a door is put clear of its sweep)
                 const q = posOf(a);
-                if (q.x !== ox || q.z !== oz) resolveEnemyMapCollision(q, 0.6, false, true);
+                if (atDoor || q.x !== ox || q.z !== oz) resolveEnemyMapCollision(q, 0.6, false, true);
                 const stepX = q.x - ox, stepZ = q.z - oz;
                 for (let i = 0; i < S.aiWalls.length; i++) {
                     const w = S.aiWalls[i];
@@ -86782,7 +86798,7 @@
                 a.speed = a.speed * 0.8 + (moved / dt) * 0.2;
 
                 // 3-Stage Stuck Recovery (1.1s lateral sidestep -> 2.3s forced A* replan + blacklist -> 3.8s open-floor recovery)
-                if (a.goal && a.pace !== 'hold' && d2(q.x, q.z, a.goal.x, a.goal.z) > 1.5 && moved < 0.25 * dt) {
+                if (a.goal && a.pace !== 'hold' && !atDoor && d2(q.x, q.z, a.goal.x, a.goal.z) > 1.5 && moved < 0.25 * dt) {
                     a.stuckT += dt;
                     // (a teammate standing still can be all there is in the way -- a defuser between a Sage wall and a stack -- and
                     // a sidestep only comes back to the same spot: marking time against one, shoulder past it, as the carrier does)

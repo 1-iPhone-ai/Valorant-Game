@@ -606,16 +606,39 @@ test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens
             const shut = __shut(d);
             const L = mapLayout();
             __put(L.spawns.defend.x, L.spawns.defend.z);
-            let openedAt = null;
+            let openedAt = null, away = 0;
             const secs = __squadRun(30, (p, t) => {
                 if (openedAt === null && d.isOpen && !d.turning) openedAt = t;
+                if (openedAt === null) away = Math.max(away, Math.hypot(p.x - d.x, p.z - d.z));
                 return (alongZ ? p.z - d.z : p.x - d.x) > 1.5;
             });
-            return { shut, secs, openedAt, open: d.isOpen, task: bot.task };
+            return { shut, secs, openedAt, away, open: d.isOpen, task: bot.task };
         }, di);
         assert.equal(r.shut, true, `Lotus door ${di}: shut first`);
         assert.ok(r.openedAt !== null && r.open, `Lotus door ${di}: the squad bot turns it (${JSON.stringify(r)})`);
+        // (the walk grid has the door's square solid while it turns: a bot that planned then ran off the long way round)
+        assert.ok(r.away < 4.5, `Lotus door ${di}: it waits by the door for the turn (${JSON.stringify(r)})`);
         assert.ok(r.secs >= r.openedAt, `Lotus door ${di}: through it once open (${JSON.stringify(r)})`);
+        assert.ok(r.secs - r.openedAt < 4, `Lotus door ${di}: straight through it (${JSON.stringify(r)})`);
+
+        // One passing a shut door on its way elsewhere (its goal on the same side) turns it too, and walks on
+        const past = await evaluate((di) => {
+            tacticalDirector.setGameMode('wave');
+            rebuildMapPreset('lotus');
+            tacticalDirector.setGameMode('match');
+            const d = tacticalEnhancements.lotusDoors[di];
+            const alongZ = d.cfg.axis === 'z';
+            const at = (u) => (alongZ ? [d.x, d.z + u] : [d.x + u, d.z]);
+            const goal = at(-8);
+            __squadBot('lotus', at(-3), { x: goal[0], z: goal[1] });
+            __shut(d);
+            const L = mapLayout();
+            __put(L.spawns.defend.x, L.spawns.defend.z);
+            const secs = __squadRun(10, (p) => Math.hypot(p.x - goal[0], p.z - goal[1]) < 1.5);
+            return { secs, turned: d.isOpen };
+        }, di);
+        assert.ok(past.turned, `Lotus door ${di}: a passing bot turns it too`);
+        assert.ok(past.secs >= 0 && past.secs < 2, `Lotus door ${di}: and does not stop for it (${JSON.stringify(past)})`);
     }
 
     // A squad bot's route goes round a standing wall (the walk grid has it solid) and it shoots only while next to it:
