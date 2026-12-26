@@ -810,20 +810,32 @@ function sayRadio() {
     }
     window.__radio = Array.from(document.querySelectorAll('#v30-captions .v30-line'), (l) => l.outerHTML);
 }
+// In the page: what an execute with empty kits puts on the radio, in the game's own words. Lines this long wrap where the
+// ones above hardly do; the last three are the reasons
+function sayExecute() {
+    V30.comms.hush();
+    document.getElementById('v30-captions').innerHTML = '';
+    for (const [who, text, kind, priority] of [['YOU', 'A EXECUTE', 'plan', 3], ['SilentLurk', 'Fine. A SITE.', 'ack', 1], ['Dagger_Dusk', 'Copy: taking SPICE HALL.', 'ack', 1],
+        ['Terra_Vand', 'Negative: already used DARK COVER.', 'refuse', 2], ['SilentLurk', 'Love to. My kit has no flash.', 'refuse', 2], ['Dagger_Dusk', 'Negative: no money for INCENDIARY.', 'refuse', 2]]) {
+        V30.comms.say({ who, text, kind, priority, v25: true });
+    }
+    window.__radio = Array.from(document.querySelectorAll('#v30-captions .v30-line'), (l) => l.outerHTML);
+}
 // In the page: those lines put back and measured in one task. long: words added to each, to overfill the box
 function radioNow(long) {
     hudScale.apply();
     const box = document.getElementById('v30-captions');
     box.innerHTML = __radio.join('');
-    if (long) for (const l of box.children) l.insertBefore(document.createTextNode(long), l.lastChild);
+    if (long) for (const l of box.children) l.firstElementChild.insertBefore(document.createTextNode(long), l.firstElementChild.lastChild);
     const r = box.getBoundingClientRect(), cx = innerWidth / 2, cy = innerHeight / 2;
-    const whole = (l) => { const q = l.getBoundingClientRect(); return q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5 && q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight; };
+    // (a line squeezed shut to make room for another lies inside the box, but its words do not)
+    const whole = (l) => { const q = l.getBoundingClientRect(); return l.scrollHeight <= l.clientHeight + 1 && q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5 && q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight; };
     const over = (sel) => { const q = document.querySelector(sel).getBoundingClientRect(); return Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1; };
     return {
-        lines: box.children.length, whole: Array.from(box.children).filter(whole).length, newest: whole(box.lastElementChild),
+        lines: box.children.length, whole: Array.from(box.children).filter(whole).length, newest: whole(box.lastElementChild), shown: Array.from(box.children, whole),
         // the default crosshair reaches about 16 px each way from the centre
         onCrosshair: r.right > cx - 15 && r.left < cx + 15 && r.bottom > cy - 15 && r.top < cy + 15,
-        under: ['#ability-bar', '.vitals-panel'].filter(over), box: [r.left, r.top, r.right, r.bottom].map(Math.round)
+        under: ['#ability-bar', '.vitals-panel', '#v30-play'].filter(over), box: [r.left, r.top, r.right, r.bottom].map(Math.round)
     };
 }
 
@@ -848,12 +860,25 @@ test('Radio captions: clear of the crosshair at short and narrow windows, all si
     });
     await frames(4);
     await evaluate(sayRadio);
+    // Before any call the play panel holds only its hint, which the full briefing card can push down beside the box
+    await g.size(1024, 500);
+    await evaluate(() => V30.access.hud.preset('large'));
+    await frames(3);
+    assert.ok(await evaluate(() => !!document.querySelector('#v30-play.on .v30-hint') && !document.querySelector('#v30-play .v30-mate')), 'the hint alone');
+    const hint = await evaluate(radioNow, '');
+    assert.deepEqual(hint.under.filter((x) => x !== '#ability-bar'), [], `1024x500 large preset, no play: on neither the health panel nor the hint (${hint.box})`);
+    await evaluate(() => V30.access.hud.preset('default'));
+    await g.size(844, 390);
+    // and the play panel up, as after a split call: the box must stay clear of it too
+    assert.equal(await evaluate(() => V30.playbook.call('split:B').ok), true, 'the call goes out');
+    await frames(3);
+    assert.ok(await evaluate(() => document.getElementById('v30-play').getBoundingClientRect().height > 0), 'the play panel is up');
     const at = async (w, h, long) => { await g.size(w, h); return evaluate(radioNow, long || ''); };
     const readable = async (w, h, what) => {
         const m = await at(w, h);
         assert.equal(m.onCrosshair, false, `${w}x${h} ${what}: the radio box is clear of the crosshair (${m.box})`);
         assert.deepEqual([m.lines, m.whole], [6, 6], `${w}x${h} ${what}: all six lines can be read (${m.box})`);
-        if (w >= 844) assert.deepEqual(m.under, [], `${w}x${h} ${what}: and lie on no health or ability panel (${m.box})`);
+        if (w >= 844) assert.deepEqual(m.under, [], `${w}x${h} ${what}: and lie on no health, ability or play panel (${m.box})`);
     };
     // phones on their side and upright, short desktop windows, both sides of the 560 px and 660 px steps, a usual one
     const WINDOWS = [[640, 360], [844, 360], [667, 375], [844, 390], [932, 430], [844, 480], [1280, 540], [844, 560], [844, 561],
@@ -872,14 +897,67 @@ test('Radio captions: clear of the crosshair at short and narrow windows, all si
         const m = await at(w, h, 'Negative, I cannot make that one: not enough credits and no charge of any kind left. ');
         assert.deepEqual([m.onCrosshair, m.newest], [false, true], `${w}x${h} long lines (${m.box})`);
     }
-    // The 'large' HUD preset enlarges the box by a quarter
-    await evaluate(() => V30.access.hud.preset('large'));
-    for (const [w, h] of [[844, 360], [844, 390], [844, 540], [390, 720], [720, 720], [1280, 720]]) {
-        const m = await at(w, h);
-        assert.deepEqual([m.onCrosshair, m.newest], [false, true], `${w}x${h} large preset (${m.box})`);
-        if (h >= 540) assert.equal(m.whole, 6, `${w}x${h} large preset: all six lines (${m.box})`);
+    // The 'large' HUD preset enlarges the box by a quarter, and the health panel by a fifth; the captions' own size goes to
+    // 150 %. The widening on a short window has to leave both the health panel and the play panel clear. (The ability bar,
+    // enlarged too, reaches a few pixels up under the foot of the box there: not checked here)
+    for (const captions of [125, 150]) {
+        await evaluate((s) => { V30.access.hud.preset('large'); V30.access.hud.set('captions', { s }); }, captions);
+        for (const [w, h] of [[844, 360], [844, 390], [844, 540], [915, 412], [932, 430], [960, 450], [1024, 560], [390, 720], [720, 720], [1280, 720]]) {
+            const m = await at(w, h), what = `${w}x${h} large preset, captions ${captions} % (${m.box})`;
+            assert.deepEqual([m.onCrosshair, m.newest], [false, true], what);
+            if (h >= 540 && captions === 125) assert.equal(m.whole, 6, `${what}: all six lines`);
+            if (w >= 844 && h <= 560) assert.deepEqual(m.under.filter((x) => x !== '#ability-bar'), [], `${what}: on no health or play panel`);
+        }
     }
-    await evaluate(() => V30.access.hud.preset('default'));
+    // Where six do not fit, a teammate's reason for not going is not cut for lines that matter less, however many follow it
+    await evaluate(() => {
+        V30.access.hud.preset('large');
+        window.__split = __radio;
+        const reason = __radio[5].replace('data-kind="info"', 'data-kind="refuse"');
+        window.__radio = [__radio[0], __radio[1], reason, __radio[2], __radio[3], __radio[4]];
+    });
+    const few = await at(568, 320);
+    assert.ok(few.whole < 6, `568x320 large preset: not all six fit (${few.box})`);
+    assert.deepEqual([few.shown[2], few.shown[5]], [true, true], `the reason and the newest line can be read (${few.shown})`);
+    const rest = few.shown.filter((v, i) => i !== 2);
+    assert.deepEqual(rest, rest.slice().sort(), `and of the rest the oldest go first (${few.shown})`);
+    await evaluate(() => { window.__radio = __split; V30.access.hud.preset('default'); });
+    // Real lines, short windows. Clearing the health and play panels narrows the box, so it closes its lines up: all three
+    // reasons stay readable, and on the large layout at least one line besides them does (two with a narrow font)
+    await evaluate(sayExecute);
+    assert.ok(await evaluate(() => !!document.querySelector('#v30-play .v30-mate')), 'the play panel lists the teammates');
+    const captionsAt = (s) => evaluate((s) => { V30.access.hud.preset('default'); V30.access.hud.set('captions', { s }); }, s);
+    for (const [w, h, set, least] of [[844, 390, 'large', 4], [812, 375, 150, 3]]) {
+        if (set === 'large') await evaluate(() => V30.access.hud.preset('large'));
+        else await captionsAt(set);
+        const m = await at(w, h), what = `${w}x${h} real lines, ${set === 'large' ? 'large preset' : `captions ${set} %`} (${m.box}: ${m.shown})`;
+        assert.deepEqual(m.shown.slice(3), [true, true, true], `${what}: the three reasons can be read`);
+        assert.ok(m.whole >= least, `${what}: at least ${least} lines can be read`);
+        assert.deepEqual(m.under.filter((x) => x !== '#ability-bar'), [], `${what}: on no health or play panel`);
+    }
+    // The box is left as wide as it would be by itself where narrowing would not be enough to clear the panels, and when
+    // the captions are made smaller
+    for (const [w, h, s] of [[667, 375, 150], [844, 390, 80]]) {
+        await captionsAt(s);
+        const m = await at(w, h), own = Math.max(290, Math.min(460, w - 488)) * s / 100;
+        assert.ok(Math.abs(m.box[2] - m.box[0] - own) <= 2, `${w}x${h} captions ${s} %: ${own} px wide (${m.box})`);
+    }
+    // With no play on the panel there is nothing to clear at the right but the weapon list: the box keeps its width there
+    // too, moved off the health panel
+    assert.equal(await evaluate(() => V30.playbook.cancel().ok), true, 'the play is called off');
+    await page.waitForFunction(() => !document.querySelector('#v30-play .v30-mate'), null, { timeout: 60000 });
+    await evaluate(() => V30.access.hud.preset('large'));
+    const alone = await at(844, 390);
+    assert.ok(Math.abs(alone.box[2] - alone.box[0] - 445) <= 2, `844x390 large preset, no play: 445 px wide (${alone.box})`);
+    assert.deepEqual([alone.whole, alone.under.filter((x) => x !== '#ability-bar')], [6, []], `844x390 large preset, no play: all six lines, off the health panel (${alone.box})`);
+    await evaluate(() => { window.__radio = __split; V30.access.hud.preset('default'); });
+    // The detailed FPS readout with its graph puts the box's top low: it stays on the window, all six lines on it
+    await evaluate(() => { game.userSettings.fpsDisplayMode = 'detailed'; game.userSettings.showSparkline = true; settingsManager.applyHudVisibility(); });
+    for (const [w, h] of [[1024, 561], [1024, 600], [1280, 600]]) {
+        const m = await at(w, h);
+        assert.deepEqual([m.onCrosshair, m.lines, m.whole], [false, 6, 6], `${w}x${h} detailed readout and graph (${m.box})`);
+    }
+    await evaluate(() => { game.userSettings.fpsDisplayMode = 'compact'; game.userSettings.showSparkline = false; settingsManager.applyHudVisibility(); });
     // Calls in a live round use the same box
     await g.size(844, 390);
     await evaluate(() => { matchMode.phaseEndsAt = performance.now(); });

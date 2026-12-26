@@ -4219,26 +4219,70 @@
 
         /* ===== V3.0 CSS COMMS ===== */
         #v30-captions { position: fixed; left: 16px; top: 38%; width: 290px; pointer-events: none; z-index: 41; }
-        .v30-line { margin-top: 3px; padding: 3px 8px; background: rgba(8, 12, 22, 0.66); border-left: 2px solid #38f6ff; color: #e2e8f0; font-size: 12px; line-height: 1.35; transition: opacity 0.5s; }
+        .v30-line { margin-top: 3px; padding: 0 8px; background: rgba(8, 12, 22, 0.66); border-left: 2px solid #38f6ff; color: #e2e8f0; font-size: 12px; line-height: 1.35; transition: opacity 0.5s; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; }
+        /* the room above and below the words is content, not padding: a line squeezed shut (below) leaves nothing behind,
+           and one squeezed a little gives up that room before any of its words */
+        .v30-line::before, .v30-line::after { content: ''; flex: 0 1 auto; height: var(--v30-pad, 3px); min-height: 0; }
+        .v30-line > span { flex: none; }
         .v30-line b { color: #38f6ff; font-weight: 800; margin-right: 6px; }
         .v30-line.v30-p3 { border-left-color: #2bf0a5; font-weight: 700; }
         .v30-line.v30-p3 b { color: #2bf0a5; }
         .v30-line[data-kind="refuse"] { border-left-color: #ff8b94; }
         .v30-line[data-kind="refuse"] b { color: #ff8b94; }
         .v30-line.out { opacity: 0; }
+        /* Where the box has a height limit and not all lines fit, the newest line and a teammate's reason for not going are
+           the last to be cut: the others close to nothing first, oldest first */
+        .v30-line:nth-child(1) { flex-shrink: 1000000000000; }
+        .v30-line:nth-child(2) { flex-shrink: 1000000000; }
+        .v30-line:nth-child(3) { flex-shrink: 1000000; }
+        .v30-line:nth-child(4) { flex-shrink: 1000; }
+        .v30-line:last-child, .v30-line[data-kind="refuse"] { flex-shrink: 0; }
         /* Short screens: the radar fills the left side, so captions sit above the ability bar, wholly under the crosshair.
-           The box is never taller than the room there (also when a HUD layout enlarges it); what does not fit is cut from
-           the oldest end. Under 500 px of height the lines close up so that all six have room */
+           The box is never taller than the room there (also when a HUD layout enlarges it). Under 500 px of height the lines
+           close up so that all six have room */
         @media (max-height: 560px) {
             #v30-captions { left: 50%; top: auto; bottom: max(72px, calc(90px * var(--hud-scale, 1))); transform: translateX(-50%);
                 max-height: calc((50vh - 16px - max(72px, 90px * var(--hud-scale, 1))) / var(--v30a-captions-s, 1));
-                display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
-            .v30-line { flex: none; font-size: 11px; }
-            /* wider where the room between the health panel and the play panel allows, so that fewer lines wrap */
-            body:not(.touch-ui) #v30-captions { width: clamp(290px, 100vw - 488px, 460px); }
+                display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
+                /* the usual space between lines and inside them */
+                --v30-m: 3px; --v30-p: 3px; --v30-lh: 14.85px;
+                /* above 0: that spacing. Else closed up (below): the box is under six such lines high, or it has been
+                   narrowed (--v30-cut) and is under nine lines of text high, as when three of the six wrap */
+                --v30-room: calc((50vh - 16px - max(72px, 90px * var(--hud-scale, 1))) / var(--v30a-captions-s, 1));
+                --v30-loose: min(var(--v30-room) - 6 * (var(--v30-m) + 2 * var(--v30-p) + var(--v30-lh)) + 0.5px,
+                    max(var(--v30-room) - 6 * (var(--v30-m) + 2 * var(--v30-p)) - 9 * var(--v30-lh) + 0.5px, var(--v30-cut, 0.5px))); }
+            .v30-line { font-size: 11px; margin-top: clamp(0px, var(--v30-loose) * 1000, var(--v30-m));
+                --v30-pad: clamp(0px, var(--v30-loose) * 1000, var(--v30-p)); line-height: clamp(13.2px, var(--v30-loose) * 1000, var(--v30-lh));
+                padding: 0 clamp(5px, var(--v30-loose) * 1000, 8px); }
+            .v30-line b { margin-right: clamp(4px, var(--v30-loose) * 1000, 6px); }
+            /* The box keeps the width it takes by itself (--v30-own) unless that would lay it on the health panel or on what
+               is at its right: the play panel while it lists a called play (without one it is only a short hint, higher up
+               except as below), else the weapon list. Then it takes only the room between them, moving off centre if one
+               side needs it. Where that room is under --v30-least (on screen; 290 px of its own, at most 320 on screen),
+               narrowing would not be enough: it keeps its own width and place. --v30-l, -r, -free and -least are screen px;
+               --v30-own and -w are the box's own px, which the captions size enlarges */
+            body:not(.touch-ui):not(.v30a-mv-captions) #v30-captions {
+                --v30-s: var(--v30a-captions-s, 1);
+                --v30-l: calc(var(--hud-scale, 1) * (20px + 235px * var(--v30a-vitals-s, 1)) + 4px);
+                --v30-r: calc(var(--hud-scale, 1) * (20px + 111px * var(--v30a-weapons-s, 1)) + 4px);
+                --v30-free: calc(100vw - var(--v30-l) - var(--v30-r));
+                --v30-least: min(290px * var(--v30-s), 320px);
+                --v30-own: clamp(290px, 100vw - 488px, 460px);
+                --v30-w: max(min(var(--v30-own), var(--v30-free) / var(--v30-s)),
+                    min(var(--v30-own), (var(--v30-least) - var(--v30-free)) * 100000));
+                --v30-move: max(0px, (var(--v30-free) - var(--v30-least) + 1px) * 100000);
+                --v30-cut: calc(var(--v30-w) - var(--v30-own) + 0.5px);
+                width: var(--v30-w);
+                left: calc(50% + max(0px, min(var(--v30-l) + var(--v30-w) * var(--v30-s) / 2 - 50vw, var(--v30-move)))
+                    - max(0px, min(var(--v30-r) + var(--v30-w) * var(--v30-s) / 2 - 50vw, var(--v30-move)))); }
+            body:not(.touch-ui):has(#v30-play .v30-mate) #v30-captions { --v30-r: 240px; }
+            /* moved by the player (not only resized): the usual width, wherever they are */
+            body.v30a-mv-captions:not(.touch-ui) #v30-captions { width: clamp(290px, 100vw - 488px, 460px); }
         }
-        @media (max-height: 500px) { .v30-line { margin-top: 0; padding-top: 1px; padding-bottom: 1px; line-height: 1.25; } }
-        @media (max-height: 400px) { .v30-line { padding-top: 0; padding-bottom: 0; line-height: 1.3; } }
+        /* over 480 px high the briefing card is in full, and can push even the play panel's hint down beside the box */
+        @media (min-height: 481px) and (max-height: 560px) { body:not(.touch-ui):has(#v30-play.on) #v30-captions { --v30-r: 240px; } }
+        @media (max-height: 500px) { #v30-captions { --v30-m: 0px; --v30-p: 1px; --v30-lh: 13.75px; } }
+        @media (max-height: 400px) { #v30-captions { --v30-p: 0px; --v30-lh: 14.3px; } }
         /* ===== END V3.0 CSS COMMS ===== */
 
 
@@ -4980,12 +5024,22 @@
                 top: max(52%, 50% + 20px, (var(--help-top, 256px) + 34px) * var(--hud-scale, 1));
                 width: min(290px, (100vw - 32px) / var(--v30a-captions-s, 1)); max-height: calc((50vh - 116px) / var(--v30a-captions-s, 1));
                 display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
-            body #v30-captions .v30-line { flex: none; }
+        }
+        /* Elsewhere the FPS graph or a large HUD Size can put their top low: they stop at the foot of the window, and close up
+           where six lines do not fit at their usual spacing. (A layout that moves or enlarges them is held on screen by clampHud) */
+        @media (min-height: 561px) and (min-width: 661px) {
+            body:not(.v30a-m-captions) #v30-captions { --v30-cap-room: calc(100vh - max(38vh, (var(--help-top, 256px) + 34px) * var(--hud-scale, 1)) - 4px);
+                max-height: var(--v30-cap-room); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+            body:not(.v30a-m-captions) #v30-captions .v30-line { margin-top: clamp(0px, (var(--v30-cap-room) - 152px) * 1000, 3px);
+                --v30-pad: clamp(1px, (var(--v30-cap-room) - 152px) * 1000, 3px); }
+        }
+        @media (min-height: 561px) and (min-width: 661px) and (max-width: 1480px) {
+            body:has(#v30-cr-brief):not(.v30a-m-captions) #v30-captions { --v30-cap-room: calc(100vh - max(52vh, (var(--help-top, 256px) + 34px) * var(--hud-scale, 1)) - 4px); }
         }
         /* on a short window they grow upward from their foot, inside the height kept for them, with the lines closed up */
         @media (max-height: 560px) {
             body.v30a-m-captions #v30-captions { transform-origin: left bottom; }
-            body.v30a-m-captions .v30-line { margin-top: 0; padding-top: 1px; padding-bottom: 1px; line-height: 1.25; }
+            body.v30a-m-captions #v30-captions { --v30-m: 0px; --v30-p: 1px; --v30-lh: 13.75px; }
         }
         #ui-root #v25-hud .v25-chip { letter-spacing: 0; }
         /* The mode list keeps BACK, and the results card its way back, stuck to the bottom: a focused row scrolls clear of them */
@@ -104925,10 +104979,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const el = document.createElement('div');
                     el.className = 'v30-line v30-p' + item.priority;
                     el.dataset.kind = item.kind;
+                    const words = document.createElement('span');
                     const b = document.createElement('b');
                     b.textContent = item.name;
-                    el.appendChild(b);
-                    el.appendChild(document.createTextNode(item.text));
+                    words.appendChild(b);
+                    words.appendChild(document.createTextNode(item.text));
+                    el.appendChild(words);
                     box.appendChild(el);
                     lines.push({ el, at: now, priority: item.priority, cast });
                     // Full: the oldest of the least important lines makes room
@@ -111653,6 +111709,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const r = U().v30Hud[h.id];
                     const moved = !!r && (r[0] !== 0 || r[1] !== 0 || r[2] !== 100);
                     body.classList.toggle('v30a-m-' + h.id, moved);
+                    body.classList.toggle('v30a-mv-' + h.id, !!r && (r[0] !== 0 || r[1] !== 0));   // moved, not only resized
                     body.classList.toggle('v30a-o-' + h.id, !!r && r[3] === 0 && !h.setting);
                     if (moved) {
                         body.style.setProperty(`--v30a-${h.id}-t`, `calc(${r[0]}vw + 0px) calc(${r[1]}vh + 0px)`);

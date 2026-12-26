@@ -59,10 +59,22 @@ reopening the browser) by scripted controller. All are in Ascension's own featur
 
 - **Practice after a career match** is built on that match's map (it could be built on your own), and closing the debrief afterwards leads to headquarters.
 - **Playbook:** the wheel marks a play that asks for utility nobody has a charge of ("no flash"); the radio keeps six lines, so the acknowledgement stays up when the refusal follows; the pad hint says to hold D-pad right first.
-- **Radio captions:** the box stays off the crosshair. On a window up to 560 px high it sits wholly below it (lines closer
-  together under 500 px, and solid where it crosses the briefing card); on a narrow window (660 px wide or less) it moves
-  below it too. Where six lines do not fit, as with a long line on a very short window or the large HUD layout on a small
-  one, the oldest are cut off.
+- **Radio captions:** the box stays off the crosshair. On a window up to 560 px high it sits wholly below it, solid where
+  it crosses the briefing card; on a narrow window (660 px wide or less) it moves below it too. On a short window it also
+  keeps off the health panel and off the play panel, or the weapon list when no play is listed (not on a touch screen,
+  where its width is left alone and it can lie over the panels). It keeps its usual width where that is clear, and
+  otherwise takes only the room between, off centre if need be. That needs 320 px of room (290 at the default caption
+  size); with less it lies over them, as it does during a play on windows up to about 737 px wide, up to 767 px with enlarged
+  captions and up to 805 px with the large HUD layout. Captions you have moved keep their usual width. Where the box is low for what it has to hold, its lines close up.
+  **Narrowing can cost lines:** with enlarged captions or the large layout, on windows 640 to 960 px wide, fewer can be
+  read than if it lay over the panels: usually one fewer, sometimes two, and three in one case measured with a wide
+  fallback font (844×480, large layout, captions 150 %). Where not all fit, the other lines are cut first, oldest first,
+  and the newest line and a teammate's reason for not going last; a reason is still cut when those alone do not fit. Where
+  the detailed FPS readout and its graph push the box low it stops at the foot of the window. Still as before: the large
+  layout's ability bar reaches 8–9 px under the box on short windows, and on taller windows long or enlarged lines can put
+  the box over the health panel and ability bar (and on windows 660 px wide or less, over the play panel). On such a
+  narrow window with captions at 135–150 % (390×720 and 660×600 measured), one fewer of the oldest lines can be read
+  than before in some cases, because a line closed to nothing still leaves its gap.
 - **Debrief:** coaching covers only the round's last call, says the count in position at the go once, and a play that went in full without some utility says that, not "Why the call failed".
 - **Round end:** the ROUND WON or LOST banner sits below the MVP card (below the crosshair on short screens) and wraps in even lines.
 - **Play panel and career:** teammates' names are no longer cut off; team chemistry reads as a percentage everywhere it is
