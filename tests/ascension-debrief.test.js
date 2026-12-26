@@ -714,13 +714,14 @@ test('walls, zones and devices of both squads and of yours are recorded, drawn i
         const up = (a) => a.kind !== 'player' && V25.ai.v30.isAlive(a);
         const mate = S.actors.find((a) => a.kind === 'ally' && up(a)), foe = S.actors.find((a) => a.kind === 'enemy' && up(a));
         const cast = (a, slot, kind, name, dx, dz) => {
-            a.kit[slot] = { name, kind, charges: 1, maxCharges: 1, cooldownMs: 60000, readyAt: 0, cost: 0 };
+            a.kit[slot] = { name, kind, charges: 1, maxCharges: 1, cooldownMs: 60000, readyAt: 0, cost: 0, durationMs: 10000 };
             a.suppressedUntil = 0;
             const p = V25.ai.v30.posOf(a);
             return V25.ai.dev.castAbility(a.id, slot, p.x + dx, p.z + dz);
         };
         const ok = [cast(mate, 'c', 'ice_wall', 'Barrier', 4, 1), cast(mate, 'q', 'slow_orb', 'Slow Orb', -5, 2), cast(mate, 'e', 'tripwire', 'Trapwire', 1, -3),
-            cast(foe, 'c', 'molly', 'Molly', 3, 3), cast(foe, 'q', 'turret', 'Turret', -3, -2)];
+            cast(foe, 'c', 'molly', 'Molly', 3, 3), cast(foe, 'q', 'turret', 'Turret', -3, -2),
+            cast(mate, 'c', 'stim_beacon', 'Stim Beacon', -2, -2), cast(mate, 'x', 'rendezvous_anchor', 'Rendezvous', 0, 0), cast(foe, 'x', 'ult_rewind', 'Run It Back', 0, 0)];
         agentSystem.castSageBarrierOrb(gameNow());
         agentSystem.castKilljoyTurret(gameNow());
         V25.ai.dev.fast(2500);
@@ -732,7 +733,7 @@ test('walls, zones and devices of both squads and of yours are recorded, drawn i
         V25.ai.dev.fast(1500);
         return { ok, at, phase: matchMode.phase };
     });
-    assert.deepEqual([placed.ok, !!placed.at, placed.phase], [[true, true, true, true, true], true, 'live'], JSON.stringify(placed));
+    assert.deepEqual([placed.ok, !!placed.at, placed.phase], [[true, true, true, true, true, true, true, true], true, 'live'], JSON.stringify(placed));
     await evaluate(() => {
         matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now());
         V25.ai.dev.fast(1500);
@@ -762,7 +763,10 @@ test('walls, zones and devices of both squads and of yours are recorded, drawn i
     assert.ok(has('wall', '', 'us') >= 2, 'the teammate’s wall and yours: ' + all);
     assert.ok(has('zone', 'slow', 'us') >= 1 && has('zone', 'damage', 'them') >= 1, 'a slow zone and a fire zone: ' + all);
     assert.ok(has('device', 'trap', 'us') >= 1 && has('device', 'turret', 'them') >= 1 && has('device', 'turret', 'us') >= 1, 'a trap and both turrets: ' + all);
-    assert.ok(['D', 'S', 'T', 'X'].every((l) => seen.letters.includes(l)), 'the map letters each kind: ' + JSON.stringify(seen.letters));
+    assert.ok(has('device', 'anchor', 'us') >= 1 && has('device', 'anchor', 'them') >= 1, 'a bot’s teleport anchor and Run It Back point: ' + all);
+    assert.ok(['D', 'S', 'T', 'X', '+', 'A'].every((l) => seen.letters.includes(l)), 'the map letters each kind: ' + JSON.stringify(seen.letters));
+    assert.ok(/\+ stim/.test(seen.key) && /A teleport anchor/.test(seen.key) && /lines: walls/.test(seen.key), 'the key lists what is on the map: ' + seen.key);
+    assert.doesNotMatch(seen.key, /C camera|strike lanes/);
     assert.ok(seen.gone && seen.stood > 1, 'the device that went is drawn until then and not after: ' + seen.stood);
     assert.match(seen.key, /D damage/);
     assert.doesNotMatch(seen.key, /not kept/);
@@ -801,6 +805,180 @@ test('walls, zones and devices of both squads and of yours are recorded, drawn i
     });
     assert.ok(full.n > 100 && full.n <= 160, 'kept: ' + full.n);
     assert.match(full.key, /\d+ more pieces of utility this round are not kept/);
+    await evaluate(() => V30.debrief.close());
+    assert.deepEqual(errors, []);
+});
+
+// Every agent casts C, Q, E and X in a round of their own, and whatever any of it leaves standing has to be in that round's
+// replay. The pools are read off the ability system itself, so a new one that stands somewhere fails here until it is
+// recorded, or named below and under "Not recorded" in docs/architecture/ascension.md.
+const STANDS_AS = {
+    zone: ['slowZones', 'stimBeacons', 'gekkoMoshPits', 'vyseRazorvines', 'vipersPit', 'deadlockGravNets', 'waylaySaturateZones', 'fadeSeizeZones',
+        'astraGravityWells', 'harborCoves', 'deadlockBarriers', 'vyseSteelGarden', 'kjLockdown', 'orbitalStrike', 'breachAftershocks', 'tejoGuidedSalvos',
+        'astraNovaPulses', 'kayoFragments', 'vetoChokeholds', 'miksMPulses', 'isoKillContract'],
+    device: ['kjTurrets', 'spycams', 'trapwires', 'deadlockSensors', 'vyseArcRoses', 'trademarks', 'zeroPointBlades', 'vetoInterceptors', 'recons', 'fadeHaunts',
+        'leerEyes', 'chamberAnchor', 'waylayRefractBeacon', 'vetoCrosscutAnchor', 'phoenixAnchor', 'soulOrbs', 'isoEnergyOrbs', 'gekkoGlobules', 'yoruTether',
+        'vyseShears'],
+    wall: ['iceWalls', 'toxicScreens', 'harborHighTides', 'astraCosmicDivide', 'fastLanes', 'harborCascades', 'vyseShears:popped'],
+    lane: ['breachFaultLines', 'tejoArmageddon', 'miksBassquake', 'waylayConvergentPaths']
+};
+// Moving things, instant effects and what goes with a player (smokes and mollies are recorded as their own events)
+const NOT_STANDING = ['smokes', 'mollies', 'projectiles', 'flashes', 'windRings', 'shadowPortals', 'sovaBeam', 'neonBeam', 'soulTether', 'paranoiaWaves',
+    'boomBots', 'yoruDecoys', 'skyePredators', 'skyeHawks', 'skyeSeekers', 'fadeProwlers', 'fadeNightfallWave', 'breachRollingThunder', 'isoContingencyWalls',
+    'isoUndercutBolts', 'gekkoWingman', 'gekkoDizzy', 'gekkoThrash', 'deadlockCocoon', 'harborReckoning', 'tejoStealthDrones', 'vetoEvolutionAura', 'miksHarmonizeHalo'];
+test('every agent’s every ability: whatever it leaves standing is in the replay', { timeout: 1500000 }, async () => {
+    const g = await open();
+    const { page, frames, evaluate, errors } = g;
+    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); document.getElementById('mode-match-btn').click(); });
+    await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
+    await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 99, halfRounds: 99, winByTwo: false }); });
+    await toLive(g);
+    const agents = await evaluate(() => Object.keys(AGENT_DEFS));
+    const cast = [];
+    for (let i = 0; i < agents.length; i++) {
+        const got = await evaluate(([id, last]) => {
+            for (let k = 0; k < 4 && matchMode.phase !== 'live'; k++) { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); V25.ai.dev.fast(50); }
+            const S = V25.ai.v30.state();
+            S.noUtil = true;
+            const keepUp = () => {   // the round stays on: nobody dies and the clock does not run out
+                matchMode.phaseEndsAt = performance.now() + matchMode.cfg.roundMs;
+                for (const e of enemyObjects) if (e.isActive && !e.hit) e.health = 1e6;
+                for (const a of S.actors) if (a.kind === 'ally') a.hp = 1e6;
+                game.health = 1000;
+            };
+            const step = (ms) => { keepUp(); V25.ai.dev.fast(ms); };
+            const lists = () => Object.keys(agentSystem).filter((k) => k !== 'warmupMeshes' && k !== 'xrayMarkers' && k !== 'hudDiamonds').map((k) => {
+                const v = agentSystem[k];
+                return [k, Array.isArray(v) ? v : v && typeof v === 'object' && ('active' in v || 'inUse' in v) ? [v] : []];
+            });
+            const clear = () => {   // nothing of one agent's is left for the next one's round
+                for (const [k, list] of lists()) for (const o of list) {
+                    if (!o || typeof o !== 'object') continue;
+                    if (k === 'iceWalls' && o.inUse) agentSystem.deactivateIceWall(o);
+                    if ('inUse' in o) o.inUse = false;
+                    if ('active' in o) o.active = false;
+                    if (o.group) o.group.visible = false;
+                }
+                game.ultActiveUntil = 0; game.ultAgent = null; game.ultChargesLeft = 0;
+            };
+            clear();
+            agentSystem.selectAgent(id);
+            // Where each object stands: the middle of a wall or a lane, else its place
+            const mid = (a, b) => [(a.x + b.x) / 2, (a.z + b.z) / 2];
+            const ahead = (o, m) => [o.origin.x + o.dir.x * m, o.origin.z + o.dir.z * m];
+            const places = (k, o) => {
+                if (k === 'fastLanes') return [mid(o.leftStart, o.leftEnd), mid(o.rightStart, o.rightEnd)];
+                if (k === 'tejoArmageddon') return [ahead(o, 14)];
+                if (k === 'miksBassquake' || k === 'waylayConvergentPaths') return [ahead(o, o.length / 2)];
+                if (k === 'breachFaultLines' || (o.startPos && o.endPos && (k !== 'vyseShears' || o.popped))) return [mid(o.startPos, o.endPos)];
+                const p = o.position || (o.group && o.group.position);
+                return p ? [[p.x, p.z]] : [];
+            };
+            const up = () => {
+                const out = [];
+                for (const [k, list] of lists()) list.forEach((o, n) => {
+                    if (o && typeof o === 'object' && (o.inUse || o.active)) places(k, o).forEach((p, m) => out.push({ key: `${k}#${n}#${m}`, pool: k === 'vyseShears' && o.popped ? 'vyseShears:popped' : k, x: p[0], z: p[1] }));
+                });
+                return out;
+            };
+            const found = new Map();
+            const look = () => {   // what is there, and in the same place a moment later
+                const was = new Map(up().map((u) => [u.key, u]));
+                step(200);
+                for (const u of up()) {
+                    const w = was.get(u.key);
+                    if (w && Math.hypot(w.x - u.x, w.z - u.z) < 0.05) found.set(`${u.pool} ${u.x.toFixed(1)} ${u.z.toFixed(1)}`, u);
+                }
+            };
+            const errs = [];
+            const press = (slot) => {
+                const st = agentSystem.stateByAgent[id];
+                for (const s of ['c', 'q', 'e']) if (st[s]) { st[s].charges = st[s].maxCharges || 1; st[s].readyAt = 0; st[s].rechargeEnd = 0; }
+                game.ultPoints = 20;
+                keepUp();
+                try { agentSystem.castAbility(slot); } catch (e) { errs.push(slot + ': ' + e.message); }
+            };
+            for (const slot of ['c', 'q', 'e']) { press(slot); step(150); }
+            look();
+            if (id === 'harbor') press('c');   // the Cascade is stopped where it has got to
+            step(800);
+            look();   // (Fade's Haunt is up for a short while only)
+            step(1400);
+            if (id === 'yoru') agentSystem.yoruTether.velocity.set(0, 0, 0);   // (as against a wall)
+            look();
+            if (id === 'gekko') { step(3000); look(); }   // the creatures' globules
+            if (id === 'vyse') {   // an enemy walks into the Shear
+                const shear = agentSystem.vyseShears.find((o) => o.inUse), foe = enemyObjects.find((e) => e.isActive && !e.hit);
+                foe.mesh.position.set(shear.position.x, foe.mesh.position.y, shear.position.z);
+                step(100);
+                look();
+            }
+            press('x');
+            step(100);
+            look();
+            const foe = enemyObjects.find((e) => e.isActive && !e.hit);   // and what a kill leaves
+            foe.health = 1;
+            damageEnemyActor(foe, 9999, performance.now(), Date.now(), 'Test', 'torso');
+            look();
+            step(400);
+            const phase = matchMode.phase;
+            if (last) matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: matchMode.them + 1 });
+            matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now());
+            V25.ai.dev.fast(1500);
+            clear();
+            return { id, active: game.activeAgent, phase, errs, found: [...found.values()] };
+        }, [agents[i], i === agents.length - 1]);
+        assert.deepEqual([got.active, got.phase, got.errs], [agents[i], 'live', []], agents[i]);
+        cast.push(got);
+        await frames(1);
+    }
+    await finishMatch(g);
+    assert.equal((await evaluate(() => V30.debrief.open())).ok, true);
+    // Everything each round's replay shows standing at some moment
+    const shown = await evaluate((n) => {
+        const rounds = [];
+        for (let i = 0; i < n; i++) {
+            const end = (V30.debrief.seekRound(i, 1e9), V30.debrief.state().t), all = new Map();
+            for (let t = -6; t <= end + 0.2; t += 0.2) {
+                V30.debrief.seekRound(i, Math.min(t, end));
+                for (const u of V30.debrief.state().utility) all.set(`${u.type} ${u.x} ${u.z}`, u);
+            }
+            rounds.push([...all.values()]);
+        }
+        return rounds;
+    }, cast.length);
+    const known = Object.values(STANDS_AS).flat();
+    const unknown = [], missing = [];
+    let checked = 0;
+    cast.forEach((c, i) => {
+        for (const f of c.found) {
+            if (NOT_STANDING.includes(f.pool)) continue;
+            if (!known.includes(f.pool)) { unknown.push(`${c.id}: ${f.pool}`); continue; }
+            const types = Object.keys(STANDS_AS).filter((t) => STANDS_AS[t].includes(f.pool));
+            checked++;
+            if (!shown[i].some((u) => types.includes(u.type) && Math.hypot(u.x - f.x, u.z - f.z) < 0.6)) missing.push(`${c.id}: ${f.pool} at ${f.x.toFixed(1)}, ${f.z.toFixed(1)}`);
+        }
+    });
+    assert.deepEqual(unknown, [], 'a pool that stands, neither recorded nor named as not recorded');
+    assert.deepEqual(missing, [], 'standing in the round and not in its replay');
+    // and the casts did put all of it there
+    const seen = new Set(cast.flatMap((c) => c.found.map((f) => f.pool)));
+    assert.deepEqual(known.filter((k) => !seen.has(k)), [], `of ${checked} standing objects, every pool was met`);
+
+    // A strike lane in 3D, and the key names the shapes of the round shown
+    const at = await evaluate((i) => {
+        const end = (V30.debrief.seekRound(i, 1e9), V30.debrief.state().t);
+        for (let t = 0; t <= end; t += 0.2) {
+            V30.debrief.seekRound(i, t);
+            if (V30.debrief.state().utility.some((u) => u.type === 'lane')) break;
+        }
+        return document.querySelector('#v30-db .db-key').textContent;
+    }, agents.indexOf('tejo'));
+    assert.match(at, /bands: strike lanes/);
+    assert.doesNotMatch(at, /lines: walls|A teleport anchor|not kept/);
+    await frames(3);
+    assert.ok(await evaluate(() => scene.getObjectByName('v30-debrief-stage').children.some((m) => m.name === 'db-lane' && m.visible)), 'the lane is in the 3D view');
+    await shot(g, 'utility-lane');
     await evaluate(() => V30.debrief.close());
     assert.deepEqual(errors, []);
 });
