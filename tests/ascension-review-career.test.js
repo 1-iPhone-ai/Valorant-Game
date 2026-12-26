@@ -686,3 +686,44 @@ test('A club loses a fifth of its matches together with each newcomer to its fiv
     assert.deepEqual([r.order, r.swap, r.signed, r.released], [50, 40, 40, 32]);
     assert.deepEqual(g.errors, []);
 });
+
+test('A call earns its credit only when it lands', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, out = {};
+        // One order in one round, that round and the match won or lost as given
+        const play = (won) => {
+            __signed({ seed: 21 });
+            cr.playFixture();
+            V25.ai.dev.command('regroup');
+            V30.emit('roundEnd', { mode: matchMode, won, reason: 'test', now: performance.now() });
+            matchMode.round = 8; matchMode.us = won ? 7 : 1; matchMode.them = won ? 1 : 7;
+            matchMode.finish(performance.now());
+            const res = cr.lastResult();
+            tacticalDirector.setGameMode('wave');
+            return { calls: res.calls, landed: res.callWins, leadership: res.parts.leadership, liked: res.relations.some((x) => x.why.includes('they liked the comms')) };
+        };
+        out.lost = play(false);
+        out.won = play(true);
+        // An order with no smoke to throw is no call
+        __signed({ seed: 21 });
+        cr.playFixture();
+        const S = V25.ai.v30.state();
+        let told = 0;
+        const count = () => { told++; };
+        V30.on('v25.command', count);
+        for (const a of S.blue) if (a.kind === 'ally') { a.util.smoke = 0; a.util.recon = 0; a.util.flash = 0; }
+        V25.ai.dev.command('smoke');
+        V25.ai.dev.command('recon');
+        const refused = told;
+        V25.ai.dev.command('regroup');
+        out.told = [refused, told];
+        tacticalDirector.setGameMode('wave');
+        mainMenu.hide();
+        return out;
+    });
+    assert.deepEqual(r.lost, { calls: 1, landed: 0, leadership: 0, liked: false });
+    assert.deepEqual([r.won.calls, r.won.landed, r.won.leadership > 0], [1, 1, true]);
+    assert.deepEqual(r.told, [0, 1]);
+    assert.deepEqual(g.errors, []);
+});

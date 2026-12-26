@@ -72,8 +72,10 @@ fixture), `active`, `offseason`, `retired`.
 - One fixture, one result: keyed by the fixture id (`career.applied`), from `matchResult`, a forfeit or a simulation.
 - A call is landed (`callWins`, the leadership part of the rating, the teammates' "your calls landed") when the round
   is won and the playbook play reached its go or used its utility and was not called off (`V30.playbook.assess`). A
-  squad order has no go, so a round won with one counts as before. A won round where the play went (no fall back) is
-  also kept as a moment (`career.moments`, optional in old saves) and shown in the match report and on the Record page.
+  squad order has no go, so a round won with one counts as before. A call that did not land earns nothing, in rating or
+  trust (more than two with none landed cost a little trust), and an order nobody could carry out is not a call. A won
+  round where the play went (no fall back) is also kept as a moment (`career.moments`, optional in old saves) and shown
+  in the match report and on the Record page.
 - A fixture moves none of the profile's ranked or unranked totals (matches, K/D, maps, agents, MVPs); it is listed
   in the match history, tagged with its fixture id.
 - Leaving a fixture after a round has been played is a forfeit; before that, nothing happens. Leaving once the deciding

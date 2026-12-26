@@ -88351,16 +88351,18 @@
             }
             let cmdId = 0;
             function command(kind) {
-                V30.emit && V30.emit('v25.command', { kind });
                 const now = performance.now(), B = S.team.blue;
                 const allies = aliveOf(S.blue).filter((a) => a.kind === 'ally');
                 if (!allies.length) return;
                 const P = aimPoint(), until = now + 30000, id = ++cmdId;
                 const say = (a, t) => callout(a, 'ack', t, 0, 0, 0, 0, 'inferred', now - TT('blue').comm * 0.6);
-                if (kind === 'smoke' || kind === 'recon') {
-                    const by = allies.filter((a) => kind === 'smoke' ? a.util.smoke > 0 : (a.util.recon > 0 || a.util.flash > 0))
-                        .sort((x, y) => d2(posOf(x).x, posOf(x).z, P.x, P.z) - d2(posOf(y).x, posOf(y).z, P.x, P.z))[0];
-                    if (!by) { say(allies[0], kind === 'smoke' ? 'NO SMOKES LEFT' : 'NO UTILITY LEFT'); return; }
+                const thrown = kind === 'smoke' || kind === 'recon';
+                const by = thrown ? allies.filter((a) => kind === 'smoke' ? a.util.smoke > 0 : (a.util.recon > 0 || a.util.flash > 0))
+                    .sort((x, y) => d2(posOf(x).x, posOf(x).z, P.x, P.z) - d2(posOf(y).x, posOf(y).z, P.x, P.z))[0] : null;
+                if (thrown && !by) { say(allies[0], kind === 'smoke' ? 'NO SMOKES LEFT' : 'NO UTILITY LEFT'); return; }
+                // Told once somebody can carry it out: an order nobody can is not a call (the career counts these)
+                V30.emit && V30.emit('v25.command', { kind });
+                if (thrown) {
                     B.requests.push({ kind, x: P.x, z: P.z, from: 0, to: by.id, until: now + 6000 });
                     by.nextThink = 0;
                     say(by, kind === 'smoke' ? 'SMOKE ON THE WAY' : 'UTILITY OUT');
@@ -101330,7 +101332,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     combat: (line.kills - 0.9 * line.deaths) / R,
                     support: (line.assists * 0.6 + (line.trades || 0) * 0.8 + near * 0.15) / R,
                     objective: (line.plants + 1.3 * line.defuses + (line.clutchWins || 0)) / R,
-                    leadership: (Math.min(facts.calls, R) * 0.25 + facts.callWins * 0.5) / R
+                    leadership: facts.callWins * 0.75 / R   // landed calls only: making one earns nothing by itself
                 };
                 const rating = clamp(0.9 + parts.combat * 0.55 + parts.support * 0.6 + parts.objective * 0.7 + parts.leadership * 0.35 + (won ? 0.07 : -0.05), 0.1, 2.5);
                 for (const k in parts) parts[k] = +parts[k].toFixed(3);
@@ -101353,7 +101355,6 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (o.facts.calls) {
                     if (o.facts.callWins) add(Math.min(4, (0.5 + o.facts.callWins) * (0.5 + com)), 'your calls landed');
                     else if (o.facts.calls > 2) add(-1.5 * (1 - patience), 'your calls did not come off');
-                    else add(com * 1.5, 'they liked the comms');
                 } else if (com > 0.6) add(-1, 'wanted more comms from you');
                 if (rating < 0.7) add(-(2 * agg + 0.5), 'thought you were off the pace');
                 else if (rating > 1.25) add(1.5, 'impressed by your game');

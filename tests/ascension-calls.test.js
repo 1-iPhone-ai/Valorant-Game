@@ -203,7 +203,9 @@ test('the calls of a fixture: what they are credited with, what the debrief find
     const done = await evaluate(() => ({ res: V30.career.lastResult(), kept: V30.career.moments(), panel: document.querySelector('.v30-cr-result').textContent }));
     assert.equal(done.res.calls, 5);
     assert.equal(done.res.callWins, 2, 'not the one that never went, nor the one called off');
-    assert.equal(done.res.parts.leadership, 0.45);
+    // 0.75 for each of the two rounds a call landed, over five rounds, and nothing for the three that did not (this line
+    // read 0.45 while every order made was worth 0.25 whatever came of it, which was the fault)
+    assert.equal(done.res.parts.leadership, 0.3);
     assert.deepEqual(done.res.moments.map((m) => [m.r, m.play, m.w, m.opp]), [[3, 'A RUSH', done.res.week, done.res.opponent.name], [5, 'A STACK', done.res.week, done.res.opponent.name]]);
     assert.deepEqual(done.kept.map((m) => [m.s, m.r, m.play]), [[done.res.season, 5, 'A STACK'], [done.res.season, 3, 'A RUSH']], 'newest first');
     assert.match(done.panel, /CALLS THAT WON ROUNDS: R3 A RUSH \(2-1\) · R5 A STACK \(4-1\)/);
