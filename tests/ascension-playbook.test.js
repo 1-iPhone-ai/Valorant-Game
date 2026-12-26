@@ -59,7 +59,27 @@ async function open(options = {}) {
     const current = () => evaluate(() => V30.playbook.current());
     const selected = () => evaluate(() => { const b = document.querySelector('#v30-wheel .v30-item.sel b'); return b ? b.textContent : null; });
     const lines = () => evaluate(() => Array.from(document.querySelectorAll('#v30-captions .v30-line')).map((l) => l.textContent));
-    return Object.assign(ctx, { startMatch, goLive, press, hold, key, current, selected, lines });
+    // 6, the fall back. The regroup lasts 6.5 s of real time unless the whole squad gets to its regroup points first. On
+    // a slow machine one frame can take longer than that, so neither the clock nor a frame count here can show that a timer
+    // is too short: as the key is handled, the game is given one 'frame' event dated 6.5 s after the key, which runs the
+    // call's own tick, and the state is read on both sides of it. Returns { atKey, later, away }: away is how far each
+    // living teammate was from the site's back point. The regroup points are within 2 m of it and the game counts a
+    // teammate within 4 m of theirs as there, so only a squad all within 6 m of it may have ended the regroup already
+    const fallBack = async () => {
+        await evaluate(() => {
+            // On window: the capture listener runs before the game's handler (on document), the other one after it
+            window.addEventListener('keydown', () => { window.__keyed = performance.now(); }, { once: true, capture: true });
+            window.addEventListener('keydown', () => {
+                const c = V30.playbook.current(), h = V25.ai.v30, back = V30.playbook._map().sites[c.site].back;
+                const away = c.mates.filter((m) => m.status !== 'down').map((m) => { const p = h.posOf(h.state().byId[m.actor]); return Math.round(Math.hypot(p.x - back.x, p.z - back.z)); });
+                V30.emit('frame', { now: window.__keyed + 6499, delta: 0 });
+                window.__fell = { atKey: c.state, later: V30.playbook.current().state, away };
+            }, { once: true });
+        });
+        await key('Digit6');
+        return evaluate(() => window.__fell);
+    };
+    return Object.assign(ctx, { startMatch, goLive, press, hold, key, current, selected, lines, fallBack });
 }
 
 // Every ally's flashes are spent and unaffordable, so a play that asks for one is refused with a reason
@@ -239,39 +259,43 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     assert.equal(log[0].go.by, 'player');
     assert.ok(log[0].go.at >= 0 && log[0].go.arrived < log[0].go.expected, 'went before anyone could be in position, and says so');
 
-    // 6 falls back; the squad regroups and V25 takes it on to the other site. The regroup is over 6.5 s of real time
-    // after the key whether or not they have got there, which two slow frames can outlast: the state is read as the key
-    // is handled, by a listener that runs after the game's own
-    await evaluate(() => window.addEventListener('keydown', () => { window.__atKey = V30.playbook.current().state; }, { once: true }));
-    await key('Digit6');
-    assert.equal(await evaluate(() => window.__atKey), 'fallback');
+    // 6 falls back; the squad regroups and V25 takes it on to the other site
+    const fell = await t.fallBack();
+    assert.equal(fell.atKey, 'fallback');
+    assert.ok(fell.later === 'fallback' || fell.away.every((d) => d <= 6), `the fall back lasts 6.5 s: ${JSON.stringify(fell)}`);
     await page.waitForFunction(() => V30.playbook.current() && V30.playbook.current().state === 'done', null, { timeout: 120000, polling: 200 });
     assert.equal(await evaluate(() => V25.ai.v30.state().team.blue.plan.site), 'B');
     log = await evaluate(() => V30.playbook.log());
     assert.equal(log[0].fallback.reason, 'you called it');
 
     // A new call mid-round: the squad is turned round, V25 waits for it again and they head for the new marks.
-    // A call has until 15 s before the round's time is up to be carried out, counted in real time from the barriers.
-    // Holding the round open does not hold that count: on a slow machine it has run out by now and the squad falls
-    // straight back to the other site. The barriers are announced again, which starts the count anew; with the wheel
-    // already open, so that the frames it takes to open do not come out of the new count
+    // A call has until 15 s before the round's time is up to be carried out, counted in real time from the barriers, and a
+    // teammate who has hardly moved in 6 s is given up on, while one frame moves the squad on by at most 66 ms of game
+    // time. On a slow machine both have happened a few frames after the call. So the barriers are announced again as 3 is
+    // pressed, which starts the count anew, and the rest is done as the key is handled, before another frame: the call is
+    // read, the simulation runs 4 s of game time by itself, and the call is read once more after one tick of its own (which
+    // would drop it, send it or call it off, if anything were going to)
     await key('Backquote');
-    await evaluate(() => V30.emit('roundLive', { mode: matchMode, now: performance.now() }));
+    await evaluate(() => {
+        window.addEventListener('keydown', () => V30.emit('roundLive', { mode: matchMode, now: performance.now() }), { once: true, capture: true });
+        window.addEventListener('keydown', () => {
+            const c = V30.playbook.current(), h = V25.ai.v30, phase = h.state().team.blue.phase;
+            const total = () => c.mates.reduce((s, m) => { const p = h.posOf(h.state().byId[m.actor]); return s + Math.hypot(p.x - m.stage.x, p.z - m.stage.z); }, 0);
+            const before = total();
+            V25.ai.dev.fast(4000);
+            window.__again = { id: c.id, state: c.state, phase, before: Math.round(before), after: Math.round(total()) };
+            V30.emit('frame', { now: performance.now(), delta: 0 });
+            const d = V30.playbook.current();
+            window.__again.ticked = d && { id: d.id, state: d.state, phase: h.state().team.blue.phase };
+        }, { once: true });
+    });
     await key('Digit3');
-    const again = await t.current();
+    const again = await evaluate(() => window.__again);
     assert.equal(again.id, 'split:A');
     assert.equal(again.state, 'setup');
-    assert.equal(await evaluate(() => V25.ai.v30.state().team.blue.phase), 'setup');
-    const total = async () => (await evaluate(distances)).reduce((a, b) => a + b, 0);
-    const d0 = await total();
-    // 4 s of game time, run by the simulation itself: frames move the squad at most 66 ms each, so how far they get
-    // before the call's real-time limits run out (its deadline, and giving up on a teammate who has hardly moved in 6 s)
-    // depends on the runner
-    await evaluate(() => V25.ai.dev.fast(4000));
-    await page.waitForFunction((d0) => {
-        const c = V30.playbook.current(), h = V25.ai.v30;
-        return !c || c.mates.reduce((s, m) => { const p = h.posOf(h.state().byId[m.actor]); return s + Math.hypot(p.x - m.stage.x, p.z - m.stage.z); }, 0) < d0 - 8;
-    }, d0, { timeout: 180000, polling: 200 });
+    assert.equal(again.phase, 'setup');
+    assert.deepEqual(again.ticked, { id: 'split:A', state: 'setup', phase: 'setup' }, 'the call outlives a tick');
+    assert.ok(again.after < again.before - 8, `they head for the new marks: ${again.before} m to go, ${again.after} m 4 s on`);
     log = await evaluate(() => V30.playbook.log());
     assert.deepEqual(log[0].plays.map((p) => p.id), ['execute:A', 'split:A']);
     assert.ok(log[0].plays[1].at >= 0, 'called after the round went live');

@@ -58,6 +58,26 @@ async function open(options = {}) {
         assert.equal(await evaluate(() => V30.playbook.isOpen()), true, 'holding D-pad right opens the playbook');
     };
     const key = async (code) => { await page.keyboard.press(code); await frames(2); };
+    // 6, the fall back. The regroup lasts 6.5 s of real time unless the whole squad gets to its regroup points first. On
+    // a slow machine one frame can take longer than that, so neither the clock nor a frame count here can show that a timer
+    // is too short: as the key is handled, the game is given one 'frame' event dated 6.5 s after the key, which runs the
+    // call's own tick, and the state is read on both sides of it. Returns { atKey, later, away }: away is how far each
+    // living teammate was from the site's back point. The regroup points are within 2 m of it and the game counts a
+    // teammate within 4 m of theirs as there, so only a squad all within 6 m of it may have ended the regroup already
+    const fallBack = async () => {
+        await evaluate(() => {
+            // On window: the capture listener runs before the game's handler (on document), the other one after it
+            window.addEventListener('keydown', () => { window.__keyed = performance.now(); }, { once: true, capture: true });
+            window.addEventListener('keydown', () => {
+                const c = V30.playbook.current(), h = V25.ai.v30, back = V30.playbook._map().sites[c.site].back;
+                const away = c.mates.filter((m) => m.status !== 'down').map((m) => { const p = h.posOf(h.state().byId[m.actor]); return Math.round(Math.hypot(p.x - back.x, p.z - back.z)); });
+                V30.emit('frame', { now: window.__keyed + 6499, delta: 0 });
+                window.__fell = { atKey: c.state, later: V30.playbook.current().state, away };
+            }, { once: true });
+        });
+        await key('Digit6');
+        return evaluate(() => window.__fell);
+    };
     const isOpen = () => evaluate(() => V30.playbook.isOpen());
     const wheel = () => evaluate(() => {
         const el = document.getElementById('v30-wheel'), q = (s) => el.querySelector(s);
@@ -77,7 +97,7 @@ async function open(options = {}) {
         for (let i = 0; i < 12 && (await wheel()).selected !== label; i++) await press(BTN.DOWN);
         assert.equal((await wheel()).selected, label);
     };
-    return Object.assign(ctx, { startMatch, goLive, press, openByPad, key, isOpen, wheel, toTab, select });
+    return Object.assign(ctx, { startMatch, goLive, press, openByPad, key, fallBack, isOpen, wheel, toTab, select });
 }
 
 // In the page: teammates, the charges the playbook holds locked, and history lines
@@ -379,10 +399,9 @@ test('the newest word wins: a GO or fall back ends single orders, and a buy-phas
     assert.equal((await evaluate(() => V30.playbook.call('split:B', { mode: 'call' }))).ok, true);
     await page.waitForTimeout(3000);
     from = await hold();
-    // Read as the key is handled: the regroup is over 6.5 s of real time later, which two slow frames can outlast
-    await evaluate(() => window.addEventListener('keydown', () => { window.__atKey = V30.playbook.current().state; }, { once: true }));
-    await key('Digit6');
-    assert.equal(await evaluate(() => window.__atKey), 'fallback');
+    const fell = await t.fallBack();
+    assert.equal(fell.atKey, 'fallback');
+    assert.ok(fell.later === 'fallback' || fell.away.every((d) => d <= 6), `the fall back lasts 6.5 s: ${JSON.stringify(fell)}`);
     assert.deepEqual(await evaluate(() => __mates().map((a) => a.cmd)), [null, null, null, null]);
 
     // The site arrows do nothing on the SQUAD tab (it has no site): the site is as it was on PLAYS
