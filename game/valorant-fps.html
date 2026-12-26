@@ -4991,7 +4991,7 @@
         .match-result-card { scroll-padding-bottom: 64px; }
         /* Reduced motion leaves every element a 1 ms transition. The boxes the HUD is fitted by (hudScale.fitTopBar and the
            layout pass after it) must move at once, or they are measured where they were (the three ids outweigh that rule's own) */
-        body.v30a-still :is(#tactical-top-bar, #v25-hud, #kill-feed, #v30-md-tag, #v30-cr-brief, #notification, #v30a-spike, #v30-play, .vitals-panel):not(#_):not(#__):not(#___) { transition: none !important; }
+        body.v30a-still :is(#tactical-top-bar, #v25-hud, #kill-feed, #v30-md-tag, #v30-cr-brief, #notification, #v30a-spike, #v30-play, #v30-play *, .vitals-panel):not(#_):not(#__):not(#___) { transition: none !important; }
         /* World markers (teammate nameplates, pings) sit under the HUD's panels and under the menu, not over them */
         #wingman-hud-layer, #tactical-pings-layer { z-index: 39; }
         @media (min-width: 1600px) { #ui-root #v25-hud .v25-chip { max-width: 96px; } }
@@ -5024,6 +5024,10 @@
         @media (max-height: 640px) { body:has(#round-mvp.visible) #notification { top: calc(max(9vh + 180px, 50vh + 16px) / var(--hud-scale, 1)); } }
         /* what a play in the wheel asks for that nobody has a charge of */
         .v30-item small i.no { font-style: normal; color: #ff8a95; white-space: nowrap; }
+        /* added by the layout pass when a called play's panel would otherwise lie on the weapon list: closer lines, nothing
+           left out */
+        #v30-play.v30-play-compact { padding-top: 2px; padding-bottom: 2px; line-height: 1.15; }
+        #v30-play.v30-play-compact :is(.v30-mate, .v30-hint) { margin-top: 1px; }
         /* the play panel keeps each teammate's name whole: a long spot name is what gets cut */
         .v30-mate { grid-template-columns: auto minmax(0, 1fr) auto; }
         .v30-mate span { overflow: hidden; text-overflow: ellipsis; }
@@ -113178,6 +113182,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 document.body.style.removeProperty('--v30-vitals-lift');   // the low-health badge sits above a lifted panel
                 const card = document.getElementById('v30-cr-brief');
                 if (card) card.classList.remove('v30-cr-compact', 'v30-cr-tight');
+                const play = document.getElementById('v30-play');
+                if (play) play.classList.remove('v30-play-compact');
                 if (window.innerWidth < 761 || window.innerHeight < 481) return;   // the small-screen layouts are left as they are
                 const byId = (id) => document.getElementById(id);
                 const zoom = hudScale.value(), mid = window.innerWidth / 2;
@@ -113194,7 +113200,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 // lines in the feed it then has everything from its own left edge to the feed's column, which is more than
                 // a centred box would have, and every line it does not wrap is height it does not need
                 const across = (r) => (fed && column && Math.abs(r.left + r.right - window.innerWidth) >= 2 ? column.left - 8 - r.left : open);
-                let briefed = null;
+                // the briefing as the stylesheet has it, as wide as it gets: the kill feed's lines narrow it
+                const wide = box(card);
+                let briefed = null, noted = null;
                 const place = (el, z) => {
                     let r = box(el);
                     if (!r || r.height < 2 || !el.textContent) return null;
@@ -113224,19 +113232,42 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     }
                     if (at) taken.push(at);
                     if (at && el === card) briefed = at;
+                    if (at && el === byId('notification')) noted = at;
                 }
                 // the playbook box drops below the feed's column, and below the briefing where that reaches across to it
                 // (the stylesheet does the latter in taller windows only). With a play called the box is tall: it goes
                 // below the briefing only while that leaves it on screen and off the weapon list, score and bottom row;
                 // where there is no such room it stays, over a corner of the briefing
-                const play = byId('v30-play'), p = box(play);
+                const low = [byId('weapon-selector'), byId('ability-bar'), ...document.querySelectorAll('#ui-root > .hud :is(.score, .ammo-display)')].map(box).filter(Boolean);
+                const p = box(play);
                 if (p) {
                     const at = (top) => ({ left: p.left, right: p.right, top, bottom: top + p.height });
                     let top = column && cross(p, column) ? column.bottom + 8 : p.top;
                     if (briefed && cross(at(top), briefed)) {
                         const below = at(briefed.bottom + 8);
-                        const low = [byId('weapon-selector'), byId('ability-bar'), ...document.querySelectorAll('#ui-root > .hud :is(.score, .ammo-display)')];
-                        if (below.bottom <= window.innerHeight && !low.some((el) => { const o = box(el); return o && cross(below, o); })) top = below.top;
+                        if (below.bottom <= window.innerHeight && !low.some((o) => cross(below, o))) top = below.top;
+                    }
+                    // Over 560 px tall the stylesheet drops the box to 52% under a briefing, whatever is there. Where it
+                    // lies on the bottom HUD in a buy phase it goes straight up, never higher than the briefing or the kill
+                    // feed's column; with too little height for that it closes up its lines, and where even those do not
+                    // fit it stays. It also closes up where the briefing at its widest would leave no room, so that it does
+                    // not move when a line leaves the feed and the briefing widens. An announcement does not count, so the
+                    // box does not move as one comes and goes. A live round is left as it is, and so is the box while the
+                    // ability explanations are up: they sit above the list, where it would be moved to
+                    if (window.innerHeight > 560 && (briefed || matchMode.phase === 'buy') && !box(byId('v30a-abil')) && low.some((o) => cross(at(top), o))) {
+                        const beside = (o) => o && p.left < o.right && p.right > o.left;
+                        const under = (list) => Math.max(0, ...list.filter(beside).map((o) => o.bottom + 4));
+                        const floor = under([column, ...taken.filter((o) => o !== noted)]);
+                        const ceil = () => Math.min(...low.filter(beside).map((o) => o.top - 4)) - play.getBoundingClientRect().height;
+                        let most = ceil();
+                        // a centred briefing narrows while the kill feed has a line: here it is at its full width
+                        const spread = briefed && wide && Math.abs(wide.left + wide.right - window.innerWidth) < 2 && { left: wide.left, right: wide.right, bottom: briefed.top + wide.height };
+                        if (Math.max(floor, under([spread])) > most + 4) {
+                            play.classList.add('v30-play-compact');
+                            most = ceil();
+                        }
+                        if (floor <= most + 4) top = Math.min(top, most);   // the 4 px gap under what is above may be used
+                        else play.classList.remove('v30-play-compact');
                     }
                     if (top !== p.top) put(play, 'top', `${top}px`);
                 }

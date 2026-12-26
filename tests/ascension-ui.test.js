@@ -575,6 +575,143 @@ test('Narrow windows and large sizes: nothing crosses the briefing, tag, announc
     await evaluate(() => { for (let i = 0; i < 3; i++) document.getElementById('v30-cr-brief').lastElementChild.remove(); });   // the later week's lines
     const roomy = await called(1280, 520);
     assert.ok(roomy.play[1] >= roomy.card[1], `1280x520: with the shorter briefing there is room, so the box goes under it (${JSON.stringify(roomy)})`);
+
+    // Over 560 px the stylesheet drops the called box to 52% under a briefing, whatever is there. The pass moves it
+    // straight up off the weapon list, closing up its lines where it takes that, and never sideways
+    const tallest = async () => {
+        await evaluate(() => { V30.playbook.cancel(); V30.playbook.call('execute:A', {}); });
+        await page.waitForFunction(() => /EXECUTE/.test((document.querySelector('#v30-play.on .v30-head b') || {}).textContent || ''), null, { timeout: 60000 });
+    };
+    // Where the box is after a pass: its place (right: the gap to the window's edge), whether its lines are closed up,
+    // what it lies on, and where a box clear of the kill feed's column starts
+    const where = () => evaluate(() => {
+        hudScale.apply();
+        const el = document.getElementById('v30-play'), r = el.getBoundingClientRect(), feed = document.getElementById('kill-feed').getBoundingClientRect();
+        return { top: Math.round(r.top), right: Math.round(innerWidth - r.right), compact: el.classList.contains('v30-play-compact'),
+            under: Math.round(Math.max(feed.bottom, feed.top + feed.width / 2) + 8), card: !!document.getElementById('v30-cr-brief'),
+            list: __ui.overlaps(['#v30-play', '#weapon-selector']).bad.length, bad: __ui.overlaps(['#v30-play', '#v30-cr-brief', '#weapon-selector', '#ui-root .hud .score', '.ammo-display', '#ability-bar']).bad };
+    });
+    const sized = async (w, h) => {
+        await g.size(w, h);
+        await evaluate(() => { killFeed.innerHTML = ''; notification.textContent = ''; hudScale.apply(); });
+        await page.waitForTimeout(600);
+        return where();
+    };
+    // the weapon list made taller, so that it starts at y: a box with that much less room, whatever the fonts
+    const listFrom = (y) => evaluate((y) => {
+        const list = document.getElementById('weapon-selector');
+        list.style.minHeight = '';
+        if (y !== null) list.style.minHeight = `${list.getBoundingClientRect().bottom - y}px`;
+    }, y);
+    await tallest();
+    const clear = async (w, h, compact, why) => {
+        const at = await sized(w, h);
+        assert.deepEqual([at.bad, at.right, at.compact], [[], 16, compact], `${w}x${h}: ${why} (${JSON.stringify(at)})`);
+        return at;
+    };
+    await clear(900, 570, true, 'the box is off the list and the briefing, at the edge, its lines closed up');
+    const closed = await clear(1280, 600, true, 'closed up, the box fits between the briefing and the list');
+    // closing up takes spacing only: every line it had is still there to read
+    const lines = await evaluate(() => {
+        const el = document.getElementById('v30-play');
+        const read = () => ({ text: el.innerText.replace(/\s+/g, ' '), hidden: [...el.querySelectorAll('*')].filter((n) => n.textContent.trim() && !n.getClientRects().length).length,
+            sizes: [el, ...el.querySelectorAll('*')].map((n) => getComputedStyle(n).fontSize).join(), height: el.getBoundingClientRect().height });
+        const small = read();
+        el.classList.remove('v30-play-compact');
+        const full = read();
+        el.classList.add('v30-play-compact');
+        return { small, full, mates: el.querySelectorAll('.v30-mate').length };
+    });
+    assert.ok(lines.mates >= 4 && lines.small.height < lines.full.height, `1280x600: the closed up box is the shorter (${JSON.stringify(lines)})`);
+    assert.deepEqual([lines.small.text, lines.small.hidden, lines.small.sizes], [lines.full.text, 0, lines.full.sizes], '1280x600: it says all it said, in letters as large');
+    const roomier = await clear(1280, 650, false, 'with more height the box opens out again and moves up only as far as it needs');
+    assert.ok(roomier.top < 338, `1280x650: above the stylesheet's 52% (${roomier.top})`);
+    const still = await clear(1280, 800, false, 'a box that is clear is left alone');
+    assert.equal(still.top, 416, "1280x800: where the stylesheet puts it, at 52%");
+
+    // No room between the briefing and the list, even closed up: the box stays where it was, as it was
+    await sized(1280, 600);
+    await listFrom(await evaluate(() => document.getElementById('v30-cr-brief').getBoundingClientRect().bottom + 70));
+    const stuck = await where();
+    assert.deepEqual([stuck.top, stuck.right, stuck.compact, stuck.list], [312, 16, false, 1], `1280x600, a list too tall to clear under the briefing: left at 52%, not closed up (${JSON.stringify(stuck)})`);
+    await listFrom(null);
+
+    // An announcement that reaches under the box does not move it
+    const quiet = await sized(761, 600);
+    const said = await evaluate(() => {
+        notification.style.transition = 'none';
+        showNotification('DODGED HOSTILE CURVEBALL FLASH AND A LONG ANNOUNCEMENT AFTER IT! (Turned away) AND ANOTHER AS LONG AS THAT ONE, WORD FOR WORD, AFTER IT', 600000);
+        notification.style.opacity = '1';
+        hudScale.apply();
+        const note = notification.getBoundingClientRect(), el = document.getElementById('v30-play'), play = el.getBoundingClientRect();
+        return { top: Math.round(play.top), compact: el.classList.contains('v30-play-compact'), reaches: note.right > play.left && note.bottom > play.top };
+    });
+    assert.ok(said.reaches, `761x600: the long announcement reaches under the box (${JSON.stringify(said)})`);
+    assert.deepEqual([said.top, said.compact], [quiet.top, quiet.compact], '761x600: the box does not move for an announcement');
+
+    // A real kill line, gone after its own 4.8 s: the briefing narrows and widens again, the box stays put
+    await sized(1280, 600);
+    await evaluate(() => {
+        window.__seen = { box: [], card: [] };
+        addCustomKillFeedMessage('Alpha [Vandal] Bravo');
+        const tick = () => {
+            if (!window.__seen) return;
+            const note = (list, v) => { if (list[list.length - 1] !== v) list.push(v); };
+            const el = document.getElementById('v30-play'), r = el.getBoundingClientRect();
+            if (document.querySelector('#kill-feed .kill-message')) window.__seen.fed = true;
+            note(window.__seen.box, `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.height)}`);
+            note(window.__seen.card, Math.round(document.getElementById('v30-cr-brief').getBoundingClientRect().width));
+            requestAnimationFrame(tick);
+        };
+        hudScale.apply();
+        tick();
+    });
+    await page.waitForFunction(() => window.__seen.fed && !document.querySelector('#kill-feed .kill-message'), null, { timeout: 120000 });
+    await page.waitForTimeout(1000);
+    await frames(4);
+    const seen = await evaluate(() => { const s = window.__seen; window.__seen = null; return s; });
+    assert.ok(seen.card.length > 1, `1280x600: the briefing changed width as the line came and went (${seen.card})`);
+    assert.equal(seen.box.length, 1, `1280x600: the box did not move (${seen.box.join(' then ')})`);
+
+    // Pass after pass under reduced motion, whose 1 ms transition would otherwise have the closed up lines measured open
+    await evaluate(() => V30.access.option('reducedMotion', 'on'));
+    await sized(1280, 600);
+    for (let pass = 1; pass <= 3; pass++) {
+        await page.waitForTimeout(400);
+        const at = await where();
+        assert.deepEqual([at.bad, at.top, at.compact], [[], closed.top, true], `reduced motion, pass ${pass}: the box is where it was with motion (${JSON.stringify(at)})`);
+    }
+    await evaluate(() => V30.access.option('reducedMotion', 'off'));
+
+    // With the ability explanations up (they sit above the list) the box stays where the stylesheet has it
+    await evaluate(() => V30.access.option('abilityHints', 'on'));
+    await page.waitForFunction(() => { const el = document.getElementById('v30a-abil'); return !!el && !el.hidden; }, null, { timeout: 60000 });
+    const explained = await sized(1280, 600);
+    assert.deepEqual([explained.top, explained.compact], [312, false], `1280x600, ability explanations up: left at 52% (${JSON.stringify(explained)})`);
+    await evaluate(() => V30.access.option('abilityHints', 'off'));
+
+    // A live round: the briefing has gone and the box is left on the list, at the edge, under the kill feed's column
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
+    await page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 180000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+    await frames(4);
+    const live = await sized(900, 561);
+    assert.deepEqual([live.card, live.list, live.compact, live.right, live.top - live.under], [false, 1, false, 16, 0], `900x561, live round: the box is left where it was (${JSON.stringify(live)})`);
+
+    // The next round's buy phase has no briefing: the box is taken off the list all the same
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
+    await page.waitForFunction(() => matchMode.phase === 'post', null, { timeout: 180000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
+    await page.waitForFunction(() => matchMode.phase === 'buy' && matchMode.round === 2, null, { timeout: 180000 });
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+    await tallest();
+    const later = await clear(900, 561, true, 'the later buy phase has the box closed up and off the list');
+    assert.deepEqual([later.card, later.top - later.under], [false, 0], `900x561, round 2: no briefing, the box under the kill feed's column (${JSON.stringify(later)})`);
+    // and not into the kill feed's column where the list leaves no other room
+    await listFrom(340);
+    const low = await where();
+    assert.deepEqual([low.top - low.under, low.compact, low.list], [0, false, 1], `900x561, round 2, a list too tall to clear: the box stays under the column (${JSON.stringify(low)})`);
+    await listFrom(null);
     await evaluate(() => { V30.playbook.cancel(); matchMode.stop(); tacticalDirector.setGameMode('wave'); if (mainMenu.open) mainMenu.hide(); });
     await frames(4);
     await evaluate(() => tacticalDirector.setGameMode('tdm'));
