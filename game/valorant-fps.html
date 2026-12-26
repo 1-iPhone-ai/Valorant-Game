@@ -101193,6 +101193,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const r = rankedTeams(c, c.profile.region);
                 return [makeOffer(c, r[0], 'trial', 'bench'), makeOffer(c, r[2], 'trial', 'starter'), makeOffer(c, r[r.length - 1], 'trial', 'starter')];
             }
+            // What has clubs in other regions look: an Ascension Cup, or a career rating of 1.2 over ten matches of your own
+            function noticed(c) {
+                if (c.trophies.some((x) => x.kind === 'intl')) return 'your Ascension Cup';
+                const t = c.totals, rating = t.rm >= 10 ? t.rsum / t.rm : 0;
+                return rating >= 1.2 ? `your ${rating.toFixed(2)} career rating` : null;
+            }
             function contractOffers(c, kind) {
                 const mine = myTeam(c), rating = c.season.rm ? c.season.rsum / c.season.rm : 1;
                 const out = [];
@@ -101201,11 +101207,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const promised = kind === 'trial-end' && (role === 'starter' || role === c.contract.promise) ? c.contract.terms : null;
                     out.push(makeOffer(c, mine, kind, role, promised));
                 }
-                const others = rankedTeams(c, c.profile.region).filter((t) => !mine || t.id !== mine.id);
-                // One side that fits how you have played, one that offers the other bargain
-                const up = others[rating >= 1.05 && c.coachTrust >= 55 ? 0 : Math.min(2, others.length - 1)];
+                const here = mine ? mine.region : c.profile.region;   // where you play now, else where you began
+                const others = rankedTeams(c, here).filter((t) => !mine || t.id !== mine.id);
+                // One side that fits how you have played, one that offers the other bargain. With a record worth the trip
+                // the first is from another region (home among them, once you have left it)
+                const seen = noticed(c), pool = seen ? rankedTeams(c).filter((t) => t.region !== here) : others;
+                const up = pool[rating >= 1.05 && c.coachTrust >= 55 ? 0 : Math.min(2, pool.length - 1)];
                 const down = others[others.length - 1];
-                if (up) out.push(makeOffer(c, up, 'transfer', c.coachTrust >= 62 ? 'starter' : 'bench'));
+                if (up) {
+                    const offer = makeOffer(c, up, 'transfer', c.coachTrust >= 62 ? 'starter' : 'bench');
+                    if (seen) offer.pros.unshift(`From ${regionName(up.region)}: ${seen} was noticed there`);
+                    out.push(offer);
+                }
                 if (down && down !== up) out.push(makeOffer(c, down, 'transfer', 'starter'));
                 return out;
             }
@@ -101225,6 +101238,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const o = c.offers.find((x) => x.id === offerId);
                     if (!o || c.status === 'retired' || c.profile.path !== 'player') return refuse('no-offer');
                     const team = W.teamOf(c.world, o.teamId);
+                    const left = myTeam(c) ? myTeam(c).region : c.profile.region;
                     if (o.kind === 'trial') {
                         joinTeam(c, o.teamId, 'starter');   // trialists play
                         c.contract = { teamId: o.teamId, role: 'trial', salary: round50(o.salary * 0.4), bonus: 0, until: c.world.season, guarantee: 0, goal: o.goal, fit: o.fit, promise: o.role, played: 0,
@@ -101247,7 +101261,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     c.offers = [];
                     c.trialLeft = c.status === 'trial' ? c.trialLeft : 0;
                     relationsFor(c, o.fit);
-                    W.news(c.world, 'signing', `${c.profile.name} ${o.kind === 'trial' ? 'joins' : 'signs for'} ${team.name}${o.kind === 'trial' ? ' on trial' : ''}.`, [team.id]);
+                    const move = team.region === left ? '' : ` and moves to ${regionName(team.region)}`;
+                    W.news(c.world, 'signing', `${c.profile.name} ${o.kind === 'trial' ? 'joins' : 'signs for'} ${team.name}${o.kind === 'trial' ? ' on trial' : ''}${move}.`, [team.id]);
                 }, 'accept');
             };
             cr.decline = (offerId) => cr.mutate((c) => {
@@ -102410,7 +102425,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const t = cr.team(), rec = recordOf(s);
                 const when = s.status === 'retired' ? 'RETIRED' : (s.status === 'offseason' ? 'OFFSEASON' : (s.phase === 'league' ? `WEEK ${s.week} OF ${W.LEAGUE_WEEKS}` : (s.phase === 'playoffs' ? 'PLAYOFFS' : 'ASCENSION CUP')));
                 return `<header class="hq-head">${back}${badge(t, true)}<div class="hq-title"><span class="hq-eyebrow">ASCENSION <i>//</i> CAREER HQ</span><h1>${esc(t ? t.name : (s.status === 'retired' ? 'RETIRED' : 'FREE AGENT'))}</h1>`
-                    + `<span class="hq-who"><b>${esc(s.name)}</b> ${s.path === 'coach' ? 'Manager' : `${esc(s.role)} · ${s.status === 'retired' ? 'retired' : (s.status === 'trial' ? 'on trial' : (t ? (s.starter ? 'starter' : 'substitute') : 'unsigned'))}`} · ${esc(regionName(s.region))}</span></div>`
+                    + `<span class="hq-who"><b>${esc(s.name)}</b> ${s.path === 'coach' ? 'Manager' : `${esc(s.role)} · ${s.status === 'retired' ? 'retired' : (s.status === 'trial' ? 'on trial' : (t ? (s.starter ? 'starter' : 'substitute') : 'unsigned'))}`} · ${esc(regionName(t ? t.region : s.region))}</span></div>`
                     + `<dl class="hq-meta"><div><dt>SEASON ${s.season}</dt><dd>${when}</dd></div><div><dt>${s.path === 'coach' ? 'FUNDS' : 'BANK'}</dt><dd>${money(s.money)}</dd></div>`
                     + `<div><dt>RECORD</dt><dd>${rec.w}W ${rec.l}L</dd></div></dl></header>`;
             }

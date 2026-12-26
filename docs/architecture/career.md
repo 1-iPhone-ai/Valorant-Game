@@ -92,6 +92,9 @@ fixture), `active`, `offseason`, `retired`.
 - The market asks by reputation: signing fee (four weeks) and wage come from a free agent's unscouted stars, not their
   rating. The wage agreed is what a signing is paid; the difference from their rating is kept (`career.deals`, optional
   in old saves), so the wage then moves with their rating like anyone's.
+- Trials and offers come from the region you play in. With an Ascension Cup, or a career rating of 1.2 or better over ten
+  or more matches of your own, the transfer offer that "fits how you have played" comes from another region (it says why,
+  and signing is news). `profile.region` stays the home region: it is where trials are offered to a player with no club.
 - Currency is fictional (MK) and only exists inside the career. It stops at the plus or minus 1e9 a save may hold.
   A manager's weekly income scales with the circuit's wage level (rookie 1, pro about 2.1, elite 3.5), so a squad can
   be paid at every strength.

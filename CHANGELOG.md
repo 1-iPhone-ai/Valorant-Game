@@ -99,6 +99,7 @@ Also in Ascension's own features.
 - **Hall of Fame:** retiring no longer enters you whatever you did; it takes a great career, as it does for the circuit's other players.
 - **Team chemistry:** a club keeps its experience of playing together only as far as it keeps its five; each newcomer takes a fifth of it.
 - **Leadership credit:** an order that never went or did not come off no longer raises your rating or a teammate's trust, and an order nobody could carry out is not counted as a call.
+- **Moving region:** with an Ascension Cup, or a career rating of 1.20 or better over ten matches, one of the transfer offers comes from another region. Before, no offer ever did.
 
 ### Known limits and open questions
 

@@ -727,3 +727,48 @@ test('A call earns its credit only when it lands', { timeout: 900000 }, async ()
     assert.deepEqual(r.told, [0, 1]);
     assert.deepEqual(g.errors, []);
 });
+
+test('A strong record brings an offer from another region, and the career goes on there', { timeout: 900000 }, async () => {
+    const g = await open();
+    const r = await g.evaluate(() => {
+        const cr = V30.career, out = {};
+        const region = (id) => cr.team(id).region;
+        // Ask for a transfer and play the week: the offers from other clubs, as [from abroad, says why]
+        const ask = (record) => {
+            __signed({ region: 'north', seed: 21 });
+            if (record) cr.mutate(record, 'test');
+            cr.requestTransfer();
+            __play(4, 7);
+            const own = cr.summary().team;
+            return cr.offers().filter((o) => o.teamId !== own.id).map((o) => [region(o.teamId) !== own.region, o.pros.some((p) => /was noticed there/.test(p))]);
+        };
+        out.none = ask(null);
+        out.rated = ask((c) => { c.totals.rm = 40; c.totals.rsum = 56; });
+        out.cup = ask((c) => { c.trophies.push({ s: 1, kind: 'intl', team: 'X' }); });
+        const home = cr.summary().team.region;
+        const offer = cr.offers().find((o) => region(o.teamId) !== home);
+        const to = region(offer.teamId);
+        out.signed = cr.accept(offer.id).ok;
+        V30.hq.open('home');
+        const name = V30.world.REGIONS.find((x) => x.id === to).name;
+        const header = V30.viewContainer('hq').querySelector('.hq-who').textContent;
+        out.there = [cr.summary().team.region === to, header.endsWith(name), cr.news(1)[0].t.includes(`moves to ${name}`),
+            cr.standings().some((x) => x.mine), cr.validate(cr.active()).length === 0];
+        // The new club's fixtures are yours, and its region is where the next offers come from
+        out.fx = !!cr.nextFixture() && cr.nextFixture().region === to;
+        cr.requestTransfer();
+        __play(4, 7);
+        const own = cr.summary().team;
+        out.next = cr.offers().filter((o) => o.teamId !== own.id).map((o) => region(o.teamId) === to);
+        mainMenu.hide();
+        return out;
+    });
+    assert.deepEqual(r.none, [[false, false], [false, false]]);
+    assert.deepEqual(r.rated, [[true, true], [false, false]]);
+    assert.deepEqual(r.cup, [[true, true], [false, false]]);
+    assert.equal(r.signed, true);
+    assert.deepEqual(r.there, [true, true, true, true, true]);
+    assert.equal(r.fx, true);
+    assert.deepEqual(r.next, [false, true], 'one from abroad still, and one from where you now play');
+    assert.deepEqual(g.errors, []);
+});
