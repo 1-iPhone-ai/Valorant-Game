@@ -31,7 +31,9 @@ test('every mode entered and left again and again releases what it took', { time
     });
     const T = transitions(g);
     // match comes before debrief (something to review) and every transition ends back in Wave
-    const ORDER = ['menu', 'wave', 'deathmatch', 'match', 'debrief', 'scenario', 'career', 'training', 'broadcast'];
+    const ORDER = ['menu', 'wave', 'deathmatch', 'match', 'debrief', 'scenario', 'career', 'training', 'broadcast',
+        'retake', 'range', 'aim', 'spikerush', 'ranked', 'tdm', 'gungame', 'elim', 'duel', 'retakes', 'customEditor', 'playbookEditor'];
+    assert.deepEqual(Object.keys(T).sort(), ORDER.slice().sort(), 'every transition the probe has is cycled');
     const cycle = async (n) => {
         for (const name of ORDER) {
             const problem = await T[name]();

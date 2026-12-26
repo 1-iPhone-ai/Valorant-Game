@@ -119,14 +119,14 @@ A coached career run for 20 seasons (246 actions; candidate, once): an action to
 
 ### Memory and lifecycle
 
-`tests/ascension-lifecycle.test.js` enters and leaves menu, Wave, Deathmatch, Match, debrief replay, custom scenario, career fixture, two training drills and a spectated broadcast, five times over, and counts after a forced collection. No leak was found.
+`tests/ascension-lifecycle.test.js` enters and leaves, five times over, the menu views, Wave, Deathmatch, Match, debrief replay, custom scenario, career fixture, two training drills, a spectated broadcast, Retake, Range, Aim, Spike Rush, Ranked, Team Deathmatch, Gun Game, Elimination, 1v1 Duel, Team Retakes, the custom-game editor and the playbook editor, and counts after a forced collection. No leak was found. Rounds are cut short and nobody can hurt you: the leaving is measured, not the play.
 
 | After | Heap MB | DOM nodes | DOM listeners | Timers | Observers | Looping sounds | Geometries | Textures | Programs |
 |---|---|---|---|---|---|---|---|---|---|
-| 2 cycles | 69.2 | 7821 | 513 | 1 | 4 | 0 | 1035 | 21 | 40 |
-| 5 cycles | 71.0 | 7825 | 513 | 1 | 4 | 0 | 1040 | 21 | 40 |
+| 2 cycles | 72.0 | 8662 | 515 | 1 | 5 | 0 | 1064 | 21 | 40 |
+| 5 cycles | 73.2 | 8639 | 515 | 1 | 5 | 0 | 1075 | 21 | 40 |
 
-V3.0 subscriptions and window, document and body listeners were identical. In a longer look at Match alone, 0.8 of the 1.1 MB the heap gained over eight more matches was compiled code. Match and broadcast add geometries for the first few visits to a map, then level off (about 1040; broadcast over random maps: 1051 to 1067 geometries and 24 to 29 textures).
+V3.0 subscriptions and window, document and body listeners were identical. Over nine cycles of the same transitions in one page the geometry count after each was 1048, 1054, 1055, 1057, 1071, 1072, 1074, 1075, 1074 and textures stayed at 21, so it levels off. Earlier, with a shorter list: in a longer look at Match alone, 0.8 of the 1.1 MB the heap gained over eight more matches was compiled code; Match and broadcast added geometries for the first few visits to a map, then levelled off (broadcast over random maps: 1051 to 1067 geometries and 24 to 29 textures).
 
 ### The V3.0 per-frame listeners (candidate, ms per frame)
 

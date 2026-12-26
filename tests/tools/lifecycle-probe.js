@@ -132,6 +132,8 @@ const RETAKE = {
 };
 
 // g is a harness page. Each transition returns null, or a string saying why it could not run.
+// The V3.0 views of the start and pause menus (V30.addView ids)
+const VIEWS = ['hq', 'playbook', 'training', 'custom', 'broadcast', 'collection'];
 function transitions(g, opts) {
     const { evaluate, frames } = g;
     const gameplay = (opts && opts.gameplayMs) || 3000;
@@ -143,9 +145,19 @@ function transitions(g, opts) {
         }
         return evaluate(() => matchMode.phase === 'live');
     };
+    // What the page shows, for the message when a transition could not run
+    const where = () => evaluate(() => `phase ${matchMode.active ? matchMode.phase : 'none'}, mode ${currentModeId()}, menu ${mainMenu.open ? mainMenu.mode : 'shut'}: `
+        + Array.from(document.querySelectorAll('#main-menu .mm-view.active h2, #main-menu .mm-view.active h3, #main-menu .mm-view.active .md-msg')).map((e) => e.textContent.trim()).filter(Boolean).join(' / '));
     const fast = (ms) => evaluate((ms) => V25.ai.dev.fast(ms), ms);
     const toWave = async () => { await evaluate(() => tacticalDirector.setGameMode('wave')); await frames(2); };
     const reseed = (n) => evaluate((n) => { window.__seed(n); if (V25.ai) V25.ai.dev.setSeed(n); }, n);
+    // A control of the view on screen, clicked as the mouse would (the menu's own click handling runs). Views that are
+    // not on screen keep their buttons, with the same attributes (the career's PLAY is data-a="play" too)
+    const click = async (selector) => {
+        const found = await evaluate((s) => { const el = document.querySelector('#main-menu .mm-view.active ' + s); if (el) el.click(); return !!el; }, selector);
+        await frames(1);
+        return found;
+    };
     // A round is decided, so a match counts as played (and the debrief keeps it)
     const decide = async (won) => {
         await evaluate((won) => { if (matchMode.phase === 'live') matchMode.endRound(won, won ? 'ALL ATTACKERS ELIMINATED' : 'YOUR TEAM WAS ELIMINATED', performance.now()); }, won);
@@ -153,12 +165,43 @@ function transitions(g, opts) {
         await evaluate(() => replayDirector.stop());
         await frames(2);
     };
+    // A mode of the MODES list: into it as its entry does, some play, out to Wave. options.rounds plays the live part
+    // (a squad match's engine); options.kills eliminates that many bots; options.finish decides rounds until the result
+    // card is up and leaves by its EXIT button
+    const mode = (id, seed, options = {}) => async () => {
+        await reseed(seed);
+        await toWave();
+        await evaluate((id) => tacticalDirector.setGameMode(id), id);
+        await frames(4);
+        const now = await evaluate(() => currentModeId());
+        if (now !== id) return `${id} did not start (${now})`;
+        if (options.rounds) {
+            if (!await live()) return `${id} never went live (${await where()})`;
+            await fast(Math.min(2000, gameplay));
+            await frames(3);
+        }
+        for (let i = 0; i < (options.kills || 0); i++) {
+            await evaluate(() => { const e = enemyObjects.find((x) => x.isActive && !x.hit); if (e) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Test', 'torso'); });
+            await frames(2);
+        }
+        if (options.finish) {
+            for (let i = 0; i < 12 && await evaluate(() => matchMode.phase !== 'over'); i++) if (await live()) await decide(true);
+            const exit = () => evaluate(() => { const b = document.querySelector('#v30-md-result.visible [data-r="exit"]'); if (b) b.click(); return !!b; });
+            await frames(2);
+            if (!await exit()) return id + ' showed no result card';
+            await frames(2);
+            await evaluate(() => { if (mainMenu.open) mainMenu.hide(); });
+        }
+        await toWave();
+        const left = await evaluate(() => [currentModeId(), V30.modes.current()]);
+        return left[0] === 'wave' && !left[1] ? null : `${id} was not left (${left})`;
+    };
     return {
         menu: async () => {
             await evaluate(() => mainMenu.show('main'));
             await frames(2);
-            for (const v of ['hq', 'broadcast', 'training', 'modes', 'cosmetics']) {
-                await evaluate((v) => V30.openView && V30.openView(v), v);
+            for (const v of VIEWS) {
+                if (!await evaluate((v) => V30.openView(v), v)) return 'no menu view ' + v;
                 await frames(1);
             }
             await evaluate(() => { mainMenu.setView('main'); settingsManager.toggleSettings(true); });
@@ -246,8 +289,61 @@ function transitions(g, opts) {
             await decide(true);
             await toWave();
             return null;
+        },
+        retake: mode('retake', 8),
+        range: mode('range', 9),
+        aim: mode('aim', 10),
+        spikerush: mode('spikerush', 11, { rounds: true }),
+        ranked: mode('ranked', 12, { rounds: true }),   // left before a round is decided: nothing is recorded
+        tdm: mode('tdm', 13, { rounds: true }),
+        gungame: mode('gungame', 14, { kills: 3 }),     // three rungs of the ladder
+        elim: mode('elim', 15, { rounds: true }),
+        duel: mode('duel', 16, { rounds: true, finish: true }),
+        retakes: mode('retakes', 17, { rounds: true }),
+        // CUSTOM GAMES: a new scenario, another map built for the editor, a spawn placed, played from the editor, back
+        // to the editor by the result card's EDIT, then out (your own map is built again)
+        customEditor: async () => {
+            await reseed(18);
+            await toWave();
+            const map = await evaluate(() => { mainMenu.show('pause'); return game.mapPreset; });
+            for (const s of ['[data-act="modes"]', '[data-act="custom"]', '[data-a="new"][data-v="retake"]', '[data-a="set"][data-v="map:1"]', '[data-a="place"][data-v="enemies.0"]']) {
+                if (!await click(s)) return 'custom editor: no ' + s;
+                await frames(1);
+            }
+            await g.page.keyboard.press('Enter');   // the spawn is set where the placement cursor is
+            await frames(1);
+            if (!await click('[data-a="play"]')) return 'custom editor: no START';
+            await frames(3);
+            if (!await live()) return `custom editor: the run never went live (${await where()})`;
+            await decide(true);
+            await frames(2);
+            if (!await evaluate(() => { const b = document.querySelector('#v30-md-result.visible [data-r="edit"]'); if (b) b.click(); return !!b; })) return 'custom editor: no EDIT on the result card';
+            await frames(3);
+            if (!await click('[data-a="home"]')) return 'custom editor: not back in the editor';
+            await click('[data-act="back"]');
+            await evaluate(() => mainMenu.hide());
+            await frames(2);
+            const after = await evaluate(() => [game.mapPreset, currentModeId()]);
+            return after[0] === map && after[1] === 'wave' ? null : `custom editor was not left (${after})`;
+        },
+        // The playbook editor: a preset taken as a draft, changed, saved to a slot, the slot cleared again, BACK
+        playbookEditor: async () => {
+            await reseed(19);
+            await toWave();
+            await evaluate(() => mainMenu.show('pause'));
+            if (!await evaluate(() => V30.openView('playbook'))) return 'the playbook editor did not open';
+            await frames(1);
+            const slots = await evaluate(() => V30.playbook.saved().filter(Boolean).length);
+            for (const s of ['[data-from="1"]', '[data-do="load"]', '[data-f="deadline"][data-step="1"]', '[data-slot="0"]', '[data-do="save"]', '[data-do="delete"]']) {
+                if (!await click(s)) return 'playbook editor: no ' + s;
+            }
+            const after = await evaluate(() => V30.playbook.saved().filter(Boolean).length);
+            await click('[data-act="back"]');
+            await evaluate(() => mainMenu.hide());
+            await frames(1);
+            return after === slots ? null : `playbook editor left ${after} saved plays (${slots} before)`;
         }
     };
 }
 
-module.exports = { PROBE, SNAPSHOT, metrics, transitions, RETAKE };
+module.exports = { PROBE, SNAPSHOT, metrics, transitions, RETAKE, VIEWS };
