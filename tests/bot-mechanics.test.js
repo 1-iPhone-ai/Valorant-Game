@@ -596,7 +596,8 @@ test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens
             __squadBot('lotus', start, { x: goal[0], z: goal[1] });
             // (the walk grid takes in a practice target left hanging from Wave, and one over the eastern lane shuts it:
             // built again without them, so the way there is the map's own every time)
-            for (const t of targetObjects) if (t.collider && t.collider.indexed) collisionIndex.remove(t.collider);
+            const hung = targetObjects.filter((t) => t.collider && t.collider.indexed).map((t) => t.collider);
+            for (const c of hung) collisionIndex.remove(c);
             navGrid.build();
             __shut(d);
             const L = mapLayout();
@@ -612,6 +613,9 @@ test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens
                 last = { x: p.x, z: p.z };
                 return each(p, t, d, r);
             });
+            // (hung again, so the cases that follow run on the grid they had)
+            for (const c of hung) collisionIndex.insert(c);
+            navGrid.build();
             return r;
         };
     });
