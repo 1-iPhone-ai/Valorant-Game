@@ -475,6 +475,75 @@ test('a squad bot gets past a teammate holding still between an ability wall and
     assert.deepEqual(errors, []);
 });
 
+// A wall's line can also leave no way between itself and a crate, and the walk grid, knowing nothing of it, sent the bot
+// back the same way until the stuck recovery moved it. The commonest case measured on Ascent: a defuser between B site's
+// tall crate and a wall its own squad cast across the spike (wall and first position as in a measured round). A wall
+// that leaves only the far side of the map as the way round (a choke) does not send the bot there
+test('a squad bot caught between an ability wall and a crate goes round the wall', { timeout: 300000 }, async () => {
+    const { errors, evaluate } = await boot({ quality: 'low', file: 'game/valorant-fps.html' });
+    const r = await evaluate(() => {
+        let wall = null;
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            const w = V25.ai.v30.state().aiWalls;   // the test's wall alone
+            for (let i = w.length - 1; i >= 0; i--) if (w[i] !== wall) w.splice(i, 1);
+        });
+        game.userSettings.v30AiMind = 'off';
+        const walk = ([from, goal, line]) => {
+            wall = null;
+            V25.ai.dev.setSeed(5);
+            tacticalDirector.setGameMode('wave');
+            rebuildMapPreset('ascent');
+            tacticalDirector.setGameMode('match');
+            matchMode.round = matchMode.cfg.halfRounds;   // the opposing squad attacks
+            matchMode.startRound(performance.now());
+            matchMode.phaseEndsAt = performance.now();
+            V25.ai.dev.fast(50);
+            const far = mapLayout().spawns.defend, cc = characterController;
+            cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+            const v30 = V25.ai.v30, S = v30.state();
+            const blue = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player');
+            const bot = V25.ai._actors().find((a) => a.team === 'red' && a !== S.spike.carrier);
+            for (const a of V25.ai._actors()) if (a.team === 'red' && a !== bot) V25.ai.dev.hit(blue[0].id, a.id, 1e6);
+            for (const a of blue) V25.ai.dev.hit(bot.id, a.id, 1e6);
+            V25.ai.dev.fast(50);
+            wall = { team: 'blue', x1: line[0], z1: line[1], x2: line[2], z2: line[3], blocksMove: true, blocksSight: false, mesh: null, until: performance.now() + 60000 };
+            S.aiWalls.push(wall);
+            V25.ai.dev.place(bot.id, from[0], from[1]);
+            v30.setGoal(bot, goal[0], goal[1], 'run', 'test');
+            // (it does not think again and does not sidestep: the walk alone is under test)
+            bot.nextThink = Infinity; bot.blindUntil = 0; bot.target = null; bot.stuckT = 0; bot.stuckStage = 1;
+            const tel = () => V25.ai.dev.telemetry().tel, before = [tel().stuck, tel().recover];
+            const vx = line[2] - line[0], vz = line[3] - line[1];
+            let secs = -1, nearest = Infinity, strayed = 0;
+            for (let i = 0; i < 80 && secs < 0; i++) {
+                V25.ai.dev.fast(100);
+                const p = v30.posOf(bot);
+                strayed = Math.max(strayed, Math.hypot(p.x - from[0], p.z - from[1]));
+                const t = Math.max(0, Math.min(1, ((p.x - line[0]) * vx + (p.z - line[1]) * vz) / (vx * vx + vz * vz)));
+                nearest = Math.min(nearest, Math.hypot(p.x - line[0] - vx * t, p.z - line[1] - vz * t));
+                if (Math.hypot(p.x - goal[0], p.z - goal[1]) < 1.45) secs = i / 10;   // (near enough to defuse)
+            }
+            const p = v30.posOf(bot);
+            return { secs, at: [+p.x.toFixed(2), +p.z.toFixed(2)], nearest: +nearest.toFixed(2), strayed: +strayed.toFixed(1), stuck: tel().stuck - before[0], recover: tel().recover - before[1] };
+        };
+        const out = {
+            atTheCrate: walk([[2.6, 29.9], [2, 32.5], [1.27, 29.33, 2.73, 35.67]]),
+            behindTheCrate: walk([[4, 29.7], [2, 32.5], [1.27, 29.33, 2.73, 35.67]])
+        };
+        const sealed = walk([[-3.4, 34.88], [-0.82, 32.14], [3.11, 31.18, -2.76, 33.97]]);
+        tacticalDirector.setGameMode('wave');
+        return { out, sealed };
+    });
+    assert.ok(r.sealed.strayed < 10, `a wall with only the long way round: the bot does not set off across the map (${JSON.stringify(r.sealed)})`);
+    for (const [name, c] of Object.entries(r.out)) {
+        assert.ok(c.secs >= 0, `${name}: the bot gets to its spot within 8 s (${JSON.stringify(c)})`);
+        assert.deepEqual([c.stuck, c.recover], [0, 0], `${name}: without sticking (${JSON.stringify(c)})`);
+        assert.ok(c.nearest > 1, `${name}: round the wall, not through it (${JSON.stringify(c)})`);
+    }
+    assert.deepEqual(errors, []);
+});
+
 // The nearest teammate to a dropped spike is sent for it. "Nearest" was asked again at every think, as the crow flies: the
 // one going round a wall got further off for a while, the other one (on its own errand on the far side) became the nearest,
 // and the two swapped the job until the round ran out

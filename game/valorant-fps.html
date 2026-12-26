@@ -86561,6 +86561,32 @@
                 return false;
             }
 
+            // V3.0: ability walls are not in the walk grid, so a route can run into one, and a bot caught between a wall
+            // and a crate stays there: the grid sends it back the same way until the stuck recovery moves it. For a bot
+            // marking time beside a wall, the walls go on the grid while its own route is planned, and come off again
+            // (only where the way round is short: a wall across a choke leaves only the far side of the map, and a bot sent
+            // that way plays on alone, so that is left to the stuck recovery)
+            function wallDist(w, x, z) {
+                const vx = w.x2 - w.x1, vz = w.z2 - w.z1, t = clamp(((x - w.x1) * vx + (z - w.z1) * vz) / (vx * vx + vz * vz || 1), 0, 1);
+                return d2(x, z, w.x1 + vx * t, w.z1 + vz * t);
+            }
+            const shutCells = [];
+            function shutWalls() {
+                navGrid.ensure();
+                const N = navGrid.N, E = navGrid.EXT, cell = (v) => clamp(Math.floor(v + E), 0, N - 1), r = 1.15;   // the push
+                shutCells.length = 0;
+                for (const w of S.aiWalls) {
+                    if (!w.blocksMove) continue;
+                    for (let j = cell(Math.min(w.z1, w.z2) - r), j1 = cell(Math.max(w.z1, w.z2) + r); j <= j1; j++) {
+                        for (let i = cell(Math.min(w.x1, w.x2) - r), i1 = cell(Math.max(w.x1, w.x2) + r); i <= i1; i++) {
+                            const c = j * N + i;
+                            if (!navGrid.blocked[c] && wallDist(w, i - E + 0.5, j - E + 0.5) < r) { navGrid.blocked[c] = 1; shutCells.push(c); }
+                        }
+                    }
+                }
+                return shutCells;
+            }
+
             function moveActor(a, dt, now) {
                 const p = posOf(a), ox = p.x, oy = p.y, oz = p.z;
                 const sk = actorSkill(a);
@@ -86591,7 +86617,9 @@
                 if (a.goal && a.pace !== 'hold') {
                     const dist = d2(p.x, p.z, a.goal.x, a.goal.z);
                     if (dist > 0.35) {
+                        const shut = a.v30RoundUntil > now ? shutWalls() : null;
                         const wp = navGrid.steerTo(a.kind === 'enemy' ? a.ref : a.path, p, a.goal.x, a.goal.z, now, 0);
+                        if (shut) for (const c of shut) navGrid.blocked[c] = 0;
                         let wx = wp.x - p.x, wz = wp.z - p.z, wd = Math.hypot(wx, wz) || 1;
                         wx /= wd; wz /= wd;
                         // Anti-congestion tangential bias around nearby teammates
@@ -86689,6 +86717,16 @@
                     // a sidestep only comes back to the same spot: marking time against one, shoulder past it, as the carrier does)
                     if (a.stuckT > 0.6 && S.actors.some((b) => b !== a && b.team === a.team && b.kind !== 'player' && isAlive(b) && b.speed < 0.5 &&
                         d2(q.x, q.z, posOf(b).x, posOf(b).z) < 1.3)) a.v30PastUntil = now + 900;
+                    // (marking time beside an ability wall: route round it, for long enough to get there)
+                    if (a.stuckT > 0.6 && !(a.v30RoundUntil > now) && !(a.v30TryAt > now) && S.aiWalls.some((w) => w.blocksMove && wallDist(w, q.x, q.z) < 1.3)) {
+                        const shut = shutWalls(), len = navGrid.routeLength(q.x, q.z, a.goal.x, a.goal.z);
+                        for (const c of shut) navGrid.blocked[c] = 0;
+                        a.v30TryAt = now + 500;
+                        if (len >= 0 && len <= navGrid.routeLength(q.x, q.z, a.goal.x, a.goal.z) + 25) {
+                            a.v30RoundUntil = now + Math.max(5000, len * 300);
+                            (a.kind === 'enemy' ? a.ref : a.path).navLen = 0;
+                        }
+                    }
                     if (a.stuckT > 1.1 && a.stuckStage < 1) {
                         a.stuckStage = 1;
                         const sideAng = a.yaw + (a.id % 2 ? 1 : -1) * Math.PI * 0.5;
@@ -88761,7 +88799,7 @@
                 if (S.spike) { sh(S.spike, 'plantedAt'); if (S.spike.drop) sh(S.spike.drop, 't'); }
                 for (const a of S.actors) {
                     for (const m of a.mem.values()) m.t += ms;
-                    for (const k of ['nextThink', 'lastThink', 'targetSince', 'switchReadyAt', 'lastShotAt', 'burstPauseUntil', 'hitAt', 'blindUntil', 'lostAt', 'firedAt', 'stepAt', 'deadAt', 'dyingAt', 'seenByBlueAt', 'lastSeenEnemyAt', 'reloadingUntil', 'reloadStartedAt', 'switchUntil', 'suppressedUntil', 'slowedUntil', 'concussedUntil', 'vulnerableUntil', 'intangibleUntil', 'stimUntil', 'hasteUntil', 'ultActiveUntil', 'ultGunUntil', 'anchorUntil', 'rewindUntil', 'soulOrbUntil', 'tpReadyAt', 'mechCoolAt']) sh(a, k);
+                    for (const k of ['nextThink', 'lastThink', 'targetSince', 'switchReadyAt', 'lastShotAt', 'burstPauseUntil', 'hitAt', 'blindUntil', 'lostAt', 'firedAt', 'stepAt', 'deadAt', 'dyingAt', 'seenByBlueAt', 'lastSeenEnemyAt', 'reloadingUntil', 'reloadStartedAt', 'switchUntil', 'suppressedUntil', 'slowedUntil', 'concussedUntil', 'vulnerableUntil', 'intangibleUntil', 'stimUntil', 'hasteUntil', 'ultActiveUntil', 'ultGunUntil', 'anchorUntil', 'rewindUntil', 'soulOrbUntil', 'tpReadyAt', 'mechCoolAt', 'v30RoundUntil']) sh(a, k);
                     if (a.kit) for (const sl of ['c', 'q', 'e']) if (a.kit[sl]) sh(a.kit[sl], 'readyAt');
                     if (a.cmd) sh(a.cmd, 'until');
                     if (a.trade) sh(a.trade, 't');
