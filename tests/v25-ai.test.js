@@ -162,8 +162,16 @@ test('rounds with you in them: you go down and the team plays on (spectating); a
     assert.deepEqual(down, { phase: 'live', dead: true, them: 0 }, 'the round goes on');
     await frames(3);
     assert.equal(await evaluate(() => document.getElementById('v25-spec').classList.contains('on') || replayDirector.busy()), true, 'spectating (or the kill cam first)');
+    // The squads use their abilities, and a dismiss, a shield block or a second life outlasts one hit (the round was once
+    // still live, locally and on CI, after every teammate had been hit for 999): take those away just before the hits
+    await evaluate(() => {
+        window.__mortal = () => {
+            for (const a of V25.ai.v30.state().actors) { a.intangibleUntil = 0; a.shieldHitBlock = 0; a.rewindUntil = 0; a.selfReviveCount = 0; a.ultPoints = 0; }
+        };
+    });
     // a teammate's kill: the enemy is down, your kill count is not touched
     const kill = await evaluate(() => {
+        __mortal();
         const st = V25.ai.dev.state();
         const ally = st.actors.find((a) => a.kind === 'ally' && a.alive), foe = st.actors.find((a) => a.team === 'red' && a.alive);
         const k0 = matchMode.stats.kills;
@@ -174,6 +182,7 @@ test('rounds with you in them: you go down and the team plays on (spectating); a
     assert.deepEqual([kill.kills, kill.foeAlive, kill.allyKills], [0, false, 1]);
     // the last teammate down: the round is lost
     const lost = await evaluate(() => {
+        __mortal();
         const st = V25.ai.dev.state();
         const foe = st.actors.find((a) => a.team === 'red' && a.alive);
         for (const a of st.actors) if (a.kind === 'ally' && a.alive) V25.ai.dev.hit(foe.id, a.id, 999, false);
