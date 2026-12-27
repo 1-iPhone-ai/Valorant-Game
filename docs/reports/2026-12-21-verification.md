@@ -52,7 +52,7 @@ git fetch origin && git show origin/main:docs/reports/2026-12-21-create-tags.sh 
 
 - Historical releases on existing commits: `v1.5.0`, `v1.7.0`, `v1.8.1`, `v1.9.0`, `v1.9.1`, `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0`, `v2.4.1`, `v2.5.0`, `v2.7.0`, `v2.7.3`, `v2.8.0`, `v2.8.1`
 - Checkpoints: `checkpoint/pre-reorg-2026-12-21`, `checkpoint/graphics-v2.9-wip`, `checkpoint/graphics-v2.9.1`, `checkpoint/graphics-v2.9.2`
-- Branch baselines: `engine-v1.0.0`, `graphics-v1.0.0` (with `checkpoint/graphics-v2.9.3`)
+- Branch releases: `engine-v1.0.0`, `graphics-v1.0.0` (with `checkpoint/graphics-v2.9.3`), `graphics-v1.0.1`
 
 ## Verification
 
@@ -105,14 +105,16 @@ The owner supplied `(V2.9.3) valorant-fps.html`. It is committed on `graphics` o
 | That failing test with only the time limit raised | V2.9.2 passes; **V2.9.3 fails**: one shader compiles during play |
 | The same with `?softskip=0` | V2.9.3 passes |
 
-So V2.9.3 introduces one bug: in Ultra Realism the soft-particle shader compiles at the first visible effect instead of during warm-up, a one-off hitch. It is recorded in the graphics branch's known issues and not fixed.
+So V2.9.3 introduces one bug: in Ultra Realism the soft-particle shader compiles at the first visible effect instead of during warm-up, a one-off hitch. It was not fixed when the build was added.
+
+**Fixed later on 2026-12-23** at the owner's request (`graphics-v1.0.1`): warm-up now draws the soft-particle pass even while it is empty. With the time limit raised, the Ultra Realism test then passes. Of 37 tests in `smoke`, `lighting`, `ultra`, `cinematic`, `ability-look`, `arena-polish`, `final-a` and the two `fp-identity` files, 33 pass. The other four fail the same way without the fix: the time limit, and three that also fail on V2.8.1 ([known issues](../branches/main/KNOWN-ISSUES.md)).
 
 Not run on V2.9.3: the rest of the regression suite, real hardware and play by a person. The build's performance figures were not re-measured. To run the full suite: GitHub, Actions, Tests, Run workflow, branch `graphics`, `game_file` = `game/valorant-fps.html`.
 
 ## Outstanding issues
 
 1. **Tags are not published** (see [Tags](#tags)).
-2. **V2.9.3 has a new one-off hitch** in Ultra Realism ([details](#v293-added-2026-12-23)).
+2. **Three tests fail on V2.8.1 and later builds** ([known issues](../branches/main/KNOWN-ISSUES.md)).
 3. **CI was already failing** before this work ([known issues](../branches/main/KNOWN-ISSUES.md)).
 4. **Most tests run older builds by default.** Moving the default to the active build will expose differences that need triage one by one.
 5. **Eight merged `claude/*` branches** can be deleted once approved ([cleanup](2026-12-21-branch-cleanup.md)).
@@ -121,7 +123,7 @@ Not run on V2.9.3: the rest of the regression suite, real hardware and play by a
 
 ## Recommendations, in order
 
-1. Publish the tags and fix the V2.9.3 hitch.
+1. Publish the tags.
 2. Fix the failing tests on `main`, then make the active build the default test target.
 3. Turn on branch protection.
 4. Record a real-hardware benchmark for V2.8.1 and V2.9.3 before any graphics or engine change.
