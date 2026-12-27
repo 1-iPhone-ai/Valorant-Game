@@ -154,12 +154,17 @@ test('Demonstration 5: quick play, every added mode, spectating, AI off, control
     out.quickPlay = quick;
 
     // Controller unplugged mid-fight with the trigger held: the game pauses and stops firing
+    // (with more rounds in the gun than three slow frames can fire: run dry, its reload finished behind the pause menu and
+    // changed the count, and an empty gun would have shown nothing about the trigger either way)
+    await until(g, () => !game.reloading);
+    await evaluate(() => { game.weapons[game.activeWeapon].ammo = 500; });
     await evaluate(() => __press(7, true));
     await frames(3);
     await evaluate(() => __plug(false));
     await frames(3);
     const unplugged = await evaluate(() => ({ menu: mainMenu.open, kind: mainMenu.kind, ammo: game.weapons[game.activeWeapon].ammo, firing: !!game.isFiring }));
     assert.deepEqual([unplugged.menu, unplugged.kind], [true, 'pause']);
+    assert.ok(unplugged.ammo > 0 && unplugged.ammo < 500, `the held trigger was firing: ${unplugged.ammo} left`);
     await frames(10);
     assert.equal(await evaluate(() => game.weapons[game.activeWeapon].ammo), unplugged.ammo);
     // Keyboard fallback while it is gone: close the menu, walk, pause, and go on to another mode by keys alone
