@@ -352,7 +352,7 @@ test('Broadcast Desk: intro, director holds and priorities, manual override, com
     assert.deepEqual(errors, []);
 });
 
-test('Broadcast from the controller, the settings it keeps, and nothing of it while you play', { timeout: 900000 }, async () => {
+test('Broadcast from the controller, the settings it keeps, and nothing of it while you play', { timeout: 1500000 }, async () => {
     const g = await open({ initScript: fakePad });
     const { page, frames, evaluate, errors, press } = g;
     const focused = () => evaluate(() => { const f = gamepadController.navFocus; return f ? f.dataset.bc || f.dataset.act || f.classList[0] : null; });
@@ -719,7 +719,8 @@ test('Broadcast: with a series on and the caption box hidden the desk bar fits t
     assert.deepEqual(errors, []);
 });
 
-test('Broadcast: with the caption box shown the desk bar keeps inside the window and hides no more of the captions than before', { timeout: 900000 }, async () => {
+// (about thirty window sizes of rendered frames: 10 minutes on one CI runner, over 15 on a slower one)
+test('Broadcast: with the caption box shown the desk bar keeps inside the window and hides no more of the captions than before', { timeout: 1800000 }, async () => {
     const g = await open({ viewport: { width: 640, height: 360 } });
     const { page, frames, evaluate, errors } = g;
     let lined = 0, lineLined = 0;

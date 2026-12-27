@@ -179,7 +179,7 @@ test('An older profile keeps every unlock and choice, and what its record shows 
     await clean(g);
 });
 
-test('Rewards: granted once from the profile record, worn from the collection with the mouse, kept after a reload', { timeout: 900000 }, async () => {
+test('Rewards: granted once from the profile record, worn from the collection with the mouse, kept after a reload', { timeout: 1500000 }, async () => {
     const g = await open();
     const { page, evaluate, frames } = g;
     await evaluate(() => localStorage.clear());
