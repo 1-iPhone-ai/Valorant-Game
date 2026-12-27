@@ -29,7 +29,15 @@ Checked without a browser on `4f3e7f0`: the 27 archive checksums match, and `v23
 | The same opponents adjust to what they saw, and that can be used | `ascension-rivals`: "The rival who saw you hit A says so before the rematch, and the report says when you beat their read" (failed on `d87a1e0` in a local run and a CI shard, and in CI on `6c474fb`, where the briefing card was gone when measured, fixed in `6153842`; passed locally on 2026-12-26 and in CI on `ab286c1`); `ascension-demos-1-career`; `ascension-story` (with the rematch's match seed fixed) |
 | Teammates, results, contract and rivalry survive closing the browser | `ascension-story` closes the browser and opens it again on the same profile; the career test above and demonstration 1 reload the page |
 
-**Played from start to finish in one sitting, by controller:** STORY-RESULT-PLACEHOLDER
+**Played from start to finish in one sitting, by controller:** `ascension-story` plays the whole sequence from a new profile by scripted controller: a trial, a split called with an
+acknowledgement and then a refusal, a changed call, a lost round, the debrief and its practice, the rematch against
+opponents who have adjusted, using that adjustment, closing and reopening the browser, and a quick match. It passed in
+CI on `4f3e7f0` ([run 52066432473](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52066432473)). It forces
+the career's seed, the waits, and the teammates' flash charges and credits (to get the refusal); in the B attack rounds
+of the first match and the first round of the rematch nobody can be hurt until the spike is down, and the player is
+moved onto the site to plant; it also forces how rounds end, the rematch's match seed and the quick match's score. So it
+shows that the sequence works, not that it is fun or fair, or that a player would find the weakness. No person has
+played it.
 
 ## Milestones
 

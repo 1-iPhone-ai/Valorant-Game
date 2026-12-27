@@ -46,7 +46,15 @@ FULL-SUITE-STATUS-PLACEHOLDER
 
 ### The whole story, played by controller
 
-STORY-RESULT-PLACEHOLDER
+`ascension-story` plays the whole sequence from a new profile by scripted controller: a trial, a split called with an
+acknowledgement and then a refusal, a changed call, a lost round, the debrief and its practice, the rematch against
+opponents who have adjusted, using that adjustment, closing and reopening the browser, and a quick match. It passed in
+CI on `4f3e7f0` ([run 52066432473](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52066432473)). It forces
+the career's seed, the waits, and the teammates' flash charges and credits (to get the refusal); in the B attack rounds
+of the first match and the first round of the rematch nobody can be hurt until the spike is down, and the player is
+moved onto the site to plant; it also forces how rounds end, the rematch's match seed and the quick match's score. So it
+shows that the sequence works, not that it is fun or fair, or that a player would find the weakness. No person has
+played it.
 
 Next steps are in the [roadmap](ROADMAP.md); open problems in [known issues](KNOWN-ISSUES.md#ascension-in-development).
 
