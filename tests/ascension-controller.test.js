@@ -139,8 +139,9 @@ async function open(id, options = {}) {
     return Object.assign(ctx, { tap, hold, go, choose, focused, bindings });
 }
 
+// (only a buy phase is cut short: one that has already run out leaves a live round, which keeps its own clock)
 const goLive = async (t) => {
-    await t.evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
+    await t.evaluate(() => { if (matchMode.phase === 'buy') matchMode.phaseEndsAt = performance.now() + 30; });
     await t.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
     await t.frames(2);
 };
