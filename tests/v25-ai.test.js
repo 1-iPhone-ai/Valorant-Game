@@ -64,7 +64,7 @@ test('5v5 set-up: teams, figures, fair health, the buy by the rules, plans, HUD;
 
 test('fairness: sight needs eyes, a field of view, no walls and no smoke; sounds have an error; callouts take time and stay in the team', { timeout: 300000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'low', file: FILE });
-    await evaluate(() => { V25.ai.dev.setSeed(7); document.getElementById('mode-match-btn').click(); });
+    await evaluate(() => { V25.ai.dev.setSeed(7); document.getElementById('mode-match-btn').click(); matchMode.phaseEndsAt = performance.now() + 600000; });
     await frames(3);
     const r = await evaluate(() => {
         const A = V25.ai.dev, st = A.state();
@@ -90,17 +90,27 @@ test('fairness: sight needs eyes, a field of view, no walls and no smoke; sounds
         A.setYaw(ally, yawTo + Math.PI); const behind = A.canSee(ally, foe);
         A.setYaw(ally, yawTo + 1.1); const side = A.canSee(ally, foe);
         // a smoke between them blocks it
-        A.setYaw(ally, yawTo);
         agentSystem.spawnSmokeSphere((a.x + f.x) / 2, 1.4, (a.z + f.z) / 2, 0x888888, 3, 8000, gameNow(), false);
-        return { facing, behind, side };
+        return { facing, behind, side, at: { ax: a.x, az: a.z, fx: f.x, fz: f.z, yaw: yawTo } };
     }, r);
-    // V2.5.1 keeps a line of sight for 100 ms: look again once that has passed
+    // V2.5.1 keeps a line of sight for 100 ms: look again once that has passed. The buy phase is held open (outside a live
+    // round the squad bots do not move, shoot or use abilities), and each look also puts both back and turns the ally to
+    // the foe in the same call as canSee; with the smoke taken away the same look sees the foe
+    const look = () => evaluate(({ ally, foe, at }) => {
+        const A = V25.ai.dev;
+        A.place(ally, at.ax, at.az); A.place(foe, at.fx, at.fz); A.setYaw(ally, at.yaw);
+        return A.canSee(ally, foe);
+    }, { ally: r.ally, foe: r.foe, at: sight.at });
     await page.waitForTimeout(150);
-    sight.smoked = await evaluate(({ ally, foe }) => V25.ai.dev.canSee(ally, foe), r);
+    sight.smoked = await look();
+    await evaluate(() => { for (const s of agentSystem.smokes) { s.inUse = false; s.group.visible = false; } });
+    await page.waitForTimeout(150);
+    sight.cleared = await look();
     assert.equal(sight.facing, 2, 'seen when faced in the open');
     assert.equal(sight.behind, 0, 'not seen behind its back');
     assert.equal(sight.side, 1, 'peripheral');
     assert.equal(sight.smoked, 0, 'not seen through smoke');
+    assert.equal(sight.cleared, 2, 'seen again from the same spots once the smoke is gone');
     // sounds: a heard shot is remembered with an error, not as a position
     const heard = await evaluate(({ ally, foe }) => {
         const A = V25.ai.dev, st = A.state();
@@ -164,9 +174,11 @@ test('rounds with you in them: you go down and the team plays on (spectating); a
     assert.equal(await evaluate(() => document.getElementById('v25-spec').classList.contains('on') || replayDirector.busy()), true, 'spectating (or the kill cam first)');
     // The squads use their abilities, and a dismiss, a shield block or a second life outlasts one hit (the round was once
     // still live, locally and on CI, after every teammate had been hit for 999): take those away just before the hits
+    // (V2.5, the archive this file loads by default, has none of those and does not hand out its actors, so there is
+    // nothing to take; V2.7 and later, the active game included, do)
     await evaluate(() => {
         window.__mortal = () => {
-            for (const a of V25.ai.v30.state().actors) { a.intangibleUntil = 0; a.shieldHitBlock = 0; a.rewindUntil = 0; a.selfReviveCount = 0; a.ultPoints = 0; }
+            for (const a of V25.ai._actors ? V25.ai._actors() : []) { a.intangibleUntil = 0; a.shieldHitBlock = 0; a.rewindUntil = 0; a.selfReviveCount = 0; a.ultPoints = 0; }
         };
     });
     // a teammate's kill: the enemy is down, your kill count is not touched
