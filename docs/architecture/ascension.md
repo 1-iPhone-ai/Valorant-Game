@@ -61,7 +61,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `shiftTimes` | after a pause | milliseconds to add to stored deadlines |
 | `pad.connect`, `pad.disconnect`, `pad.active` | a controller is taken up or lost; the prompts change between pad and keyboard | `{ pad, gp }`, `{ pad }`, `true` / `false` |
 | `v25.matchStart`, `v25.roundStart`, `v25.assigned`, `v25.command` | squads | `{ S }`, `{ S, side, now }`, `{ list, side, p, team }`, `{ kind }` |
-| `v25.trade` | a bot is running to answer a teammate's death (at each think while it does) | `{ a }`; the order is `a.trade` = `{ x, z, t, confirmed, of }`, `of` the fallen actor's id |
+| `v25.trade` | a bot is running to answer a teammate's death (at each think while it does) | `{ a }`; the order is `a.trade` = `{ x, z, t, confirmed, of, by }`, `of` the fallen actor's id and `by` the killer's (0: none) |
 | `menu.init`, `menu.render` | menu built, redrawn | `{ menu }` |
 | `dmStop` | the Deathmatch engine has finished stopping (`matchStopped`, above, is the Match one) | `{ mode }` |
 | `spec.input` | the viewer took the spectator camera: `[L]` / `[V]` or the pad's equivalents | `{ kind: 'next' \| 'camera' }` |
@@ -210,7 +210,7 @@ Events: `debrief.recorded { matchId, fixtureId, rounds, bytes }`, `debrief.open 
 
 ## Radio (COMMS)
 
-V25's own lines are reworded in the speaker's voice: a table in COMMS matches V25's wording by call kind and gives each line five variants. The kind, and so the caption priority, stays V25's. A V25 line with no row is shown in plain sentence case, so a new line needs a row.
+V25's own lines are reworded in the speaker's voice: a table in COMMS matches V25's wording by call kind and gives each line five variants. The kind, and so the caption priority, stays V25's. A V25 line with no row is shown in plain sentence case, so a new line needs a row. V25 posts a death as the fallen bot's call; COMMS has the nearest teammate still up say it instead.
 
 ## Broadcast (watched matches)
 

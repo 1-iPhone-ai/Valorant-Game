@@ -613,8 +613,9 @@ const V25_SAYS = [
     ['ack', 'NO UTILITY LEFT', ['util', 'no |out of|gone']], ['ack', 'ROTATING B', ['rotat', '\\bB\\b']], ['req', 'FLASH ME IN', ['flash']],
     ['plan', 'STACKED A — ROTATING B', ['stacked|packed', '\\bA\\b', '\\bB\\b']], ['plan', 'EXECUTE B — GO!', ['execut', '\\bB\\b', 'go']],
     ['plan', 'RETAKE A TOGETHER', ['retake', '\\bA\\b', 'together|group']], ['spike', 'SPIKE DOWN A MAIN', ['spike', 'A main']],
+    ['plan', 'RETAKE A NOW', ['retake', '\\bA\\b', 'now|go']], ['ack', "CAN'T: OUT OF RANGE", ['out of range']],
     ['spike', 'GOT THE SPIKE', ['spike']], ['ult', 'REWINDING TO ANCHOR!', ['rewind|anchor']], ['ult', 'Rook [AI]: NOT DEAD YET!', ['not dead yet']],
-    ['ult', 'RUN IT BACK — GOING IN!', ['run(ning)? it back']], ['ult', 'RESURRECTED Rook [AI]!', ['Rook']], ['ult', 'RESURRECTION READY!', ['res']],
+    ['ult', 'RUN IT BACK IS UP!', ['run(ning)? it back']], ['ult', 'RESURRECTED Rook [AI]!', ['Rook']], ['ult', 'SELF-REVIVE UP!', ['self-revive']],
     ['ult', 'NULL/CMD — SUPPRESSING AREA!', ['Null/Cmd', 'suppress']], ['ult', 'SEEKERS — TRACKING ENEMIES!', ['Seekers', 'track']],
     ['ult', 'EMPRESS ACTIVATED!', ['Empress']], ['ult', 'FROM THE SHADOWS REPOSITION!', ['From The Shadows']], ['ult', "VIPER'S PIT DEPLOYED!", ["Viper's Pit"]],
     ['ult', 'ORBITAL STRIKE ON B SITE!', ['Orbital Strike', 'B site']], ['ult', 'TOUR DE FORCE!', ['Tour De Force']],
@@ -848,6 +849,13 @@ test('radio: a trade is called only by a teammate who goes to trade, and outnumb
         stage(characterController.position, two, three, one, four);
         const yours = dies(you);
 
+        // Down yourself, two teammates left against five, in a round with no advice yet: there is nobody to advise
+        matchMode.round += 1;
+        const saves = () => V30.comms.history().filter((l) => l.kind === 'save').length, before = saves();   // the first advice still waits
+        kill(two); kill(three);
+        const down = [S.blue.filter((a) => h.isAlive(a)).length, S.red.filter((a) => h.isAlive(a)).length, h.isAlive(you), saves() - before];
+        matchMode.round -= 1;
+
         // The advice in each voice, beside what a teammate says of a save buy
         const who = {};
         for (let i = 0; i < 500 && Object.keys(who).length < 5; i++) {
@@ -855,7 +863,7 @@ test('radio: a trade is called only by a teammate who goes to trade, and outnumb
             who[V30.comms.styleOf(a)] = who[V30.comms.styleOf(a)] || a;
         }
         const voices = Object.values(who).map((a) => ({ advice: V30.comms.phrase(a, 'saveAdvice', {}), buy: V30.comms.phrase(a, 'save', {}) }));
-        return { nobody, outnumbered, yours, one: clean(one), call: V30.comms.phrase(one, 'trade', { name: 'you' }), voices };
+        return { nobody, outnumbered, yours, down, one: clean(one), call: V30.comms.phrase(one, 'trade', { name: 'you' }), voices };
     });
 
     assert.equal(r.nobody.down, true);
@@ -876,5 +884,6 @@ test('radio: a trade is called only by a teammate who goes to trade, and outnumb
     assert.equal(r.yours.down, true);
     assert.deepEqual(r.yours.going, [r.one], 'only the free teammate goes');
     assert.deepEqual(r.yours.said, [[r.one, r.call]]);
+    assert.deepEqual(r.down, [2, 5, false, 0], 'no advice to a player who is down');
     assert.deepEqual(errors, []);
 });

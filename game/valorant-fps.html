@@ -85334,7 +85334,8 @@
                 const rolls = rollsFor(a.team);
                 const delay = sk.comm * (0.72 + rnd() * 0.56);
                 rollSide = rolls;
-                if (V30.has && V30.has('v25.callout')) { text = V30.filter('v25.callout', text, { a, kind }); if (text === null) return; }   // V3.0 (after rnd: same random stream)
+                if (V30.has && V30.has('v25.callout')) text = V30.filter('v25.callout', text, { a, kind });   // V3.0 (after rnd: same random stream)
+                if (text === null) return;   // nothing to say: the roll above is still drawn
                 S.events.push({
                     at: now + delay, sentAt: now, team: a.team, kind,
                     foeId: foeId || 0, x, z, err: (err || 1.5) + delay * 0.0022,
@@ -86009,6 +86010,7 @@
             function lastHitter(a) { return a.lastHitBy && S.byId[a.lastHitBy] ? S.byId[a.lastHitBy] : null; }
 
             // ---- 15. Team Phase & Coordination Tick --------------------------------------------------------------
+            const ordered = (a, now) => !!(a.cmd && a.cmd.until > now);   // under your order: it will not follow a squad call
             function spawnOf(team) { return matchSpawn(sideOf(team)); }
             function contactsNear(B, x, z, r, now, minConf) {
                 let n = 0;
@@ -86055,8 +86057,9 @@
                             if (here >= 2 && there < here && rnd() < TT(team).disc) {
                                 P.switched = true; const t = P.site; P.site = P.alt; P.alt = t;
                                 if (team === 'red') matchMode.plantSiteKey = P.site;
-                                const caller = bots[0];
-                                if (caller) callout(caller, 'plan', `STACKED ${t} — ROTATING ${P.site}`, 0, 0, 0, 0, 'inferred', now);
+                                // (not the lurker, who goes the other way: to the stacked site)
+                                const caller = bots.find((a) => a.assign !== 'lurker' && !ordered(a, now));
+                                if (bots[0]) callout(caller || bots[0], 'plan', caller ? `STACKED ${t} — ROTATING ${P.site}` : null, 0, 0, 0, 0, 'inferred', now);
                                 for (const a of bots) a.hold = null;
                             }
                         }
@@ -86067,8 +86070,8 @@
                         if (B.phase === 'setup' && P.strat === 'fake' && lm >= P.commitAt * 0.6 && !P.faked) { P.faked = true; B.phase = 'fake'; B.phaseAt = now; }
                         else if (go && (B.phase !== 'fake' || lm >= P.commitAt + 6500)) {
                             B.phase = 'execute'; B.phaseAt = now;
-                            const caller = bots.find((a) => a.assign === 'entry') || bots[0];
-                            if (caller) callout(caller, 'plan', `EXECUTE ${P.site} — GO!`, 0, 0, 0, 0, 'inferred', now);
+                            const going = bots.filter((a) => !ordered(a, now)), caller = going.find((a) => a.assign === 'entry') || going[0];
+                            if (bots[0]) callout(caller || bots[0], 'plan', caller ? `EXECUTE ${P.site} — GO!` : null, 0, 0, 0, 0, 'inferred', now);
                             for (const a of bots) a.hold = null;
                         }
                     }
@@ -86082,8 +86085,10 @@
                             const left = spikeTimeLeft(now);
                             if (there >= Math.min(2, bots.length) || now - B.phaseAt > 8000 || left < (td.enemyDefuseDurationSec * 1000 + 9500)) {
                                 B.phase = 'retakeGo'; B.phaseAt = now;
-                                const lead = bots.slice().sort((x, y) => d2(posOf(x).x, posOf(x).z, gp.x, gp.z) - d2(posOf(y).x, posOf(y).z, gp.x, gp.z))[0];
-                                if (lead) { lead.assign = 'retake'; callout(lead, 'plan', `RETAKE ${td.activeSpikeSiteKey} TOGETHER`, 0, 0, 0, 0, 'inferred', now); }
+                                const near = bots.slice().sort((x, y) => d2(posOf(x).x, posOf(x).z, gp.x, gp.z) - d2(posOf(y).x, posOf(y).z, gp.x, gp.z));
+                                const lead = near[0], caller = near.find((a) => !ordered(a, now));
+                                // (the clock can send them in before two have gathered: then it does not say together)
+                                if (lead) { lead.assign = 'retake'; callout(caller || lead, 'plan', caller ? `RETAKE ${td.activeSpikeSiteKey} ${there >= 2 ? 'TOGETHER' : 'NOW'}` : null, 0, 0, 0, 0, 'inferred', now); }
                             }
                         }
                         return;
@@ -86100,8 +86105,9 @@
                         const anchorsElsewhere = bots.filter((a) => a.home !== hot && a.assign === 'anchor');
                         if (anchorsElsewhere.length > 1 || hotN >= 3) movers.push(anchorsElsewhere[0]);
                         for (const a of movers) if (a) { a.rotateTo = hot; a.hold = null; }
-                        const c = movers[0] || bots[0];
-                        if (c) callout(c, 'plan', `ROTATING ${hot}`, 0, 0, 0, 0, 'inferred', now);
+                        // Said by one who goes; with nobody to send, nothing is said
+                        const c = movers.find((a) => a && !ordered(a, now));
+                        if (bots[0]) callout(c || bots[0], 'plan', c ? `ROTATING ${hot}` : null, 0, 0, 0, 0, 'inferred', now);
                     }
                 }
             }
@@ -87310,7 +87316,7 @@
                     if (m.kind === 'player') continue;
                     const dist = d2(posOf(m).x, posOf(m).z, vp.x, vp.z);
                     if (dist < 16 && m.pers.teamOrientation > 0.42) {
-                        m.trade = { x: tradeX, z: tradeZ, t: now, confirmed, of: v.id };
+                        m.trade = { x: tradeX, z: tradeZ, t: now, confirmed, of: v.id, by: k ? k.id : 0 };
                     }
                 }
                 if (v.kind !== 'player') {
@@ -87832,7 +87838,7 @@
                     }
                     case 'ult_rewind': {
                         a.rewindPos = { x: me.x, z: me.z }; a.rewindUntil = now + ab.durationMs; a.ultActiveUntil = now + ab.durationMs;
-                        callout(a, 'ult', 'RUN IT BACK — GOING IN!', 0, me.x, me.z, 1, 'inferred', now);
+                        callout(a, 'ult', 'RUN IT BACK IS UP!', 0, me.x, me.z, 1, 'inferred', now);
                         return true;
                     }
                     case 'ult_empress': case 'ult_evolution': case 'ult_self_revive': {
@@ -87855,7 +87861,7 @@
                             callout(a, 'ult', `RESURRECTED ${dead.name}!`, 0, dp.x, dp.z, 1, 'inferred', now);
                         } else {
                             a.selfReviveCount = 1; healActor(a, 100, 50);
-                            callout(a, 'ult', 'RESURRECTION READY!', 0, me.x, me.z, 1, 'inferred', now);
+                            callout(a, 'ult', 'SELF-REVIVE UP!', 0, me.x, me.z, 1, 'inferred', now);
                         }
                         return true;
                     }
@@ -88010,6 +88016,19 @@
                 }
             }
 
+            // What answers a smoke, flash or recon request. A wall flash is no smoke, and neither is a wall you cannot walk through
+            const REQUEST_KINDS = { smoke: /smoke|cage|(toxic|water|twin|cascade|moving)_wall/, flash: /flash|leer|paranoia|dizzy/, recon: /recon|haunt|knife|drone|flash|leer/ };
+            const holds = (a, kind, now) => ['e', 'q', 'c'].filter((s) => a.kit && a.kit[s] && a.kit[s].charges > 0 && REQUEST_KINDS[kind].test(a.kit[s].kind) && (!now || now >= a.kit[s].readyAt));
+            // Throws it now if a can: true when it went
+            function answerRequest(a, r, now) {
+                const me = posOf(a);
+                if (d2(me.x, me.z, r.x, r.z) > 42) return false;
+                for (const s of holds(a, r.kind, now)) {
+                    if (castAgentAbility(a, s, r.x, r.z, now, `${a.kit[s].name} COMING!`)) { r.done = true; r.ackBy = a.id; return true; }
+                }
+                return false;
+            }
+
             // Context-aware individual agent utility decision-making (uses each agent's own C/Q/E/X kit!)
             function useUtility(a, now) {
                 if (S.noUtil || a.suppressedUntil > now || !a.kit) return;   // V3.0 MODES: rules without abilities
@@ -88029,16 +88048,10 @@
                 const planted = td.spikeState === 'planted';
                 const siteTarget = planted ? td.activeSpikeSitePos : sitePos(P.site);
 
-                // 0) Respond to open teammate requests first (smoke / flash / recon)
+                // 0) Respond to open teammate requests first (flash; your smoke and recon orders are answered at once)
                 for (const r of B.requests) {
-                    if (r.done || (r.to && r.to !== a.id) || d2(me.x, me.z, r.x, r.z) > 42) continue;
-                    const wantPat = r.kind === 'smoke' ? /smoke|cage|wall/ : (r.kind === 'flash' ? /flash|leer|paranoia|dizzy/ : /recon|haunt|knife|drone|flash|leer/);
-                    for (const s of ['e', 'q', 'c']) {
-                        if (a.kit[s].charges > 0 && now >= a.kit[s].readyAt && wantPat.test(a.kit[s].kind)) {
-                            if (wallsIn(a, a.kit[s].kind, r.x, r.z, siteTarget)) continue;
-                            if (castAgentAbility(a, s, r.x, r.z, now, `${a.kit[s].name} COMING!`)) { r.done = true; r.ackBy = a.id; return; }
-                        }
-                    }
+                    if (r.done || (r.to && r.to !== a.id)) continue;
+                    if (answerRequest(a, r, now)) return;
                 }
 
                 // 1) High-priority reactive self-sustain / escape / anchor return / Reyna soul orb
@@ -88633,25 +88646,38 @@
                 }
                 return openNear(lx, lz, 0.6);
             }
+            // [L] smoke and recon: the nearest teammate who can put it there throws it now; else one says why not
+            function throwOrder(kind, allies, P, say, now) {
+                const off = (a) => d2(posOf(a).x, posOf(a).z, P.x, P.z);
+                const near = allies.filter((a) => kind === 'smoke' ? a.util.smoke > 0 : (a.util.recon > 0 || a.util.flash > 0)).sort((x, y) => off(x) - off(y));
+                const none = kind === 'smoke' ? 'NO SMOKES LEFT' : 'NO UTILITY LEFT';
+                if (!near.length) { say(allies[0], none); return; }
+                // (the radio only runs once the round is live: before that the answer goes straight to the HUD)
+                if (matchMode.phase !== 'live') { hudCall(near[0], "CAN'T: WAIT FOR THE BARRIERS"); return; }
+                if (S.noUtil) { say(near[0], "CAN'T: NO ABILITIES IN THESE RULES"); return; }
+                const can = near.filter((a) => holds(a, kind).length);
+                if (!can.length) { say(near[0], kind === 'smoke' ? none : "CAN'T: NOT WITH WHAT WE CARRY"); return; }
+                const by = can.find((a) => answerRequest(a, { kind, x: P.x, z: P.z }, now));
+                if (!by) {
+                    const a = can[0];
+                    say(a, "CAN'T: " + (a.suppressedUntil > now ? 'SUPPRESSED' : !holds(a, kind, now).length ? (kind === 'smoke' ? 'SMOKE NOT READY' : 'UTILITY NOT READY')
+                        : off(a) > 42 ? 'OUT OF RANGE' : 'ALREADY COVERED'));
+                    return;
+                }
+                // Told once somebody has carried it out: an order nobody can is not a call (the career counts these)
+                V30.emit && V30.emit('v25.command', { kind });
+                say(by, kind === 'smoke' ? 'SMOKE ON THE WAY' : 'UTILITY OUT');
+            }
             let cmdId = 0;
             function command(kind) {
-                const now = performance.now(), B = S.team.blue;
+                const now = performance.now();
                 const allies = aliveOf(S.blue).filter((a) => a.kind === 'ally');
                 if (!allies.length) return;
                 const P = aimPoint(), until = now + 30000, id = ++cmdId;
                 const say = (a, t) => callout(a, 'ack', t, 0, 0, 0, 0, 'inferred', now - TT('blue').comm * 0.6);
                 const thrown = kind === 'smoke' || kind === 'recon';
-                const by = thrown ? allies.filter((a) => kind === 'smoke' ? a.util.smoke > 0 : (a.util.recon > 0 || a.util.flash > 0))
-                    .sort((x, y) => d2(posOf(x).x, posOf(x).z, P.x, P.z) - d2(posOf(y).x, posOf(y).z, P.x, P.z))[0] : null;
-                if (thrown && !by) { say(allies[0], kind === 'smoke' ? 'NO SMOKES LEFT' : 'NO UTILITY LEFT'); return; }
-                // Told once somebody can carry it out: an order nobody can is not a call (the career counts these)
+                if (thrown) { throwOrder(kind, allies, P, say, now); return; }
                 V30.emit && V30.emit('v25.command', { kind });
-                if (thrown) {
-                    B.requests.push({ kind, x: P.x, z: P.z, from: 0, to: by.id, until: now + 6000 });
-                    by.nextThink = 0;
-                    say(by, kind === 'smoke' ? 'SMOKE ON THE WAY' : 'UTILITY OUT');
-                    return;
-                }
                 if (kind === 'flank') {
                     const a = allies.slice().sort((x, y) => d2(posOf(x).x, posOf(x).z, characterController.position.x, characterController.position.z) - d2(posOf(y).x, posOf(y).z, characterController.position.x, characterController.position.z))[0];
                     a.cmd = { kind, id, until }; a.hold = null; say(a, 'WATCHING FLANK'); return;
@@ -103758,7 +103784,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if ((startCharges.get(a.id + s) || 0) > ab.charges) return bad('used', `already used ${ab.name}`, ab);
                     if (ab.charges > 0) return bad('used', `${ab.name} already spoken for`, ab);
                     if (ab.cost > 0 && a.credits < ab.cost) return bad('money', `no money for ${ab.name}`, ab);
-                    return bad('save', `didn't buy ${ab.name}, saving`, ab);
+                    return bad('save', `didn't buy ${ab.name}${S().team.blue.buy === 'save' ? ', saving' : ''}`, ab);
                 }
                 const ab = a.kit[slot], r = reserved.get(a.id + slot);
                 if ((r ? r.ready : ab.readyAt) > now) return bad('cooldown', `${ab.name} still recharging`, ab);
@@ -104022,6 +104048,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 say('YOU', 'Forget it, play your own', 'plan', 2);
                 return { ok: true, reason: null };
             }
+            // Still under your squad order: it holds to that, so it is not the one to announce the squad's move
+            const ordered = (a) => !!(a.cmd && a.cmd.until > performance.now());
             // Your newest word wins: single squad orders would otherwise keep teammates where they are through a GO
             const heed = () => { for (const m of play.mates) m.a.cmd = null; };
             function go(by, armed) {   // armed: the go given in the buy phase, now due
@@ -104076,8 +104104,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 roundRec().fallback = { at: secs(now), reason: why };
                 note('fallback', why === 'you called it' ? 'YOU' : '', why, now);
                 say('YOU', 'Fall back!', 'fallback', 3);
-                const caller = play.mates.find((m) => !m.gone);
-                if (caller) say(caller.a, phrase(caller.a, 'ack', { what: 'fall back' }), 'ack', 1, 500);
+                const caller = play.mates.find((m) => !m.gone && !ordered(m.a));
+                if (caller) say(caller.a, phrase(caller.a, 'fallback', {}), 'ack', 1, 500);
                 hudKey = '';
                 return { ok: true, reason: null };
             }
@@ -104089,8 +104117,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const lm = liveAt ? now - liveAt : 0;
                     Object.assign(B.plan, { site: to, alt: to === play.site ? play.other : play.site, strat: 'default', commitAt: lm + 6000, deadline: Math.max(B.plan.deadline, lm + 16000), switched: true });
                     B.phase = 'setup'; B.phaseAt = now;
-                    const c = play.mates.find((m) => !m.gone);
-                    if (c) say(c.a, phrase(c.a, 'rotate', { site: to }), 'plan', 2);
+                    // (not the lurker, who goes the other way. A saved play can hold the site: then nobody rotates)
+                    const c = play.mates.find((m) => !m.gone && !ordered(m.a) && m.a.assign !== 'lurker');
+                    if (c) say(c.a, phrase(c.a, to === play.site ? 'stay' : 'rotate', { site: to }), 'plan', 2);
                 }
                 play.state = 'done'; hudKey = '';
             }
@@ -104121,7 +104150,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     if (c.ok && !(a.suppressedUntil > now)) return { ok: true, a, type, slot: c.slot, ab: c.ab };
                     no = no || { ok: false, a, text: c.ok ? "I'm suppressed" : c.text };
                 }
-                return no || { ok: false, a: near[0], text: `nobody in the squad carries a ${kind === 'recon' ? 'recon or a flash' : kind}` };
+                return no || { ok: false, a: near[0], text: `nobody still up carries a ${kind === 'recon' ? 'recon or a flash' : kind}` };
             }
             // Throw now, leaving a charge a play holds in the same slot held
             function throwNow(a, slot, x, z, now) {
@@ -104147,7 +104176,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     H().command(kind);   // V25 answers for the squad, but its radio only runs once the round is live
                     if (matchMode.phase === 'buy') {
                         radio.length = queued;   // answered here instead: V25's reply would be heard again at the barriers
-                        say(list[0], phrase(list[0], 'order', {}), 'ack', 1, 350);
+                        // (by the one who took it: your flank order goes to one teammate, the newest number is this one)
+                        const got = list.filter((a) => a.cmd && a.cmd.kind === kind).sort((x, y) => y.cmd.id - x.cmd.id)[0] || list[0];
+                        say(got, phrase(got, 'order', {}), 'ack', 1, 350);
                     }
                     return { ok: true, reason: null };
                 }
@@ -104332,8 +104363,11 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 const fakeDone = up.every((m) => !m.faker || m.util.every((u) => u.log.status !== 'planned'));
                 if (staged && !play.ready && fakeDone) {
                     play.ready = true;
-                    note('ready', '', 'everyone in position', now);
-                    say(need[0].a, phrase(need[0].a, 'ready', {}), 'plan', 2);
+                    // "All" only when the whole squad is up and on its spot: one that is down, stuck or gone again is not
+                    const here = play.mates.filter((m) => !m.gone && !m.blocked && dist(h.posOf(m.a), m.stage) < ARRIVE + 1);
+                    const all = here.length === bots().length, lead = here.find((m) => !m.optional) || here[0];
+                    note('ready', '', all ? 'everyone in position' : `${here.length} in position`, now);
+                    if (lead) say(lead.a, phrase(lead.a, all ? 'ready' : 'readyShort', { n: here.length }), 'plan', 2);
                     hudKey = '';
                 }
                 if (play.mode === 'call' && !playerAlive() && play.side === 'attack') {
@@ -105021,8 +105055,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //     who: a V25 actor, { name, team, kind } or 'YOU'. priority 3 go / fall back (interrupts), 2 contact, refusal
         //     or plan, 1 acknowledgement or request, 0 chatter. A speaker pauses between lines: low lines are dropped,
         //     important ones wait. public: a line anyone may hear (a rival, a commentator); it must hold public facts only
-        //   V30.comms.phrase(who, kind, data) -> text in that speaker's style (ack, refuse, cover, ready, rotate, trade, save,
-        //     saveAdvice, order)
+        //   V30.comms.phrase(who, kind, data) -> text in that speaker's style (ack, refuse, cover, ready, readyShort, rotate,
+        //     stay, trade, save, saveAdvice, order)
         //   V30.comms.styleOf(who) -> 'terse' | 'calm' | 'hype' | 'methodical' | 'dry'
         //   V30.comms.captions(mode?) 'all' | 'important' | 'off'    V30.comms.speech(on?)    V30.comms.canSpeak()
         //   V30.comms.mute(who, on)    V30.comms.muted(who)    V30.comms.history() -> the last lines
@@ -105040,10 +105074,13 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 refuse: { terse: "Can't: {why}.", calm: 'Sorry, {why}.', hype: 'No can do, {why}!', methodical: 'Negative: {why}.', dry: 'Love to. {Why}.' },
                 cover: { terse: 'My {what}.', calm: "I've got the {what}, no worries.", hype: 'My {what}, I got you!', methodical: 'Covering the {what}.', dry: "I'll do the {what}, then." },
                 ready: { terse: 'Set.', calm: "We're all in place.", hype: "We're set, let's go!", methodical: 'All positions confirmed.', dry: 'Everyone made it. Amazing.' },
-                rotate: { terse: 'Moving {site}.', calm: 'Easy, we rotate to {site}.', hype: 'Rotate, {site}, {site}!', methodical: 'Regrouped. Rotating to {site}.', dry: '{site} it is, then.' },
-                trade: { terse: 'Trading.', calm: "I've got the trade on {name}.", hype: 'On it, trading {name}!', methodical: 'Trading {name}, holding that angle.', dry: '{name} owes me. Trading.' },
+                // ...and when one is down, stuck or somewhere else: only how many are in place
+                readyShort: { terse: '{n} set.', calm: 'We have {n} in place.', hype: "{n} set, let's go!", methodical: 'Positions confirmed: {n}.', dry: '{n} of us made it. Cosy.' },
+                rotate: { terse: 'Moving {site}.', calm: 'Easy, we rotate to {site}.', hype: 'Rotate, {site}, {site}!', methodical: 'Confirmed: rotating to {site}.', dry: '{site} it is, then.' },
+                stay: { terse: 'Staying {site}.', calm: "Okay, we're staying on {site}.", hype: "Stick with {site}, we're not done!", methodical: 'No rotation: staying on {site}.', dry: '{site} again, then.' },
+                trade: { terse: 'Trading.', calm: "I've got the trade on {name}.", hype: 'On it, trading {name}!', methodical: 'Trading {name}, moving up.', dry: 'Owed for {name}. Trading.' },
                 save: { terse: 'Save.', calm: "Let's keep our guns, save this one.", hype: 'Save it, next one is ours!', methodical: 'Economy says save.', dry: 'Poor round. Save.' },
-                saveAdvice: { terse: 'Save yours.', calm: "We're outnumbered. You could save that gun.", hype: 'Too many of them! Save your gun if you can!', methodical: 'Numbers are against us. I advise you to save.', dry: 'Bad odds. I would save that, if I were you.' },
+                saveAdvice: { terse: 'Save yours.', calm: "We're outnumbered. You could save.", hype: 'Too many of them! Save if you can!', methodical: 'Numbers are against us. I advise you to save.', dry: 'Bad odds. I would save, if I were you.' },
                 spot: { terse: '{who}, {zone}.', calm: 'Eyes on {who}, {zone}.', hype: '{who}! {zone}!', methodical: 'Confirmed {who} at {zone}.', dry: '{who} at {zone}. Shocking.' },
                 death: { terse: '{who} down, {zone}.', calm: 'We lost {who}, {zone}.', hype: "{who}'s down! {zone}!", methodical: '{who} is down at {zone}.', dry: "{who} didn't make it. {zone}." },
                 killed: { terse: '{who} down. {foe} {zone}.', calm: 'We lost {who}. {foe} is {zone}.', hype: "{who}'s down! {foe} {zone}!", methodical: '{who} is down; {foe} at {zone}.', dry: "{who} didn't make it. Ask {foe}, {zone}." },
@@ -105118,13 +105155,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 stacked: ['{from} stacked. Rotate {site}.', "{from}'s stacked, let's rotate {site}.", "{from}'s stacked! Go {site}!", '{from} is stacked. Rotating to {site}.', '{from} is packed. {site} it is.'],
                 execute: ['Execute {site}. Go.', 'Okay, execute {site}, go.', 'Execute {site}, go go go!', 'Executing {site}: go now.', '{site} execute. Go, then.'],
                 retake: ['Retake {site}, together.', "Let's retake {site} together.", 'Retake {site}, all together!', 'Retake {site} as a group.', 'Retake {site}. Together, please.'],
+                retakenow: ['Retake {site}, now.', "Let's retake {site}, now.", 'Retake {site}, go go!', 'Retake {site}: go now.', 'Retake {site}. No time like now.'],
                 dropped: ['Spike down, {zone}.', "Spike's down at {zone}.", 'Spike down at {zone}!', 'Spike dropped at {zone}.', "Spike's lying about at {zone}."],
                 carry: ['Got spike.', "I've got the spike.", "Spike's mine!", 'Spike secured.', "Fine, I'll carry the spike."],
                 rewind: ['Rewinding.', 'Rewinding to my anchor.', 'Rewinding to anchor!', 'Returning to anchor.', 'Back to the anchor I go.'],
                 alive: ['Not dead yet.', "I'm not dead yet.", "I'm NOT dead yet!", 'Still active: not dead yet.', 'Not dead yet. Sorry.'],
-                runback: ['Run it back, in.', 'Running it back, going in.', 'Run it back, here I go!', 'Run it back: entering.', 'Run it back. In I go.'],
+                runback: ['Run it back is up.', 'My Run it Back is up.', 'Run it back is on!', 'Run it back: active.', 'Run it back is up. Try me.'],
                 revived: ['{name} is up.', "I've brought {name} back.", '{name} is back, go!', '{name} resurrected.', "Resurrected {name}. You're welcome."],
-                resready: ['Res ready.', 'My resurrection is ready.', 'Res is up!', 'Resurrection available.', 'Res ready, if anyone cares.'],
+                selfres: ['Self-revive up.', 'My self-revive is up.', 'Self-revive is on!', 'Self-revive: active.', 'Self-revive up, just in case.'],
                 suppress: ['{what}: suppressing.', '{what} up, suppressing the area.', '{what}! Suppressing!', '{what}: area suppression active.', '{what}, suppressing. Shush.'],
                 track: ['{what}: tracking.', "I've got {what} tracking enemies.", '{what}, tracking them!', '{what}: tracking enemies.', '{what}, tracking. Lucky them.'],
                 moving: ['{what}: moving.', 'Repositioning with {what}.', '{what}, moving!', '{what}: repositioning.', '{what}. Off I go.'],
@@ -105152,17 +105190,18 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             const titled = (n) => clean(n).toLowerCase().replace(/(^|[\s/-])([a-z])/g, (_, p, c) => p + c.toUpperCase());
             const site = (m) => ({ site: m[1] }), what = (m) => ({ what: titled(m[1]) }), place = (m) => ({ zone: zone(m[1]) });
             const whatZone = (m) => ({ what: titled(m[1]), zone: zone(m[2]) });
+            const cant = ["CAN'T: (.*)", 'refuse', (m) => ({ why: m[1].toLowerCase() })];   // an [L] order declined, with why
             // V25 call kind -> [its wording, the phrase, the facts in it]. 'buy': the buy-phase lines it puts straight on its HUD
             const V25_LINES = {
                 ack: [['FOLLOWING', 'follow'], ['HOLDING', 'hold'], ['COMING TO YOU', 'regroup'], ['PUSHING', 'push'], ['HOLDING THAT', 'defend'],
                     ['FALLING BACK', 'fallback'], ['WATCHING FLANK', 'flank'], ['SMOKE ON THE WAY', 'smoke'], ['UTILITY OUT', 'recon'],
-                    ['NO SMOKES LEFT', 'nosmoke'], ['NO UTILITY LEFT', 'noutil'], ['ROTATING ([ABC])', 'turn', site]],
+                    ['NO SMOKES LEFT', 'nosmoke'], ['NO UTILITY LEFT', 'noutil'], cant.slice(), ['ROTATING ([ABC])', 'turn', site]],
                 req: [['FLASH ME IN', 'flash']],
                 plan: [['ROTATING ([ABC])', 'turn', site], ['STACKED ([ABC]) — ROTATING ([ABC])', 'stacked', (m) => ({ from: m[1], site: m[2] })],
-                    ['EXECUTE ([ABC]) — GO!', 'execute', site], ['RETAKE ([ABC]) TOGETHER', 'retake', site]],
+                    ['EXECUTE ([ABC]) — GO!', 'execute', site], ['RETAKE ([ABC]) TOGETHER', 'retake', site], ['RETAKE ([ABC]) NOW', 'retakenow', site]],
                 spike: [['SPIKE DOWN ' + ZONE, 'dropped', place], ['GOT THE SPIKE', 'carry']],
-                ult: [['REWINDING TO ANCHOR!', 'rewind'], ['.*: NOT DEAD YET!', 'alive'], ['RUN IT BACK — GOING IN!', 'runback'],
-                    ['RESURRECTED (.*)!', 'revived', (m) => ({ name: clean(m[1]) })], ['RESURRECTION READY!', 'resready'],
+                ult: [['REWINDING TO ANCHOR!', 'rewind'], ['.*: NOT DEAD YET!', 'alive'], ['RUN IT BACK IS UP!', 'runback'],
+                    ['RESURRECTED (.*)!', 'revived', (m) => ({ name: clean(m[1]) })], ['SELF-REVIVE UP!', 'selfres'],
                     ['(.*) — SUPPRESSING AREA!', 'suppress', what], ['(.*) — TRACKING ENEMIES!', 'track', what], ['(.*) REPOSITION!', 'moving', what],
                     ['(.*) ACTIVATED!', 'on', what], ['(.*) DEPLOYED!', 'placed', what], ['(.*?) ON ' + ZONE + '!', 'at', whatZone], ['(.*)!', 'use', what]],
                 util: [['(.*) COMING!', 'coming', what], ['POST-DEATH RUSE', 'ruse'],
@@ -105172,7 +105211,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 info: [['GRABBED ULT ORB', 'orb'], ['(.*?): (\\d+) ' + ZONE, 'shown', (m) => ({ what: titled(m[1]), n: m[2], zone: zone(m[3]) })],
                     ['(.*?) TRIGGERED ' + ZONE, 'tripped', whatZone]],
                 buy: [["CAN'T AFFORD DROP FOR (.*)", 'broke', what], ['DROPPED YOU (.*) \\(-¤(\\d+)\\)', 'drop', (m) => ({ what: titled(m[1]), cost: m[2] })],
-                    ['THANKS FOR THE (.*)!', 'thanks', what]]
+                    ['THANKS FOR THE (.*)!', 'thanks', what], cant.slice()]
             };
             for (const rows of Object.values(V25_LINES)) for (const row of rows) row[0] = new RegExp('^' + row[0] + '$');
             // The same facts, in the caller's voice. Never returns null: V25 posts the call to its team board regardless
@@ -105285,13 +105324,28 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('v25.callout', (text, { a, kind }) => {
                 if (!text || !a || a.team !== 'blue') return undefined;
                 const out = restyle(a, kind, text);
-                if (v25Kinds.size > 64) v25Kinds.clear();
-                v25Kinds.set(a.id + '|' + out, kind);
+                // The newest 64 are kept: a call is still looked up while it waits on the radio
+                v25Kinds.delete(a.id + '|' + out);
+                v25Kinds.set(a.id + '|' + out, { kind, text });
+                if (v25Kinds.size > 64) v25Kinds.delete(v25Kinds.keys().next().value);
                 return out;
             });
+            // The teammate still up who is nearest to the one who fell (and not muted)
+            function mateOf(fallen) {
+                const h = V25.ai.v30, p = h.posOf(fallen), off = (a) => Math.hypot(h.posOf(a).x - p.x, h.posOf(a).z - p.z);
+                return h.state().blue.filter((a) => a !== fallen && a.kind === 'ally' && h.isAlive(a) && !muted(a)).sort((x, y) => off(x) - off(y))[0];
+            }
             V30.on('v25.hudCall', ({ from, text }) => {
-                const kind = v25Kinds.get(from.id + '|' + text) || 'info';
-                say({ who: from, text: v25Kinds.has(from.id + '|' + text) ? text : restyle(from, 'buy', text), kind, priority: V25_PRIORITY[kind] === undefined ? 1 : V25_PRIORITY[kind], v25: true });
+                const call = v25Kinds.get(from.id + '|' + text), kind = call ? call.kind : 'info';
+                let who = from, line = call ? text : restyle(from, 'buy', text);
+                // V25 sends a death as the fallen bot's own call. Nobody reports their own death: a teammate still up says
+                // it, in their own voice; with none left, nobody does
+                if (kind === 'death') {
+                    who = mateOf(from);
+                    if (!who) return true;
+                    line = restyle(who, 'death', call.text);
+                }
+                say({ who, text: line, kind, priority: V25_PRIORITY[kind] === undefined ? 1 : V25_PRIORITY[kind], v25: true });
                 return true;
             });
             // The trade is called by a teammate Squad AI is really sending, never by whoever stands nearest: the order goes
@@ -105300,16 +105354,19 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             V30.on('v25.trade', ({ a }) => {
                 const s = squad();
                 if (!s || a.team !== 'blue' || matchMode.phase !== 'live') return;
-                const { t: at, of } = a.trade, dead = s.byId[of];
-                if (!dead || at - tradeAt <= 6000) return;
+                const { t: at, of, by } = a.trade, dead = s.byId[of], killer = s.byId[by];
+                // Whoever did it has fallen since (it is in the kill feed): there is nothing left to trade
+                const settled = !!killer && killer.deadAt >= at && !V25.ai.v30.isAlive(killer);
+                if (!dead || settled || at - tradeAt <= 6000) return;
                 const text = phrase(a, 'trade', { name: dead.kind === 'player' ? 'you' : clean(dead.name) });
                 if (say({ who: a, text, kind: 'trade', priority: 1, delayMs: at + 600 - performance.now() })) tradeAt = at;
             });
             // Badly outnumbered (both counts are on the top bar): advise you to save, once a round. It is advice to you:
-            // nothing here makes a teammate save, so none says the squad is saving
+            // nothing here makes a teammate save, so none says the squad is saving. Spike Rush and custom games carry
+            // nothing into the next round, so there is nothing to advise there
             V30.on('kill', ({ victim }) => {
                 const s = squad();
-                if (!s || !victim || matchMode.phase !== 'live') return;
+                if (!s || !victim || matchMode.phase !== 'live' || matchMode.variant !== 'match') return;
                 if (victim.kind !== 'player' && victim.team !== 'blue') return;
                 const up = s.blue.filter((a) => V25.ai.v30.isAlive(a)), them = s.red.filter((a) => V25.ai.v30.isAlive(a)).length;
                 const planted = tacticalDirector.spikeState === 'planted';
