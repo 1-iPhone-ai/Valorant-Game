@@ -86768,17 +86768,14 @@
 
                 // V3.0: a teammate standing by a box corner could wedge the walking carrier against it, jostled to and fro
                 // fast enough to pass for walking (the stuck check never tripped) until the clock ran out a few metres
-                // short of the site. Three seconds that leave it within 2 m of where it was, and it shoulders past: rocking
+                // short of the site. Three seconds without getting 2 m from where they began, and it shoulders past: rocking
                 // a metre to and fro beside a team-mate holding in a doorway is not progress. The bot going for a dropped
                 // spike could be wedged the same way, against a wall, and then nobody fetched it
                 // (the carrier's last walk onto the spot, pushed off it, is the same case)
                 if (!a.target && (a.task === 'pickup' || (S.spike && a === S.spike.carrier &&
                     (a.task === 'toPlant' || (a.task === 'plant' && a.pace !== 'hold'))))) {
-                    if (!a.v30Mark) a.v30Mark = { x: ox, z: oz, at: now };
-                    else if (now - a.v30Mark.at > 3000) {
-                        if (d2(ox, oz, a.v30Mark.x, a.v30Mark.z) < 2) a.v30PastUntil = now + 1200;
-                        a.v30Mark = { x: ox, z: oz, at: now };
-                    }
+                    if (!a.v30Mark || d2(ox, oz, a.v30Mark.x, a.v30Mark.z) > 2) a.v30Mark = { x: ox, z: oz, at: now };
+                    else if (now - a.v30Mark.at > 3000) { a.v30PastUntil = now + 1200; a.v30Mark.at = now; }
                 } else a.v30Mark = null;
 
                 // A bot that turned a stone door open waits by it for the turn, if its way, the door open, is through the
@@ -86807,7 +86804,9 @@
                 if (a.slowedUntil > now || (a.kind === 'enemy' && a.ref.slowedUntil > gameNow())) speedMult *= 0.48;
                 if (a.concussedUntil > now) speedMult *= 0.72;
 
-                const atWall = a.v30WaitUntil > now;   // stopped by an ability wall with no way round (below)
+                // Stopped by an ability wall with no way round (below): for as long as the wall stands and the order does
+                const atWall = a.v30WaitUntil > now && a.v30WaitGoal === a.goal &&
+                    S.aiWalls.some((w) => w.blocksMove && wallDist(w, p.x, p.z) < 1.3);
                 if (a.goal && a.pace !== 'hold' && !atDoor && !atWall) {
                     const dist = d2(p.x, p.z, a.goal.x, a.goal.z);
                     if (dist > 0.35) {
@@ -86936,7 +86935,7 @@
                         // (the sidestep did not get it past, and the walk grid has no way round the ability wall: it waits for
                         // the wall to drop, then tries again. Going on to the last step of this recovery lifted it to any open
                         // spot near by, the far side of the wall included)
-                        a.v30WaitUntil = now + 2000; a.stuckT = 0; a.stuckStage = 0;
+                        a.v30WaitUntil = now + 2000; a.v30WaitGoal = a.goal; a.stuckT = 0; a.stuckStage = 0;
                     } else if (a.stuckT > 2.3 && a.stuckStage < 2) {
                         a.stuckStage = 2;
                         const nav = a.kind === 'enemy' ? a.ref : a.path;

@@ -192,6 +192,11 @@ test('a carrier gets past a team-mate holding in the doorway, on its way to plan
         V30.on('simStep', () => {
             if (game.health > 0) { game.health = 100; game.shield = 50; }
             if (!bot) return;
+            // (the dormant sides' utility still works: a turret or a molotov already down would hurt, slow or in the end
+            // kill the walkers)
+            const S = V25.ai.v30.state();
+            S.aiZones.length = 0; S.aiDeployables.length = 0; S.pending.length = 0;
+            for (const a of V25.ai._actors()) if (a.team === bot.team && a.kind !== 'player') { a.hp = 100; a.armor = 50; }
             for (const a of V25.ai._actors()) if (a !== bot && a.kind !== 'player') { a.nextThink = Infinity; a.pace = 'hold'; a.target = null; a.blindUntil = performance.now() + 1000; }
             bot.target = null;
         });
@@ -241,6 +246,84 @@ test('a carrier gets past a team-mate holding in the doorway, on its way to plan
     assert.equal(rows.length, 30);
     assert.ok(rows.every((r) => r.phase === 'live'), 'all in the one live round: ' + JSON.stringify(rows.filter((r) => r.phase !== 'live')[0]));
     assert.deepEqual(rows.filter((r) => r.secs < 0), [], 'every start reaches the plant spot within 12 s');
+    assert.deepEqual(errors, []);
+});
+
+// A bot with no way round an ability wall waits for it, but only while the wall stands and its order does
+test('a bot waiting at an ability wall goes as soon as it is ordered elsewhere or the wall drops', { timeout: 600000 }, async () => {
+    const { errors, evaluate } = await boot({ file: GAME, quality: 'low' });
+    const rows = await evaluate(() => {
+        let bot = null;
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            if (!bot) return;
+            // (the dormant sides' utility still works: a turret or a molotov already down would hurt, slow or in the end
+            // kill the walkers)
+            const S = V25.ai.v30.state();
+            S.aiZones.length = 0; S.aiDeployables.length = 0; S.pending.length = 0;
+            for (const a of V25.ai._actors()) if (a.team === bot.team && a.kind !== 'player') { a.hp = 100; a.armor = 50; }
+            for (const a of V25.ai._actors()) if (a !== bot && a.kind !== 'player') { a.nextThink = Infinity; a.pace = 'hold'; a.target = null; a.blindUntil = performance.now() + 1000; }
+            bot.target = null;
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('bind');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = 0;
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const far = mapLayout().spawns.attack, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        const S = V25.ai.v30.state();
+        const blue = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player').sort((x, y) => x.id - y.id);
+        bot = blue[0];
+        const at = () => { const p = V25.ai.v30.posOf(bot); return { x: p.x, z: p.z }; };
+        return ['stays', 'new order', 'wall gone'].map((what) => {
+            matchMode.phaseEndsAt = performance.now() + 60000;
+            let k = 0;
+            for (const x of blue) if (x !== bot) V25.ai.dev.place(x.id, far.x + 2 * k++, far.z);
+            V25.ai.dev.place(bot.id, 5.1, -31);
+            bot.goal = null; bot.stuckT = 0; bot.stuckStage = 0; bot.v30WaitUntil = 0; bot.v30PastUntil = 0; bot.path.navLen = 0; bot.path.navReplanAt = 0;
+            bot.nextThink = Infinity; bot.blindUntil = 0; bot.stimUntil = bot.hasteUntil = bot.slowedUntil = bot.concussedUntil = 0;
+            // walls closed round the bot: no way round on the walk grid, and nothing to slide along to a way out
+            const from = at(), R = 2;
+            const corners = [[-R, -R], [R, -R], [R, R], [-R, R]].map(([i, j]) => [from.x + i, from.z + j]);
+            const box = corners.map((q, n) => ({ x1: q[0], z1: q[1], x2: corners[(n + 1) % 4][0], z2: corners[(n + 1) % 4][1], blocksMove: true, until: performance.now() + 120000 }));
+            S.aiWalls.push(...box);
+            // (the goal lies past a corner of the box: against a flat wall a bot slides along it and need not wait)
+            V25.ai.v30.setGoal(bot, from.x + 8, from.z + 8, 'run', 'execute');
+            const before = { stuck: S.tel.stuck, recover: S.tel.recover };
+            let waited = false;
+            // (run into the corner first, with the earlier steps of the stuck recovery held off: its sidestep can carry a
+            // bot over an ability wall. Then from the last step before the wait, as often as it takes to catch a tick on
+            // which the bot does not budge: how long it would take to get there by itself varies)
+            for (let i = 0; i < 40; i++) { bot.stuckT = 0; V25.ai.dev.fast(50); }
+            for (let i = 0; i < 200 && !waited; i++) {
+                bot.stuckT = 2.35; bot.stuckStage = 1;
+                V25.ai.dev.fast(50);
+                waited = bot.v30WaitUntil > performance.now();
+            }
+            const stop = at();
+            if (what === 'new order') V25.ai.v30.setGoal(bot, stop.x - 6, stop.z, 'run', 'fallback');
+            if (what === 'wall gone') for (const w of box) S.aiWalls.splice(S.aiWalls.indexOf(w), 1);
+            let movedMs = -1;
+            for (let i = 0; i < 20 && movedMs < 0; i++) {
+                V25.ai.dev.fast(50);
+                const p = at();
+                if (Math.hypot(p.x - stop.x, p.z - stop.z) > 0.3) movedMs = (i + 1) * 50;
+            }
+            for (const w of box) { const i = S.aiWalls.indexOf(w); if (i >= 0) S.aiWalls.splice(i, 1); }
+            return { what, waited, movedMs, stuck: S.tel.stuck - before.stuck, recover: S.tel.recover - before.recover, phase: matchMode.phase };
+        });
+    });
+    const got = JSON.stringify(rows);
+    assert.ok(rows.every((r) => r.phase === 'live' && r.waited), 'each case got as far as waiting at the wall: ' + got);
+    assert.deepEqual(rows.map((r) => [r.stuck, r.recover]), [[0, 0], [0, 0], [0, 0]], 'waiting is not counted as stuck: ' + got);
+    assert.equal(rows[0].movedMs, -1, 'with the wall and the order unchanged it stands: ' + got);
+    assert.ok(rows[1].movedMs > 0 && rows[1].movedMs <= 500, 'a new order is followed at once: ' + got);
+    assert.ok(rows[2].movedMs > 0 && rows[2].movedMs <= 500, 'it goes on as soon as the wall drops: ' + got);
     assert.deepEqual(errors, []);
 });
 
