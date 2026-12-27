@@ -406,14 +406,17 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
     await page.reload();
     await page.waitForFunction(() => window.perfTelemetry && perfTelemetry.programWatermark > 0 && V26.competitive.state().booted, null, { timeout: 180000 });
     assert.deepEqual(await evaluate(() => [game.userSettings.v30Broadcast.commentary, game.userSettings.v30Broadcast.director, game.userSettings.v30Broadcast.intro]), ['off', 'off', 'off']);
-    assert.equal(await evaluate(() => V30.broadcast.watch()), true);
+    // The desk's map is borrowed: whatever it drew, yours is back when the watched match has gone
+    await evaluate(() => tacticalDirector.cycleMapPreset('bind'));
+    assert.equal(await evaluate(() => V30.broadcast.watch({ map: 'haven' })), true);
+    assert.equal(await evaluate(() => game.mapPreset), 'haven');
     await frames(3);
     const off = await evaluate(() => ({ spec: V25.ai.v30.state().specMode, intro: !!document.getElementById('v30-bc-intro'), lines: V30.broadcast.lines().length, v26: !!document.querySelector('#v26-banner.open') }));
     assert.deepEqual([off.spec, off.intro, off.lines], ['follow', false, 0]);
 
     // ---- playing: no desk, no director, no commentary, the keys are the game's own, also when you are spectating a mate
+    assert.equal(await evaluate(() => { tacticalDirector.setGameMode('wave'); return game.mapPreset; }), 'bind');
     await evaluate(() => {
-        tacticalDirector.setGameMode('wave');
         if (mainMenu.open) { mainMenu.started = true; mainMenu.hide(); }
         Object.assign(game.userSettings.v30Broadcast, { director: 'on', commentary: 'on', intro: 'on' });
         game.userSettings.aiSquad = 'on';

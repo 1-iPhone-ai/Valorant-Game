@@ -219,6 +219,7 @@ BROADCAST runs only while `V30.broadcast.watching()` is true: a Match whose squa
 - An exhibition series is held in memory (a reload forgets it). A tournament series is the bracket's own `winsA` / `winsB`.
 - Replay cuts are `replayDirector` highlight clips with a `v30` field. `replayRec` records only the red bots and the camera, so BROADCAST records the blue team at the same ring indices and poses it in `preRender`, restoring it in `postRender`. The settings' Kill Cam switch turns the cuts off too.
 - A watched match started from the Broadcast Desk is a V26 spectated match, like the Competitive Hub's: the AI players' observed stats and tournament results are recorded, your rank and record are not.
+- `watch()` borrows the map for the match it starts and gives the player's own back on `matchStopped`, as a career fixture does.
 
 ## Module services
 

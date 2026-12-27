@@ -111112,7 +111112,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (game.buyMenuOpen) tacticalDirector.toggleBuyMenu(false);
                 if (mainMenu.open) { mainMenu.selecting = false; mainMenu.started = true; mainMenu.hide(); }
                 mainMenu.mode = 'match';
+                // Read after whatever was running has stopped: a watched match that could not give the map back yet keeps yours
+                const own = borrowed ? borrowed.was : game.mapPreset;
                 if (game.mapPreset !== map) tacticalDirector.cycleMapPreset(map);
+                borrowed = map !== own ? { map, was: own } : null;
                 // Squad AI is set to Spectate only while the match starts (V25 latches it); your own setting is put back
                 const was = game.userSettings.aiSquad;
                 game.userSettings.aiSquad = 'spectate';
@@ -111128,6 +111131,16 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!deviceInfo.touchEnabled && !document.pointerLockElement) { try { const l = document.body.requestPointerLock(); if (l && l.catch) l.catch(() => {}); } catch (e) {} }
                 return true;
             }
+            // The desk borrows the map for the match it starts: yours comes back once that match has gone (unless something
+            // else has changed it since)
+            let borrowed = null;   // { map, was }
+            V30.on('matchStopped', () => {
+                const b = borrowed;
+                // A competitive lobby prepares its match, by default on this map, before it stops the old one: that match keeps it
+                if (!b || V26.competitive.state().currentMatch) return;
+                borrowed = null;
+                if (game.mapPreset === b.map) tacticalDirector.cycleMapPreset(b.was);
+            });
             function nextMap() {
                 const se = desk ? seriesOf(desk.cm) : seriesOf(null);
                 if (!se || se.done) return false;
