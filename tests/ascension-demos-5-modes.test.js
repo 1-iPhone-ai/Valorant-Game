@@ -1,6 +1,7 @@
 // Ascension demonstration 5 (V3.0): quick play, every added mode, spectating, AI off, controller reconnect and keyboard
 // fallback, through the real game. Shared helpers and what every demonstration shortens: ascension-demos-kit.js. Only
-// here: team deathmatch's five-minute clock is held, and a training drill's count-in and time are cut.
+// here: team deathmatch's five-minute clock is held, a training drill's count-in and time are cut, and the match with
+// the Squad AI off is put on Ascent.
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -302,6 +303,11 @@ test('Demonstration 5: quick play, every added mode, spectating, AI off, control
     await shot(g, '5-spectate-squad');
     await evaluate(() => { tacticalDirector.setGameMode('wave'); });
     await squadSetting('off');
+    // The broadcast desk drew its map at random and left it picked. A plain bot stands still once it is beyond the
+    // activity radius (60 m at low quality), and one over 32 m away circles its post, 5 m out. On Icebox every circle
+    // reaches past the radius from the attack spawn, walk included, so all five can end up standing. So this match is
+    // on Ascent, where four of the circles stay inside it
+    await evaluate(() => tacticalDirector.cycleMapPreset('ascent'));
     await choose(g, '[data-act="modes"]');
     await choose(g, '[data-mode="match"]');
     await choose(g, '#main-menu [data-act="play"]');
