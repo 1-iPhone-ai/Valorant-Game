@@ -62,6 +62,13 @@ nobody can be hurt until the spike is down, and the spike is then planted with t
 whether the opponents ever saw an A hit depended on how the fight went: in earlier runs one first fixture was lost
 0-4, and in others too few A hits were remembered for the return fixture's read.
 
+And one in the return fixture: in its first round the opponents cannot draw a stack plan. The match seed comes from the
+clock, and a stack on A drawn by chance is where their memory would send them anyway: when the defender left on
+the other site is no rotator, the memory then moves nobody, no [READ] line is due, and the test fails there (the likely cause of its CI failure, whose log names no plan). In a probe
+of the game, 28 of 480 draws (12 careers with an A memory written in, 40 match seeds each) gave no line, every one a
+stack; with the stack plan taken out, none of 480 did. The test also checks that they set up with more on A than a plan
+their memory leaves alone deals there.
+
 The run reported here: the opponent was HYPERION SQUAD (week 1 on Icebox, week 6 on Bind). A second passing run
 (KRAKEN FORCE, Lotus both times) gave the same read, the same memory and the same scores, with two of their defenders at A
 in round 1 of the first fixture and three in the return.

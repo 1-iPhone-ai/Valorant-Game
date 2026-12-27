@@ -1,8 +1,8 @@
 // Ascension demonstration 1 (V3.0): a career fixture by controller alone, a reload, a changed playbook and the same
 // opponent again, through the real game. Shared helpers and what every demonstration shortens: ascension-demos-kit.js.
 // Only here: in the first meeting the player is moved onto site A at each round start and nobody can be hurt until the
-// spike is planted (with the pad), so that there is something for the opponents to remember; and a buy phase is held
-// open while the playbook wheel is used.
+// spike is planted (with the pad), so that there is something for the opponents to remember; a buy phase is held
+// open while the playbook wheel is used; and in round 1 of the rematch their dice cannot draw a stack plan (see there).
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -289,6 +289,13 @@ test('Demonstration 1: a career fixture by controller alone, reload, a changed p
             .observe(document.getElementById('kill-feed'), { childList: true });
         let hold = true;
         V30.on('roundStart', ({ mode }) => { if (hold) { hold = false; mode.phaseEndsAt = performance.now() + 240000; } });
+        // Which plan they draw for round 1 is a throw of the match's dice (its seed comes from the clock). One draw
+        // leaves nothing to tell: a stack on A, where their memory of you would send them anyway, so when the one left
+        // on the other site is no rotator the memory moves nobody and the game rightly says nothing. The stack plan is
+        // taken out of this one draw; from every other plan the memory has to move someone to A. A stack on another site,
+        // which their memory turns to A, goes with it: that puts four on A without moving a defender, so it would not
+        // check the move. The turning itself is not checked here
+        V30.on('v25.planWeights', (w, { team, side }) => { if (team === 'red' && side === 'defend' && matchMode.round === 1) w.stack = 0; });
     });
     await choose(g, k('play:'));
     await playStarted(g);
@@ -296,6 +303,9 @@ test('Demonstration 1: a career fixture by controller alone, reload, a changed p
     await frames(3);
     const meet2 = Object.assign(await meeting(g), { brief: await evaluate(() => window.__brief) });
     assert.ok(meet2.redMemory.hits.A > 0, 'they start the rematch expecting A: ' + JSON.stringify(meet2.redMemory));
+    // And act on it: a plan other than a stack deals the five out site by site, A first, which puts ceil(5 / sites) on A
+    const dealt = Math.ceil(meet2.redHomes.length / await evaluate(() => V25.ai.v30.siteKeys().length));
+    assert.ok(meet2.redHomes.filter((s) => s === 'A').length > dealt, `they set up heavier on A: ${meet2.redHomes}`);
     assert.ok(meet2.brief.includes(rival.name), meet2.brief);
     assert.deepEqual([meet1.against, meet2.against], [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1]], 'their players know they have met you');
     await shot(g, '1-rematch-briefing');
