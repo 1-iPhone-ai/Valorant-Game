@@ -86768,11 +86768,17 @@
 
                 // V3.0: a teammate standing by a box corner could wedge the walking carrier against it, jostled to and fro
                 // fast enough to pass for walking (the stuck check never tripped) until the clock ran out a few metres
-                // short of the site. Three seconds without getting a metre further, and it shoulders past. The bot going
-                // for a dropped spike could be wedged the same way, against a wall, and then nobody fetched it
-                if (!a.target && (a.task === 'pickup' || (a.task === 'toPlant' && S.spike && a === S.spike.carrier))) {
-                    if (!a.v30Mark || d2(ox, oz, a.v30Mark.x, a.v30Mark.z) > 1) a.v30Mark = { x: ox, z: oz, at: now };
-                    else if (now - a.v30Mark.at > 3000) { a.v30PastUntil = now + 1200; a.v30Mark.at = now; }
+                // short of the site. Three seconds that leave it within 2 m of where it was, and it shoulders past: rocking
+                // a metre to and fro beside a team-mate holding in a doorway is not progress. The bot going for a dropped
+                // spike could be wedged the same way, against a wall, and then nobody fetched it
+                // (the carrier's last walk onto the spot, pushed off it, is the same case)
+                if (!a.target && (a.task === 'pickup' || (S.spike && a === S.spike.carrier &&
+                    (a.task === 'toPlant' || (a.task === 'plant' && a.pace !== 'hold'))))) {
+                    if (!a.v30Mark) a.v30Mark = { x: ox, z: oz, at: now };
+                    else if (now - a.v30Mark.at > 3000) {
+                        if (d2(ox, oz, a.v30Mark.x, a.v30Mark.z) < 2) a.v30PastUntil = now + 1200;
+                        a.v30Mark = { x: ox, z: oz, at: now };
+                    }
                 } else a.v30Mark = null;
 
                 // A bot that turned a stone door open waits by it for the turn, if its way, the door open, is through the
@@ -86801,7 +86807,8 @@
                 if (a.slowedUntil > now || (a.kind === 'enemy' && a.ref.slowedUntil > gameNow())) speedMult *= 0.48;
                 if (a.concussedUntil > now) speedMult *= 0.72;
 
-                if (a.goal && a.pace !== 'hold' && !atDoor) {
+                const atWall = a.v30WaitUntil > now;   // stopped by an ability wall with no way round (below)
+                if (a.goal && a.pace !== 'hold' && !atDoor && !atWall) {
                     const dist = d2(p.x, p.z, a.goal.x, a.goal.z);
                     if (dist > 0.35) {
                         if (a.v30RoundUntil > now && roundStale(a, p.x, p.z)) {
@@ -86813,8 +86820,8 @@
                         if (shut) for (const c of shut) navGrid.blocked[c] = 0;
                         let wx = wp.x - p.x, wz = wp.z - p.z, wd = Math.hypot(wx, wz) || 1;
                         wx /= wd; wz /= wd;
-                        // Anti-congestion tangential bias around nearby teammates
-                        for (let i = 0; i < S.actors.length; i++) {
+                        // Anti-congestion tangential bias around nearby teammates (not while shouldering past them)
+                        for (let i = 0; i < S.actors.length && !(a.v30PastUntil > now); i++) {
                             const b = S.actors[i];
                             if (b === a || !isAlive(b) || b.team !== a.team) continue;
                             const bp = posOf(b), dx = p.x - bp.x, dz = p.z - bp.z, dd = Math.hypot(dx, dz);
@@ -86905,7 +86912,7 @@
                 a.speed = a.speed * 0.8 + (moved / dt) * 0.2;
 
                 // 3-Stage Stuck Recovery (1.1s lateral sidestep -> 2.3s forced A* replan + blacklist -> 3.8s open-floor recovery)
-                if (a.goal && a.pace !== 'hold' && !atDoor && d2(q.x, q.z, a.goal.x, a.goal.z) > 1.5 && moved < 0.25 * dt) {
+                if (a.goal && a.pace !== 'hold' && !atDoor && !atWall && d2(q.x, q.z, a.goal.x, a.goal.z) > 1.5 && moved < 0.25 * dt) {
                     a.stuckT += dt;
                     // (a blinded bot has nowhere it needs to be: stopped by something -- an ability wall, which the walk
                     // grid does not have -- it waits there instead of pushing on to the sidestep and the replan)
@@ -86924,6 +86931,12 @@
                         const sideAng = a.yaw + (a.id % 2 ? 1 : -1) * Math.PI * 0.5;
                         const stepP = openNear(q.x + Math.sin(sideAng) * 1.4, q.z + Math.cos(sideAng) * 1.4, 0.5);
                         q.x = stepP.x; q.z = stepP.z; resolveEnemyMapCollision(q, 0.6, false, true);
+                    } else if (a.stuckT > 2.3 && a.stuckStage < 2 && !(a.v30RoundUntil > now) &&
+                        S.aiWalls.some((w) => w.blocksMove && wallDist(w, q.x, q.z) < 1.3) && !goRound(a, q.x, q.z, now)) {
+                        // (the sidestep did not get it past, and the walk grid has no way round the ability wall: it waits for
+                        // the wall to drop, then tries again. Going on to the last step of this recovery lifted it to any open
+                        // spot near by, the far side of the wall included)
+                        a.v30WaitUntil = now + 2000; a.stuckT = 0; a.stuckStage = 0;
                     } else if (a.stuckT > 2.3 && a.stuckStage < 2) {
                         a.stuckStage = 2;
                         const nav = a.kind === 'enemy' ? a.ref : a.path;

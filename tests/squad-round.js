@@ -11,7 +11,7 @@ const CASES = ['redPlant', 'redDefuse', 'bluePlant', 'blueDefuse'];
 
 // Page side: window.__squadRound(what, key)
 const INSTALL = () => {
-    const state = { force: null, blind: null };
+    const state = { force: null, blind: null, stuck: 0, seen: [] };
     // The attacking squad is told which site to take
     V30.on('v25.plan', (p, ctx) => (state.force && ctx.team === state.force.team
         ? Object.assign({}, p, { site: state.force.site, alt: state.force.site }) : undefined));
@@ -28,6 +28,18 @@ const INSTALL = () => {
                 for (const s of [a.primary, a.sidearm]) if (s) s.reserve = 90;
             }
         }
+        // As a bot's stuck count goes up: who it was, and what was beside it (for the failure message)
+        const stuck = V25.ai.dev.telemetry().tel.stuck;
+        if (stuck > state.stuck && state.seen.length < 4) {
+            const who = V25.ai._actors().filter((a) => a.alive && a.kind !== 'player' && a.stuckStage === 2).map((a) => ({ a, p: V25.ai.v30.posOf(a) }));
+            for (const { a, p } of who) {
+                const near = V25.ai._actors().filter((b) => b !== a && b.alive).map((b) => ({ b, q: V25.ai.v30.posOf(b) }))
+                    .filter(({ q }) => Math.hypot(q.x - p.x, q.z - p.z) < 2.5)
+                    .map(({ b, q }) => [b.kind, b.team, b.task, +q.x.toFixed(1), +q.z.toFixed(1)]);
+                state.seen.push({ bot: [a.team, a.task, a.pace, +p.x.toFixed(1), +p.z.toFixed(1)], near });
+            }
+        }
+        state.stuck = stuck;
     });
     const inWall = (p) => mapPieces.some((m) => {
         const b = m.bounds;
@@ -40,6 +52,8 @@ const INSTALL = () => {
         state.force = what.endsWith('Plant') ? { team, site: key } : null;
         state.blind = team === 'red' ? 'blue' : 'red';
         game.userSettings.aiSquad = 'on';
+        state.stuck = 0;
+        state.seen = [];
         V25.ai.dev.setSeed(1234);
         td.setGameMode('wave');
         td.setGameMode('match');
@@ -67,7 +81,7 @@ const INSTALL = () => {
             }
         } finally { matchMode.endRound = end; }
         const tel = V25.ai.dev.telemetry().tel;
-        return { done: done(), secs, reason, site: td.activeSpikeSiteKey, walls, stuck: tel.stuck, recover: tel.recover, stuckAt: tel.stuckAt.slice(-4) };
+        return { done: done(), secs, reason, site: td.activeSpikeSiteKey, walls, stuck: tel.stuck, recover: tel.recover, stuckAt: tel.stuckAt.slice(-4), seen: state.seen.slice() };
     };
 };
 
@@ -85,7 +99,7 @@ async function squadRounds(maps) {
                 assert.ok(r.done, `${at}: done`);
                 assert.equal(r.site, key, `${at}: at site ${key}`);
                 assert.deepEqual(r.walls, [], `${at}: never inside a wall`);
-                assert.deepEqual([r.stuck, r.recover], [0, 0], `${at}: no bot sticks ${JSON.stringify(r.stuckAt)}`);
+                assert.deepEqual([r.stuck, r.recover], [0, 0], `${at}: no bot sticks ${JSON.stringify(r.stuckAt)} ${JSON.stringify(r.seen)}`);
             }
         }
     }

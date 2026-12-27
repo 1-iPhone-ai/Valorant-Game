@@ -183,6 +183,67 @@ test('a blinded bot that a wall stops waits there instead of pushing on', { time
     assert.deepEqual(errors, []);
 });
 
+// The way onto Bind A is narrow enough that a team-mate holding in it deflects a carrier into rocking a metre to and
+// fro: each swing counted as progress, so it never shouldered past and the round ran out with the spike a few metres short
+test('a carrier gets past a team-mate holding in the doorway, on its way to plant and on its last steps', { timeout: 600000 }, async () => {
+    const { errors, evaluate } = await boot({ file: GAME, quality: 'low' });
+    const rows = await evaluate(() => {
+        let bot = null, mate = null;
+        V30.on('simStep', () => {
+            if (game.health > 0) { game.health = 100; game.shield = 50; }
+            if (!bot) return;
+            for (const a of V25.ai._actors()) if (a !== bot && a.kind !== 'player') { a.nextThink = Infinity; a.pace = 'hold'; a.target = null; a.blindUntil = performance.now() + 1000; }
+            bot.target = null;
+        });
+        game.userSettings.v30AiMind = 'off';
+        V25.ai.dev.setSeed(5);
+        tacticalDirector.setGameMode('wave');
+        rebuildMapPreset('bind');
+        tacticalDirector.setGameMode('match');
+        matchMode.round = 0;
+        matchMode.startRound(performance.now());
+        matchMode.phaseEndsAt = performance.now();
+        V25.ai.dev.fast(50);
+        const far = mapLayout().spawns.attack, cc = characterController;
+        cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
+        const S = V25.ai.v30.state();
+        const blue = V25.ai._actors().filter((a) => a.team === 'blue' && a.kind !== 'player').sort((x, y) => x.id - y.id);
+        bot = blue[blue.length - 1];
+        mate = blue[0];   // (the lower id is the one that pushes)
+        const out = [];
+        for (const [task, pace] of [['toPlant', 'run'], ['plant', 'walk']]) {
+            for (const [mx, mz] of [[5.9, -31.0], [5.9, -31.3], [6.1, -31.0], [6.0, -30.8], [5.6, -31.2]]) {
+                for (const [bx, bz] of [[4.6, -31.4], [5.1, -30.8], [4.7, -30.5]]) {
+                    // (nothing carried over from the start before: a planned path lasts 2 s if its goal is the same)
+                    for (const x of blue) { x.goal = null; x.v30Mark = null; x.v30PastUntil = 0; x.stuckT = 0; x.stuckStage = 0; x.path.navLen = 0; x.path.navReplanAt = 0; }
+                    let k = 0;
+                    for (const x of blue) if (x !== bot && x !== mate) V25.ai.dev.place(x.id, far.x + 2 * k++, far.z);
+                    V25.ai.dev.place(mate.id, mx, mz);
+                    V25.ai.dev.place(bot.id, bx, bz);
+                    S.spike.carrier = bot;
+                    matchMode.phaseEndsAt = performance.now() + 60000;   // the starts together run longer than a round
+                    V25.ai.v30.setGoal(mate, mx, mz, 'hold', 'lurk');
+                    V25.ai.v30.setGoal(bot, 9, -39, pace, task);
+                    bot.nextThink = Infinity; bot.blindUntil = 0; bot.stimUntil = bot.hasteUntil = bot.slowedUntil = bot.concussedUntil = 0;
+                    let secs = -1;
+                    for (let i = 0; i < 120 && secs < 0; i++) {
+                        V25.ai.dev.fast(100);
+                        const p = V25.ai.v30.posOf(bot);
+                        if (Math.hypot(p.x - 9, p.z + 39) < 1.8) secs = (i + 1) / 10;
+                    }
+                    const end = V25.ai.v30.posOf(bot);
+                    out.push({ task, mate: [mx, mz], from: [bx, bz], secs, phase: matchMode.phase, ends: [+end.x.toFixed(1), +end.z.toFixed(1)] });
+                }
+            }
+        }
+        return out;
+    });
+    assert.equal(rows.length, 30);
+    assert.ok(rows.every((r) => r.phase === 'live'), 'all in the one live round: ' + JSON.stringify(rows.filter((r) => r.phase !== 'live')[0]));
+    assert.deepEqual(rows.filter((r) => r.secs < 0), [], 'every start reaches the plant spot within 12 s');
+    assert.deepEqual(errors, []);
+});
+
 // Both results let go of the mouse, which the game otherwise answers with the pause menu, over the result (as on V2.8.1
 // onwards). A real click takes a real mouse lock in headless Chromium
 test('a Deathmatch, range or surrendered result stays on screen when the mouse was captured', { timeout: 600000 }, async () => {
