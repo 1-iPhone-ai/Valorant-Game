@@ -4,7 +4,7 @@ Status: **in development** on `work/main/ascension`. "V3.0 Ascension" is a proje
 Nothing is tagged or released. The [versioning guide](../development/versioning.md) reserves 2.9 for graphics and names
 2.10 as the next feature release, so the V3.0 number is a proposal for the owner.
 
-Brought up to date against `fc26bc3`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
+Brought up to date against `cc0f65c`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
 runs are headless Chromium with software rendering (SwiftShader), and every controller is a script standing in for a
 gamepad. No real controller, GPU or touch device was used, and no person has played it.
 
@@ -14,17 +14,16 @@ Block names are the `V3.0 BLOCK` markers in the game file ([architecture](../arc
 
 ## Full-suite status
 
-**Full-suite status:**
-Latest complete CI runs, both on `126b4d2` (game build `7364e3a`; the build above adds two result-screen fixes, `fcd0f52` and `fc26bc3`): against the active build ([run 52112253358](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253358)) and on the pull request's default builds ([run 52112253330](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253330)), each 566 of 573 passed, 2 failed and 5 are to-do placeholders. The four failures were four different tests, and each passed on the same build in the other run:
+Latest complete CI runs, both on `56c86a4` (the build before the squad bot changes of 2026-12-27, which the build above adds):
 
-- A controller playbook test took another teammate's refusal caption for the one it wanted, and a rewards test read the achievement toast after it had gone. Both tests were corrected in `99b63b6` and `b797320`, together with the same assumption about refusals in `ascension-story`, and the three passed locally.
-- The training-drill rewards test (`ascension-cosmetics`) found no live round in its practice scenario (cause unknown), and the Quick benchmark's reference gameplay run recorded no samples on a slow runner. See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
+- Against the active build ([run 52138704778](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52138704778)): 572 of 577 passed, none failed, 5 are to-do placeholders.
+- On the pull request's default builds ([run 52138652037](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52138652037)): 570 passed, 2 failed, 5 to-do. The Haven squads counted a stuck bot (since traced and changed) and demonstration 5 found its gun reloaded when the controller was unplugged (a test fault, since corrected).
 
-A later run on `b18cd24` (the same game build) has had one other failure so far: `ascension-calls` waited a minute for a play that did not go (cause unknown, also in known issues).
+Runs on earlier builds had five more failures, each a different test: two test faults since corrected (a controller playbook test took another teammate's refusal caption, and a rewards test read a toast after it had gone) and three whose cause is not known (`ascension-cosmetics` training drills found no live round, the Quick benchmark's reference run recorded no samples on a slow runner, and `ascension-calls` waited a minute for a play that did not go). See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 
-The longest shard took 96 minutes of its 120-minute limit. The pull request's description records the runs made since.
+The longest shard took 109 minutes, so each shard's limit is now 150. The pull request's description records the runs made since.
 
-Checked without a browser on `fc26bc3`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
+Checked without a browser on `cc0f65c`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
 
 ## The brief's story
 
