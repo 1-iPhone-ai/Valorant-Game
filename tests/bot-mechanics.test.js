@@ -556,6 +556,10 @@ test('Squad AI: a squad bot walking onto a Bind pad comes out at its exit, opens
             // (V30.claim stops at the first), so whether this bot walked to the pad hung on the habits of the player the
             // matchmaker put in its seat. The devices are the squads' own rule and are the same either way
             game.userSettings.v30AiMind = 'off';
+            // No abilities either, on both sides. The bot's own haste made it up to a third quicker, and a gadget left by a
+            // defender killed below halved its pace, so how far it got while a door turned hung on the agents the
+            // matchmaker seated (7.6 to 15.6 m for a bot that never stopped)
+            V25.ai.v30.state().noUtil = true;
             V25.ai.dev.setSeed(5);
             tacticalDirector.setGameMode('wave');
             if (game.mapPreset !== map) rebuildMapPreset(map);
