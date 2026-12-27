@@ -179,7 +179,12 @@ test('the calls of a fixture: what they are credited with, what the debrief find
         }, [id, arm]);
         assert.equal(called, true);
         await toLive(g);
-        await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 });
+        await page.waitForFunction(() => { const c = V30.playbook.current(); return c && c.state === 'go'; }, null, { timeout: 60000, polling: 100 })
+            .catch(async () => assert.fail(`${name} did not go in round ${round}: ` + JSON.stringify(await evaluate((n) => {
+                const c = V30.playbook.current(), log = V30.playbook.log(n);
+                return { phase: matchMode.phase, round: matchMode.round, side: matchMode.side, menu: mainMenu.open,
+                    state: c && c.state, events: log && log.events };
+            }, round))));
         await winNow(g);
         assert.equal(await summaryOf(g, round), `${name}: went, round won`);
     };

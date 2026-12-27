@@ -128,6 +128,16 @@ test('controller: a split called in the buy phase, a refusal, a change of call, 
     await press(BTN.DOWN);
     await press(BTN.DOWN);
     assert.equal(await t.selected(), 'A SPLIT');
+    // Every refusal caption from here on, kept as it appears: a line leaves the screen after a few seconds
+    await evaluate(() => {
+        window.__refusals = [];
+        const seen = new WeakSet();
+        new MutationObserver(() => {
+            for (const el of document.querySelectorAll('#v30-captions .v30-line[data-kind="refuse"]')) {
+                if (!seen.has(el)) { seen.add(el); window.__refusals.push(el.textContent); }
+            }
+        }).observe(document.getElementById('ui-root'), { childList: true, subtree: true });
+    });
     await press(BTN.A);
     assert.equal(await evaluate(() => V30.playbook.isOpen()), false, 'calling a play closes the wheel');
     assert.equal(await evaluate(() => !!game.keys.space), false, 'the A that called it did not jump');
@@ -151,9 +161,15 @@ test('controller: a split called in the buy phase, a refusal, a change of call, 
     // The squad is drawn at random and another teammate may have to turn the smoke down too: the caption looked for is
     // the one from whoever turned down the flash
     const by = log[0].mates.find((m) => m.utility.some((u) => u.status === 'refused' && u.want === 'flash')).name;
-    await page.waitForFunction(([name, why]) => Array.from(document.querySelectorAll('#v30-captions .v30-line[data-kind="refuse"]'))
-        .some((el) => el.textContent.startsWith(name) && el.textContent.toLowerCase().includes(why)),
-    [by, refused[0].reason.toLowerCase().slice(0, 12)], { timeout: 60000 });
+    await page.waitForFunction(([name, why]) => window.__refusals.some((x) => x.startsWith(name) && x.toLowerCase().includes(why)),
+        [by, refused[0].reason.toLowerCase().slice(0, 12)], { timeout: 60000 })
+        .catch(async () => assert.fail('no caption gives the reason: ' + JSON.stringify(await evaluate(() => window.__refusals))));
+    // And no teammate is captioned turning something down that the log does not hold
+    const [captions, logged] = await evaluate(() => [window.__refusals, V30.playbook.log()[0].events.filter((e) => e.type === 'refuse')]);
+    for (const line of captions) {
+        assert.ok(logged.some((e) => line.startsWith(e.who) && line.toLowerCase().includes(e.text.replace(/^\w+: /, '').toLowerCase().slice(0, 12))),
+            `"${line}" is not in the log: ${JSON.stringify(logged)}`);
+    }
     assert.match(await evaluate(() => document.getElementById('v30-play').textContent), /A SPLIT[\s\S]*flash/);
     await shot(page, 'playbook-captions-buy.png');
 

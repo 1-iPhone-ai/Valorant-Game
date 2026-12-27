@@ -184,7 +184,7 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
                 if (seen.has(r)) continue;
                 seen.add(r);
                 window.__refusals.push({ who: r.querySelector('b').textContent, text: r.textContent,
-                    lines: Array.from(document.querySelectorAll('#v30-captions .v30-line')).map((l) => [l.dataset.kind, l.querySelector('b').textContent]) });
+                    lines: Array.from(document.querySelectorAll('#v30-captions .v30-line')).map((l) => [l.dataset.kind, l.querySelector('b').textContent, l.textContent]) });
             }
         }).observe(document.getElementById('ui-root'), { childList: true, subtree: true });
     });
@@ -199,7 +199,16 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
     await until(g, (name) => window.__refusals.some((r) => r.who === name), flash.name, 120000);
     const refusal = await g.evaluate((name) => window.__refusals.find((r) => r.who === name), flash.name);
     assert.ok(refusal.text.toLowerCase().includes(flash.reason.toLowerCase().slice(0, 12)), `the caption gives the reason: ${refusal.text}`);
-    assert.ok(refusal.lines.some(([kind, who]) => kind === 'ack' && who === refusal.who), `${refusal.who}'s acknowledgement is still on screen when they refuse: ${JSON.stringify(refusal.lines)}`);
+    // Their acknowledgement of the job itself, not a later line of theirs that is also an 'ack'
+    const logged = await g.evaluate(() => V30.playbook.log()[0].events.filter((e) => e.type === 'ack' || e.type === 'refuse'));
+    const ack = logged.find((e) => e.type === 'ack' && e.who === flash.name);
+    assert.ok(ack && refusal.lines.some(([kind, who, text]) => kind === 'ack' && who === refusal.who && text.includes(ack.text)),
+        `${refusal.who}'s acknowledgement is still on screen when they refuse: ${JSON.stringify([ack, refusal.lines])}`);
+    // And no teammate is captioned turning something down that the log does not hold
+    for (const r of await g.evaluate(() => window.__refusals)) {
+        assert.ok(logged.some((e) => e.type === 'refuse' && e.who === r.who && r.text.toLowerCase().includes(e.text.replace(/^\w+: /, '').toLowerCase().slice(0, 12))),
+            `"${r.text}" is not in the log: ${JSON.stringify(logged)}`);
+    }
     assert.match(await panel(g), /flash: /, 'the play panel keeps the reason');
     await snap(g, 'story-04-refused');
 

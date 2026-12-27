@@ -57,13 +57,17 @@ const reload = async (g) => {
 };
 const record = (g) => g.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
 const done = (g) => g.evaluate(() => V30.cosmetics.list().filter((a) => a.done).map((a) => a.id).sort());
-// The toast goes up as the unlock is announced and leaves on a clock, so its words are taken then: on a slow runner it
-// can be gone before the next call into the page
+// The toast goes up as the unlock is announced and leaves 3.2 s later, on a slow runner before the next call into the
+// page. So the page itself reads it, 1.5 s after the announcement: timers run in the order they fall due, so this one
+// runs before the toast's own however long a frame takes
 const listen = (g) => g.evaluate(() => {
     window.__got = []; window.__toasts = [];
     V30.on('cosmetics.unlock', (u) => {
-        const t = document.querySelector('#v30-cos-toast.visible');
-        window.__got.push(u.id); window.__toasts.push(t ? t.textContent : '');
+        window.__got.push(u.id);
+        window.__toasts.push(new Promise((done) => setTimeout(() => {
+            const t = document.querySelector('#v30-cos-toast.visible');
+            done(t ? t.textContent : '');
+        }, 1500)));
     });
 });
 const got = (g) => g.evaluate(() => window.__got.slice());
@@ -97,7 +101,9 @@ async function live(g) {
         await g.frames(2);
     }
     assert.fail('no live round: ' + JSON.stringify(await g.evaluate(() => ({ mode: game.gameMode, active: matchMode.active, phase: matchMode.phase,
-        endsIn: Math.round(matchMode.phaseEndsAt - performance.now()), menu: mainMenu.open, view: mainMenu.view, paused: mainMenu.paused(), over: dmMode.active }))));
+        endsIn: Math.round(matchMode.phaseEndsAt - performance.now()), round: matchMode.round, us: matchMode.us, them: matchMode.them,
+        menu: mainMenu.open, view: mainMenu.view, lockWas: mainMenu.lockWas, dm: dmMode.active,
+        scenario: V30.scenario.active() && V30.scenario.active().result }))) + ' errors: ' + JSON.stringify(g.errors));
 }
 // called: the player calls the first play of their side (and gives the go on attack) before the round is won
 async function winRound(g, called) {
@@ -406,7 +412,7 @@ test('Training drills count once each; a custom run counts for nothing', { timeo
         return { panels: o.querySelectorAll('.v30-cos-result .v30-pc').length, againOnScreen: again.height > 0 && again.top >= 0 && again.bottom <= innerHeight };
     });
     assert.deepEqual(dm, { panels: 1, againOnScreen: true });
-    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); });   // the headless page has no pointer lock to lose
+    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); });
     await shot(g, '11-deathmatch');
     await evaluate(() => dmMode.overlay.classList.remove('visible'));
 
@@ -416,7 +422,7 @@ test('Training drills count once each; a custom run counts for nothing', { timeo
     assert.deepEqual(await evaluate(() => V30.scenario.start({
         id: 'test.wipe', label: 'Five down', map: 'bind', side: 'attack', objective: 'elim',
         team: [{ agentId: 'omen' }, { agentId: 'jett' }, { agentId: 'sova' }, { agentId: 'sage' }, { agentId: 'cypher' }],
-        enemies: [{}, {}, {}, {}, {}], timeLimit: 60, seed: 3
+        enemies: [{}, {}, {}, {}, {}], timeLimit: 60, buySeconds: 60, seed: 3
     }, { leave: true })), { ok: true });
     await frames(5);
     await live(g);
