@@ -308,7 +308,8 @@ played it.
   2026-12-26); `tests/tools/ascension-perf.js` with
   [the comparison](../branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
 - **Gaps:** the comparison is in software rendering; nothing was measured on real hardware. A frame of live play costs
-  about 0.1 to 0.5 ms more JavaScript than on `main` in it, and why is only partly traced. A reviewer's
+  up to 0.4 ms more JavaScript at the median and 0.7 ms at p95 than on `main` in it (more at p99 when spectating), and
+  why is only partly traced. A reviewer's
   tab crashed after about 560 career matches in one page; not reproduced. The "no layout read" checks of
   `replay-identity.test.js` and `showroom.test.js` failed on `d87a1e0` on reads made by the UI layout pass; `8239177`
   moved the pass out of the frame and both files passed locally.
@@ -345,7 +346,7 @@ demonstration 4's file failed. See Full-suite status.
 | 3 | Legacy profile, backup, damaged import, interrupted write, repeated result | `ascension-demos-3-saves` | Passed when reported. Failures were imitated in the page |
 | 4 | Record, review, practise, return, records unchanged | `ascension-debrief` | 8 of 8 when reported. The file now has 11 tests. The career fixture walk and a held respawn failed on `d87a1e0` (fixed in `7352830`); `b3beb34` reports all 11 passing |
 | 5 | Every new mode, quick play, AI off, spectating, reconnect, keyboard | `ascension-demos-5-modes` | Failed in CI on `37cfa16` (the intro card had gone before the pad reached it), changed in `9b4bbfd` and `7307f93`, passed locally with each change. Failed in CI on `79dada2` (with Squad AI off no bot moved, on a map the demonstration had not chosen), changed in `e43252e`, passed in CI on `cb5caa6`. Modes ran a few seconds each; screenshots were looked at by the agent |
-| 6 | Baseline against candidate | `tests/tools/ascension-perf.js` | `93358d0` against `95f52a0` (2026-12-24) and against `4f3e7f0` (2026-12-27), three runs of each, software rendering only. A menu and live-play regression found between the two (CSS restyling the HUD) was fixed in `12da541`; a smaller difference remains |
+| 6 | Baseline against candidate | `tests/tools/ascension-perf.js` | `93358d0` against `95f52a0` (2026-12-24), `4f3e7f0` and `68679d6` (both 2026-12-27), three runs of each, software rendering only. A menu and live-play regression found between the two (CSS restyling the HUD) was fixed in `12da541`; a smaller difference remains |
 
 ## How to run the tests
 
