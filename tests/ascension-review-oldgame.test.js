@@ -139,32 +139,46 @@ test('a bot that fell, or was near on a fast display, is posed on schedule at a 
     assert.deepEqual(errors, []);
 });
 
-test('a blinded bot does not press into a wall on the spot it was backing away to', { timeout: 600000 }, async () => {
+test('a blinded bot that a wall stops waits there instead of pushing on', { timeout: 600000 }, async () => {
     const { errors, evaluate, startMatch, goLive } = await open();
     await startMatch();
     await goLive();
-    // In one page call, so that no frame runs between the steps: one teammate is blinded and picks its spot, then
-    // an ability wall comes down across that spot, as an enemy Sage's can early in a round
-    const r = await evaluate(() => {
+    // In one page call, so that no frame runs between the steps: a teammate is blinded and picks the spot it backs
+    // away to, then an ability wall comes down across the way, as an enemy Sage's can early in a round. Twice: on the
+    // spot (a bot is pushed 1.15 m off a wall, so it can get no nearer than 2 m) and halfway there
+    const runs = await evaluate(() => {
         const S = V25.ai.v30.state();
+        V25.ai.dev.budget(1e9);   // no think is put off on a slow machine
         const rest = V25.ai._actors().filter((x) => x.kind !== 'player');
-        const a = S.blue.find((x) => x.kind !== 'player' && x.alive);
-        for (const x of rest) if (x !== a) { x.nextThink = 1e15; x.goal = null; x.target = null; }
-        const at = () => { const p = V25.ai.v30.posOf(a); return { x: p.x, z: p.z }; };
-        a.blindUntil = 1e15; a.blindFallback = null; a.nextThink = 0;
-        V25.ai.dev.fast(50);
-        const fb = a.blindFallback, from = at();
-        // across the way, just short of the spot: a bot is pushed 1.15 m off a wall, so it can get no nearer than 2 m
-        const dx = fb.x - from.x, dz = fb.z - from.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-        const cx = fb.x - ux * 0.9, cz = fb.z - uz * 0.9, px = -uz * 3, pz = ux * 3;
-        S.aiWalls.push({ x1: cx - px, z1: cz - pz, x2: cx + px, z2: cz + pz, blocksMove: true, until: 1e15 });
-        const stuck = S.tel.stuck;
-        let worst = 0;
-        for (let i = 0; i < 40; i++) { for (const x of rest) if (x !== a) x.nextThink = 1e15; V25.ai.dev.fast(100); worst = Math.max(worst, a.stuckT); }
-        return { task: a.task, pace: a.pace, worst, stuck: S.tel.stuck - stuck, gap: Math.hypot(fb.x - from.x, fb.z - from.z) };
+        const mates = S.blue.filter((x) => x.kind !== 'player' && x.alive);
+        return [0.9, 1.8].map((short, n) => {
+            const a = mates[n];
+            for (const x of rest) { x.nextThink = 1e15; x.goal = null; x.target = null; x.blindUntil = 0; }
+            const at = () => { const p = V25.ai.v30.posOf(a); return { x: p.x, z: p.z }; };
+            a.blindUntil = 1e15; a.blindFallback = null; a.nextThink = 0; a.stuckT = 0; a.stuckStage = 0;
+            V25.ai.dev.fast(50);
+            const fb = { x: a.blindFallback.x, z: a.blindFallback.z }, from = at();
+            const dx = fb.x - from.x, dz = fb.z - from.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+            const cx = fb.x - ux * short, cz = fb.z - uz * short, px = -uz * 6, pz = ux * 6;
+            const wall = { x1: cx - px, z1: cz - pz, x2: cx + px, z2: cz + pz, blocksMove: true, until: 1e15 };
+            S.aiWalls.push(wall);
+            const before = [S.tel.stuck, S.tel.recover];
+            let worst = 0, stage = 0;
+            for (let i = 0; i < 80; i++) {
+                for (const x of rest) if (x !== a) x.nextThink = 1e15;
+                V25.ai.dev.fast(50);
+                worst = Math.max(worst, a.stuckT); stage = Math.max(stage, a.stuckStage);
+            }
+            const end = at();
+            S.aiWalls.splice(S.aiWalls.indexOf(wall), 1);
+            return { short, task: a.task, gap: len, worst, stage, counted: [S.tel.stuck - before[0], S.tel.recover - before[1]],
+                toGoal: Math.hypot(a.goal.x - end.x, a.goal.z - end.z), toSpot: Math.hypot(fb.x - end.x, fb.z - end.z) };
+        });
     });
-    assert.ok(r.gap > 1.5, `it had somewhere to go: ${JSON.stringify(r)}`);
-    assert.deepEqual([r.task, r.pace, r.stuck], ['blind', 'hold', 0], JSON.stringify(r));
-    assert.ok(r.worst < 0.5, `it never marked time against the wall: ${JSON.stringify(r)}`);
+    for (const r of runs) {
+        assert.ok(r.gap > 2, `it had somewhere to go: ${JSON.stringify(r)}`);
+        assert.deepEqual([r.task, r.stage, r.counted], ['blind', 0, [0, 0]], JSON.stringify(r));
+        assert.ok(r.toGoal < 0.6, `it waits where it was stopped: ${JSON.stringify(r)}`);
+    }
     assert.deepEqual(errors, []);
 });

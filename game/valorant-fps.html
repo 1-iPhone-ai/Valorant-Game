@@ -86289,11 +86289,7 @@
                 if (isBlinded(a, now)) {
                     // Blinded bots back toward nearest cover instead of standing still in the open
                     const fb = a.blindFallback || (a.blindFallback = openNear(me.x - Math.sin(a.yaw) * 3.5, me.z - Math.cos(a.yaw) * 3.5, 0.6));
-                    // (an ability wall can come down on that spot, and the walk grid has none of them: walking there would
-                    // only press into the wall, so it waits where it is)
-                    const walled = S.aiWalls.some((w) => w.blocksMove && wallDist(w, fb.x, fb.z) < 1.15) ||
-                        agentSystem.wallPushesBot(fb.x, me.y, fb.z, a.kind === 'enemy' ? a.ref : null);
-                    setGoal(a, fb.x, fb.z, walled ? 'hold' : 'walk', 'blind');
+                    setGoal(a, fb.x, fb.z, 'walk', 'blind');
                     return;
                 }
                 a.blindFallback = null;
@@ -86909,6 +86905,9 @@
                 // 3-Stage Stuck Recovery (1.1s lateral sidestep -> 2.3s forced A* replan + blacklist -> 3.8s open-floor recovery)
                 if (a.goal && a.pace !== 'hold' && !atDoor && d2(q.x, q.z, a.goal.x, a.goal.z) > 1.5 && moved < 0.25 * dt) {
                     a.stuckT += dt;
+                    // (a blinded bot has nowhere it needs to be: stopped by something -- an ability wall, which the walk
+                    // grid does not have -- it waits there instead of pushing on to the sidestep and the replan)
+                    if (a.task === 'blind' && a.stuckT > 0.9) { a.blindFallback = { x: q.x, z: q.z }; a.goal = { x: q.x, z: q.z }; }
                     // (a teammate standing still can be all there is in the way -- a defuser between a Sage wall and a stack -- and
                     // a sidestep only comes back to the same spot: marking time against one, shoulder past it, as the carrier does)
                     if (a.stuckT > 0.6 && S.actors.some((b) => b !== a && b.team === a.team && b.kind !== 'player' && isAlive(b) && b.speed < 0.5 &&
