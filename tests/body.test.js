@@ -11,14 +11,18 @@ test('your body: shown in play in your agent colour, hidden in menus, replays, w
     await frames(3);
     const r = await evaluate(() => {
         const out = {};
-        // what the body draws into the picture: since V2.7 the body follows its frame update too, and with Show Body
-        // off keeps only an unseen copy for its shadow (materials that write no colour)
+        // Since V2.7 the body follows its frame update too. Two readings after both: whether the body's group is shown
+        // (by either update), and whether anything of it writes colour into the picture. With Show Body off the group
+        // stays for an unseen copy that casts its shadow (materials that write no colour); in menus, replays and while
+        // down the group itself is hidden
         const vis = () => {
             playerBody.update(1 / 60);
+            const own = playerBody.group.visible;
             if (typeof V27 !== 'undefined' && V27.animation) V27.animation.updateFrame(1 / 60, performance.now());
+            const framed = playerBody.group.visible;
             let n = 0;
-            if (playerBody.group.visible) playerBody.group.traverseVisible((o) => { if (o.isMesh && o.material.colorWrite !== false) n++; });
-            return n > 0;
+            if (framed) playerBody.group.traverseVisible((o) => { if (o.isMesh && o.material.colorWrite !== false) n++; });
+            return { own, framed, drawn: n > 0 };
         };
         out.play = vis();
         const c = playerBody.accentMat.color.clone().convertLinearToSRGB(), want = new THREE.Color('#ff9d2e');
@@ -37,10 +41,14 @@ test('your body: shown in play in your agent colour, hidden in menus, replays, w
         out.saved = JSON.parse(localStorage.getItem('valorant_v16_user_settings') || '{}').showBody;
         return out;
     });
-    assert.equal(r.play, true);
+    const shown = { own: true, framed: true, drawn: true }, hidden = { own: false, framed: false, drawn: false };
+    assert.deepEqual(r.play, shown, 'in play: shown and drawn');
     assert.ok(r.colour, 'Phoenix orange');
     assert.ok(r.feet && r.behind && r.yaw, 'stands under and just behind the eye, facing your way');
-    assert.deepEqual([r.menu, r.replay, r.dead, r.off, r.on, r.saved], [false, false, false, false, true, true]);
+    assert.deepEqual({ menu: r.menu, replay: r.replay, dead: r.dead }, { menu: hidden, replay: hidden, dead: hidden }, 'menus, replays, down: the body itself is hidden');
+    assert.equal(r.off.drawn, false, 'Show Body off: nothing of it is drawn');
+    assert.deepEqual(r.on, shown, 'Show Body on again: shown and drawn');
+    assert.equal(r.saved, true);
     assert.deepEqual(errors, []);
 });
 
