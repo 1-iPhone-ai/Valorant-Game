@@ -21,6 +21,7 @@
 - `ascension-cosmetics`, "Training drills count once each", ended with "no live round" in its practice scenario once (CI run 52112253330 on `126b4d2`, 2026-12-27). The same build passed it in CI run 52112253358, and six local reruns did not reproduce it. Cause unknown; the test now reports the game's state when this happens.
 - `v281-agpe`, "Quick full benchmark", failed once on a slow runner (CI run 52112253358, 2026-12-27): the first of its two 5 s gameplay runs (the reference run) recorded no samples; the run at half render scale did. The same build passed it in CI run 52112253330. The code that times that window is unchanged from `main`.
 - `ascension-calls`, "the calls of a fixture...", timed out once waiting for the round 5 stack to go (CI run 52128401934 on `b18cd24`, 2026-12-27). That commit has the same game build as `126b4d2`, which passed it in both runs. Cause unknown; the test now reports the play's state and events when this happens.
+- `bind-haven`, "Bind and Haven squads", failed once in CI (run 52135514975 on `b797320`, 2026-12-27) and once in six local repeats: in the first round after loading (Bind A plant) one squad bot stood against something long enough for its stuck recovery to replan. Cause not yet found; 84 other repeats of that round did not show it.
 - **Three tests fail on V2.8.1 as released** (`GAME_FILE=game/valorant-fps.html` on `main`), and the same way on V2.9.2 and V2.9.3: `arena-polish` "brief lights at release keys", `cinematic` "above Ultra ... post passes compiled in the warm-up", `fp-identity` "first-person identity: arms, gloves..." (Jett gesture drift). On the Ascension branch the three tests were changed (a cast's own length is used, Cinematic's passes are expected when it is first chosen, and the weapon sway is left to settle before the drift check) and all three passed in CI run 52066432473 on `4f3e7f0`.
 - V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tests and no reports.
 
@@ -45,7 +46,7 @@
 
 ## Ascension (in development)
 
-Open items of the V3.0 work on `work/main/ascension`, as of `fcd0f52`. "Reviewer" means an automated review pass, not a person.
+Open items of the V3.0 work on `work/main/ascension`, as of `fc26bc3`. "Reviewer" means an automated review pass, not a person.
 
 ### Play
 

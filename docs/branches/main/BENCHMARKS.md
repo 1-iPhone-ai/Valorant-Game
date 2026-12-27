@@ -53,7 +53,7 @@ Seen and left as it is (changing any of these changes the feel, which is the own
 
 2026-12-27. **Software rendering** (SwiftShader, no GPU) in headless Chromium on a shared 4-CPU Intel Xeon 2.10 GHz container, 640x360 window, low quality profile. These compare two builds on one machine. They are not a frame rate on real hardware; no real GPU, display, controller, phone, touch screen or audio device was measured (no pad, real or simulated, is part of these runs).
 
-Baseline: `main` at `93358d0`, `game/valorant-fps.html` (sha256 `68f1383c0e227222…`). Candidate: the V3.0 development build at `7364e3a` (`dd8dc0205f8839e6…`). Three runs of each, alternating A B, B A, A B; the figures are the median with the lowest and highest run. Load average at the start of the runs was 0 to 1.07. The same seeds drive both builds, but the builds play them differently, so a Match is not the same Match. The one change to the game after `7364e3a` (the Deathmatch and range results keeping the pause menu away) runs only when the mouse is let go, and was not benchmarked. The run of this comparison on `68679d6` put the candidate further above `main` in JavaScript per frame than this one does (up to 0.4 ms at the median, 0.7 ms at p95 and 0.9 ms at p99, when spectating).
+Baseline: `main` at `93358d0`, `game/valorant-fps.html` (sha256 `68f1383c0e227222…`). Candidate: the V3.0 development build at `7364e3a` (`dd8dc0205f8839e6…`). Three runs of each, alternating A B, B A, A B; the figures are the median with the lowest and highest run. Load average at the start of the runs was 0 to 1.07. The same seeds drive both builds, but the builds play them differently, so a Match is not the same Match. The changes to the game after `7364e3a` (two fixes that keep the pause menu off result screens) run only when a captured mouse is let go or a surrender vote passes, and were not benchmarked.The run of this comparison on `68679d6` put the candidate further above `main` in JavaScript per frame than this one does (up to 0.4 ms at the median, 0.7 ms at p95 and 0.9 ms at p99, when spectating).
 
 ```sh
 git show 93358d0:game/valorant-fps.html > game/_perf_baseline.html      # never committed; bc678eb has the same file
@@ -95,7 +95,8 @@ is collected (lifecycle table below).
 
 The ranges of the two builds overlap in every row. In the three-run pass Wave's p95 (103 against 109 ms) and its
 JavaScript in a frame (3.2 against 3.4 ms) were marked `*`; six more runs of each did not repeat it, and those six are
-the Wave rows above (`--parts render --scenarios wave --repeats 6`).
+the Wave rows above (`--parts render --scenarios wave --repeats 6`; load at the start of those runs 0.69 to 1.43). That
+pass measures Match as well, whatever `--scenarios` says: its Match ranges overlap too.
 
 ### Squad AI and the simulation step
 
@@ -106,12 +107,12 @@ the Wave rows above (`--parts render --scenarios wave --repeats 6`).
 | Ten bots, stepped flat out: step mean / p99 | 0.08 / 0.50 | 0.10 / 0.60 * |
 | Ten bots, stepped flat out: AI per decision | 0.13 (0.11-0.13) | 0.15 (0.15-0.15) * |
 | Ten bots, stepped flat out: AI decisions a game second | 33.5 (32.1-36.8) | 33.5 (32.7-38.9) |
-| You and nine bots, flat out: step mean / p99 | 0.04 / 0.40 | 0.07 / 0.50 |
+| You and nine bots, flat out: step mean / p99 | 0.04 / 0.40 | 0.07 / 0.50 * (mean) |
 | You and nine bots, flat out: AI per decision | 0.13 (0.11-0.14) | 0.13 (0.12-0.14) |
 
 The flat-out runs are 90 game seconds after 60 s of warm-up; the page's clock reads in 0.1 ms steps. With ten bots the
-candidate makes as many AI decisions a game second as `main` and each costs 0.02 ms more, which was also so, at 0.01 to
-0.03 ms, in the runs on `4f3e7f0` and `68679d6`; why was not traced. The "you and nine bots" rows are not like for like:
+candidate makes as many AI decisions a game second as `main` and each costs 0.02 ms more. A decision also cost more, by
+0.01 to 0.03 ms, in the runs on `4f3e7f0` and `68679d6`, where the candidate made more decisions too; why was not traced. The "you and nine bots" rows are not like for like:
 you stand still and cannot be hurt, and the rounds then go differently (`main` itself made 15 decisions a game second
 here, against 26 for the candidate, and 31 in the run on `68679d6`).
 
@@ -124,7 +125,7 @@ here, against 26 for the candidate, and 31 in the run on `68679d6`).
 | Kill-cam buffers, bytes | 334,200 | 334,200 |
 | Career save, ms / slot bytes (new career) | - | 4.1 / 93,371 |
 | Debrief recording of 8 rounds, bytes (budget 8 MB) | - | 152,712 (151,640-155,744) |
-| localStorage characters: no career / one career | 3,398 / - | 4,206 / 191,009 |
+| localStorage characters: no career / one career | 3,398 / - | 4,206 `*` / 191,009 |
 | Achievement check after a kill, ms mean / p99 | - | 0.01 / 0.10 |
 
 A coached career run for 20 seasons (249 actions; candidate, once): an action took 13.4 ms at the median and 17.4 ms at
@@ -169,8 +170,8 @@ For a change to CSS or the page's elements, the JavaScript-per-frame figure is n
 
 These were measured on the build of 2026-12-24 and not repeated, except where a line says so.
 
-- **The competitive (V2.6) save held the page longer than on `main`** (37.2 against 44.9 ms then; 41.6 against 44.4 ms on `4f3e7f0`, then higher in every candidate run; 43.7 against 45.0 ms on `68679d6`, where the ranges overlap, and 40.4 against 42.6 ms `*` in the table above). Part of it was a `JSON.parse` of the whole record in the same turn as the serialisation, there so that the stored record is the one that was checksummed. It now runs once the database is open, from the same string. Measured later, on the head (`--parts storage --repeats 5`; the part that holds the page, median ms and range): 51.3 (48.5-79.4) without the change against 46.7 (40.7-51.5) with it, and in a second pair of builds 46.1 (44.6-53.4) on `main` against 44.7 (42.2-48.7) with it. The main thread still does the parse, in a later turn: the longest block is shorter, the work is not less.
-- **Spectated AI looked about 30% dearer in the first single run.** Over seven seeds in one page it is warm-up: the candidate's first game minutes step about 1.5 times slower while the code compiles, then the same (0.074 against 0.073 ms a step). The tool now plays 60 game seconds before it times.
+- **The competitive (V2.6) save held the page longer than on `main`** (37.2 against 44.9 ms then; 41.6 against 44.4 ms on `4f3e7f0`, then higher in every candidate run; 43.7 against 45.0 ms on `68679d6`, where the ranges overlap, and 40.4 against 42.6 ms `*` in the table above). Part of it was a `JSON.parse` of the whole record in the same turn as the serialisation, there so that the stored record is the one that was checksummed. It now runs once the database is open, from the same string. Measured later, on `aaf4bc8` (`--parts storage --repeats 5`; the part that holds the page, median ms and range): 51.3 (48.5-79.4) without the change against 46.7 (40.7-51.5) with it, and in a second pair of builds 46.1 (44.6-53.4) on `main` against 44.7 (42.2-48.7) with it. The main thread still does the parse, in a later turn: the longest block is shorter, the work is not less.
+- **Spectated AI looked about 30% dearer in the first single run.** Over seven seeds in one page, on that build, it was warm-up: the candidate's first game minutes step about 1.5 times slower while the code compiles, then the same (0.074 against 0.073 ms a step). The tool now plays 60 game seconds before it times.
 - **Replay viewer, 0.63 ms a frame:** more than half is reading the view's rectangle every frame. Caching it halved the listener's time but not the page's busy time per frame (3.22 against 3.23 ms; the layout moves to the drawing step), so it was not changed.
 - **Allocation in Wave** (CDP heap sampling): 39,200 to 40,500 bytes a frame on the candidate, 38,500 on `main`, nearly all in older code. `V30.emit` accounts for about 650 bytes with what is inlined into it; not copying its listener list saved about 150 bytes and did not move the total, so it was not changed.
 - **Wave p99 (marked `*` in the 2026-12-24 table) did not repeat.** Six more runs of 30 s each: 3.10 (2.60-3.30) on `main`, 2.95 (2.80-3.40) on the candidate (`--scenarios wave --parts js --repeats 6 --seconds 30`). The heap's rise over those 30 s was higher in every candidate run (1.13-1.20 against 0.93-1.06 MB), probably the extra allocation above; it is collected (lifecycle table).

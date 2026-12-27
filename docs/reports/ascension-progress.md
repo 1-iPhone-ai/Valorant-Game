@@ -4,7 +4,7 @@ Status: **in development** on `work/main/ascension`. "V3.0 Ascension" is a proje
 Nothing is tagged or released. The [versioning guide](../development/versioning.md) reserves 2.9 for graphics and names
 2.10 as the next feature release, so the V3.0 number is a proposal for the owner.
 
-Brought up to date against `fcd0f52`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
+Brought up to date against `fc26bc3`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
 runs are headless Chromium with software rendering (SwiftShader), and every controller is a script standing in for a
 gamepad. No real controller, GPU or touch device was used, and no person has played it.
 
@@ -15,16 +15,16 @@ Block names are the `V3.0 BLOCK` markers in the game file ([architecture](../arc
 ## Full-suite status
 
 **Full-suite status:**
-Latest complete CI runs, both on `126b4d2` (game build `7364e3a`; the build above adds the result-screen fix, `fcd0f52`): against the active build ([run 52112253358](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253358)) and on the pull request's default builds ([run 52112253330](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253330)), each 566 of 573 passed, 2 failed and 5 are to-do placeholders. The four failures were four different tests, and each passed on the same build in the other run:
+Latest complete CI runs, both on `126b4d2` (game build `7364e3a`; the build above adds two result-screen fixes, `fcd0f52` and `fc26bc3`): against the active build ([run 52112253358](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253358)) and on the pull request's default builds ([run 52112253330](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253330)), each 566 of 573 passed, 2 failed and 5 are to-do placeholders. The four failures were four different tests, and each passed on the same build in the other run:
 
 - A controller playbook test took another teammate's refusal caption for the one it wanted, and a rewards test read the achievement toast after it had gone. Both tests were corrected in `99b63b6` and `b797320`, together with the same assumption about refusals in `ascension-story`, and the three passed locally.
 - The training-drill rewards test (`ascension-cosmetics`) found no live round in its practice scenario (cause unknown), and the Quick benchmark's reference gameplay run recorded no samples on a slow runner. See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 
-A later run on `b18cd24` (the same game build) had one other failure: `ascension-calls` waited a minute for a play that did not go (cause unknown, also in known issues).
+A later run on `b18cd24` (the same game build) has had one other failure so far: `ascension-calls` waited a minute for a play that did not go (cause unknown, also in known issues).
 
 The longest shard took 96 minutes of its 120-minute limit. The pull request's description records the runs made since.
 
-Checked without a browser on `fcd0f52`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
+Checked without a browser on `fc26bc3`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
 
 ## The brief's story
 
@@ -321,8 +321,8 @@ played it.
   2026-12-26); `tests/tools/ascension-perf.js` with
   [the comparison](../branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
 - **Gaps:** the comparison is in software rendering; nothing was measured on real hardware. On the build at `7364e3a`
-  a frame's JavaScript is within 0.2 ms of `main`'s at the median, p95 and p99 (earlier builds measured up to 0.9 ms
-  above); a squad bot's decision still costs about 0.02 ms more, and why is not traced. A reviewer's
+  a frame's JavaScript is within 0.2 ms of `main`'s at the median, p95 and p99 (the run on `68679d6` measured up to 0.9 ms
+  above at p99 when spectating); with ten bots, a squad bot's decision still costs about 0.02 ms more, and why is not traced. A reviewer's
   tab crashed after about 560 career matches in one page; not reproduced. The "no layout read" checks of
   `replay-identity.test.js` and `showroom.test.js` failed on `d87a1e0` on reads made by the UI layout pass; `8239177`
   moved the pass out of the frame and both files passed locally.
@@ -359,7 +359,7 @@ demonstration 4's file failed. The latest full runs are under [Full-suite status
 | 3 | Legacy profile, backup, damaged import, interrupted write, repeated result | `ascension-demos-3-saves` | Passed when reported. Failures were imitated in the page |
 | 4 | Record, review, practise, return, records unchanged | `ascension-debrief` | 8 of 8 when reported. The file now has 11 tests. The career fixture walk and a held respawn failed on `d87a1e0` (fixed in `7352830`); `b3beb34` reports all 11 passing |
 | 5 | Every new mode, quick play, AI off, spectating, reconnect, keyboard | `ascension-demos-5-modes` | Failed in CI on `37cfa16` (the intro card had gone before the pad reached it), changed in `9b4bbfd` and `7307f93`, passed locally with each change. Failed in CI on `79dada2` (with Squad AI off no bot moved, on a map the demonstration had not chosen), changed in `e43252e`, passed in CI on `cb5caa6`. Modes ran a few seconds each; screenshots were looked at by the agent |
-| 6 | Baseline against candidate | `tests/tools/ascension-perf.js` | `93358d0` against `95f52a0` (2026-12-24), `4f3e7f0`, `68679d6` and `7364e3a` (2026-12-27), three runs of each, software rendering only. A menu and live-play regression found between the two (CSS restyling the HUD) was fixed in `12da541`; a smaller difference remains |
+| 6 | Baseline against candidate | `tests/tools/ascension-perf.js` | `93358d0` against `95f52a0` (2026-12-24), `4f3e7f0`, `68679d6` and `7364e3a` (2026-12-27), three runs of each, software rendering only. A menu and live-play regression found between the first two candidates (CSS restyling the HUD) was fixed in `12da541`; a smaller difference remains |
 
 ## How to run the tests
 
