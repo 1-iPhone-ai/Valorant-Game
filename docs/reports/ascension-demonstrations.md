@@ -192,7 +192,7 @@ live round.
 | 1v1 Duel to the end | VICTORY 5 : 0 card, which says nothing counts toward ranked, career or profile |
 | A custom game (1 v 3 Clutch) and a Training drill (Flick) | started from their screens; the drill ran to its result |
 | Spectating: Broadcast Desk, and Squad AI set to Spectate | both watched; 5 of 5 bots moved (4 of 5 once, with Squad AI on Spectate) |
-| Squad AI off | match played with the plain bots: no squad AI, adaptive AI inactive, you can walk; bots that moved in 5 s: 5, 3 and 1 of 5 |
+| Squad AI off | match played with the plain bots: no squad AI, adaptive AI inactive, you can walk; bots that moved in 5 s: 5, 3 and 1 of 5 (on whatever map came up; this match is now played on Ascent) |
 | Whole run | no page errors; 40 shader programs before and after, so nothing compiled after warm-up |
 
 Each mode was chosen, started and played with the pad, or with the keyboard where the table says so. The test itself
