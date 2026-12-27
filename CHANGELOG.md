@@ -57,6 +57,7 @@ All of these are **on by default**.
 - **Bot animation:** a strafing bot is no longer drawn with its rifle and head swung about 53 degrees off its target towards the way it moves (the chest about 24), as it was with "Unified enemies" on (the default). In Deathmatch and Gun Game a bot shooting another bot no longer turns its back on it. Main has both faults too.
 - **Audio and benchmark:** no audio context is made before the first click or key press; a lost WebGL context is reported as that; a GPU step no longer ends without a time after one long stall.
 - **Bot animation:** a squad bot that had fallen could move about in later rounds with its pose frozen for many seconds (at mid or far range or out of view; on Low animation quality at any range), and on a display faster than 60 Hz so could a bot that had only been close by: each early pose update pushed the next one another interval off. Main has this too.
+- A blinded bot whose way back was cut off by an ability wall no longer pushes into the wall until the stuck recovery moves it: it waits where it is. `main` has the same fault; on this branch it happened more often.
 
 ### Fixes found by playing the story through
 

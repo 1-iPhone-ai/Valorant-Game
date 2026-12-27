@@ -86283,7 +86283,11 @@
                 if (isBlinded(a, now)) {
                     // Blinded bots back toward nearest cover instead of standing still in the open
                     const fb = a.blindFallback || (a.blindFallback = openNear(me.x - Math.sin(a.yaw) * 3.5, me.z - Math.cos(a.yaw) * 3.5, 0.6));
-                    setGoal(a, fb.x, fb.z, 'walk', 'blind');
+                    // (an ability wall can come down on that spot, and the walk grid has none of them: walking there would
+                    // only press into the wall, so it waits where it is)
+                    const walled = S.aiWalls.some((w) => w.blocksMove && wallDist(w, fb.x, fb.z) < 1.15) ||
+                        agentSystem.wallPushesBot(fb.x, me.y, fb.z, a.kind === 'enemy' ? a.ref : null);
+                    setGoal(a, fb.x, fb.z, walled ? 'hold' : 'walk', 'blind');
                     return;
                 }
                 a.blindFallback = null;

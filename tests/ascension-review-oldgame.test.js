@@ -138,3 +138,33 @@ test('a bot that fell, or was near on a fast display, is posed on schedule at a 
     assert.ok(Math.abs(r.steady[0] - 120) <= 2 && Math.abs(r.steady[1] - 60) <= 2, '30 and 15 poses a second: ' + seen);
     assert.deepEqual(errors, []);
 });
+
+test('a blinded bot does not press into a wall on the spot it was backing away to', { timeout: 600000 }, async () => {
+    const { errors, evaluate, startMatch, goLive } = await open();
+    await startMatch();
+    await goLive();
+    // In one page call, so that no frame runs between the steps: one teammate is blinded and picks its spot, then
+    // an ability wall comes down across that spot, as an enemy Sage's can early in a round
+    const r = await evaluate(() => {
+        const S = V25.ai.v30.state();
+        const rest = V25.ai._actors().filter((x) => x.kind !== 'player');
+        const a = S.blue.find((x) => x.kind !== 'player' && x.alive);
+        for (const x of rest) if (x !== a) { x.nextThink = 1e15; x.goal = null; x.target = null; }
+        const at = () => { const p = V25.ai.v30.posOf(a); return { x: p.x, z: p.z }; };
+        a.blindUntil = 1e15; a.blindFallback = null; a.nextThink = 0;
+        V25.ai.dev.fast(50);
+        const fb = a.blindFallback, from = at();
+        // across the way, just short of the spot: a bot is pushed 1.15 m off a wall, so it can get no nearer than 2 m
+        const dx = fb.x - from.x, dz = fb.z - from.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+        const cx = fb.x - ux * 0.9, cz = fb.z - uz * 0.9, px = -uz * 3, pz = ux * 3;
+        S.aiWalls.push({ x1: cx - px, z1: cz - pz, x2: cx + px, z2: cz + pz, blocksMove: true, until: 1e15 });
+        const stuck = S.tel.stuck;
+        let worst = 0;
+        for (let i = 0; i < 40; i++) { for (const x of rest) if (x !== a) x.nextThink = 1e15; V25.ai.dev.fast(100); worst = Math.max(worst, a.stuckT); }
+        return { task: a.task, pace: a.pace, worst, stuck: S.tel.stuck - stuck, gap: Math.hypot(fb.x - from.x, fb.z - from.z) };
+    });
+    assert.ok(r.gap > 1.5, `it had somewhere to go: ${JSON.stringify(r)}`);
+    assert.deepEqual([r.task, r.pace, r.stuck], ['blind', 'hold', 0], JSON.stringify(r));
+    assert.ok(r.worst < 0.5, `it never marked time against the wall: ${JSON.stringify(r)}`);
+    assert.deepEqual(errors, []);
+});
