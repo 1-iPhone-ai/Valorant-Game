@@ -786,3 +786,95 @@ test('radio: V25\'s own lines come in the speaker\'s voice with the same facts a
     assert.equal(answer.priority, 1);
     assert.deepEqual(errors, []);
 });
+
+// A trade call is a promise about a teammate, so it comes only from one Squad AI really sends; and badly outnumbered the
+// radio advises you, since nothing makes the squad save
+test('radio: a trade is called only by a teammate who goes to trade, and outnumbered the line is advice to you', { timeout: 600000 }, async () => {
+    const t = await open();
+    const { page, evaluate, errors } = t;
+    await t.startMatch();
+    await t.goLive();
+    // The radio keeps its trade calls 6 s apart, counting from 0 on the page's clock
+    await page.waitForFunction(() => performance.now() > 10000, null, { timeout: 60000 });
+    // One call, so no frame comes in between: deaths go through the real damage path, and Squad AI then thinks once
+    const r = await evaluate(() => {
+        const h = V25.ai.v30, S = h.state();
+        matchMode.endRound = () => {};
+        V25.ai.dev.budget(1e9);   // no teammate's think is put off on a slow machine
+        const you = S.blue.find((a) => a.kind === 'player'), foe = S.red[0];
+        const mates = S.blue.filter((a) => a.kind === 'ally'), [one, two, three, four] = mates;
+        const clean = (a) => a.name.replace(/ \[AI\]$/, '');
+        const said = (kind, since) => V30.comms.history().filter((l) => l.kind === kind && l.at >= since);
+        // Around the fallen: 'near' is no team player (never sent), 'held' is under your order, 'free' can go. 'away' is
+        // out of reach of any of it
+        const stage = (p, near, held, free, away) => {
+            const x = p.x, z = p.z;
+            for (const [a, dx, dz, teamOrientation] of [[near, 3, 0, 0.1], [held, -6, 0, 0.9], [free, 0, 9, 0.9], [away, 0, -40, 0.9]]) {
+                V25.ai.dev.place(a.id, x + dx, z + dz);
+                a.pers = Object.assign({}, a.pers, { teamOrientation });
+                a.cmd = null; a.trade = null;
+            }
+            const q = h.posOf(held);
+            held.cmd = { kind: 'hold', id: 1, x: q.x, z: q.z, until: performance.now() + 600000 };
+        };
+        const kill = (a) => {
+            if (a.kind !== 'player') Object.assign(a, { hp: 1, armor: 0, overheal: 0, ultPoints: 0, selfReviveCount: 0, intangibleUntil: 0, shieldHitBlock: 0 });
+            a.mem.clear();
+            V25.ai.dev.hit(foe.id, a.id, 999, true);
+        };
+        const dies = (victim) => {
+            const since = performance.now();
+            for (const a of S.actors) { a.target = null; a.nextThink = 1e15; a.blindUntil = 0; a.reloadingUntil = 0; }
+            kill(victim);
+            for (const a of mates) { if (a.trade) a.trade.t -= 1500; a.nextThink = 0; }   // past every reaction time
+            for (const a of S.red) a.alive = false;   // nobody in sight while the teammates think
+            V25.ai.step(0.016, performance.now());
+            for (const a of S.red) a.alive = true;
+            return { down: !h.isAlive(victim), going: mates.filter((a) => h.isAlive(a) && a.task === 'trade').map(clean), said: said('trade', since).map((l) => [l.name, l.text]) };
+        };
+
+        // Nobody will go: the nearest is no team player, the next is holding for you, the third is out of reach
+        stage(h.posOf(one), two, three, four, four);
+        const nobody = dies(one);
+
+        // Two more fall, leaving you and one teammate against five
+        const since = performance.now();
+        kill(two); kill(three);
+        const outnumbered = { up: S.blue.filter((a) => h.isAlive(a)).length, them: S.red.filter((a) => h.isAlive(a)).length,
+            said: said('save', since).map((l) => [l.name, l.text]), advice: [clean(four), V30.comms.phrase(four, 'saveAdvice', {})] };
+
+        // You fall, with them back up: the one free teammate calls it, not the nearer two
+        for (const a of [one, two, three]) h.revive(a, h.posOf(a).x, h.posOf(a).z, 0);
+        stage(characterController.position, two, three, one, four);
+        const yours = dies(you);
+
+        // The advice in each voice, beside what a teammate says of a save buy
+        const who = {};
+        for (let i = 0; i < 500 && Object.keys(who).length < 5; i++) {
+            const a = { id: 9000 + i, name: 'N' + i, team: 'blue' };
+            who[V30.comms.styleOf(a)] = who[V30.comms.styleOf(a)] || a;
+        }
+        const voices = Object.values(who).map((a) => ({ advice: V30.comms.phrase(a, 'saveAdvice', {}), buy: V30.comms.phrase(a, 'save', {}) }));
+        return { nobody, outnumbered, yours, one: clean(one), call: V30.comms.phrase(one, 'trade', { name: 'you' }), voices };
+    });
+
+    assert.equal(r.nobody.down, true);
+    assert.deepEqual(r.nobody.going, [], 'none of the three is sent to trade');
+    assert.deepEqual(r.nobody.said, [], 'so none says it is trading');
+
+    assert.deepEqual([r.outnumbered.up, r.outnumbered.them], [2, 5]);
+    assert.deepEqual(r.outnumbered.said, [r.outnumbered.advice]);
+    assert.match(r.outnumbered.said[0][1], /\byou(r|rs)?\b/i, 'advice to you, not what the speaker is doing');
+    assert.equal(r.voices.length, 5);
+    assert.equal(new Set(r.voices.map((v) => v.advice)).size, 5, JSON.stringify(r.voices));
+    for (const v of r.voices) {
+        assert.match(v.advice, /\byou(r|rs)?\b/i, v.advice);
+        assert.ok(v.advice.length <= 50, `short enough for the caption box: ${v.advice}`);
+        assert.ok(!r.voices.some((o) => o.buy === v.advice), v.advice);
+    }
+
+    assert.equal(r.yours.down, true);
+    assert.deepEqual(r.yours.going, [r.one], 'only the free teammate goes');
+    assert.deepEqual(r.yours.said, [[r.one, r.call]]);
+    assert.deepEqual(errors, []);
+});

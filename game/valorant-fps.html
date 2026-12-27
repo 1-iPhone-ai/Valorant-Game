@@ -86364,6 +86364,7 @@
                     if (d2(me.x, me.z, a.trade.x, a.trade.z) > 2.2) {
                         setGoal(a, a.trade.x, a.trade.z, 'run', 'trade');
                         a.look = a.trade;
+                        V30.emit && V30.emit('v25.trade', { a });   // V3.0: this one really is going (COMMS calls it)
                         return;
                     }
                     a.trade = null;
@@ -87309,7 +87310,7 @@
                     if (m.kind === 'player') continue;
                     const dist = d2(posOf(m).x, posOf(m).z, vp.x, vp.z);
                     if (dist < 16 && m.pers.teamOrientation > 0.42) {
-                        m.trade = { x: tradeX, z: tradeZ, t: now, confirmed };
+                        m.trade = { x: tradeX, z: tradeZ, t: now, confirmed, of: v.id };
                     }
                 }
                 if (v.kind !== 'player') {
@@ -105020,7 +105021,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
         //     who: a V25 actor, { name, team, kind } or 'YOU'. priority 3 go / fall back (interrupts), 2 contact, refusal
         //     or plan, 1 acknowledgement or request, 0 chatter. A speaker pauses between lines: low lines are dropped,
         //     important ones wait. public: a line anyone may hear (a rival, a commentator); it must hold public facts only
-        //   V30.comms.phrase(who, kind, data) -> text in that speaker's style (ack, refuse, cover, ready, rotate, trade, save, order)
+        //   V30.comms.phrase(who, kind, data) -> text in that speaker's style (ack, refuse, cover, ready, rotate, trade, save,
+        //     saveAdvice, order)
         //   V30.comms.styleOf(who) -> 'terse' | 'calm' | 'hype' | 'methodical' | 'dry'
         //   V30.comms.captions(mode?) 'all' | 'important' | 'off'    V30.comms.speech(on?)    V30.comms.canSpeak()
         //   V30.comms.mute(who, on)    V30.comms.muted(who)    V30.comms.history() -> the last lines
@@ -105041,6 +105043,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 rotate: { terse: 'Moving {site}.', calm: 'Easy, we rotate to {site}.', hype: 'Rotate, {site}, {site}!', methodical: 'Regrouped. Rotating to {site}.', dry: '{site} it is, then.' },
                 trade: { terse: 'Trading.', calm: "I've got the trade on {name}.", hype: 'On it, trading {name}!', methodical: 'Trading {name}, holding that angle.', dry: '{name} owes me. Trading.' },
                 save: { terse: 'Save.', calm: "Let's keep our guns, save this one.", hype: 'Save it, next one is ours!', methodical: 'Economy says save.', dry: 'Poor round. Save.' },
+                saveAdvice: { terse: 'Save yours.', calm: "We're outnumbered. You could save that gun.", hype: 'Too many of them! Save your gun if you can!', methodical: 'Numbers are against us. I advise you to save.', dry: 'Bad odds. I would save that, if I were you.' },
                 spot: { terse: '{who}, {zone}.', calm: 'Eyes on {who}, {zone}.', hype: '{who}! {zone}!', methodical: 'Confirmed {who} at {zone}.', dry: '{who} at {zone}. Shocking.' },
                 death: { terse: '{who} down, {zone}.', calm: 'We lost {who}, {zone}.', hype: "{who}'s down! {zone}!", methodical: '{who} is down at {zone}.', dry: "{who} didn't make it. {zone}." },
                 killed: { terse: '{who} down. {foe} {zone}.', calm: 'We lost {who}. {foe} is {zone}.', hype: "{who}'s down! {foe} {zone}!", methodical: '{who} is down; {foe} at {zone}.', dry: "{who} didn't make it. Ask {foe}, {zone}." },
@@ -105291,31 +105294,30 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 say({ who: from, text: v25Kinds.has(from.id + '|' + text) ? text : restyle(from, 'buy', text), kind, priority: V25_PRIORITY[kind] === undefined ? 1 : V25_PRIORITY[kind], v25: true });
                 return true;
             });
-            const nearestMate = (s, p, not) => {
-                let best = null, bd = 14;
-                for (const a of s.blue) {
-                    if (a.kind !== 'ally' || a === not || !V25.ai.v30.isAlive(a)) continue;
-                    const q = V25.ai.v30.posOf(a), d = Math.hypot(q.x - p.x, q.z - p.z);
-                    if (d < bd) { bd = d; best = a; }
-                }
-                return best;
-            };
-            V30.on('kill', ({ victim, now }) => {
+            // The trade is called by a teammate Squad AI is really sending, never by whoever stands nearest: the order goes
+            // only to team players within reach (noteDeath), and a fight, a plant, a defuse or your own order comes
+            // first. So nothing is said until one sets out to answer the death
+            V30.on('v25.trade', ({ a }) => {
+                const s = squad();
+                if (!s || a.team !== 'blue' || matchMode.phase !== 'live') return;
+                const { t: at, of } = a.trade, dead = s.byId[of];
+                if (!dead || at - tradeAt <= 6000) return;
+                const text = phrase(a, 'trade', { name: dead.kind === 'player' ? 'you' : clean(dead.name) });
+                if (say({ who: a, text, kind: 'trade', priority: 1, delayMs: at + 600 - performance.now() })) tradeAt = at;
+            });
+            // Badly outnumbered (both counts are on the top bar): advise you to save, once a round. It is advice to you:
+            // nothing here makes a teammate save, so none says the squad is saving
+            V30.on('kill', ({ victim }) => {
                 const s = squad();
                 if (!s || !victim || matchMode.phase !== 'live') return;
-                const player = victim.kind === 'player';
-                if (!player && victim.team !== 'blue') return;
-                const pos = player ? characterController.position : V25.ai.v30.posOf(victim);
-                const at = now || performance.now();
-                const mate = at - tradeAt > 6000 ? nearestMate(s, pos, victim) : null;
-                if (mate) { tradeAt = at; say({ who: mate, text: phrase(mate, 'trade', { name: player ? 'you' : clean(victim.name) }), kind: 'trade', priority: 1, delayMs: 600 }); }
-                // Badly outnumbered (both counts are on the top bar): call the save once
-                const up = s.blue.filter((a) => V25.ai.v30.isAlive(a)).length, them = s.red.filter((a) => V25.ai.v30.isAlive(a)).length;
+                if (victim.kind !== 'player' && victim.team !== 'blue') return;
+                const up = s.blue.filter((a) => V25.ai.v30.isAlive(a)), them = s.red.filter((a) => V25.ai.v30.isAlive(a)).length;
                 const planted = tacticalDirector.spikeState === 'planted';
-                if (saved !== matchMode.round && up <= 2 && them >= up + 3 && !(matchMode.side === 'attack' && planted)) {
-                    const caller = s.blue.find((a) => a.kind === 'ally' && V25.ai.v30.isAlive(a));
-                    if (caller) { saved = matchMode.round; say({ who: caller, text: phrase(caller, 'save', {}), kind: 'save', priority: 2, delayMs: 1500 }); }
-                }
+                if (saved === matchMode.round || up.length > 2 || them < up.length + 3 || (matchMode.side === 'attack' && planted)) return;
+                const caller = up.find((a) => a.kind === 'ally');
+                if (!caller || !up.some((a) => a.kind === 'player')) return;   // you are down: nobody to advise
+                saved = matchMode.round;
+                say({ who: caller, text: phrase(caller, 'saveAdvice', {}), kind: 'save', priority: 2, delayMs: 1500 });
             });
             V30.on('v25.roundStart', ({ S: s }) => {
                 if (s.spectator || !s.team.blue || s.team.blue.buy !== 'save') return;

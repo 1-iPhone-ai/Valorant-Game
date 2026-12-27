@@ -61,6 +61,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `shiftTimes` | after a pause | milliseconds to add to stored deadlines |
 | `pad.connect`, `pad.disconnect`, `pad.active` | a controller is taken up or lost; the prompts change between pad and keyboard | `{ pad, gp }`, `{ pad }`, `true` / `false` |
 | `v25.matchStart`, `v25.roundStart`, `v25.assigned`, `v25.command` | squads | `{ S }`, `{ S, side, now }`, `{ list, side, p, team }`, `{ kind }` |
+| `v25.trade` | a bot is running to answer a teammate's death (at each think while it does) | `{ a }`; the order is `a.trade` = `{ x, z, t, confirmed, of }`, `of` the fallen actor's id |
 | `menu.init`, `menu.render` | menu built, redrawn | `{ menu }` |
 | `dmStop` | the Deathmatch engine has finished stopping (`matchStopped`, above, is the Match one) | `{ mode }` |
 | `spec.input` | the viewer took the spectator camera: `[L]` / `[V]` or the pad's equivalents | `{ kind: 'next' \| 'camera' }` |
