@@ -45,7 +45,8 @@ played it.
 
 - **Implementation:** fixes in the older game code (lost WebGL context and GPU steps in the benchmark, V2.6 competitive
   saving and results, ranked Bot Skill, weapon skins, Enhanced Animations, early AudioContext, controller and mouse
-  faults), listed in the [changelog](../../CHANGELOG.md).
+  faults), listed in the [changelog](../../CHANGELOG.md). The `viewmodel` test failures came from test timing and
+  Chromium 158 assumptions and are fixed ([known issues](../branches/main/KNOWN-ISSUES.md)).
 - **Evidence:** `active-fixes.test.js`, `v26-integrity.test.js`; `fixtures.test.js`: "two matches from the same seed
   deal the same teams and plans; another seed does not", "a profile written by V2.6.1 loads on the active build and is
   still there after a reload", "the clean profile is a new player". Screenshot tool: `tests/tools/ascension-shots.js`.
@@ -63,12 +64,26 @@ played it.
 - **Gaps:** the tests decide rounds themselves, so the loop is shown to work, not to be enjoyable or balanced.
 - **Next:** a person plays two fixtures.
 
+### D. Verify and deliver
+
+- **Implementation:** the test harness now defaults to `game/valorant-fps.html`; a test that means an archived build
+  names it. 32 files under `tests/` that `main` already had are changed, the harness among them. Some expected values
+  follow what V2.5 to V2.7.3 already did on `main`, others follow behaviour this branch changed, and some older Match,
+  map and bot tests now switch Squad AI or "Unified enemies" off to test the older movement. A review of these edits
+  found checks that had become looser; they were tightened again.
+- **Evidence:** the full-suite status above and the six demonstrations below.
+- **Gaps:** where an older test switches a feature off, it no longer covers that feature's default state. The review of
+  the older tests was by automated agents, not a person.
+- **Next:** review draft pull request #47 to `main`. Nothing is merged, tagged or released.
+
 ## Divisions
 
 ### 01. AI intelligence
 
 - **Implementation:** AIMIND (tendencies, decaying team and rival memory, pressure, match director), on by default
-  (`v30AiMind`); off in V27/V28 benchmark matches.
+  (`v30AiMind`); off in V27/V28 benchmark matches. Sight, smoke, sound error, callout delay and team boundaries are the
+  older V2.5 squad AI's, which AIMIND works within (`v25-ai`: "fairness: sight needs eyes, a field of view, no walls and
+  no smoke; sounds have an error; callouts take time and stay in the team").
 - **Evidence:** `ascension-aimind`: "Paired simulations: changing only what red cannot know leaves every red decision
   the same", "Paired simulations: changing only what your squad cannot know leaves what it does and says the same",
   "What red carries into the next round is only what it observed", "Rival memory: a pattern they saw changes their plan
@@ -83,7 +98,9 @@ played it.
 ### 02. Communication and personality
 
 - **Implementation:** COMMS (voice styles, priorities, per-speaker cooldown, captions, mute, optional speech, off by
-  default); PLAYBOOK for orders and refusal reasons.
+  default); PLAYBOOK for orders and refusal reasons. The radio drops an opponent's line unless it is a public one
+  (checked in `ascension-playbook`: "keyboard: open, call, go, fall back, mouse safety, captions and mute"); commentary
+  is for watched matches and public events only.
 - **Evidence:** `ascension-playbook`: "keyboard: open, call, go, fall back, mouse safety, captions and mute" and
   "radio: V25's own lines come in the speaker's voice with the same facts and priority";
   `ascension-tactics`: "controller: single squad orders from the wheel, at the crosshair, with answers and refusals";
@@ -95,6 +112,9 @@ played it.
 
 - **Implementation:** CAREER and HQ: trials, offers, roles, benching, transfers, titles, retirement and Hall of Fame; a
   manager path with organisation, colours, emblem, scouting and roster; fictional currency; a scouting report (400 MK).
+  Offers differ in role, salary, bonus, length, guaranteed matches, season goal and role fit, and list their pros and
+  cons. The match rating counts support (assists, trades, fighting beside a teammate), objective play and calls that
+  landed, as well as kills and deaths.
 - **Evidence:** `ascension-career`: "Career: a manager fixture is watched with the organisation squad, or simulated, and
   counts once", "Career: a player through seasons of offers, benching, transfers and retirement stays consistent",
   "Career: a title is awarded once with its prize, and a mid-season transfer moves the player"; `ascension-review-career`
@@ -106,8 +126,10 @@ played it.
 
 ### 04. Living competitive world
 
-- **Implementation:** WORLD: persistent players and teams, seasons, fixtures, standings, cups, transfers, retirement,
-  new talent, news from results, compact summaries.
+- **Implementation:** WORLD: persistent players and teams, regional seasons and playoffs, qualification to an
+  eight-team international Ascension Cup, standings, transfers, retirement, new talent, player development by age and
+  potential, bounded team chemistry (in played matches it affects coordination and communication), news from results,
+  compact summaries. Background fixtures are simulated a week at a time, between matches.
 - **Evidence:** `ascension-career`: "World: ten seasons from three seeds keep rosters, schedules, standings and size
   bounded", "Career: ten manager seasons through the public API stay consistent and under the size limit";
   `ascension-demos-2-seasons`; `ascension-lifecycle`: "a long career stays within its bounds and still saves".
@@ -137,6 +159,7 @@ played it.
 
 - **Implementation:** fixes in the older game code (knife inspect and reload, knife while down, footstep spacing below
   60 fps, damage flashes, slide tilt) and GUNPLAY (hit marker and damage flash settings). No weapon figure changed.
+  Camera shake, weapon sway, view bob and camera motion were already adjustable in Settings and remain so.
 - **Evidence:** `ascension-gunplay` (13 tests), for example "automatic fire keeps each gun's rate at every frame rate,
   mouse and controller", "recoil recovery takes the same time at every frame rate and returns the view", "footsteps fall
   at the same spacing at every frame rate"; [gunplay drills](../branches/main/BENCHMARKS.md#gunplay-drills) at 30, 60
@@ -150,7 +173,9 @@ played it.
 ### 07. Controller 3.0
 
 - **Implementation:** CONTROLLER: remapping with conflicts, independent axes, deadzones, curves, aim-down-sights
-  overrides, calibration, input display, aim slowdown with an off switch.
+  overrides, calibration, input display, aim slowdown with an off switch. Rear buttons that a pad reports as extra
+  buttons can be bound as Extra 1, 2 and so on, and the page explains what a web game cannot reach (tried with a
+  scripted pad only).
 - **Evidence:** `ascension-controller` (11 tests), for example "DualSense: remap with conflicts on the settings page,
   saved, then played, playbook included", "aim slowdown: only on an enemy the player can see, adjustable, off when off,
   and it never fires", "DualSense: disconnect, reconnect, focus loss, keyboard and pad switching, held aim after a
@@ -162,8 +187,10 @@ played it.
 ### 08. UI and UX
 
 - **Implementation:** UI and the `V3.0 CSS UI` styles: one visual system, two main actions, a layout pass that keeps HUD
-  panels apart, arrow keys in the buy menu.
-- **Evidence:** `ascension-ui` (4 tests): "Start menu and menu screens at three sizes: two main actions first, nothing
+  panels apart, arrow keys in the buy menu. The headquarters shows the next opponent, the lineup, the stakes and one
+  primary action (checked in `ascension-hq`: "Controller only: new career, trial, headquarters, fixture, report, reload,
+  next fixture").
+- **Evidence:** `ascension-ui` (5 tests): "Start menu and menu screens at three sizes: two main actions first, nothing
   clipped or covered, focus visible, no trap", "Career, match HUD, buy menu, pause, results and a custom scenario at
   three sizes", "Narrow windows and large sizes: nothing crosses the briefing, tag, announcement or feed; buy menu by
   arrows; readable dim text; result names click", "Radio captions: clear of the crosshair at short and narrow windows,
@@ -199,7 +226,7 @@ played it.
 ### 10. Training center
 
 - **Implementation:** TRAINING: aim, movement, recoil and reaction drills; retake, post-plant, clutch and team execute;
-  seeds, trends, sessions from recorded data, and a notice when there is too little.
+  seeds, trends, sessions from recorded data, and a notice when there is too little. Each drill explains its metrics.
 - **Evidence:** `ascension-training` (9 tests), for example "Training: each aim drill runs to a score from the screen, a
   seed lays it out the same again, the gun comes back", "Training: figures and trends wait for enough data;
   recommendations and sessions follow what was recorded".
@@ -210,7 +237,8 @@ played it.
 ### 11. Modes and creation tools
 
 - **Implementation:** MODES: Team Deathmatch, Gun Game, Elimination, 1v1 Duel, Team Retakes, custom rules, scenario
-  editor, share codes. From a fresh start QUICK PLAY is a 5v5 Match.
+  editor, share codes. The editor previews spawns on a top-down map, refuses impossible set-ups with a reason, and
+  saves, restarts and shares presets. From a fresh start QUICK PLAY is a 5v5 Match.
 - **Evidence:** `ascension-modes` (18 tests), for example "Scenario: no ranked, career, competitive or profile records,
   and everything comes back on exit", "Modes: elimination, 1v1 and team retakes are played to a result", "Share codes: a
   round trip keeps the scenario; damaged and crafted codes are refused"; `ascension-front`: "a fresh start: QUICK PLAY
@@ -224,8 +252,9 @@ played it.
 ### 12. Broadcast and commentary
 
 - **Implementation:** BROADCAST, for watched matches only: director camera with manual override, replay cuts,
-  introductions, series score, optional commentary on public events.
-- **Evidence:** `ascension-broadcast` (5 tests), for example "Broadcast Desk: intro, director holds and priorities,
+  introductions, series score, optional commentary on public events. Camera holds and a minimum gap limit cuts, and
+  recent commentary lines are not repeated.
+- **Evidence:** `ascension-broadcast` (7 tests), for example "Broadcast Desk: intro, director holds and priorities,
   manual override, commentary from real events, replay cut, series", "Broadcast from the controller, the settings it
   keeps, and nothing of it while you play", "Broadcast: a tournament series is the bracket's own score, and the next map
   follows from the result", "Broadcast: commentary is shown with radio captions off or on important only, and the bar
@@ -236,8 +265,8 @@ played it.
 
 ### 13. Progression and customization
 
-- **Implementation:** COSMETICS: 30 achievements, banners, emblems, titles, cards, sprays, two workshop finishes.
-  Cosmetic only.
+- **Implementation:** COSMETICS: 30 achievements, banners, emblems, titles, cards, sprays, two workshop finishes, and
+  a trophy case with team history; the headquarters record page also lists trophies and seasons. Cosmetic only.
 - **Evidence:** `ascension-cosmetics` (5 tests), for example "An older profile keeps every unlock and choice, and what
   its record shows is recognised once", "A career fixture: the result shows what it unlocked, a result submitted again
   changes nothing".
@@ -262,7 +291,8 @@ played it.
 ### 15. Persistence
 
 - **Implementation:** STORE (slots, checksum, last-known-good, quarantine, export and import, migrations), apply-once
-  results in CAREER, and save fixes in V26.
+  results in CAREER, and save fixes in V26. A migration first copies the old save aside, and each career change is saved
+  as it is made.
 - **Evidence:** `ascension-career`: "Store: verified writes, recovery, quarantine, interrupted and quota writes, import,
   migration, opt-out, erase"; `ascension-review-saves` (8 tests), for example "Saves: a result the full browser store
   could not keep survives the next fixture and is applied on reload"; `ascension-demos-3-saves`; `v26-integrity`.
@@ -296,6 +326,10 @@ Both come from reading the code and were not tested.
 
 The title and menu logo say "VALORANT", the crosshair presets carry real professional players' names, and the settings
 mention "VCT". This conflicts with the brief's rule on original branding. It was left as it was.
+
+Whether to reshape the head and leg hit boxes, which are the same on `main`
+([known issues](../branches/main/KNOWN-ISSUES.md#hit-boxes-also-on-main-checked-by-two-automated-passes-not-changed)).
+Either change alters what a shot does, so it was not made.
 
 ## The six demonstrations
 
@@ -338,16 +372,15 @@ commands are in [benchmarks](../branches/main/BENCHMARKS.md#ascension-engineerin
 
 ## How to resume
 
-Branch `work/main/ascension`; this record was last brought up to date at `0d108cb`. To play it, open
+Branch `work/main/ascension`, draft pull request #47 to `main`. To play it, open
 `game/valorant-fps.html` in a desktop browser (Three.js loads from a CDN). From a fresh start QUICK PLAY is a match;
 career mode is the second main button.
 
 Next, in order:
 
-1. Finish the full-suite triage and record it above. That record, not the commit number here, says what is verified.
-2. Record the start-to-finish story result above. [Status](../branches/main/STATUS.md) carries the same two markers.
-3. Put the change to `main` up for review. Do not merge, tag or release it.
-4. Take the owner's decisions: version number, branding, quick match length, how calls are credited.
-5. Test on real hardware: controllers, a GPU, a touch device, and a person playing.
+1. Finish the full-suite triage and record it above. That record, not a commit number here, says what is verified.
+2. Review the draft pull request to `main` (#47). Do not merge, tag or release it.
+3. Take the owner's decisions: version number, branding, quick match length, how calls are credited, hit boxes.
+4. Test on real hardware: controllers, a GPU, a touch device, and a person playing.
 
 Open problems are also listed in [known issues](../branches/main/KNOWN-ISSUES.md).

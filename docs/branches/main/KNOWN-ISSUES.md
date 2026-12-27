@@ -93,7 +93,7 @@ Open items of the V3.0 work on `work/main/ascension`, as of `4f3e7f0`. "Reviewer
 
 ### Hit boxes (also on `main`; checked by two automated passes, not changed)
 
-- **A leg shot on the drawn legs does not count as a leg shot.** The torso box runs from the feet to 1.6 m and holds both leg boxes, and the torso is preferred, so such a shot is a body hit. With detailed models (medium and high content) a fourth box, where a gun would be, counts as legs: aiming at empty air beside a bot can register legs.
+- **A leg shot on the drawn legs does not count as a leg shot.** The torso box runs from the feet to 1.6 m and holds both leg boxes, and the torso is preferred, so such a shot is a body hit. With detailed models (medium and high content) a fourth box, 1 m long at one side of the bot and reaching behind it (the drawn gun points the other way), counts as legs: aiming at empty air behind a side-on bot can register legs.
 - **The drawn head is usually partly outside the head box.** On a strafing bot by a median of about 9 to 11 cm (one bot type, medium graphics, software rendering), and after a head hit that does not kill it, by about 30 to 55 cm for a few frames. The head's centre rarely leaves the box.
 
 ### Reported by one automated pass, not checked again (also on `main`)

@@ -25,8 +25,9 @@ as one file). Their tests also passed in CI run 51783766156 on `d87a1e0`. That r
 demonstration 1 (on `5fc3e5f`). Both tests were changed (`9b4bbfd`, `1806e07`); demonstration 1 then passed in CI on
 `ab286c1`, and demonstration 5 passed locally. After that, CI failed demonstration 5 on `79dada2` (with Squad AI off no
 bot moved: the broadcast step had left a random map picked, and on Icebox every plain bot can end up too far from you to
-be updated; the match is now put on Ascent, `e43252e`), after which it passed in CI on `cb5caa6`, and demonstration 1 on
-`cb5caa6` (no read explained; see section 1).
+be updated; the match is now put on Ascent, `e43252e`), after which it passed in CI on `cb5caa6`. Demonstration 1 failed in CI on `cb5caa6` (no read explained;
+see section 1). Demonstrations 1, 2, 3 and 5 and the eleven tests of demonstration 4 passed in CI run 52066432473 on
+`4f3e7f0`.
 
 ## What is true of every demonstration
 

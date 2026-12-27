@@ -35,6 +35,7 @@ The table above is the last released version. Nothing newer is released.
 | Lifecycle and performance comparison | `lifecycle`, and `tests/tools/ascension-perf.js` |
 | One sequence from trial to reopened browser, by controller | `story` |
 | Checks added by review passes | `review`, `review-oldgame` |
+| Bots drawn aiming where they shoot | `bot-facing` |
 
 The six demonstrations asked for are described in [the demonstrations report](../../reports/ascension-demonstrations.md) (1 to 5) and [benchmarks](BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle) (6).
 
