@@ -111136,8 +111136,9 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             let borrowed = null;   // { map, was }
             V30.on('matchStopped', () => {
                 const b = borrowed;
-                // A competitive lobby prepares its match, by default on this map, before it stops the old one: that match keeps it
-                if (!b || V26.competitive.state().currentMatch) return;
+                // A competitive lobby prepares its match, by default on this map, before it stops the old one: that match keeps
+                // it. A benchmark loads its own map before it stops the watched match: that one is left alone too
+                if (!b || benching() || V26.competitive.state().currentMatch) return;
                 borrowed = null;
                 if (game.mapPreset === b.map) tacticalDirector.cycleMapPreset(b.was);
             });

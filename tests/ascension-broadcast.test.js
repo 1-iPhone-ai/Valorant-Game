@@ -416,6 +416,18 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
 
     // ---- playing: no desk, no director, no commentary, the keys are the game's own, also when you are spectating a mate
     assert.equal(await evaluate(() => { tacticalDirector.setGameMode('wave'); return game.mapPreset; }), 'bind');
+    // a benchmark started over a watched match loads its own map and then stops that match: the desk leaves it alone
+    assert.equal(await evaluate(() => V30.broadcast.watch({ map: 'haven' })), true);
+    await frames(3);
+    assert.equal(await evaluate(() => {
+        const flag = Object.getOwnPropertyDescriptor(V27.bench, 'active');   // a getter: the suite's own state
+        Object.defineProperty(V27.bench, 'active', { configurable: true, get: () => true });
+        tacticalDirector.setGameMode('wave');
+        Object.defineProperty(V27.bench, 'active', flag);
+        const map = game.mapPreset;
+        tacticalDirector.cycleMapPreset('bind');
+        return map;
+    }), 'haven');
     await evaluate(() => {
         if (mainMenu.open) { mainMenu.started = true; mainMenu.hide(); }
         Object.assign(game.userSettings.v30Broadcast, { director: 'on', commentary: 'on', intro: 'on' });
