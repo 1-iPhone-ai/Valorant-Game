@@ -88017,7 +88017,7 @@
             }
 
             // What answers a smoke, flash or recon request. A wall flash is no smoke, and neither is a wall you cannot walk through
-            const REQUEST_KINDS = { smoke: /smoke|cage|(toxic|water|twin|cascade|moving)_wall/, flash: /flash|leer|paranoia|dizzy/, recon: /recon|haunt|knife|drone|flash|leer/ };
+            const REQUEST_KINDS = { smoke: /smoke|cage|(toxic|water|twin|cascade|moving)_wall/, flash: /flash|leer|paranoia|dizzy/, recon: /recon|haunt|knife|drone|flash|leer|paranoia|prowler/ };
             const holds = (a, kind, now) => ['e', 'q', 'c'].filter((s) => a.kit && a.kit[s] && a.kit[s].charges > 0 && REQUEST_KINDS[kind].test(a.kit[s].kind) && (!now || now >= a.kit[s].readyAt));
             // Throws it now if a can: true when it went
             function answerRequest(a, r, now) {
@@ -88652,8 +88652,8 @@
                 const near = allies.filter((a) => kind === 'smoke' ? a.util.smoke > 0 : (a.util.recon > 0 || a.util.flash > 0)).sort((x, y) => off(x) - off(y));
                 const none = kind === 'smoke' ? 'NO SMOKES LEFT' : 'NO UTILITY LEFT';
                 if (!near.length) { say(allies[0], none); return; }
-                // (the radio only runs once the round is live: before that the answer goes straight to the HUD)
-                if (matchMode.phase !== 'live') { hudCall(near[0], "CAN'T: WAIT FOR THE BARRIERS"); return; }
+                // (the radio only runs while the round is live: before and after that the answer goes straight to the HUD)
+                if (matchMode.phase !== 'live') { hudCall(near[0], matchMode.phase === 'buy' ? "CAN'T: WAIT FOR THE BARRIERS" : "CAN'T: THE ROUND IS OVER"); return; }
                 if (S.noUtil) { say(near[0], "CAN'T: NO ABILITIES IN THESE RULES"); return; }
                 const can = near.filter((a) => holds(a, kind).length);
                 if (!can.length) { say(near[0], kind === 'smoke' ? none : "CAN'T: NOT WITH WHAT WE CARRY"); return; }
@@ -105356,7 +105356,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (!s || a.team !== 'blue' || matchMode.phase !== 'live') return;
                 const { t: at, of, by } = a.trade, dead = s.byId[of], killer = s.byId[by];
                 // Whoever did it has fallen since (it is in the kill feed): there is nothing left to trade
-                const settled = !!killer && killer.deadAt >= at && !V25.ai.v30.isAlive(killer);
+                const settled = !!killer && !V25.ai.v30.isAlive(killer);
                 if (!dead || settled || at - tradeAt <= 6000) return;
                 const text = phrase(a, 'trade', { name: dead.kind === 'player' ? 'you' : clean(dead.name) });
                 if (say({ who: a, text, kind: 'trade', priority: 1, delayMs: at + 600 - performance.now() })) tradeAt = at;

@@ -111,26 +111,44 @@ test('radio: an [L] smoke or utility order is thrown as it is acknowledged, or d
         cases.far = [order('smoke', (P) => { t.kit(m[0], { e: ['smoke'] }); V25.ai.dev.place(m[0].id, P.x + 50, P.z); }), [t.say(m[0], 'refuse', { why: 'out of range' })]];
         cases.covered = [order('smoke', (P) => { t.kit(m[0], { e: ['smoke'] }); t.S.team.blue.claims.push({ kind: 'smoke', x: P.x, z: P.z, until: performance.now() + 60000, by: 0 }); }),
             [t.say(m[0], 'refuse', { why: 'already covered' })]];
-        // Counted as utility, but nothing a request is answered with
-        cases.notThese = [order('recon', () => { t.kit(m[0], { c: ['spycam'], q: ['paranoia_wave'] }); t.kit(m[1], { c: ['prowler'], q: ['arc_rose'] }); }),
+        // Counted as utility, but placed where its owner stands: nothing an order to a spot is answered with
+        cases.notThese = [order('recon', () => { t.kit(m[0], { c: ['spycam'], q: ['arc_rose'] }); }),
             [t.say(m[0], 'refuse', { why: 'not with what we carry' })]];
         // The nearest holder's is recharging: the next one throws, at once, and is the one who says so
         const smoke = order('smoke', () => { t.kit(m[0], { e: ['smoke', 60000] }); t.kit(m[1], { e: ['smoke'] }); });
         const recon = order('recon', () => { t.kit(m[0], { c: ['spycam'] }); t.kit(m[2], { e: ['recon_bolt'] }); });
+        // A thrown blind or a hunter answers it too, as they do the playbook's order
+        const blind = order('recon', () => t.kit(m[1], { q: ['paranoia_wave'] }));
+        const hunter = order('recon', () => t.kit(m[2], { c: ['prowler'] }));
         t.S.noUtil = true;
         cases.noUtil = [order('smoke', () => t.kit(m[0], { e: ['smoke'] })), [t.say(m[0], 'refuse', { why: 'no abilities in these rules' })]];
         t.S.noUtil = false;
-        return { cases, smoke, recon, smokeLine: t.say(m[1], 'smoke', {}), reconLine: t.say(m[2], 'recon', {}), who: [t.clean(m[1]), t.clean(m[2])] };
+        return { cases, smoke, recon, blind, hunter, blindLine: t.say(m[1], 'recon', {}), smokeLine: t.say(m[1], 'smoke', {}), reconLine: t.say(m[2], 'recon', {}), who: [t.clean(m[1]), t.clean(m[2])] };
     });
     for (const [name, [got, said]] of Object.entries(r.cases)) {
         assert.deepEqual(got.said, said, `${name}: declined, with why`);
         assert.deepEqual([got.thrown, got.calls], [[], 0], `${name}: nothing is thrown and no call is counted`);
     }
-    for (const [name, got, line, who, kind] of [['smoke', r.smoke, r.smokeLine, r.who[0], 'smoke'], ['recon', r.recon, r.reconLine, r.who[1], 'recon_bolt']]) {
+    for (const [name, got, line, who, kind] of [['smoke', r.smoke, r.smokeLine, r.who[0], 'smoke'], ['recon', r.recon, r.reconLine, r.who[1], 'recon_bolt'],
+        ['blind', r.blind, r.blindLine, r.who[0], 'paranoia_wave'], ['hunter', r.hunter, r.reconLine, r.who[1], 'prowler']]) {
         assert.deepEqual(got.thrown, [[who, kind]], `${name}: thrown as the order is given`);
         assert.ok(got.said.some((s) => s[0] === line[0] && s[1] === line[1]), `${name}: the thrower says so: ${JSON.stringify(got.said)}`);
         assert.equal(got.calls, 1, `${name}: counted`);
     }
+
+    // With the round decided there are no barriers to wait for
+    const after = await evaluate(() => {
+        const t = __t, m = t.mates(), P = t.h.aimPoint();
+        t.still();
+        m.forEach((a, i) => { t.kit(a, i === 3 ? { e: ['smoke'] } : {}); V25.ai.dev.place(a.id, P.x + i * 3, P.z); });
+        const heard = t.heard(), calls = t.calls;
+        matchMode.phase = 'post';
+        V25.ai.dev.command('smoke');
+        matchMode.phase = 'live';
+        return { heard: heard(), want: [t.say(m[3], 'refuse', { why: 'the round is over' })], charges: m[3].kit.e.charges, calls: t.calls - calls };
+    });
+    assert.deepEqual(after.heard, after.want);
+    assert.deepEqual([after.charges, after.calls], [1, 0]);
     assert.deepEqual(errors, []);
 });
 
@@ -308,6 +326,29 @@ test('radio: a trade you can no longer make is not called, and an ultimate is na
     });
     assert.deepEqual([trade.killer, trade.you, trade.task], [false, true, 'trade']);
     assert.deepEqual(trade.said, []);
+
+    // ...and none when the one who did it was down before the teammate fell (a molly already thrown)
+    const late = await evaluate(() => {
+        const t = __t, [fallen, goes] = t.mates(), foe = t.S.red[2];
+        t.allUp();
+        t.still();
+        const p = t.h.posOf(fallen);
+        V25.ai.dev.place(goes.id, p.x, p.z + 9);
+        goes.trade = null; goes.task = 'idle';
+        const heard = t.heard();
+        t.fall(foe, goes);
+        foe.deadAt -= 5000;   // well before the teammate falls
+        t.fall(fallen, foe);
+        goes.trade.t -= 1500;   // past its reaction time
+        goes.nextThink = 0;
+        const was = t.S.red.map((a) => a.alive);
+        for (const a of t.S.red) a.alive = false;
+        V25.ai.step(0.016, performance.now());
+        t.S.red.forEach((a, i) => { a.alive = was[i]; });
+        return { killer: t.h.isAlive(foe), task: goes.task, said: heard('trade') };
+    });
+    assert.deepEqual([late.killer, late.task], [false, 'trade']);
+    assert.deepEqual(late.said, []);
 
     const ults = await evaluate(() => {
         const t = __t, [a] = t.mates();
