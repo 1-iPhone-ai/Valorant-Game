@@ -44,14 +44,20 @@ Every run so far was in headless Chromium with software rendering (SwiftShader) 
 
 ### Full-suite status
 
-Latest complete CI runs, both on `68679d6`: against the active build ([run 52089941842](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52089941842)) 564 of 569 passed, none failed and 5 are to-do placeholders; on the pull request's default builds ([run 52089933759](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52089933759)) 561 of 569, with 3 failed: two benchmark tests against the archived V2.8.1 and one squad round with a blinded bot stuck at a wall. The build and those tests changed after these runs, so they do not cover the head.
+Latest complete CI runs, both on `126b4d2`, whose game build (`7364e3a`) is the head's: against the active build ([run 52112253358](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253358)) and on the pull request's default builds ([run 52112253330](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253330)), each 566 of 573 passed, 2 failed and 5 are to-do placeholders. The four failures were four different tests, and each passed on the same build in the other run:
+
+- A controller playbook test took another teammate's refusal caption for the one it wanted, and a rewards test read the achievement toast after it had gone. Both tests were corrected in `99b63b6`, together with the same assumption about refusals in `ascension-story`, and the three passed locally.
+- The training test found no live round in its practice scenario (cause unknown), and the Quick benchmark recorded no gameplay samples on a slow runner. See [known issues](KNOWN-ISSUES.md#testing).
+
+The longest shard took 96 minutes of its 120-minute limit. The pull request's description records the run on the head.
 
 ### The whole story, played by controller
 
 `ascension-story` plays the whole sequence from a new profile by scripted controller: a trial, a split called with an
 acknowledgement and then a refusal, a changed call, a lost round, the debrief and its practice, the rematch against
 opponents who have adjusted, using that adjustment, closing and reopening the browser, and a quick match. It passed in
-CI on `4f3e7f0` ([run 52066432473](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52066432473)). It forces
+both CI runs on `126b4d2` ([run 52112253358](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253358), [run 52112253330](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253330));
+its refusal check was changed afterwards (`99b63b6`) and passed locally. It forces
 the career's seed, the waits, and the teammates' flash charges and credits (to get the refusal); in the B attack rounds
 of the first match and the first round of the rematch nobody can be hurt until the spike is down, and the player is
 moved onto the site to plant; it also forces how rounds end, the rematch's match seed and the quick match's score. So it

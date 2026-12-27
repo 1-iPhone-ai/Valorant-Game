@@ -27,7 +27,7 @@ demonstration 1 (on `5fc3e5f`). Both tests were changed (`9b4bbfd`, `1806e07`); 
 bot moved: the broadcast step had left a random map picked, and on Icebox every plain bot can end up too far from you to
 be updated; the match is now put on Ascent, `e43252e`), after which it passed in CI on `cb5caa6`. Demonstration 1 failed in CI on `cb5caa6` (no read explained;
 see section 1). Demonstrations 1, 2, 3 and 5 and the eleven tests of demonstration 4 passed in CI run 52066432473 on
-`4f3e7f0`.
+`4f3e7f0`, and again in both runs on `126b4d2` (52112253358 and 52112253330).
 
 ## What is true of every demonstration
 
