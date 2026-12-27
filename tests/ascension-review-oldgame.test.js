@@ -182,3 +182,41 @@ test('a blinded bot that a wall stops waits there instead of pushing on', { time
     }
     assert.deepEqual(errors, []);
 });
+
+// Both results let go of the mouse, which the game otherwise answers with the pause menu, over the result (as on V2.8.1
+// onwards). A real click takes a real mouse lock in headless Chromium
+test('a Deathmatch or range result stays on screen when it lets go of the mouse', { timeout: 600000 }, async () => {
+    const { page, errors, evaluate, frames } = await open();
+    const shown = (id) => evaluate((key) => {
+        const el = document.getElementById(key);
+        return { locked: !!document.pointerLockElement, menu: mainMenu.open, result: el.classList.contains('visible') && getComputedStyle(el).visibility };
+    }, id);
+    // In play, with the mouse held by the element a click or a closed panel leaves holding it
+    const hold = async (mode, canvas) => {
+        await evaluate((m) => { mainMenu.selecting = false; mainMenu.started = true; tacticalDirector.setGameMode(m); mainMenu.hide(); }, mode);
+        await frames(3);
+        if (canvas) await evaluate(() => { document.exitPointerLock(); renderer.domElement.requestPointerLock(); });
+        else await page.mouse.click(320, 180);
+        await frames(3);
+        await evaluate(() => { if (mainMenu.open) mainMenu.hide(); });
+        await frames(2);
+        assert.equal(await evaluate(() => !!document.pointerLockElement), true, 'the mouse is held');
+    };
+
+    await hold('deathmatch', false);
+    await evaluate(() => dmMode.finish());
+    await frames(5);
+    assert.deepEqual(await shown('dm-result'), { locked: false, menu: false, result: 'visible' });
+
+    await hold('range', true);
+    await evaluate(() => tacticalDirector.completeRangeChallenge(performance.now()));
+    await frames(5);
+    assert.deepEqual(await shown('range-scorecard'), { locked: false, menu: false, result: 'visible' });
+
+    // With no result up, letting go of the mouse still pauses
+    await evaluate(() => document.getElementById('range-scorecard').classList.remove('visible'));
+    await hold('wave', false);
+    await evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => mainMenu.open, null, { timeout: 60000 });
+    assert.deepEqual(errors, []);
+});

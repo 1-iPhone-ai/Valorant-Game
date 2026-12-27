@@ -76350,6 +76350,8 @@
                 if (aimTrainer.active && (aimTrainer.state === 'pick' || aimTrainer.state === 'done')) return;
                 if (typeof tacticalEnhancements !== 'undefined' && tacticalEnhancements.careerModalOpen) return;
                 if (matchMode.phase === 'over' || replayDirector.clip) return;
+                // So do the Deathmatch and range results, which the pause menu would cover
+                if ((dmMode.active && dmMode.over) || (game.gameMode === 'range' && rangeScorecard && rangeScorecard.classList.contains('visible'))) return;
                 if (V30.claim && V30.claim('menu.pauseOnUnlock')) return;   // V3.0 MODES: its result card lets go of the mouse on purpose
                 this.show('pause');
             },
