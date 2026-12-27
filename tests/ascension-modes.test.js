@@ -1132,7 +1132,9 @@ test('Added modes: nobody from the mode just left comes back, and a spawn nobody
         await evaluate((m) => { tacticalDirector.setGameMode('wave'); if (game.mapPreset !== m) tacticalDirector.cycleMapPreset(m); }, map);
         await frames(4);
         await pickMode(g, 'gungame');
-        assert.equal(await blocked(), false, `${map}: Gun Game opens looking into the map`);
+        const opening = await blocked();   // where you stood and faced goes in the message: failures of this are rare
+        assert.equal(opening, false, `${map}: Gun Game opens looking into the map` + (opening ? ` ${JSON.stringify(await evaluate(() => ({
+            at: characterController.position.toArray().map((v) => +v.toFixed(2)), heading: +camera.rotation.y.toFixed(3), health: game.health })))}` : ''));
         let facingWall = 0;
         for (let i = 0; i < 40; i++) {
             await evaluate(() => dmMode.respawnPlayer());
