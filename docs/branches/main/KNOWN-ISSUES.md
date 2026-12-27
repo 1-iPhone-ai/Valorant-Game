@@ -19,7 +19,8 @@
 - Ascension demonstration 1 failed because the rematch explained no read: once on 2026-12-25 (it passed on a rerun) and in CI run 52047252456 on `cb5caa6`. The likely cause of the CI failure (its log names no map or plan) was reproduced on 2026-12-27 by forcing the draw in a copy of the game: match seeds come from the clock, and when their plan for round 1 is a stack on A drawn by chance and the defender left on the other site is no rotator, the memory moves nobody and no line is due (the designed behaviour). The test now takes that draw out of the rematch's first round; the changed test passed in CI run 52066432473 on `4f3e7f0`. It also failed in CI on `5fc3e5f`, for a different reason, in the pad-fire round; that was changed (`1806e07`) and passed in CI on `ab286c1`.
 - `ascension-playbook`, "a tap of D-pad right still pings", got no ping in two local runs and passed on rerun; a slow tap crossing the hold threshold is suspected, not confirmed (2026-12-25).
 - `ascension-cosmetics`, "Training drills count once each", ended with "no live round" in its practice scenario once (CI run 52112253330 on `126b4d2`, 2026-12-27). The same build passed it in CI run 52112253358, and six local reruns did not reproduce it. Cause unknown; the test now reports the game's state when this happens.
-- `v281-agpe`, "Quick full benchmark", failed once on a slow runner (CI run 52112253358, 2026-12-27): its 5 s gameplay window recorded no samples. The same build passed it in CI run 52112253330. The code that times that window is unchanged from `main`.
+- `v281-agpe`, "Quick full benchmark", failed once on a slow runner (CI run 52112253358, 2026-12-27): the first of its two 5 s gameplay runs (the reference run) recorded no samples; the run at half render scale did. The same build passed it in CI run 52112253330. The code that times that window is unchanged from `main`.
+- `ascension-calls`, "the calls of a fixture...", timed out once waiting for the round 5 stack to go (CI run 52128401934 on `b18cd24`, 2026-12-27). That commit has the same game build as `126b4d2`, which passed it in both runs. Cause unknown; the test now reports the play's state and events when this happens.
 - **Three tests fail on V2.8.1 as released** (`GAME_FILE=game/valorant-fps.html` on `main`), and the same way on V2.9.2 and V2.9.3: `arena-polish` "brief lights at release keys", `cinematic` "above Ultra ... post passes compiled in the warm-up", `fp-identity` "first-person identity: arms, gloves..." (Jett gesture drift). On the Ascension branch the three tests were changed (a cast's own length is used, Cinematic's passes are expected when it is first chosen, and the weapon sway is left to settle before the drift check) and all three passed in CI run 52066432473 on `4f3e7f0`.
 - V2.5.1, V2.6, V2.6.1, V2.7.1 and V2.7.2 have no tests and no reports.
 
@@ -44,7 +45,7 @@
 
 ## Ascension (in development)
 
-Open items of the V3.0 work on `work/main/ascension`, as of `7364e3a`. "Reviewer" means an automated review pass, not a person.
+Open items of the V3.0 work on `work/main/ascension`, as of `fcd0f52`. "Reviewer" means an automated review pass, not a person.
 
 ### Play
 

@@ -20,8 +20,8 @@ Each test prints its measured numbers on lines beginning `# demo N`. The numbers
 runs made while the four were one file drawing at full size (section 2's were taken again after `af4893e`). Match seeds
 come from the clock, so round-by-round details differ between runs, and distances walked and the like also move with the
 frame rate. Demonstrations 1, 2, 3 and 5 passed together in one run of the committed files (9 minutes on this machine; 26
-as one file). Their tests also passed in CI run 51783766156 on `d87a1e0`. That run did not pass as a whole: see the
-[progress record](ascension-progress.md#full-suite-status). Later CI runs failed demonstration 5 (on `37cfa16`) and
+as one file). Their tests also passed in CI run 51783766156 on `d87a1e0`. That run did not pass as a whole; the latest
+full runs are in the [progress record](ascension-progress.md#full-suite-status). Later CI runs failed demonstration 5 (on `37cfa16`) and
 demonstration 1 (on `5fc3e5f`). Both tests were changed (`9b4bbfd`, `1806e07`); demonstration 1 then passed in CI on
 `ab286c1`, and demonstration 5 passed locally. After that, CI failed demonstration 5 on `79dada2` (with Squad AI off no
 bot moved: the broadcast step had left a random map picked, and on Icebox every plain bot can end up too far from you to
