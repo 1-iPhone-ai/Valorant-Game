@@ -23,7 +23,10 @@ frame rate. Demonstrations 1, 2, 3 and 5 passed together in one run of the commi
 as one file). Their tests also passed in CI run 51783766156 on `d87a1e0`. That run did not pass as a whole: see the
 [progress record](ascension-progress.md#full-suite-status). Later CI runs failed demonstration 5 (on `37cfa16`) and
 demonstration 1 (on `5fc3e5f`). Both tests were changed (`9b4bbfd`, `1806e07`); demonstration 1 then passed in CI on
-`ab286c1`, and demonstration 5 passed locally.
+`ab286c1`, and demonstration 5 passed locally. After that, CI failed demonstration 5 on `79dada2` (with Squad AI off no
+bot moved: the broadcast step had left a random map picked, and on Icebox every plain bot can end up too far from you to
+be updated; the match is now put on Ascent, `e43252e`), after which it passed in CI on `cb5caa6`, and demonstration 1 on
+`cb5caa6` (no read explained; see section 1).
 
 ## What is true of every demonstration
 

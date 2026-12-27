@@ -51,9 +51,9 @@ Seen and left as it is (changing any of these changes the feel, which is the own
 
 ## Ascension engineering: baseline comparison and lifecycle
 
-2026-12-24. **Software rendering** (SwiftShader, no GPU) in headless Chromium on a shared 4-CPU container with other browser jobs running (load average 2.1 to 3.1 at the start of the runs). These compare two builds on one machine. They are not a frame rate on real hardware; no real GPU, display, controller, phone, touch screen or audio device was measured (no pad, real or simulated, is part of these runs).
+2026-12-27. **Software rendering** (SwiftShader, no GPU) in headless Chromium on a shared 4-CPU Intel Xeon 2.10 GHz container, 640x360 window, low quality profile. These compare two builds on one machine. They are not a frame rate on real hardware; no real GPU, display, controller, phone, touch screen or audio device was measured (no pad, real or simulated, is part of these runs).
 
-Baseline: `main` at `93358d0`, `game/valorant-fps.html` (sha256 `68f1383c0e227222…`). Candidate: the V3.0 development build at `95f52a0` (`57859f90f7bd1af7…`). Three runs of each, alternating A B, B A, A B; the figures are the median with the lowest and highest run. The same seeds drive both builds, but the builds play them differently, so a Match is not the same Match.
+Baseline: `main` at `93358d0`, `game/valorant-fps.html` (sha256 `68f1383c0e227222…`). Candidate: the V3.0 development build at `4f3e7f0` (`44b4f77a6f7c1171…`). Three runs of each, alternating A B, B A, A B; the figures are the median with the lowest and highest run. Load average at the start of the runs was 0.59 to 1.01. The same seeds drive both builds, but the builds play them differently, so a Match is not the same Match.
 
 ```sh
 git show 93358d0:game/valorant-fps.html > game/_perf_baseline.html      # never committed
@@ -62,62 +62,67 @@ node tests/tools/ascension-perf.js --report --out perf.json             # the ta
 cd tests && node --test --test-concurrency=1 ascension-lifecycle.test.js
 ```
 
-The comparison tool ran in headless Chromium 159 on a 4-CPU Intel Xeon 2.10 GHz container, in a 640x360 window on the low quality profile. The figures describe the candidate at `95f52a0`; the game file has changed since and they have not been run again.
-
-`*` marks a difference where every candidate run was worse than every baseline run, by more than 5% at the median.
+`*` marks a difference where every candidate run was worse than every baseline run, by more than 5% at the median. A dash: the mode is new.
 
 ### The game's JavaScript per frame, rasterisation taken out (ms, 12 s per scenario)
 
 | Scenario | p50: baseline | p50: candidate | p95: baseline | p95: candidate | p99: baseline | p99: candidate |
 |---|---|---|---|---|---|---|
-| Menu | 1.60 (1.50-1.70) | 1.50 (1.40-1.70) | 2.30 | 2.10 | 2.70 (2.50-2.80) | 2.60 (2.60-2.70) |
-| Wave | 1.50 (1.50-1.70) | 1.60 (1.50-1.80) | 2.20 | 2.40 | 2.90 (2.70-3.70) | 4.00 (3.90-5.40) * |
-| Deathmatch | 1.50 (1.40-1.70) | 1.60 (1.40-1.60) | 2.20 | 2.20 | 2.70 (2.60-3.00) | 3.00 (2.80-4.00) |
-| Match | 1.90 (1.90-2.20) | 2.00 (1.80-2.30) | 3.20 | 3.10 | 5.00 (3.90-5.40) | 4.70 (4.30-5.10) |
-| Spectated match | 2.00 (1.90-2.10) | 2.20 (1.90-2.60) | 2.80 | 3.30 | 4.50 (3.80-5.00) | 4.20 (3.40-5.20) |
-| Broadcast | - | 2.10 (1.70-2.60) | - | 3.20 | - | 4.40 (3.70-5.30) |
-| Custom scenario | - | 2.00 (1.60-2.10) | - | 3.60 | - | 5.40 (3.60-5.50) |
-| Debrief replay | - | 2.30 (2.00-2.30) | - | 3.00 | - | 3.50 (3.50-3.60) |
+| Menu | 1.70 (1.70-1.70) | 1.60 (1.50-1.80) | 2.30 (2.30-2.50) | 2.30 (2.10-2.60) | 2.70 (2.70-2.80) | 2.80 (2.30-3.10) |
+| Wave | 1.70 (1.60-1.80) | 1.70 (1.70-1.90) | 2.40 (2.20-2.60) | 2.50 (2.40-2.70) | 2.80 (2.70-3.20) | 3.10 (3.10-3.30) |
+| Deathmatch | 1.60 (1.60-1.60) | 1.70 (1.70-1.90) * | 2.30 (2.20-2.30) | 2.60 (2.30-2.70) | 2.90 (2.80-2.90) | 3.20 (3.00-3.30) * |
+| Match | 2.10 (2.00-2.10) | 2.20 (2.10-2.30) | 2.90 (2.80-3.00) | 3.10 (3.00-3.40) | 3.70 (3.50-3.80) | 3.90 (3.90-4.40) * |
+| Spectated match | 2.10 (2.00-2.30) | 2.40 (2.40-2.60) * | 2.90 (2.90-3.20) | 3.40 (3.20-3.60) | 3.70 (3.30-4.10) | 4.50 (3.80-4.60) |
+| Broadcast | - | 2.10 (2.10-2.50) | - | 2.80 (2.80-3.50) | - | 3.20 (3.20-4.30) |
+| Custom scenario | - | 1.90 (1.80-2.20) | - | 2.50 (2.50-3.30) | - | 3.40 (3.20-4.00) |
+| Debrief replay | - | 2.40 (2.40-2.60) | - | 3.00 (3.00-3.50) | - | 3.60 (3.50-4.10) |
 
-The game loop held 60 frames a second in all of them on both builds.
+The game loop held 60 frames a second in all of them on both builds. The candidate costs about the same as `main` in the menu and in Wave (Wave's p99 is 0.3 ms higher). In Deathmatch, Match and a spectated match it is 0.1 to 0.5 ms higher at the median and p95, and up to 0.8 ms at p99. The heap grew more over those seconds of Wave (0.39 against 0.25 MB `*`); it is collected (lifecycle table below).
 
 ### With the software renderer (20 s; rasterisation is nearly all of a frame here)
 
 | Measure | Baseline | Candidate |
 |---|---|---|
-| Wave: frames a second | 9.65 (9.45-14.2) | 10.3 (9.30-14.2) |
-| Wave: 1% low FPS | 8.30 (7.37-9.91) | 7.52 (6.90-11.4) |
-| Wave: frame time p50 / p95 / p99 (ms) | 103 / 110 / 117 | 96.1 / 104 / 127 |
-| Match: frames a second | 11.8 (11.5-12.0) | 11.8 (11.8-12.0) |
-| Match: 1% low FPS | 9.49 (7.41-10.0) | 10.4 (9.98-11.1) |
-| Match: frame time p50 / p95 / p99 (ms) | 84.1 / 89.7 / 97.6 | 84.3 / 90.4 / 94.4 |
+| Wave: frames a second | 10.9 (10.0-12.8) | 10.8 (9.80-11.3) |
+| Wave: 1% low FPS | 7.85 (7.36-10.1) | 8.74 (7.11-9.62) |
+| Wave: frame time p50 / p95 / p99 (ms) | 89.3 / 108 / 116 | 93.4 / 97.8 / 105 |
+| Match: frames a second | 11.8 (11.6-11.9) | 11.2 (10.9-12.2) |
+| Match: 1% low FPS | 8.87 (8.77-10.2) | 7.98 (7.13-9.08) |
+| Match: frame time p50 / p95 / p99 (ms) | 84.1 / 90.8 / 103 | 87.5 / 103 / 119 |
 
-### Squad AI and simulation step (Match stepped flat out, 90 game seconds after 60 s of warm-up)
+The ranges of the two builds overlap in every row. The candidate's Match medians are worse (1% low FPS 10% lower, p95 13% higher).
+
+### Squad AI and the simulation step
 
 | Measure (ms) | Baseline | Candidate |
 |---|---|---|
-| Ten bots: step mean / p99 | 0.08 / 0.50 | 0.09 / 0.50 |
-| Ten bots: AI per decision | 0.13 (0.12-0.15) | 0.13 (0.12-0.15) |
-| You and nine bots: step mean / p99 | 0.08 / 0.50 | 0.05 / 0.40 |
-| You and nine bots: AI per decision | 0.15 (0.13-0.17) | 0.12 (0.10-0.13) |
+| Match scenario above: step mean / AI step mean | 0.46 / 0.36 | 0.53 / 0.41 * |
+| Spectated scenario above: step mean / AI step mean | 0.42 / 0.33 | 0.53 / 0.41 * |
+| Ten bots, stepped flat out: step mean / p99 | 0.08 / 0.50 | 0.10 / 0.60 |
+| Ten bots, stepped flat out: AI per decision | 0.13 (0.12-0.14) | 0.14 (0.13-0.16) |
+| Ten bots, stepped flat out: AI decisions a game second | 31.2 (31.0-32.8) | 39.3 (37.9-39.4) |
+| You and nine bots, flat out: step mean / p99 | 0.09 / 0.50 | 0.06 / 0.40 |
+| You and nine bots, flat out: AI per decision | 0.13 | 0.13 (0.11-0.15) |
 
-The page's clock reads in 0.1 ms steps. The second pair of rows is not like for like: you stand still and cannot be hurt, and the two builds' rounds then go differently (21 against 31 AI decisions a game second), so only the cost per decision compares.
+The flat-out runs are 90 game seconds after 60 s of warm-up; the page's clock reads in 0.1 ms steps. A spectated candidate match makes about a quarter more AI decisions a second, at about the same cost each; why was not traced. The "you and nine bots" rows are not like for like: you stand still and cannot be hurt, and the two builds' rounds then go differently (34 against 25 decisions a game second).
 
 ### Saving, replay storage and a long career
 
 | Measure | Baseline | Candidate |
 |---|---|---|
-| Competitive (V2.6) save, ms / of which holds the page | 408 / 37.2 (36.9-45.3) | 409 / 44.9 (44.1-51.2) |
+| Competitive (V2.6) save, ms / of which holds the page | 403 / 41.6 (41.1-42.3) | 447 / 44.4 (43.1-45.0) * |
 | Competitive save, bytes | 1,931,884 | 1,931,884 |
 | Kill-cam buffers, bytes | 334,200 | 334,200 |
-| Career save, ms / slot bytes (new career) | - | 3.7 / 93,235 |
-| Debrief recording of 8 rounds, bytes (budget 8 MB) | - | 134,550 (130,940-137,636) |
-| localStorage characters: no career / one career | 3,398 / - | 4,184 / 190,723 |
+| Career save, ms / slot bytes (new career) | - | 4.3 / 93,369 |
+| Debrief recording of 8 rounds, bytes (budget 8 MB) | - | 149,358 (141,584-157,330) |
+| localStorage characters: no career / one career | 3,402 / - | 4,202 / 191,005 |
 | Achievement check after a kill, ms mean / p99 | - | 0.01 / 0.10 |
 
-A coached career run for 20 seasons (246 actions; candidate, once): an action took 11.7 ms at the median and 21.8 ms at worst; the slot grew from 92 KB to 145 KB, its save from 4 to 7 ms. Every list in it has a fixed cap.
+A coached career run for 20 seasons (249 actions; candidate, once): an action took 14.8 ms at the median and 31.6 ms at worst; the slot grew from 92 KB to 145 KB, its save from 6.6 to 8.7 ms. Every list in it has a fixed cap.
 
 ### Memory and lifecycle
+
+The counts below are from the build of 2026-12-24 (`95f52a0`); the same test passed in CI on later heads.
 
 `tests/ascension-lifecycle.test.js` enters and leaves, five times over, the menu views, Wave, Deathmatch, Match, debrief replay, custom scenario, career fixture, two training drills, a spectated broadcast, Retake, Range, Aim, Spike Rush, Ranked, Team Deathmatch, Gun Game, Elimination, 1v1 Duel, Team Retakes, the custom-game editor and the playbook editor, and counts after a forced collection. No leak was found. Rounds are cut short and nobody can hurt you: the leaving is measured, not the play.
 
@@ -132,16 +137,31 @@ V3.0 subscriptions and window, document and body listeners were identical. Over 
 
 | Scenario | All V3.0 listeners | Whole frame's JavaScript | Largest |
 |---|---|---|---|
-| Wave | 0.018 | 1.74 | CONTROLLER frame 0.003 |
-| Match | 0.040 | 2.41 | AIMIND plan goal 0.008 |
-| Broadcast | 0.057 | 2.55 | BROADCAST frame 0.009 |
-| Debrief replay (no live combat) | 0.81 | 2.32 | DEBRIEF frame 0.63 |
+| Wave | 0.034 | 2.18 | UI frame 0.007 |
+| Match | 0.061 | 2.60 | DEBRIEF simulation step 0.015 |
+| Broadcast | 0.084 | 2.92 | DEBRIEF simulation step 0.018 |
+| Debrief replay (no live combat) | 1.02 | 2.79 | DEBRIEF frame 0.79 |
 
-### Looked into
+### Style recalculation: a frame cost found and mostly removed (2026-12-27)
 
-- **The competitive (V2.6) save held the page longer than on `main`** (37.2 against 44.9 ms in the table above). Part of it was a `JSON.parse` of the whole record in the same turn as the serialisation, there so that the stored record is the one that was checksummed. It now runs once the database is open, from the same string. Measured later, on the head (`--parts storage --repeats 5`; the part that holds the page, median ms and range): 51.3 (48.5-79.4) without the change against 46.7 (40.7-51.5) with it, and in a second pair of builds 46.1 (44.6-53.4) on `main` against 44.7 (42.2-48.7) with it. The main thread still does the parse, in a later turn: the longest block is shorter, the work is not less.
+A first run of this comparison on a build of 2026-12-26 (`79dada2`) had the candidate's JavaScript per frame well above `main`'s: in the menu p50 1.80 against 1.10 ms and p99 3.40 against 1.70 ms, and higher in Wave, Deathmatch and Match too. Most of it was ten CSS rules added after `95f52a0` that asked `body:has(...)`: with them the browser restyled the HUD on every change of its text or inline style. They were replaced with classes on `<body>` (`12da541`). Six rounds in turn of `main`, the build before and the build after, in the menu, Deathmatch and Match:
+
+| Median, main / before / after | Menu | Deathmatch | Match |
+|---|---|---|---|
+| Style recalculation, ms a frame | 0.09 / 0.59 / 0.08 | 0.03 / 0.39 / 0.03 | 0.06 / 0.71 / 0.08 |
+| JavaScript per frame p95, ms | 1.25 / 1.70 / 1.10 | 1.30 / 1.80 / 1.15 | 1.60 / 2.20 / 1.85 |
+
+A second, separate set of rounds agreed (p95 lower after the change in 6 of 6 rounds in all three). It also found the fixed build still using about 0.25 ms more main-thread time a frame than `main`; that rest was not traced. No frame-rate gain is claimed: the software renderer's ranges overlap.
+
+For a change to CSS or the page's elements, the JavaScript-per-frame figure is not enough, because much of the style work happens between frames: record `RecalcStyleDuration` and `TaskDuration` too (CDP `Performance.getMetrics`). Identical builds differed by up to 0.6 ms in a single round, so three runs do not resolve a difference under about 0.5 ms.
+
+### Looked into on the earlier build (`95f52a0`, 2026-12-24)
+
+These were measured on the build of 2026-12-24 and not repeated, except where a line says so.
+
+- **The competitive (V2.6) save held the page longer than on `main`** (37.2 against 44.9 ms then; 41.6 against 44.4 ms in the table above, still higher in every candidate run). Part of it was a `JSON.parse` of the whole record in the same turn as the serialisation, there so that the stored record is the one that was checksummed. It now runs once the database is open, from the same string. Measured later, on the head (`--parts storage --repeats 5`; the part that holds the page, median ms and range): 51.3 (48.5-79.4) without the change against 46.7 (40.7-51.5) with it, and in a second pair of builds 46.1 (44.6-53.4) on `main` against 44.7 (42.2-48.7) with it. The main thread still does the parse, in a later turn: the longest block is shorter, the work is not less.
 - **Spectated AI looked about 30% dearer in the first single run.** Over seven seeds in one page it is warm-up: the candidate's first game minutes step about 1.5 times slower while the code compiles, then the same (0.074 against 0.073 ms a step). The tool now plays 60 game seconds before it times.
 - **Replay viewer, 0.63 ms a frame:** more than half is reading the view's rectangle every frame. Caching it halved the listener's time but not the page's busy time per frame (3.22 against 3.23 ms; the layout moves to the drawing step), so it was not changed.
 - **Allocation in Wave** (CDP heap sampling): 39,200 to 40,500 bytes a frame on the candidate, 38,500 on `main`, nearly all in older code. `V30.emit` accounts for about 650 bytes with what is inlined into it; not copying its listener list saved about 150 bytes and did not move the total, so it was not changed.
-- **Wave p99 (the `*` above) did not repeat.** Six more runs of 30 s each: 3.10 (2.60-3.30) on `main`, 2.95 (2.80-3.40) on the candidate (`--scenarios wave --parts js --repeats 6 --seconds 30`). The heap's rise over those 30 s was higher in every candidate run (1.13-1.20 against 0.93-1.06 MB), probably the extra allocation above; it is collected (lifecycle table).
+- **Wave p99 (marked `*` in the 2026-12-24 table) did not repeat.** Six more runs of 30 s each: 3.10 (2.60-3.30) on `main`, 2.95 (2.80-3.40) on the candidate (`--scenarios wave --parts js --repeats 6 --seconds 30`). The heap's rise over those 30 s was higher in every candidate run (1.13-1.20 against 0.93-1.06 MB), probably the extra allocation above; it is collected (lifecycle table).
 - **Rounds with a player who only stands there.** The first count (the clock ran out with no plant in 11 of 24 rounds on `main`, 15 on the candidate, 8 with `v30AiMind` off) was too few rounds. `tests/tools/plant-rate.js` on Ascent and Haven, seeds 101-120, the same ten players in every arm, 480 rounds per arm with your side attacking and you unhurt: 47% on `main` (95% 41-53), 43% on the candidate (38-48), 40% with `v30AiMind` off (34-45). Nearly all of those are rounds in which every attacking bot was already dead: only the clock can end a round whose last attacker never moves. It is why the AI figures for "you and nine bots" differ. Rounds that timed out with an attacking bot still alive were at most 4% in any arm and map. Two causes in the older squad code were fixed afterwards: a dropped spike passed to and fro between two bots, and the carrier wedged against a box corner by a teammate (on the same seeds, ten bots or you unhurt: 2 such rounds of 1592, against 8 of 1602 before; plant rate within its interval). Not a stall, and not changed: with `v30AiMind` on, attackers won less often than with it off (your side attacking, you unhurt, seeds 101-140, 960 rounds per arm: 23% against 30%, difference 2 to 12 points). The other set-ups lean the same way, several within noise. The cause was not traced.

@@ -18,7 +18,7 @@ The table above is the last released version. Nothing newer is released.
 |---|---|
 | Branch | `work/main/ascension`, from `main` at `93358d0`; not merged, not tagged, not released |
 | Version | A project name, proposed as `v3.0.0` ([versioning](../../development/versioning.md#proposed-major-release-v30-ascension)); the game's title still reads V2.8.1 |
-| Build | `game/valorant-fps.html` as of `0d108cb`, SHA-256 `37211bec4521f1f58af8d8e6db16f9f5e521ed0b48eeff57f3fbea2c8256a836` |
+| Build | `game/valorant-fps.html` as of `4f3e7f0`, SHA-256 `44b4f77a6f7c1171e024bc3bb16f373ea1c96e8600a65b2243937e0f5176535c` |
 | Design | [Ascension](../../architecture/ascension.md), [career](../../architecture/career.md) |
 | Rollback | `93358d0` or the archived V2.8.1. Careers are kept under their own storage keys; the competitive save's format is unchanged |
 

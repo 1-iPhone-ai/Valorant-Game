@@ -41,7 +41,7 @@
 
 ## Ascension (in development)
 
-Open items of the V3.0 work on `work/main/ascension`, as of `efa1da4`. "Reviewer" means an automated review pass, not a person.
+Open items of the V3.0 work on `work/main/ascension`, as of `4f3e7f0`. "Reviewer" means an automated review pass, not a person.
 
 ### Play
 
