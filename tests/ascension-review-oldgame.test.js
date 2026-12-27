@@ -87,3 +87,54 @@ test('Teammate Callouts off: no teammate is captioned', { timeout: 600000 }, asy
     assert.equal((await say()).mate, true);
     assert.deepEqual(errors, []);
 });
+
+// Bots further off are posed less often (30 times a second at mid range and 15 far off, at Medium animation quality).
+// An update made early (a dead bot is posed every frame, and a near one on a display faster than 60 Hz) added a whole
+// interval to the schedule, so it ran ahead of the clock and the bot then held one pose for seconds. The clock is ours.
+test('a bot that fell, or was near on a fast display, is posed on schedule at a distance', { timeout: 600000 }, async () => {
+    const { errors, evaluate } = await open();
+    const r = await evaluate(() => {
+        const A = V27.animation, was = { quality: A.cfg.animQuality, lod: A.cfg.lodOverride };
+        A.cfg.animQuality = 'medium';
+        const bot = () => {
+            const actor = { id: 1, kind: 'enemy', agentId: 'jett', alive: true, gun: 'vandal', aimYaw: 0, aimPitch: 0, crouch: false };
+            const st = A.createAnimState(actor, 'gpu'), pos = new THREE.Vector3();
+            let now = 1000;
+            // frames of a display at `fps` with the bot at a level of detail: how many of them posed it anew
+            const run = (lod, fps, frames) => {
+                A.cfg.lodOverride = lod;
+                let posed = 0;
+                for (let i = 0; i < frames; i++) {
+                    now += 1000 / fps;
+                    if (A.stepAnimState(st, actor, pos, 1 / fps, now, { overrideGroundY: 0 })) posed++;
+                }
+                return posed;
+            };
+            // 60 Hz frames until the next new pose
+            const wait = (lod) => { let n = 1; while (n < 3000 && !run(lod, 60, 1)) n++; return n; };
+            return { actor, run, wait };
+        };
+        try {
+            // Down for ten seconds at mid or far range, then up again (a squad bot keeps its state into the next round)
+            const fallen = [1, 2].map((lod) => {
+                const b = bot();
+                b.run(lod, 60, 60);
+                b.actor.alive = false;
+                b.run(lod, 60, 600);
+                b.actor.alive = true;
+                return b.wait(lod);
+            });
+            // Ten seconds near on a 144 Hz display, then far off
+            const near = bot();
+            near.run(0, 144, 1440);
+            const fast = near.wait(2);
+            // Updates on schedule still keep their rate between frames: four seconds of 50 Hz frames
+            const steady = [1, 2].map((lod) => { const b = bot(); b.run(lod, 50, 50); return b.run(lod, 50, 200); });
+            return { fallen, fast, steady };
+        } finally { A.cfg.animQuality = was.quality; A.cfg.lodOverride = was.lod; }
+    });
+    const seen = JSON.stringify(r);
+    assert.ok(r.fallen[0] <= 3 && r.fallen[1] <= 5 && r.fast <= 5, 'the next pose is at most one interval away: ' + seen);
+    assert.ok(Math.abs(r.steady[0] - 120) <= 2 && Math.abs(r.steady[1] - 60) <= 2, '30 and 15 poses a second: ' + seen);
+    assert.deepEqual(errors, []);
+});

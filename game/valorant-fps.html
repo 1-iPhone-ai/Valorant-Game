@@ -93230,7 +93230,8 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 st.accumDt = 0;
                 st.lastEvalAt = now;
                 const intervalMs = 1000 / Math.max(1, hz);
-                st.nextUpdateAt = (st.nextUpdateAt > 0 && (now - st.nextUpdateAt) < intervalMs) ? (st.nextUpdateAt + intervalMs) : (now + intervalMs);
+                // (an update on schedule keeps the cadence; an early one, woken or on a fast display, counts from now)
+                st.nextUpdateAt = (st.nextUpdateAt > 0 && now >= st.nextUpdateAt && (now - st.nextUpdateAt) < intervalMs) ? (st.nextUpdateAt + intervalMs) : (now + intervalMs);
                 copyPose(st.prevPose, st.currPose);
 
                 const ap = agentAnimProfile(actor.agentId);
