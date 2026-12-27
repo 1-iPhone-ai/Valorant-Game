@@ -72696,7 +72696,7 @@
                     const from = new THREE.Vector3(ep.x, 1.45, ep.z), to = new THREE.Vector3(best.mesh.position.x, 1.3, best.mesh.position.z);
                     if (!agentSystem.hasWallLineOfSight(from, to, bestD) || agentSystem.isBlockedBySmoke(from, to)) continue;
                     const dir = to.clone().sub(from).normalize();
-                    e.mesh.rotation.y = Math.atan2(dir.x, dir.z) + Math.PI;
+                    e.mesh.rotation.y = Math.atan2(dir.x, dir.z);   // a bot is drawn facing its group's +Z, as the AI turns it
                     e.poseDirty = true;
                     from.addScaledVector(dir, 0.85);
                     createBulletTrail(from, dir);
@@ -93888,7 +93888,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 v[1] = clamp(P.walkAmt, 0, 1) * (1 + clamp(P.runAmt, 0, 1));
                 v[2] = -P.moveDir;   // the shader's + side is the figure's right (V2.2); the unified state measures + as left
                 v[3] = clamp(P.aimPitch, -0.88, 0.88);
-                v[4] = clamp(P.aimYaw, -1.25, 1.25);
+                // No yaw twist off the body: every bot this drives has its whole body turned to where it aims, and this shader
+                // never turns the hips or legs, so P.aimYaw (the counter to the rig's hips, which turn toward the move)
+                // would swing the rifle, head and chest of a strafing bot off its target
+                v[4] = 0;
                 v[5] = P.snap >= P.buckle ? P.snap : -P.buckle;
                 v[6] = airBand * 200 + crouchBand * 20 + baseG;
                 v[7] = gPhase;
