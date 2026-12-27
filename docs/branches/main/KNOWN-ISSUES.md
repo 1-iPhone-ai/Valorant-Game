@@ -90,9 +90,20 @@ Open items of the V3.0 work on `work/main/ascension`, as of `4f3e7f0`. "Reviewer
 - The live scoreboard shows the opposing team's ultimate points.
 - The HUD's SCORE counter is never reset: it carries from one match or mode into the next until the page is reloaded.
 
+### Hit boxes (also on `main`; checked by two automated passes, not changed)
+
+- **A leg shot on the drawn legs does not count as a leg shot.** The torso box runs from the feet to 1.6 m and holds both leg boxes, and the torso is preferred, so such a shot is a body hit. With detailed models (medium and high content) a fourth box, where a gun would be, counts as legs: aiming at empty air beside a bot can register legs.
+- **The drawn head is usually partly outside the head box.** On a strafing bot by a median of about 9 to 11 cm (one bot type, medium graphics, software rendering), and after a head hit that does not kill it, by about 30 to 55 cm for a few frames. The head's centre rarely leaves the box.
+
+### Reported by one automated pass, not checked again (also on `main`)
+
+- Turning Agent Identity off does not remove the agents' idle poses under the unified animation.
+- With Enhanced Animations off, a bot that dies falls toward the side it faces, so one facing you falls face first toward you, though the code comment says it lands on its back.
+
 ### Owner's decision
 
 - The title and menu say "VALORANT", the crosshair presets are named after real professional players and the settings mention "VCT". This conflicts with Ascension's rule that branding be original. Left as it was.
+- Whether to reshape the head and leg hit boxes (above). Either change alters what a shot does, so it was not made.
 
 ### Not verified
 
