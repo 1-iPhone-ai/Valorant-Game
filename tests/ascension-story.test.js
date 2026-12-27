@@ -176,12 +176,15 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
             for (const s of ['c', 'q', 'e']) if (/flash|leer|paranoia|dizzy/.test(a.kit[s].kind)) a.kit[s].charges = 0;
         }
         V30.playbook.restock();
-        window.__atRefusal = null;
+        // Each refusal as it appears, with what else was on screen then
+        window.__refusals = [];
+        const seen = new WeakSet();
         new MutationObserver(() => {
-            const r = document.querySelector('#v30-captions .v30-line[data-kind="refuse"]');
-            if (r && !window.__atRefusal) {
-                window.__atRefusal = { who: r.querySelector('b').textContent, text: r.textContent,
-                    lines: Array.from(document.querySelectorAll('#v30-captions .v30-line')).map((l) => [l.dataset.kind, l.querySelector('b').textContent]) };
+            for (const r of document.querySelectorAll('#v30-captions .v30-line[data-kind="refuse"]')) {
+                if (seen.has(r)) continue;
+                seen.add(r);
+                window.__refusals.push({ who: r.querySelector('b').textContent, text: r.textContent,
+                    lines: Array.from(document.querySelectorAll('#v30-captions .v30-line')).map((l) => [l.dataset.kind, l.querySelector('b').textContent]) });
             }
         }).observe(document.getElementById('ui-root'), { childList: true, subtree: true });
     });
@@ -189,12 +192,12 @@ test('the story: a split, a refusal, a new call, a lost round, the debrief and i
     assert.match(items.find((x) => x.name === 'B SPLIT').lack, /flash/, 'the wheel says the squad has no flash for a split');
     await snap(g, 'story-03-wheel');
     await pick(g, 'B SPLIT');
-    await until(g, () => !!window.__atRefusal, undefined, 120000);
-    const refusal = await g.evaluate(() => window.__atRefusal);
     const flash = await g.evaluate(() => V30.playbook.log()[0].mates.flatMap((m) => m.utility.map((u) => Object.assign({ name: m.name }, u)))
         .find((u) => u.want === 'flash' && u.status === 'refused'));
     assert.ok(flash && ['money', 'save', 'kit', 'used'].includes(flash.code), JSON.stringify(flash));
-    assert.equal(refusal.who, flash.name, 'the flasher is the one who refuses');
+    // Another teammate may have to turn the smoke down too: the flasher's own refusal is the one looked at
+    await until(g, (name) => window.__refusals.some((r) => r.who === name), flash.name, 120000);
+    const refusal = await g.evaluate((name) => window.__refusals.find((r) => r.who === name), flash.name);
     assert.ok(refusal.text.toLowerCase().includes(flash.reason.toLowerCase().slice(0, 12)), `the caption gives the reason: ${refusal.text}`);
     assert.ok(refusal.lines.some(([kind, who]) => kind === 'ack' && who === refusal.who), `${refusal.who}'s acknowledgement is still on screen when they refuse: ${JSON.stringify(refusal.lines)}`);
     assert.match(await panel(g), /flash: /, 'the play panel keeps the reason');

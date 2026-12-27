@@ -148,9 +148,12 @@ test('controller: a split called in the buy phase, a refusal, a change of call, 
     assert.equal(refused.length, 1, 'the flash was refused');
     assert.ok(['used', 'money', 'save', 'kit'].includes(refused[0].code) && refused[0].reason.length > 8, JSON.stringify(refused[0]));
     await page.waitForFunction(() => V30.comms.history().some((h) => h.kind === 'refuse'), null, { timeout: 60000 });
-    await page.waitForFunction(() => document.querySelector('#v30-captions .v30-line[data-kind="refuse"]'), null, { timeout: 60000 });
-    const caption = await evaluate(() => document.querySelector('#v30-captions .v30-line[data-kind="refuse"]').textContent);
-    assert.ok(caption.toLowerCase().includes(refused[0].reason.toLowerCase().slice(0, 12)), `the caption gives the reason: ${caption}`);
+    // The squad is drawn at random and another teammate may have to turn the smoke down too: the caption looked for is
+    // the one from whoever turned down the flash
+    const by = log[0].mates.find((m) => m.utility.some((u) => u.status === 'refused' && u.want === 'flash')).name;
+    await page.waitForFunction(([name, why]) => Array.from(document.querySelectorAll('#v30-captions .v30-line[data-kind="refuse"]'))
+        .some((el) => el.textContent.startsWith(name) && el.textContent.toLowerCase().includes(why)),
+    [by, refused[0].reason.toLowerCase().slice(0, 12)], { timeout: 60000 });
     assert.match(await evaluate(() => document.getElementById('v30-play').textContent), /A SPLIT[\s\S]*flash/);
     await shot(page, 'playbook-captions-buy.png');
 

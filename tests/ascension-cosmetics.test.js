@@ -57,7 +57,15 @@ const reload = async (g) => {
 };
 const record = (g) => g.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
 const done = (g) => g.evaluate(() => V30.cosmetics.list().filter((a) => a.done).map((a) => a.id).sort());
-const listen = (g) => g.evaluate(() => { window.__got = []; V30.on('cosmetics.unlock', (u) => window.__got.push(u.id)); });
+// The toast goes up as the unlock is announced and leaves on a clock, so its words are taken then: on a slow runner it
+// can be gone before the next call into the page
+const listen = (g) => g.evaluate(() => {
+    window.__got = []; window.__toasts = [];
+    V30.on('cosmetics.unlock', (u) => {
+        const t = document.querySelector('#v30-cos-toast.visible');
+        window.__got.push(u.id); window.__toasts.push(t ? t.textContent : '');
+    });
+});
 const got = (g) => g.evaluate(() => window.__got.slice());
 const view = (g) => g.evaluate(() => mainMenu.view);
 const k = (key) => `[data-k="${key}"]`;
@@ -88,7 +96,8 @@ async function live(g) {
         })) return;
         await g.frames(2);
     }
-    assert.fail('no live round');
+    assert.fail('no live round: ' + JSON.stringify(await g.evaluate(() => ({ mode: game.gameMode, active: matchMode.active, phase: matchMode.phase,
+        endsIn: Math.round(matchMode.phaseEndsAt - performance.now()), menu: mainMenu.open, view: mainMenu.view, paused: mainMenu.paused(), over: dmMode.active }))));
 }
 // called: the player calls the first play of their side (and gives the go on attack) before the round is won
 async function winRound(g, called) {
@@ -194,7 +203,7 @@ test('Rewards: granted once from the profile record, worn from the collection wi
     await evaluate(() => { progression.stats.kills = 499; progression.onKill(false); });
     await page.waitForFunction(() => window.__got.length > 0, null, { timeout: 60000 });
     assert.deepEqual(await got(g), ['ironclad']);
-    assert.match(await evaluate(() => document.querySelector('#v30-cos-toast.visible').textContent), /ACHIEVEMENT.*IRONCLAD.*IRONCLAD CARD \+ ANODISED WORKSHOP FINISH/);
+    assert.match(await evaluate(() => window.__toasts[0]), /ACHIEVEMENT.*IRONCLAD.*IRONCLAD CARD \+ ANODISED WORKSHOP FINISH/);
     await evaluate(() => { progression.onKill(false); V30.cosmetics.evaluate(); progression.save(); });
     await frames(20);
     assert.deepEqual(await got(g), ['ironclad'], 'once');
