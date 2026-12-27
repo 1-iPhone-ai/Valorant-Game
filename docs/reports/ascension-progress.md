@@ -4,7 +4,7 @@ Status: **in development** on `work/main/ascension`. "V3.0 Ascension" is a proje
 Nothing is tagged or released. The [versioning guide](../development/versioning.md) reserves 2.9 for graphics and names
 2.10 as the next feature release, so the V3.0 number is a proposal for the owner.
 
-Brought up to date against `4f3e7f0`; the base is `main` at `93358d0`. The game is `game/valorant-fps.html`. All browser
+Brought up to date against `7364e3a`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
 runs are headless Chromium with software rendering (SwiftShader), and every controller is a script standing in for a
 gamepad. No real controller, GPU or touch device was used, and no person has played it.
 
@@ -15,9 +15,9 @@ Block names are the `V3.0 BLOCK` markers in the game file ([architecture](../arc
 ## Full-suite status
 
 **Full-suite status:**
-FULL-SUITE-STATUS-PLACEHOLDER
+Latest complete CI runs, both on `68679d6`: against the active build ([run 52089941842](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52089941842)) 564 of 569 passed, none failed and 5 are to-do placeholders; on the pull request's default builds ([run 52089933759](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52089933759)) 561 of 569, with 3 failed: two benchmark tests against the archived V2.8.1 and one squad round with a blinded bot stuck at a wall. The build and those tests changed after these runs, so they do not cover the head.
 
-Checked without a browser on `4f3e7f0`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
+Checked without a browser on `7364e3a`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
 
 ## The brief's story
 
@@ -104,8 +104,13 @@ played it.
 - **Evidence:** `ascension-playbook`: "keyboard: open, call, go, fall back, mouse safety, captions and mute" and
   "radio: V25's own lines come in the speaker's voice with the same facts and priority";
   `ascension-tactics`: "controller: single squad orders from the wheel, at the crosshair, with answers and refusals";
-  `ascension-review-oldgame`: "Teammate Callouts off: no teammate is captioned".
+  `ascension-review-oldgame`: "Teammate Callouts off: no teammate is captioned". `ascension-radio` checks that what a
+  teammate says is what that bot then does: `[L]` orders thrown or declined with why, squad moves called by a bot that
+  acts on them, "in place" only for those there, deaths reported by the living, no trade call once the killer is down.
+  Automated reviews found the faults those cases cover, several of them also on `main`.
 - **Gaps:** spoken output has never been listened to. No test covers interruption or cooldown. Lines are fixed phrases.
+  No test drives the stack or retake callers, the "staying" line, the suppressed refusal or the save-advice gate in
+  Spike Rush and custom games.
 - **Next:** a test for priority and cooldown; hear the speech in a desktop browser.
 
 ### 03. Professional career

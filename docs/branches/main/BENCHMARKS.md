@@ -53,7 +53,7 @@ Seen and left as it is (changing any of these changes the feel, which is the own
 
 2026-12-27. **Software rendering** (SwiftShader, no GPU) in headless Chromium on a shared 4-CPU Intel Xeon 2.10 GHz container, 640x360 window, low quality profile. These compare two builds on one machine. They are not a frame rate on real hardware; no real GPU, display, controller, phone, touch screen or audio device was measured (no pad, real or simulated, is part of these runs).
 
-Baseline: `main` at `93358d0`, `game/valorant-fps.html` (sha256 `68f1383c0e227222…`). Candidate: the V3.0 development build at `68679d6` (`77968a303c1256dc…`). Three runs of each, alternating A B, B A, A B; the figures are the median with the lowest and highest run. Load average at the start of the runs was 0.15 to 1.17. The same seeds drive both builds, but the builds play them differently, so a Match is not the same Match.
+Baseline: `main` at `93358d0`, `game/valorant-fps.html` (sha256 `68f1383c0e227222…`). Candidate: the V3.0 development build at `68679d6` (`77968a303c1256dc…`). Three runs of each, alternating A B, B A, A B; the figures are the median with the lowest and highest run. Load average at the start of the runs was 0.15 to 1.17. The same seeds drive both builds, but the builds play them differently, so a Match is not the same Match. The game changed again after `68679d6` (what bots say on the radio, how `[L]` smoke and recon orders are carried out, and a blinded bot waiting at a wall); those changes were not benchmarked.
 
 ```sh
 git show 93358d0:game/valorant-fps.html > game/_perf_baseline.html      # never committed; bc678eb has the same file

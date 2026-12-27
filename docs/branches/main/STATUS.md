@@ -18,7 +18,7 @@ The table above is the last released version. Nothing newer is released.
 |---|---|
 | Branch | `work/main/ascension`, from `main` at `93358d0`; not merged, not tagged, not released |
 | Version | A project name, proposed as `v3.0.0` ([versioning](../../development/versioning.md#proposed-major-release-v30-ascension)); the game's title still reads V2.8.1 |
-| Build | `game/valorant-fps.html` as of `4f3e7f0`, SHA-256 `44b4f77a6f7c1171e024bc3bb16f373ea1c96e8600a65b2243937e0f5176535c` |
+| Build | `game/valorant-fps.html` as of `7364e3a`, SHA-256 `dd8dc0205f8839e613036d4f62c25660fde65393bdb4ed143dafb6f5b9010c1c` |
 | Design | [Ascension](../../architecture/ascension.md), [career](../../architecture/career.md) |
 | Rollback | `93358d0` or the archived V2.8.1. Careers are kept under their own storage keys; the competitive save's format is unchanged |
 
@@ -36,6 +36,7 @@ The table above is the last released version. Nothing newer is released.
 | One sequence from trial to reopened browser, by controller | `story` |
 | Checks added by review passes | `review`, `review-oldgame` |
 | Bots drawn aiming where they shoot | `bot-facing` |
+| What a teammate says on the radio is what that bot then does | `radio` |
 
 The six demonstrations asked for are described in [the demonstrations report](../../reports/ascension-demonstrations.md) (1 to 5) and [benchmarks](BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle) (6).
 
@@ -43,7 +44,7 @@ Every run so far was in headless Chromium with software rendering (SwiftShader) 
 
 ### Full-suite status
 
-FULL-SUITE-STATUS-PLACEHOLDER
+Latest complete CI runs, both on `68679d6`: against the active build ([run 52089941842](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52089941842)) 564 of 569 passed, none failed and 5 are to-do placeholders; on the pull request's default builds ([run 52089933759](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52089933759)) 561 of 569, with 3 failed: two benchmark tests against the archived V2.8.1 and one squad round with a blinded bot stuck at a wall. The build and those tests changed after these runs, so they do not cover the head.
 
 ### The whole story, played by controller
 

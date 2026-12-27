@@ -42,7 +42,7 @@
 
 ## Ascension (in development)
 
-Open items of the V3.0 work on `work/main/ascension`, as of `4f3e7f0`. "Reviewer" means an automated review pass, not a person.
+Open items of the V3.0 work on `work/main/ascension`, as of `7364e3a`. "Reviewer" means an automated review pass, not a person.
 
 ### Play
 
@@ -52,6 +52,9 @@ Open items of the V3.0 work on `work/main/ascension`, as of `4f3e7f0`. "Reviewer
 - A retake play keeps its utility locked until the round ends if the spike is never planted.
 - On defence, held utility freed by 45 s without a go, the plant or your death includes throws that were waiting for contact, so Squad AI may spend them before the attack arrives.
 - Once a play has gone, a later HOLD order cannot be undone with GO ("already going"). An automatic GO leaves a teammate on your single order where they are.
+- A Phoenix-style flash dash still answers an `[L]` recon order (the bot dashes), a Cove dome does not count as a smoke for an `[L]` smoke order, and with the only smoke held for a called play `[L]` says it is not ready. In the buy phase a smoke order to a squad with no smokes is answered only once the barriers drop.
+- The playbook box can show a play as ready with a teammate down (the radio then counts only those there).
+- A walking squad bot can still be held up by an ability wall until the stuck recovery moves it, so the `ascent` squad test can fail on it (2 of 2400 rounds of one case, 2026-12-27).
 - With AI Mind on, attackers win somewhat fewer rounds against a player who only stands there: 22.9% against 29.6% with it off, one measurement of 960 rounds each, cause not traced ([benchmarks](BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle)).
 - QUICK PLAY's match is first to 13 by default, long for a quick button.
 - QUICK PLAY pressed before the competitive player pool has loaded starts a match against default bots. A reviewer reproduced it only by delaying the browser database by 120 s.
