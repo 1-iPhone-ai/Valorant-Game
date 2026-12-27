@@ -828,9 +828,11 @@ test('radio: a trade is called only by a teammate who goes to trade, and outnumb
             for (const a of S.actors) { a.target = null; a.nextThink = 1e15; a.blindUntil = 0; a.reloadingUntil = 0; }
             kill(victim);
             for (const a of mates) { if (a.trade) a.trade.t -= 1500; a.nextThink = 0; }   // past every reaction time
-            for (const a of S.red) a.alive = false;   // nobody in sight while the teammates think
+            // Nobody else in sight while the teammates think. The one who did it stays up: with them down there would be
+            // nothing to call (they are across the map at their own spawn)
+            for (const a of S.red) if (a !== foe) a.alive = false;
             V25.ai.step(0.016, performance.now());
-            for (const a of S.red) a.alive = true;
+            for (const a of S.red) if (a !== foe) a.alive = true;
             return { down: !h.isAlive(victim), going: mates.filter((a) => h.isAlive(a) && a.task === 'trade').map(clean), said: said('trade', since).map((l) => [l.name, l.text]) };
         };
 

@@ -111,7 +111,7 @@ test('radio: an [L] smoke or utility order is thrown as it is acknowledged, or d
         cases.far = [order('smoke', (P) => { t.kit(m[0], { e: ['smoke'] }); V25.ai.dev.place(m[0].id, P.x + 50, P.z); }), [t.say(m[0], 'refuse', { why: 'out of range' })]];
         cases.covered = [order('smoke', (P) => { t.kit(m[0], { e: ['smoke'] }); t.S.team.blue.claims.push({ kind: 'smoke', x: P.x, z: P.z, until: performance.now() + 60000, by: 0 }); }),
             [t.say(m[0], 'refuse', { why: 'already covered' })]];
-        // Counted as utility, but placed where its owner stands: nothing an order to a spot is answered with
+        // Counted as utility, but a camera and a trap to set up: nothing thrown to a spot on an order
         cases.notThese = [order('recon', () => { t.kit(m[0], { c: ['spycam'], q: ['arc_rose'] }); }),
             [t.say(m[0], 'refuse', { why: 'not with what we carry' })]];
         // The nearest holder's is recharging: the next one throws, at once, and is the one who says so
