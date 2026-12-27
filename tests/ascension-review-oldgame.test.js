@@ -185,7 +185,7 @@ test('a blinded bot that a wall stops waits there instead of pushing on', { time
 
 // Both results let go of the mouse, which the game otherwise answers with the pause menu, over the result (as on V2.8.1
 // onwards). A real click takes a real mouse lock in headless Chromium
-test('a Deathmatch or range result stays on screen when it lets go of the mouse', { timeout: 600000 }, async () => {
+test('a Deathmatch, range or surrendered result stays on screen when the mouse was captured', { timeout: 600000 }, async () => {
     const { page, errors, evaluate, frames } = await open();
     const shown = (id) => evaluate((key) => {
         const el = document.getElementById(key);
@@ -213,8 +213,20 @@ test('a Deathmatch or range result stays on screen when it lets go of the mouse'
     await frames(5);
     assert.deepEqual(await shown('range-scorecard'), { locked: false, menu: false, result: 'visible' });
 
+    // A surrender vote lets go of the mouse to be clicked, which pauses; the match it ends is not left behind that
+    await evaluate(() => {
+        document.getElementById('range-scorecard').classList.remove('visible');
+        window.__v26SkipBanners = true;
+        V26.competitive.evaluateSurrenderVote = () => ({ ok: true, passed: true, yesCount: 5, total: 5, votes: [] });
+    });
+    await hold('match', false);
+    await page.keyboard.press('F10');
+    await page.click('#v26-surr-go');
+    await page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
+    await frames(5);
+    assert.deepEqual(await shown('match-result'), { locked: false, menu: false, result: 'visible' });
+
     // With no result up, letting go of the mouse still pauses
-    await evaluate(() => document.getElementById('range-scorecard').classList.remove('visible'));
     await hold('wave', false);
     await evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => mainMenu.open, null, { timeout: 60000 });

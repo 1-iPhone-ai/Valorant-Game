@@ -92331,6 +92331,8 @@
                     if (res.passed) {
                         setTimeout(() => {
                             UI.els.surrender.classList.remove('open');
+                            // The vote let go of a captured mouse, which paused the game: the result is not left behind the pause menu
+                            if (mainMenu.open) mainMenu.hide();
                             if (E().currentMatch) E().currentMatch.surrendered = true;
                             matchMode.them = C().forfeitScore(matchMode.us, matchMode.them, matchMode.cfg);
                             matchMode.finish(performance.now(), { surrendered: true });
