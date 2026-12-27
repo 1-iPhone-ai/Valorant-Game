@@ -968,3 +968,40 @@ test('Radio captions: clear of the crosshair at short and narrow windows, all si
     await g.shot('radio-844x390');
     assert.deepEqual(errors, []);
 });
+
+test('The stylesheet learns what is on screen from classes on <body>, not from body:has()', { timeout: 600000 }, async () => {
+    const g = await open({ menu: false });
+    const { errors, evaluate } = g;
+    // Asked of the body, :has() had every HUD change restyle the HUD, partly inside animate(): about 1 ms a frame
+    assert.deepEqual(await evaluate(() => {
+        const bad = [];
+        const walk = (owner) => {
+            for (const r of owner.cssRules) {
+                if (r.selectorText === undefined) { if (r.cssRules) walk(r); } else if (/(^|,)\s*(body|html|:root|#ui-root)[^\s,>+~]*:has\(/.test(r.selectorText)) bad.push(r.selectorText);
+            }
+        };
+        for (const sheet of document.styleSheets) walk(sheet);
+        return bad;
+    }), [], 'no rule asks :has() of the page, the body or the HUD root');
+    // What the classes are for: the announcement under the MVP card, the HUD put away behind the result screen
+    const look = () => evaluate(() => {
+        const said = document.getElementById('notification'), up = document.body.classList;
+        said.style.top = '';
+        return {
+            mvp: up.contains('v30-has-mvp'), result: up.contains('v30-has-result'),
+            underCard: Math.abs(parseFloat(getComputedStyle(said).top) - (0.09 * innerHeight + 196) / hudScale.value()) < 1,
+            radar: getComputedStyle(document.getElementById('minimap-container')).visibility
+        };
+    });
+    const none = { mvp: false, result: false, underCard: false, radar: 'visible' };
+    assert.deepEqual(await look(), none);
+    await evaluate(() => replayDirector.showMvp('<b>MVP</b>', 600000));
+    assert.deepEqual(await look(), { mvp: true, result: false, underCard: true, radar: 'visible' });
+    await evaluate(() => replayDirector.mvpEl.classList.remove('visible'));
+    assert.deepEqual(await look(), none);
+    await evaluate(() => { tacticalDirector.setGameMode('match'); matchMode.finish(performance.now()); });
+    assert.deepEqual(await look(), { mvp: false, result: true, underCard: false, radar: 'hidden' });
+    await evaluate(() => matchMode.hideOverlay());
+    assert.deepEqual(await look(), none);
+    assert.deepEqual(errors, []);
+});

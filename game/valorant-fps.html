@@ -3941,7 +3941,7 @@
         /* Where the card reaches into the side columns, the radio lines and the playbook box wait below it (on a short
            window the radio lines are at the bottom already) */
         @media (max-width: 1480px) and (min-height: 561px) {
-            body:has(#v30-cr-brief) #v30-captions, body:has(#v30-cr-brief) #v30-play { top: max(52%, calc((var(--help-top, 256px) + 34px) * var(--hud-scale, 1))); }
+            body:where(.v30-has-brief):not(#_) #v30-captions, body:where(.v30-has-brief):not(#_) #v30-play { top: max(52%, calc((var(--help-top, 256px) + 34px) * var(--hud-scale, 1))); }
         }
         /* Added by the layout pass when the card would otherwise reach the crosshair */
         .v30-cr-brief.v30-cr-compact { font-size: 12px; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; }
@@ -4275,12 +4275,12 @@
                 width: var(--v30-w);
                 left: calc(50% + max(0px, min(var(--v30-l) + var(--v30-w) * var(--v30-s) / 2 - 50vw, var(--v30-move)))
                     - max(0px, min(var(--v30-r) + var(--v30-w) * var(--v30-s) / 2 - 50vw, var(--v30-move)))); }
-            body:not(.touch-ui):has(#v30-play .v30-mate) #v30-captions { --v30-r: 240px; }
+            body:not(.touch-ui).v30-has-mate:not(#_) #v30-captions { --v30-r: 240px; }
             /* moved by the player (not only resized): the usual width, wherever they are */
             body.v30a-mv-captions:not(.touch-ui) #v30-captions { width: clamp(290px, 100vw - 488px, 460px); }
         }
         /* over 480 px high the briefing card is in full, and can push even the play panel's hint down beside the box */
-        @media (min-height: 481px) and (max-height: 560px) { body:not(.touch-ui):has(#v30-play.on) #v30-captions { --v30-r: 240px; } }
+        @media (min-height: 481px) and (max-height: 560px) { body:not(.touch-ui).v30-has-play:not(#_) #v30-captions { --v30-r: 240px; } }
         @media (max-height: 500px) { #v30-captions { --v30-m: 0px; --v30-p: 1px; --v30-lh: 13.75px; } }
         @media (max-height: 400px) { #v30-captions { --v30-p: 0px; --v30-lh: 14.3px; } }
         /* ===== END V3.0 CSS COMMS ===== */
@@ -4993,7 +4993,7 @@
         @media (min-width: 1121px) {
             /* One column under the top bar: squad strip, scenario banner, announcement. The announcement is zoomed with
                HUD Size, so its top is divided by it */
-            body:has(#v30-md-tag.visible) #notification { top: calc((var(--topbar-bottom, 88px) + 132px) / var(--hud-scale, 1)); }
+            body.v30-has-tag:not(#_) #notification { top: calc((var(--topbar-bottom, 88px) + 132px) / var(--hud-scale, 1)); }
             /* two rows between the radar and the kill feed, never text stacked a word to a line */
             #tactical-top-bar { width: max-content; max-width: calc(100vw - 460px); }
             .round-title-label { max-width: 320px; text-align: center; }
@@ -5005,8 +5005,10 @@
             #ui-root #v25-hud .v25-chip small { font-size: 10px !important; letter-spacing: 0; }
         }
 
+        /* body.v30-has-*: what is on screen, kept by V3.0 BLOCK UI. These rules never ask it with :has() on the body, which
+           restyles the HUD on every HUD change; :not(#_) keeps each rule at the specificity it had with :has() */
         /* Results: score, what changed and the way back first; the HUD is put away behind it */
-        body:has(#match-result.visible) :is(#kill-feed, #v25-hud, #tactical-top-bar, #v30-md-tag, #v30-play, #minimap-container,
+        body.v30-has-result:not(#_) :is(#kill-feed, #v25-hud, #tactical-top-bar, #v30-md-tag, #v30-play, #minimap-container,
             #fps-display, #quality-toggle, #fps-sparkline-widget, #controls-hint-pill, #controls-hint-box, #ui-root > .hud, #weapon-selector,
             #wingman-hud-layer, #tactical-pings-layer) { visibility: hidden !important; }
         .match-result div:has(> button.v26-btn[style*="float"]) { display: flow-root; }
@@ -5057,7 +5059,7 @@
         }
         /* A narrow window has no room beside the crosshair: the radio lines go under it, and stop above the health panel */
         @media (min-height: 561px) and (max-width: 660px) {
-            body #v30-captions, body:has(#v30-cr-brief) #v30-captions {
+            body #v30-captions, body:where(.v30-has-brief):not(#_) #v30-captions {
                 top: max(52%, 50% + 20px, (var(--help-top, 256px) + 34px) * var(--hud-scale, 1));
                 width: min(290px, (100vw - 32px) / var(--v30a-captions-s, 1)); max-height: calc((50vh - 116px) / var(--v30a-captions-s, 1));
                 display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
@@ -5071,7 +5073,7 @@
                 --v30-pad: clamp(1px, (var(--v30-cap-room) - 152px) * 1000, 3px); }
         }
         @media (min-height: 561px) and (min-width: 661px) and (max-width: 1480px) {
-            body:has(#v30-cr-brief):not(.v30a-m-captions) #v30-captions { --v30-cap-room: calc(100vh - max(52vh, (var(--help-top, 256px) + 34px) * var(--hud-scale, 1)) - 4px); }
+            body:where(.v30-has-brief):not(#_):not(.v30a-m-captions) #v30-captions { --v30-cap-room: calc(100vh - max(52vh, (var(--help-top, 256px) + 34px) * var(--hud-scale, 1)) - 4px); }
         }
         /* on a short window they grow upward from their foot, inside the height kept for them, with the lines closed up */
         @media (max-height: 560px) {
@@ -5110,11 +5112,11 @@
         /* a wrapped announcement breaks into even lines, not a score split in two */
         #notification { text-wrap: balance; }
         /* on a short window the radio lines may lie over the briefing card: one solid block there, so neither shows through */
-        @media (max-height: 560px) { body:has(#v30-cr-brief) #v30-captions { background: rgb(8, 12, 22); } }
+        @media (max-height: 560px) { body:where(.v30-has-brief):not(#_) #v30-captions { background: rgb(8, 12, 22); } }
         /* The round's announcement under the MVP card and its pose, not behind them */
-        body:has(#round-mvp.visible) #notification { top: calc((9vh + 196px) / var(--hud-scale, 1)); }
+        body.v30-has-mvp:not(#_) #notification { top: calc((9vh + 196px) / var(--hud-scale, 1)); }
         /* on a short screen that would be across the crosshair: below it, above the radio lines */
-        @media (max-height: 640px) { body:has(#round-mvp.visible) #notification { top: calc(max(9vh + 180px, 50vh + 16px) / var(--hud-scale, 1)); } }
+        @media (max-height: 640px) { body.v30-has-mvp:not(#_) #notification { top: calc(max(9vh + 180px, 50vh + 16px) / var(--hud-scale, 1)); } }
         /* what a play in the wheel asks for that nobody has a charge of */
         .v30-item small i.no { font-style: normal; color: #ff8a95; white-space: nowrap; }
         /* added by the layout pass when a called play's panel would otherwise lie on the weapon list: closer lines, nothing
@@ -113854,6 +113856,25 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 stack();
             };
 
+            // Whether the result screen, the MVP card, the mode tag, the career briefing or the playbook box is up, as
+            // classes on <body> for the stylesheet. Asked there with body:has(...) instead, each HUD change had the body
+            // and the HUD behind it styled again, partly inside animate(), where the radar's text makes that happen at once
+            const UP = [['v30-has-result', 'match-result', 'visible'], ['v30-has-mvp', 'round-mvp', 'visible'], ['v30-has-tag', 'v30-md-tag', 'visible'],
+                ['v30-has-brief', 'v30-cr-brief'], ['v30-has-play', 'v30-play', 'on']];
+            const markUp = () => {
+                for (const [flag, id, on] of UP) { const el = document.getElementById(id); document.body.classList.toggle(flag, !!el && (!on || el.classList.contains(on))); }
+                document.body.classList.toggle('v30-has-mate', !!document.querySelector('#v30-play .v30-mate'));
+            };
+            const uiRoot = document.getElementById('ui-root');
+            if (uiRoot && typeof MutationObserver === 'function') {
+                const held = new MutationObserver(markUp);
+                // each is made on first use, as a child of #ui-root: watched from then on
+                new MutationObserver((list) => {
+                    for (const m of list) for (const el of m.addedNodes) if (UP.some((u) => u[1] === el.id)) held.observe(el, { attributes: true, attributeFilter: ['class'], childList: el.id === 'v30-play' });
+                    markUp();
+                }).observe(uiRoot, { childList: true });
+            }
+
             // Narrow windows and large HUD sizes: only what would overlap is moved. The centre column reads top to bottom
             // (mode tag, career briefing, announcement, the spike in words), each narrowed to fit between the radar and the kill feed's column
             // and then dropped below whatever it still crosses; the playbook panel drops below that column, and an
@@ -113867,6 +113888,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             };
             const cross = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
             function stack() {
+                markUp();   // the pass measures the stylesheet's places: never from a class a moment behind
                 for (const [el, prop] of undo.splice(0)) {
                     if (el.style.opacity === '0') undo.push([el, prop]);   // a fading announcement stays where it was
                     else el.style[prop] = '';
