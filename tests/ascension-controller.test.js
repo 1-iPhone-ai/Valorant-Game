@@ -715,11 +715,19 @@ test('Xbox: start menu, agent select, buy, play, pause, results and the other sc
     await evaluate(() => __press(7, false));
     await frames(2);
     // A reload is over in a couple of seconds of wall time, which the frames of one tap can outlast on a slow runner:
-    // its start is caught as it happens rather than looked for afterwards
+    // its start is caught as it happens rather than looked for afterwards. The held trigger repeats on wall-clock time
+    // too, so on such a runner the magazine can run out before the release is polled and the game reloads by itself,
+    // leaving X a full magazine and nothing to do. That reload is waited out, and the magazine left part empty for X
+    await page.waitForFunction(() => !game.reloading, null, { timeout: 60000 });
+    await evaluate((g) => {
+        game.weapons[g].ammo = game.weapons[g].maxAmmo - 5;
+        window.__reloads = 0;
+        V27.animation.events.on('reloadStarted', (e) => { if (e.data.actorId === 'player') window.__reloads++; });
+    }, gun);
     assert.equal(await evaluate(() => game.reloading), false, 'nothing is reloading before X');
-    await evaluate(() => { window.__reloads = 0; V27.animation.events.on('reloadStarted', (e) => { if (e.data.actorId === 'player') window.__reloads++; }); });
     await tap(BTN.X);
-    assert.equal(await evaluate(() => window.__reloads), 1, 'X reloads');
+    const reload = await evaluate((g) => ({ n: window.__reloads, weapon: game.activeWeapon, ammo: game.weapons[g].ammo, health: game.health, phase: matchMode.phase }), gun);
+    assert.equal(reload.n, 1, 'X reloads: ' + JSON.stringify(reload));
 
     // Pause, settings, back and resume
     await tap(BTN.MENU);
