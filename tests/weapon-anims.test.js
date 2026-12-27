@@ -88,6 +88,17 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     const idle0 = await bufferData();
     await frames(6);
     const idle = (await bufferData()) - idle0;
+    // a walked point's progress is taken in the clock of the frame that poses it (as in fp-identity's gate test): that
+    // frame's time stamp can be older than a performance.now() read before it ran, which posed the point just short of p
+    // (at 0.35 in an empty reload, before the spare magazine is out). The 1e-9 keeps the division from rounding under p
+    await evaluate(() => {
+        window.__pin = null;
+        const vmEnd = vmAnim.end;
+        vmAnim.end = function (model, time) {
+            if (__pin !== null && this.clip && this.clip === window.__walk) { this.clip.start = time - (__pin + 1e-9) * this.clip.dur; window.__pin = null; }
+            return vmEnd.apply(this, arguments);
+        };
+    });
     const walk = async (mode, list, PTS = [0.25, 0.35, 0.5]) => {
         const seen = { drops: 0, alive: 0, spare: false, shells: false, hand: false };
         const d0 = await evaluate(() => V23.vm.state.stats.drops);
@@ -104,7 +115,7 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             const at = (p) => evaluate((p) => {
                 const R = V23.vm.state.slots[game.activeWeapon];
                 const st = { alive: V23.vm.state.alive, spare: !!(R && R.spare.visible), shells: !!(R && R.shells[0].visible), hand: V23.vm.state.handOn };
-                if (p !== null) __walk.start = performance.now() - p * 1e8;
+                if (p !== null) { __walk.start = performance.now() - p * 1e8; window.__pin = p; }
                 return st;
             }, p);
             for (let i = 0; i <= PTS.length; i++) {
