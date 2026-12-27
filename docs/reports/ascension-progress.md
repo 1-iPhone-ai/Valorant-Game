@@ -4,7 +4,7 @@ Status: **in development** on `work/main/ascension`. "V3.0 Ascension" is a proje
 Nothing is tagged or released. The [versioning guide](../development/versioning.md) reserves 2.9 for graphics and names
 2.10 as the next feature release, so the V3.0 number is a proposal for the owner.
 
-Brought up to date against `cc0f65c`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
+Brought up to date against `16f5829`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
 runs are headless Chromium with software rendering (SwiftShader), and every controller is a script standing in for a
 gamepad. No real controller, GPU or touch device was used, and no person has played it.
 
@@ -14,16 +14,18 @@ Block names are the `V3.0 BLOCK` markers in the game file ([architecture](../arc
 
 ## Full-suite status
 
-Latest complete CI runs, both on `56c86a4` (the build before the squad bot changes of 2026-12-27, which the build above adds):
+Latest complete CI runs, both on builds just before the head's squad bot code:
 
-- Against the active build ([run 52138704778](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52138704778)): 572 of 577 passed, none failed, 5 are to-do placeholders.
-- On the pull request's default builds ([run 52138652037](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52138652037)): 570 passed, 2 failed, 5 to-do. The Haven squads counted a stuck bot (since traced and changed) and demonstration 5 found its gun reloaded when the controller was unplugged (a test fault, since corrected).
+- Against the active build, on `56c86a4` ([run 52138704778](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52138704778)): 572 of 577 passed, none failed, 5 are to-do placeholders.
+- On the pull request's default builds, on `f0a8e3f` ([run 52158972905](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52158972905)): 572 of 578 passed, 1 failed, 5 to-do. A High Fidelity ability was never drawn (it passed on rerun locally).
 
-Runs on earlier builds had five more failures, each a different test: two test faults since corrected (a controller playbook test took another teammate's refusal caption, and a rewards test read a toast after it had gone) and three whose cause is not known (`ascension-cosmetics` training drills found no live round, the Quick benchmark's reference run recorded no samples on a slow runner, and `ascension-calls` waited a minute for a play that did not go). See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
+Since `f0a8e3f` a review of the squad bot change led to three fixes: a bot waiting at an ability wall now follows a new order or a dropped wall at once, and a held-up spike carrier pushes past after about 3 s again. The review, squad AI, map, mechanics and smoke tests (72) pass locally on that code.
 
-The longest shard took 109 minutes, so each shard's limit is now 150. The pull request's description records the runs made since.
+Earlier runs had other failures: squad bot and test faults since corrected, and three whose cause is not known (`ascension-cosmetics` training drills found no live round, the Quick benchmark's reference run recorded no samples on a slow runner, and `ascension-calls` waited a minute for a play that did not go). See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 
-Checked without a browser on `cc0f65c`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
+The longest shard has taken 109 minutes, so each shard's limit is now 150. The pull request's description records the runs made since.
+
+Checked without a browser on `16f5829`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
 
 ## The brief's story
 
