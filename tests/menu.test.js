@@ -37,16 +37,19 @@ test('start screen: game paused under an orbiting camera; keyboard menus; agent 
     assert.ok(paused.showcase, 'agent preview shown');
 
     // Keyboard: down to MODES, Enter, pick MATCH, Escape back. V2.6 put COMPETITIVE HUB between PLAY and MODES and V3.0
-    // put CAREER MODE directly under QUICK PLAY, so the arrow is pressed until MODES has the focus
-    const focused = () => evaluate(() => document.activeElement && document.activeElement.dataset.act);
-    if (await evaluate(() => typeof V30 !== 'undefined')) {
-        await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
-        assert.deepEqual(await evaluate(() => Array.from(document.querySelectorAll('.mm-view[data-view="main"] .mm-btn')).filter((b) => b.offsetParent).slice(0, 4).map((b) => b.dataset.act || b.id)),
-            ['play', 'hq', 'mm-v26-hub-btn', 'modes']);
+    // put CAREER MODE directly under QUICK PLAY. The focus starts on PLAY, and each press of the arrow moves it exactly one
+    // button down the column as it is on screen
+    const focused = () => evaluate(() => document.activeElement && (document.activeElement.dataset.act || document.activeElement.id));
+    // (V2.6 on: the hub button is added once the competitive module has booted)
+    if (await evaluate(() => typeof V26 !== 'undefined' && !!V26.competitive)) await page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    const column = await evaluate(() => Array.from(document.querySelectorAll('.mm-view[data-view="main"] .mm-btn')).filter((b) => b.offsetParent).map((b) => b.dataset.act || b.id));
+    if (await evaluate(() => typeof V30 !== 'undefined')) assert.deepEqual(column.slice(0, 4), ['play', 'hq', 'mm-v26-hub-btn', 'modes']);
+    assert.equal(await focused(), 'play', 'the start screen focuses PLAY');
+    assert.ok(column.indexOf('modes') > 0, `MODES is under PLAY (${column.join(', ')})`);
+    for (const next of column.slice(1, column.indexOf('modes') + 1)) {
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await focused(), next, `the arrow keys move the focus down to ${next}`);
     }
-    await page.keyboard.press('ArrowDown');
-    for (let i = 0; i < 4 && await focused() !== 'modes'; i++) await page.keyboard.press('ArrowDown');
-    assert.equal(await focused(), 'modes', 'the arrow keys move the focus');
     await page.keyboard.press('Enter');
     assert.equal(await evaluate(() => mainMenu.view), 'modes');
     await page.click('[data-mode="match"]');

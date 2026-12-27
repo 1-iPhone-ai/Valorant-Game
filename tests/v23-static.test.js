@@ -24,7 +24,8 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const FILE = path.resolve(REPO, process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
+const V23_FILE = 'archive/versions/(V2.3) valorant-fps.html';
+const FILE = path.resolve(REPO, process.env.GAME_FILE || V23_FILE);
 const V22_FILE = 'archive/versions/(V2.2) valorant-fps.html';
 const V22_GIT_PATH = '(V2.2) valorant-fps.html';   // where that commit has it (the repository root, before archive/)
 // SHA-256 of V22_FILE as merged on main (b19aacf); used when git history is not available (CI clones
@@ -873,14 +874,31 @@ test("the V2.2 file is unchanged (SHA-256 equal to main's)", () => {
     assert.equal(here, main || V22_MAIN_SHA256);
 });
 
-test('the two version labels (V2.3 or later, the same on both) and the markup placeholders are present', () => {
-    // V2.3 named both screens; each later version renamed both, so they must still agree and not go back
-    const loading = /<div class="loading-text">VALORANT 3D FPS \/\/ (V(\d+)\.(\d+)[^<]*)<\/div>/.exec(HTML);
-    const menu = /<div class="mm-sub">(V\d+\.\d+[^<]*)<\/div>/.exec(HTML);
-    assert.ok(loading, 'loading screen label');
-    assert.ok(menu, 'main menu label');
-    assert.equal(menu[1], loading[1], 'both labels name the same version');
-    assert.ok(+loading[2] > 2 || (+loading[2] === 2 && +loading[3] >= 3), `V2.3 or later (${loading[1]})`);
+// The release a build's own code declares: the newest `const VERSION = 'x.y.z'` of its blocks (V2.5.1 onwards, and
+// V30.VERSION once it is a release number, not '3.0.0-dev'), written as the labels write it (2.6.0 is "V2.6")
+function declaredRelease(src) {
+    const found = [...src.matchAll(/\b(?:const VERSION|V30\.VERSION) = '(\d+(?:\.\d+)+)';/g)].map((m) => m[1]);
+    found.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    return found.length ? 'V' + found.pop().replace(/^(\d+\.\d+)\.0$/, '$1') : null;
+}
+
+test('the two version labels (V2.3\'s own on the V2.3 build, a later build\'s own release) and the markup placeholders are present', () => {
+    if (FILE === path.resolve(REPO, V23_FILE)) {
+        assert.ok(HTML.indexOf('<div class="loading-text">VALORANT 3D FPS // V2.3 RADIANT EDITION</div>') >= 0, 'loading screen label');
+        assert.ok(HTML.indexOf('<div class="mm-sub">V2.3 RADIANT EDITION</div>') >= 0, 'main menu label');
+    } else {
+        // V2.3 named both screens; each later version renamed both, so they must agree and name the release the build is
+        const loading = /<div class="loading-text">VALORANT 3D FPS \/\/ ((V\d+(?:\.\d+)+)[^<]*)<\/div>/.exec(HTML);
+        const menu = /<div class="mm-sub">(V\d+\.\d+[^<]*)<\/div>/.exec(HTML);
+        const title = /<title>[^<]*?\b(V\d+(?:\.\d+)+)/.exec(HTML);
+        assert.ok(loading, 'loading screen label');
+        assert.ok(menu, 'main menu label');
+        assert.equal(menu[1], loading[1], 'both labels name the same version');
+        const release = declaredRelease(SRC);
+        assert.ok(release, 'the build\'s code declares its release');
+        assert.equal(loading[2], release, `the labels name the build's current release (${loading[1]})`);
+        assert.equal(title && title[1], release, 'and so does the page title');
+    }
     assert.ok(!/V2\.2 RADIANT EDITION/.test(HTML), 'no V2.2 label left');
     for (const sel of ['id="agent-stage"', 'id="mm-stage"', 'class="mvp-pose"', 'id="ult-cue"']) assert.equal(HTML.split(sel).length - 1, 1, sel);
     const css = CSSB.blocks.map((b) => STYLE.slice(b.start, b.end)).join('\n');

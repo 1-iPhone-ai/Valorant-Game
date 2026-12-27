@@ -352,8 +352,14 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
         settle();
         out.ends = ends;
         // ---- the sway holds while a V2.3 clip runs (a draw, an inspect); under 'classic' it sways as V2.2 does ----------
-        // (V2.7.3: the mouse sway is V27's per-frame offset on top of any clip, and applyWeaponSway stands down for it)
+        // (V2.7.3: the mouse sway is V27's per-frame offset on top of any clip, and applyWeaponSway stands down for it. The
+        // V2.2 turn and V2.3's hold are still there for a page without V27's, so they are also read with it set aside: with
+        // it in place applyWeaponSway returns before the hold, and a still gun under 'v23' says nothing about the hold)
         const v27fp = typeof V27 !== 'undefined' && V27.animation && V27.animation.fp;
+        const aside = (read) => {
+            V27.animation.fp = null;
+            try { return read(); } finally { V27.animation.fp = v27fp; }
+        };
         const offsetSway = () => {
             const keep = [camera.rotation.x, camera.rotation.y], now = performance.now();
             let o;
@@ -367,8 +373,28 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             v27fp.swayX = v27fp.swayY = v27fp.swayRoll = v27fp.swayInertiaZ = 0;
             return [+o.rx.toFixed(4), +o.ry.toFixed(4)];
         };
+        // the gun itself: the view turned between two of the animator's steps (the clip posed at one point both times),
+        // less the same two steps with the view still
+        const gunSway = () => {
+            const m = game.weapons.rifle.model, c = vmAnim.clip, p = (T - c.start) / c.dur;
+            const keep = [camera.rotation.x, camera.rotation.y];
+            const reset = () => { v27fp.swayX = v27fp.swayY = v27fp.swayRoll = v27fp.swayInertiaZ = 0; v27fp.camInit = false; };
+            const run = (turn) => {
+                const step = () => { c.start = T - p * c.dur; applyWeaponBobbing(T, false); T += 50; };
+                reset(); step();
+                camera.rotation.y += 0.2 * turn; camera.rotation.x += 0.1 * turn;
+                step();
+                camera.rotation.x = keep[0]; camera.rotation.y = keep[1];
+                return [m.rotation.x, m.rotation.y, m.rotation.z];
+            };
+            const still = run(0), turned = run(1);
+            reset();
+            return turned.map((v, i) => +(v - still[i]).toFixed(4));
+        };
         const sway = {};
         const offsets = {};
+        const held = {};
+        const gun = {};
         for (const mode of ['classic', 'v23']) {
             game.userSettings.weaponAnims = mode;
             const m = game.weapons.rifle.model;
@@ -382,16 +408,20 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
             take('classic');
             applyGunDef('vandal'); switchWeapon('rifle'); vmAnim.clip.start = T; __vm(T, T + 100); T += 116;
             if (v27fp) offsets[mode] = offsetSway();
-            const r = { draw: sw() };
+            const r = { draw: sw() }, h = {}, g = {};
+            if (v27fp) { h.draw = aside(sw); g.draw = gunSway(); }
             settle();
             game.reloading = false; inspectWeapon(); vmAnim.clip.start = T; __vm(T, T + 300); T += 316;
             r.inspect = sw();
+            if (v27fp) { h.inspect = aside(sw); g.inspect = gunSway(); }
             __vm(T, T + 2400); T += 2416; settle();
-            sway[mode] = r;
+            sway[mode] = r; held[mode] = h; gun[mode] = g;
         }
         game.userSettings.weaponAnims = 'v23';
         out.sway = sway;
         out.offsets = v27fp ? offsets : null;
+        out.held = v27fp ? held : null;
+        out.gun = v27fp ? gun : null;
         // ---- the slide locked back after the last shot, until a refill (shoot reloads on the next pull, not this one) ---
         const lock = {};
         for (const mode of ['v23', 'classic']) {
@@ -819,12 +849,17 @@ test('weapon animations: every gun and the knife, reloads, magFX, draws, holster
     assert.notEqual(r.flourish.sage, r.flourish.omen, "the flourish is the agent's own");
     assert.deepEqual(r.ends, { ads: null, cast: null, shot: null }, 'an inspect ends on ADS, a cast and a shot');
     // the sway hold
+    const asV22 = r.held || r.sway;   // applyWeaponSway's own turn and hold (with V2.7's sway set aside where there is one)
     for (const k of ['draw', 'inspect']) {
         assert.deepEqual(r.sway.v23[k], [0, 0, k], `v23 ${k}: applyWeaponSway leaves the gun's pitch and roll alone (${JSON.stringify(r.sway.v23[k])})`);
         if (r.offsets) assert.deepEqual(r.sway.classic[k], [0, 0, k], `classic ${k}: no second sway on top of V2.7's (${JSON.stringify(r.sway.classic[k])})`);
-        else assert.ok(Math.abs(r.sway.classic[k][0]) > 0.1 && Math.abs(r.sway.classic[k][1]) > 0.1 && r.sway.classic[k][2] === k, `classic ${k}: the sway turns the gun as in V2.2 (${JSON.stringify(r.sway.classic[k])})`);
+        assert.deepEqual(asV22.v23[k], [0, 0, k], `v23 ${k}: the clip holds the V2.2 sway (${JSON.stringify(asV22.v23[k])})`);
+        assert.ok(Math.abs(asV22.classic[k][0]) > 0.1 && Math.abs(asV22.classic[k][1]) > 0.1 && asV22.classic[k][2] === k, `classic ${k}: the sway turns the gun as in V2.2 (${JSON.stringify(asV22.classic[k])})`);
     }
-    if (r.offsets) for (const mode of ['classic', 'v23']) assert.ok(Math.abs(r.offsets[mode][0]) > 0.02 && Math.abs(r.offsets[mode][1]) > 0.02, `${mode}: the mouse still sways the gun (${JSON.stringify(r.offsets[mode])})`);
+    if (r.offsets) for (const mode of ['classic', 'v23']) {
+        assert.ok(Math.abs(r.offsets[mode][0]) > 0.02 && Math.abs(r.offsets[mode][1]) > 0.02, `${mode}: the mouse still sways the gun (${JSON.stringify(r.offsets[mode])})`);
+        for (const k of ['draw', 'inspect']) assert.ok(Math.abs(r.gun[mode][k][0]) > 0.01 && Math.abs(r.gun[mode][k][1]) > 0.01, `${mode} ${k}: turning the view turns the gun itself (${JSON.stringify(r.gun[mode][k])})`);
+    }
     // the slide lock: [ammo after the shot, reloading, locked, locked after a refill]
     for (const gun of ['classic', 'frenzy', 'ghost', 'bandit']) assert.deepEqual(r.lock['v23.' + gun], [0, false, true, false], `${gun}: the slide locked back after the last shot, released by a refill`);
     assert.deepEqual(r.lock['v23.sheriff'], [0, false, false, false], 'the Sheriff has no slide lock');

@@ -64,13 +64,25 @@ test('viewmodel: draw, recoil spring, reload choreography, inspect, shell casing
 
     // Reload: the magazine drops out and comes back; ammo refills
     const restY = await evaluate(() => game.weapons.rifle.magRestY !== undefined ? game.weapons.rifle.magRestY : game.weapons.rifle.magazine.position.y);
+    // On a slow renderer a whole stage of the reload can fall between two frames (CI saw the drop only a quarter of the
+    // way down), so the first of the game's own frames that poses the reload poses it at 0.42 (the classic clip's magazine
+    // out, at its lowest); the clip then keeps its own clock. The drop must still come from a frame the game posed: the
+    // test never steps this reload itself
     await evaluate(() => {
-        const w = game.weapons.rifle; w.ammo = 3; __vmRec.minY = Infinity; reload();
-        // The clip stepped through at fixed points as well: on a slow renderer a whole stage of the reload can fall
-        // between two frames (CI saw the drop only a quarter of the way down)
-        const m = w.model, c = vmAnim.clip;
-        for (let i = 1; i < 40; i++) { vmAnim.begin(m); vmAnim.end(m, c.start + c.dur * i / 40); }
+        const vmEnd = vmAnim.end;
+        window.__pin = null;
+        vmAnim.end = function (model, time) {
+            const c = __pin !== null && this.clip && this.clip.kind === 'reload' ? this.clip : null;
+            if (!c) return vmEnd.apply(this, arguments);
+            const start = c.start;
+            c.start = time - __pin * c.dur;
+            window.__pin = null;
+            try { return vmEnd.apply(this, arguments); } finally { c.start = start; }
+        };
+        const w = game.weapons.rifle; w.ammo = 3; __vmRec.minY = Infinity; window.__pin = 0.42; reload();
     });
+    await frames(2);
+    assert.equal(await evaluate(() => __pin), null, 'the game\'s own frames pose the reload');
     await page.waitForFunction(() => !game.reloading, null, { timeout: 15000, polling: 50 });
     const lowest = await evaluate(() => __vmRec.minY);
     assert.ok(lowest < restY - 0.2, `magazine drops out (lowest ${lowest.toFixed(2)})`);
