@@ -496,6 +496,21 @@ test('Career: trial, a fixture with the career rosters, a call, the result once,
     assert.deepEqual(field2.red.slice().sort(), again.fx.opposition.map((p) => p.id).sort());
     const card = await evaluate(() => document.getElementById('v30-cr-brief').textContent);
     assert.ok(again.fx.notes.every((n) => card.includes(n)), 'the briefing card shows what changed: ' + card);
+    // The playbook opens in the card's place, and the card comes back when it closes
+    const behind = () => evaluate(() => [V30.playbook.isOpen(), getComputedStyle(document.getElementById('v30-cr-brief')).visibility]);
+    await page.keyboard.press('Backquote');
+    await frames(2);
+    assert.deepEqual(await behind(), [true, 'hidden']);
+    await page.keyboard.press('Backquote');
+    await frames(2);
+    assert.deepEqual(await behind(), [false, 'visible']);
+    // ...and the [L] order wheel takes its place the same way
+    await page.keyboard.press('KeyL');
+    await frames(2);
+    assert.deepEqual(await behind(), [false, 'hidden']);
+    await page.keyboard.press('KeyL');
+    await frames(2);
+    assert.deepEqual(await behind(), [false, 'visible']);
 
     // Two rounds, then the page is closed: the fixture resumes at the start of round three
     await winRound(g);

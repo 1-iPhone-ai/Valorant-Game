@@ -506,6 +506,8 @@ test('Career: the pause menu and the start screen say exactly which round and sc
     // The page is closed: the start screen and the career home name the same resume point, and it is what loads
     await reload(g);
     assert.equal(await evaluate(() => document.getElementById('v30-val-hq').textContent), 'RESUME ROUND 2 (1 : 0)');
+    // ...and the tile says it once: the line under it names the opponent only
+    assert.match(await evaluate(() => document.getElementById('v30-val-hq').closest('button').getAttribute('data-sub')), /^vs \S[^()]*$/);
     await page.click('[data-act="hq"]');
     await frames(2);
     assert.match(await evaluate(() => document.querySelector('#v30-view-hq .v30a-resume').textContent), /resumes at the start of round 2, score 1 : 0/);

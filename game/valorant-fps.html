@@ -3925,6 +3925,7 @@
         /* ===== V3.0 CSS CAREER ===== */
         .v30-cr-brief { position: absolute; left: 0; right: 0; margin: 0 auto; top: 16%; z-index: 40; pointer-events: none; display: flex; flex-direction: column; gap: 3px; width: min(860px, calc(100% - 420px)); box-sizing: border-box; padding: 10px 18px; background: rgba(8, 12, 20, 0.86); border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 6px; color: #e2e8f0; font: 600 13px/1.35 system-ui, sans-serif; text-align: center; animation: v30CrBrief 0.35s ease-out; }
         .v30-cr-brief b { color: #ffd166; letter-spacing: 0.08em; font-size: 14px; }
+        body.v30-wheel-open #v30-cr-brief, body.v30-orders-open #v30-cr-brief, body.v30-bc-introing #v30-cr-brief { visibility: hidden; }
         .v30-cr-brief i { font-style: normal; color: #94a3b8; font-size: 12px; }
         /* What changed beside who is who, so the card stays above the crosshair through the buy phase */
         .v30-cr-cols { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; margin-top: 4px; text-align: left; }
@@ -4623,8 +4624,10 @@
         .v30-bc-go { margin-top: 14px; padding: 9px 22px; background: #ff4655; border: 0; border-radius: 3px; color: #fff; font-family: inherit; font-size: 13px; font-weight: 900; letter-spacing: 0.12em; cursor: pointer; }
         .v30-bc-go:focus, .v30-bc-go.gp-focus, #v30-bc-next:focus, #v30-bc-next.gp-focus { outline: 2px solid #fde68a; outline-offset: 2px; }
         body.v30-bc.replay-active #ui-root > #v30-captions { visibility: visible !important; }
+        /* A watcher holds no seat: no health, weapons or score of their own */
+        body.v30-bc #ui-root .hud .vitals-panel, body.v30-bc #ui-root .hud-right-column, body.v30-bc .action-buttons { visibility: hidden !important; }
         .match-result-card.v30-bc-watched { box-sizing: border-box; pointer-events: auto; max-height: calc(100% - 16px); overflow-y: auto; }
-        .match-result-card.v30-bc-watched .match-result-grid { display: none; }   /* your own kills and deaths mean nothing for a match you watched */
+        .match-result-card.v30-bc-watched .match-result-grid, .match-result-card.v30-watched .match-result-grid { display: none; }   /* your own kills and deaths mean nothing for a match you watched */
         .match-result-card.v30-bc-watched .match-result-actions { position: sticky; bottom: -24px; z-index: 1; margin: 0 -30px -24px; padding: 10px 0 14px; background: rgba(15, 23, 42, 0.98); }   /* on a short screen the buttons stay in view */
         .v30-bc-result { margin: 8px 0; }
         .v30-bc-score { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; color: #fde68a; }
@@ -44465,12 +44468,14 @@
             },
 
             cycleAgent: function() {
+                if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
                 const idx = AGENT_ORDER.indexOf(game.activeAgent);
                 const nextId = AGENT_ORDER[(idx + 1) % AGENT_ORDER.length];
                 this.selectAgent(nextId);
             },
 
             grantFullUltimate: function() {
+                if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
                 game.ultPoints = game.maxUltPoints;
                 this.syncHud(gameNow(), true);   // V2.2: on game time
                 soundFX.ult();
@@ -44537,6 +44542,7 @@
 
             // V2.2: Sova's numbers are in AGENT_TUNING.sova (its C smoke, cast here)
             castAbility: function(slotKey) {
+                if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
                 if (V30.has && V30.has('ability.cast') && V30.claim('ability.cast', { slotKey })) return;   // V3.0 MODES
                 const now = gameNow();   // V2.2: ability timers run on game time (see gameNow)
                 const agentId = game.activeAgent;
@@ -56650,6 +56656,7 @@
 
             toggleBuyMenu: function(forceState) {
                 const nextState = typeof forceState === 'boolean' ? forceState : !game.buyMenuOpen;
+                if (nextState && matchMode.active && matchMode.watched()) return;   // V3.0: a watcher has nothing to buy
                 game.buyMenuOpen = nextState;
                 if (buyMenuOverlay) {
                     buyMenuOverlay.classList.toggle('visible', nextState);
@@ -57438,7 +57445,9 @@
                             this.spikeDefuseProgress = Math.max(this.spikeDefuseCheckpoint, this.spikeDefuseProgress - delta * 1.5);
                             if (spikePlantWidget) {
                                 spikePlantWidget.classList.add('visible');
-                                const promptText = inPlantedSite
+                                const promptText = game.gameMode === 'match' && matchMode.watched()
+                                    ? `⚠ SITE ${this.activeSpikeSiteKey} SPIKE ARMED — DETONATION IN ${remSec.toFixed(1)}s`
+                                    : inPlantedSite
                                     ? `HOLD [F] TO DEFUSE SPIKE (${this.spikeDefuseCheckpoint >= 0.5 ? '50% CHECKPOINT' : '0%'}) — ${remSec.toFixed(1)}s`
                                     : `⚠ RETAKE SITE ${this.activeSpikeSiteKey} — DETONATION IN ${remSec.toFixed(1)}s`;
                                 if (spikePlantTitle) spikePlantTitle.textContent = promptText;
@@ -57472,7 +57481,7 @@
                         if (now - this.lastDefuseAlertAt > 1600) {
                             this.lastDefuseAlertAt = now;
                             soundFX.at(sitePos.x, 0.6, sitePos.z, () => soundFX.spikeDefuse(this.enemyDefuseProgress >= 0.5));
-                            showNotification(`🚨 WARNING: HOSTILE DEFUSING SPIKE AT SITE ${this.activeSpikeSiteKey}! (${(this.enemyDefuseProgress * 100).toFixed(0)}%)`, 1400);
+                            showNotification(`${game.gameMode === 'match' && matchMode.watched() ? 'SPIKE BEING DEFUSED' : '🚨 WARNING: HOSTILE DEFUSING SPIKE'} AT SITE ${this.activeSpikeSiteKey}! (${(this.enemyDefuseProgress * 100).toFixed(0)}%)`, 1400);
                         }
                         if (this.enemyDefuseProgress >= 1) {
                             if (game.gameMode === 'match') { matchMode.onSpike('botDefused', now); return; }
@@ -57495,7 +57504,7 @@
                     if (spikePlantWidget) {
                         spikePlantWidget.classList.add('visible');
                         if (defusingBot) {
-                            if (spikePlantTitle) spikePlantTitle.textContent = `🚨 HOSTILE DEFUSING SPIKE AT SITE ${this.activeSpikeSiteKey} (${(this.enemyDefuseProgress * 100).toFixed(0)}%)!`;
+                            if (spikePlantTitle) spikePlantTitle.textContent = `${game.gameMode === 'match' && matchMode.watched() ? 'SPIKE BEING DEFUSED' : '🚨 HOSTILE DEFUSING SPIKE'} AT SITE ${this.activeSpikeSiteKey} (${(this.enemyDefuseProgress * 100).toFixed(0)}%)!`;
                             if (spikePlantBarFill) spikePlantBarFill.style.width = `${(this.enemyDefuseProgress * 100).toFixed(1)}%`;
                         } else {
                             if (spikePlantTitle) spikePlantTitle.textContent = `⚠ SITE ${this.activeSpikeSiteKey} SPIKE ARMED — DETONATION IN ${remSec.toFixed(1)}s`;
@@ -57537,8 +57546,9 @@
                     this.spikeCanister.position.set(siteInfo.pos.x, 0, siteInfo.pos.z);
                 }
                 soundFX.at(siteInfo.pos.x, 0.6, siteInfo.pos.z, () => soundFX.spikePlant());
-                addCustomKillFeedMessage(`<span style="color:#ff4655;font-weight:900;">[SPIKE PLANTED]</span> The bots planted at <b>SITE ${siteKey}</b> — defuse it [HOLD F]`);
-                showNotification(`BOTS PLANTED AT SITE ${siteKey}! Defuse within ${matchMode.cfg.spikeMs / 1000}s [HOLD F]`, 3200);
+                const watched = matchMode.watched();
+                addCustomKillFeedMessage(`<span style="color:#ff4655;font-weight:900;">[SPIKE PLANTED]</span> ${watched ? 'Planted' : 'The bots planted'} at <b>SITE ${siteKey}</b>${watched ? '' : ' — defuse it [HOLD F]'}`);
+                showNotification(watched ? `SPIKE PLANTED AT SITE ${siteKey}` : `BOTS PLANTED AT SITE ${siteKey}! Defuse within ${matchMode.cfg.spikeMs / 1000}s [HOLD F]`, 3200);
             },
 
             completeSpikePlant: function(now, siteKey = 'A') {
@@ -72041,7 +72051,7 @@
                 this.bestPlay = null;
                 game.creds = this.cfg.startCreds;
                 this.hideOverlay();
-                addCustomKillFeedMessage(`<span style="color:#ffd166;font-weight:900;">[${this.variant === 'spikerush' ? 'SPIKE RUSH' : this.ranked ? 'RANKED' : 'MATCH'}]</span>${this.ranked ? ` ${rankedLadder.label()} •` : ''} First to ${this.cfg.winTarget} rounds. You attack first; sides swap after round ${this.cfg.halfRounds}.`);
+                addCustomKillFeedMessage(`<span style="color:#ffd166;font-weight:900;">[${this.variant === 'spikerush' ? 'SPIKE RUSH' : this.ranked ? 'RANKED' : 'MATCH'}]</span>${this.ranked ? ` ${rankedLadder.label()} •` : ''} First to ${this.cfg.winTarget} rounds. ${game.userSettings.aiSquad === 'spectate' ? 'Sides' : 'You attack first; sides'} swap after round ${this.cfg.halfRounds}.`);
                 V25.ai && V25.ai.onMatchStart(this.variant, this.ranked);   // V2.5: the squads (Squad AI on: 5v5)
                 V30.emit && V30.emit('matchStart', { mode: this });
                 this.startRound(now);
@@ -72209,7 +72219,7 @@
                     ? 'ATTACK — plant the spike or eliminate the defenders'
                     : `DEFEND — stop the bots planting (they are heading for a site)`;
                 if (this.variant === 'spikerush') spikeRush.onRoundStart(now);
-                else showNotification(`ROUND ${this.round} • ${what} • BUY PHASE [B]`, 3500);
+                else showNotification(this.watched() ? `ROUND ${this.round} • BUY PHASE` : `ROUND ${this.round} • ${what} • BUY PHASE [B]`, 3500);
                 V25.ai && V25.ai.onRoundStart(now);   // V2.5: teammates to the spawn, both squads buy and plan
                 V30.emit && V30.emit('roundStart', { mode: this, now });
                 this.updateHUD(now);
@@ -72324,7 +72334,7 @@
                 if (this.phase !== 'live' || this.botsAlive() > 0) return;
                 if (this.side === 'attack') this.endRound(true, 'ALL DEFENDERS ELIMINATED', now);
                 else if (tacticalDirector.spikeState !== 'planted') this.endRound(true, 'ALL ATTACKERS ELIMINATED', now);
-                else showNotification('ALL ATTACKERS DOWN — DEFUSE THE SPIKE! [HOLD F]', 2500);
+                else showNotification(this.watched() ? 'ALL ATTACKERS DOWN — SPIKE STILL LIVE' : 'ALL ATTACKERS DOWN — DEFUSE THE SPIKE! [HOLD F]', 2500);
             },
 
             onPlayerDied: function (now) {
@@ -72346,7 +72356,7 @@
                 if (event === 'defused') this.stats.defuses++;
                 if (event === 'detonated') this.endRound(this.side === 'attack', 'SPIKE DETONATED', now);
                 else if (event === 'defused') this.endRound(true, 'SPIKE DEFUSED', now);
-                else if (event === 'botDefused') this.endRound(false, 'THE BOTS DEFUSED THE SPIKE', now);
+                else if (event === 'botDefused') this.endRound(false, this.watched() ? 'SPIKE DEFUSED' : 'THE BOTS DEFUSED THE SPIKE', now);
             },
 
             endRound: function (won, reason, now) {
@@ -72378,9 +72388,15 @@
                 if (spikePlantWidget) spikePlantWidget.classList.remove('visible');
                 this.phase = 'post';
                 this.phaseEndsAt = now + this.cfg.postMs;
-                const tag = won ? '<span style="color:#00e5a3;font-weight:900;">[ROUND WON]</span>' : '<span style="color:#ff4655;font-weight:900;">[ROUND LOST]</span>';
+                // (watched: nobody won or lost it for "you", so the squad that took it is named)
+                let head = won ? 'ROUND WON' : 'ROUND LOST';
+                if (this.watched()) {
+                    const mm = ((V26.competitive && V26.competitive.state().currentMatch) || {}).mm || {};
+                    head = `${String((won ? mm.teamBlueName : mm.teamRedName) || (won ? 'Blue squad' : 'Red squad')).toUpperCase()} TAKES THE ROUND`;
+                }
+                const tag = `<span style="color:${won ? '#00e5a3' : '#ff4655'};font-weight:900;">[${V30.esc ? V30.esc(head) : head}]</span>`;
                 addCustomKillFeedMessage(`${tag} ${reason} — ${this.us} : ${this.them}`);
-                showNotification(`${won ? 'ROUND WON' : 'ROUND LOST'} — ${reason} (${this.us} : ${this.them})`, 3500);
+                showNotification(`${head} — ${reason} (${this.us} : ${this.them})`, 3500);
                 V26.competitive && V26.competitive.onLiveRoundEnd(won, reason, this.round, this.us, this.them, this.rs);
                 this.roundEndExtras(won, reason);
                 V30.emit && V30.emit('roundEnd', { mode: this, won, reason, now });
@@ -72451,7 +72467,7 @@
                     this.overlay = el;
                 }
                 this.overlay.innerHTML = `
-                    <div class="match-result-card ${won ? 'won' : 'lost'}">
+                    <div class="match-result-card ${won ? 'won' : 'lost'}${this.watched() ? ' v30-watched' : ''}">
                         <div class="match-result-title">${draw ? 'DRAW' : (won ? 'VICTORY' : (surrendered ? 'SURRENDERED' : 'DEFEAT'))}${this.ranked ? '<small>RANKED 2.0</small>' : ''}</div>
                         ${rankChange ? rankedPanelHtml(rankChange) : ''}
                         <div class="match-result-score">${this.us} : ${this.them}</div>
@@ -72493,6 +72509,9 @@
                 if (this.overlay) this.overlay.classList.remove('visible');
             },
 
+            // Watching, not playing (Squad AI on Spectate, the broadcast desk, a benched career fixture)
+            watched: function () { return !!(V25.ai && V25.ai.info && V25.ai.info().spectator); },
+
             updateHUD: function (now) {
                 if (!this.active) return;
                 if (this.variant === 'custom' && V30.claim && V30.claim('match.hud', { mode: this, now })) return;   // V3.0 MODES
@@ -72514,6 +72533,7 @@
                 else if (this.phase === 'over') txt = 'MATCH OVER';
                 else if (td.spikeState === 'planted') txt = this.side === 'attack' ? `SPIKE PLANTED AT ${td.activeSpikeSiteKey} — HOLD THE SITE` : `SPIKE AT ${td.activeSpikeSiteKey} — DEFUSE IT [HOLD F]`;
                 else txt = this.side === 'attack' ? `DEFENDERS ALIVE: ${this.botsAlive()} • PLANT AT SITE ${siteKeysText(siteKeys())} [HOLD F]` : `ATTACKERS ALIVE: ${this.botsAlive()}${this.botPlantProgress > 0 ? ` • BOTS PLANTING ${(this.botPlantProgress * 100).toFixed(0)}%!` : ''}`;
+                if (V30.filter) txt = V30.filter('match.substatus', txt, this);   // V3.0 BROADCAST: a watched match
                 roundSubstatusEl.textContent = txt;
             }
         };
@@ -79557,6 +79577,7 @@
             // 5. 3D Tactical Ping System ([T] / Middle-Click) & Interactive Minimap Click-to-Smoke/Ping
             // =============================================
             triggerCrosshairPing: function() {
+                if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
                 const now = performance.now();
                 const origin = camera.position.clone();
                 const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
@@ -85781,6 +85802,7 @@
                 S.spike = null; S.cmd = null; S.wheel = false; S.spec = null; S.buyRequests = [];
                 S.losCache.clear(); S.reachCache.clear();
                 if (S.hud) { S.hud.root.classList.remove('on'); S.hud.wheel.classList.remove('on'); S.hud.spec.classList.remove('on'); }
+                document.body.classList.remove('v30-orders-open');
                 restoreView();
             }
             function onMatchStop() { if (S.active) tel('stop', { round: S.round }); clearAll(); }
@@ -88262,8 +88284,8 @@
                 td.awardCreds(300);
                 if (!S.fast) {
                     soundFX.at(si.pos.x, 0.6, si.pos.z, () => soundFX.spikePlant());
-                    addCustomKillFeedMessage(`<span style="color:#ffd166;font-weight:900;">[SPIKE PLANTED]</span> <b style="color:#38f6ff">${c.name}</b> planted at <b>SITE ${k}</b> — hold it`);
-                    showNotification(`${c.name} PLANTED AT SITE ${k} — HOLD THE SITE`, 2600);
+                    addCustomKillFeedMessage(`<span style="color:#ffd166;font-weight:900;">[SPIKE PLANTED]</span> <b style="color:#38f6ff">${c.name}</b> planted at <b>SITE ${k}</b>${S.spectator ? '' : ' — hold it'}`);
+                    showNotification(`${c.name} PLANTED AT SITE ${k}${S.spectator ? '' : ' — HOLD THE SITE'}`, 2600);
                 }
                 if (S.hud) S.hud.defuse.textContent = '';
                 tel('plant', { team: 'blue', site: k });
@@ -88717,7 +88739,7 @@
                 if (game.settingsOpen || game.buyMenuOpen || game.agentPickerOpen || mainMenu.open) return false;
                 if (e.code === 'KeyL' && !e.repeat) {
                     if (S.spectator || (matchMode.playerDead && S.spec)) { nextSpec(); V30.emit && V30.emit('spec.input', { kind: 'next' }); return true; }
-                    S.wheel = !S.wheel; S.hud.wheel.classList.toggle('on', S.wheel);
+                    S.wheel = !S.wheel; S.hud.wheel.classList.toggle('on', S.wheel); document.body.classList.toggle('v30-orders-open', S.wheel);
                     return true;
                 }
                 if (e.code === 'KeyV' && !e.repeat && (S.spectator || (matchMode.playerDead && S.spec))) {
@@ -88727,11 +88749,11 @@
                     return true;
                 }
                 if (!S.wheel) return false;
-                if (e.code === 'Escape') { S.wheel = false; S.hud.wheel.classList.remove('on'); return true; }
+                if (e.code === 'Escape') { S.wheel = false; S.hud.wheel.classList.remove('on'); document.body.classList.remove('v30-orders-open'); return true; }
                 const m = /^Digit(\d)$/.exec(e.code);
                 if (m) {
                     const c = CMDS.find((x) => x.key === m[1]);
-                    S.wheel = false; S.hud.wheel.classList.remove('on');
+                    S.wheel = false; S.hud.wheel.classList.remove('on'); document.body.classList.remove('v30-orders-open');
                     if (c) command(c.kind);
                     return true;
                 }
@@ -92221,7 +92243,7 @@
                 UI.els.banner.innerHTML = `<div class="v26-banner-card" style="border-color:#38f6ff">
                     <div style="color:#38f6ff;font-weight:900;letter-spacing:.18em;font-size:12px">HALFTIME • SWITCHING SIDES</div>
                     <div style="font-size:36px;font-weight:900;margin:8px 0"><span style="color:#38f6ff">${us}</span> : <span style="color:#ff4655">${them}</span></div>
-                    <div style="color:#cbd5e1;margin-bottom:10px">YOU ARE NOW ON <b style="color:#fde047">${nextSide.toUpperCase()}</b> • Economy &amp; Ultimates Reset to ¤800</div>
+                    <div style="color:#cbd5e1;margin-bottom:10px">${matchMode.watched() ? 'SIDES SWITCH' : `YOU ARE NOW ON <b style="color:#fde047">${nextSide.toUpperCase()}</b>`} • Economy &amp; Ultimates Reset to ¤800</div>
                     ${top.length ? `<div style="margin-bottom:12px;font-size:11px;color:#94a3b8">FIRST HALF LEADERS: ${top.map((p) => `<b style="color:#f8fafc">${esc(p.name)}</b> (${p.kills}/${p.deaths})`).join(' • ')}</div>` : ''}
                     <button class="v26-btn" id="v26-banner-skip">CONTINUE SECOND HALF [SPACE]</button>
                 </div>`;
@@ -92318,7 +92340,7 @@
             // ---- 8. Surrender Vote Modal (§23) -------------------------------------------------------------------
             function openSurrenderModal() {
                 ensureBuilt();
-                if (!matchMode.active || matchMode.phase === 'over') return;
+                if (!matchMode.active || matchMode.phase === 'over' || matchMode.watched()) return;   // V3.0: not the watcher's to surrender
                 if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
                 const isRanked = !!matchMode.ranked;
                 UI.els.surrender.innerHTML = `<div class="v26-box" style="width:min(480px,92vw)">
@@ -104735,12 +104757,14 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 window.addEventListener('mousedown', block, true);
                 window.addEventListener('wheel', block, true);
                 wheel.el.classList.add('on');
+                document.body.classList.add('v30-wheel-open');   // the career briefing gives way to it
                 drawWheel();
                 return true;
             }
             function closeWheel() {
                 if (!wheel.open) return;
                 wheel.open = false;
+                document.body.classList.remove('v30-wheel-open');
                 window.removeEventListener('mousedown', block, true);
                 window.removeEventListener('wheel', block, true);
                 if (wheel.el) { wheel.el.classList.remove('on'); wheel.el.textContent = ''; }
@@ -111698,6 +111722,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 el.addEventListener('mousedown', (e) => e.stopPropagation());
                 el.querySelector('button').addEventListener('click', hideIntro);
                 document.getElementById('ui-root').appendChild(el);
+                document.body.classList.add('v30-bc-introing');
                 desk.intro = { el, until: performance.now() + INTRO_MS, cmId: cm ? cm.id : null };
                 desk.introClock = 2;
                 const b = el.querySelector('button');
@@ -111720,6 +111745,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 desk.intro = null;
                 if (gamepadController.navFocus && i.el.contains(gamepadController.navFocus)) gamepadController.clearNavFocus();
                 i.el.remove();
+                document.body.classList.remove('v30-bc-introing');
             }
             // A pause moves the match's clocks on (mainMenu._freezeTimers): the desk's note of the buy clock goes with them, or
             // the pause reads as someone else moving that clock and the held one stays. The card's own time stops too
@@ -111819,6 +111845,15 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
             }
             V30.on('matchStart', () => { close(); if (watching()) open(); });
             V30.on('matchStop', close);
+            // The line under the clock tells a watcher how the round stands, not what to buy, plant or defuse
+            V30.on('match.substatus', (txt, mode) => {
+                if (!desk || !watching()) return undefined;
+                if (mode.phase === 'buy') return mode.variant === 'spikerush' ? 'GET READY' : 'BUY PHASE';
+                if (mode.phase !== 'live') return undefined;
+                if (tacticalDirector.spikeState === 'planted') return `SPIKE PLANTED AT ${tacticalDirector.activeSpikeSiteKey}`;
+                return `${mode.side === 'attack' ? 'DEFENDERS' : 'ATTACKERS'} ALIVE: ${mode.botsAlive()}`
+                    + (mode.side !== 'attack' && mode.botPlantProgress > 0 ? ` • PLANTING ${(mode.botPlantProgress * 100).toFixed(0)}%` : '');
+            });
             V30.on('frame', ({ now }) => {
                 if (!desk) return;
                 if (!watching()) { close(); return; }
@@ -113923,7 +113958,12 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                 if (s.status === 'offseason') return `Next: season ${s.season} review`;
                 if (!fx) return 'Next: no match for you this week';
                 const res = fx.resume;
-                if (res) return res.decided ? `Next: record the result ${vs}` : `Resume round ${res.round} (${res.us} : ${res.them}) ${vs}`;
+                if (res) {
+                    // Where the tile's own value line already says the round and score (V3.0 ACCESS), this line adds the opponent
+                    const info = V30.access && V30.access.resumeInfo ? V30.access.resumeInfo() : null;
+                    if (info && !info.inMatch) return vs;
+                    return res.decided ? `Next: record the result ${vs}` : `Resume round ${res.round} (${res.us} : ${res.them}) ${vs}`;
+                }
                 // a manager is never in the five, so only a player can be on the bench
                 return `Next: ${vs}${fx.playing || s.path !== 'player' ? '' : ' · you are on the bench'}`;
             };

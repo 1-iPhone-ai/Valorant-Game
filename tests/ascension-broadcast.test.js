@@ -382,6 +382,45 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
     assert.match(await evaluate(() => document.querySelector('.v30-bc-go').textContent), /CONTINUE \[A\]/);
     await press(PAD.A);
     assert.equal(await evaluate(() => !!document.getElementById('v30-bc-intro')), false);
+    // A watcher holds no seat: no health, weapons or score of their own, and no order to buy or plant
+    const seat = () => evaluate(() => ({ own: ['.hud .vitals-panel', '.hud-right-column'].map((s) => getComputedStyle(document.querySelector(s)).visibility),
+        line: document.getElementById('round-substatus').textContent }));
+    // Every banner and feed line shown from here on: none may tell the watcher to do anything
+    await evaluate(() => {
+        const told = window.__told = [];
+        for (const id of ['notification', 'kill-feed']) {
+            const el = document.getElementById(id), read = () => told.push(el.textContent);
+            read();
+            new MutationObserver(read).observe(el, { childList: true, characterData: true, subtree: true });
+        }
+    });
+    await frames(2);
+    assert.deepEqual(await seat(), { own: ['hidden', 'hidden'], line: 'BUY PHASE' });
+    await g.live();
+    await frames(2);
+    assert.match((await seat()).line, /^(ATTACKERS|DEFENDERS) ALIVE: 5$/);
+    // ...nor can they shop, and a plant and a round end are told without "you"
+    // (asked directly: a key press here would turn the desk's prompts from the pad's to the keyboard's)
+    assert.equal(await evaluate(() => { tacticalDirector.toggleBuyMenu(true); return game.buyMenuOpen; }), false, 'no armory for a watcher');
+    // ...nor cast, change agent or call a surrender vote
+    const acted = await evaluate(() => {
+        const seen = () => JSON.stringify([game.activeAgent, game.ultPoints, agentSystem.stateByAgent[game.activeAgent]]);
+        const before = seen();
+        agentSystem.grantFullUltimate();
+        for (const k of ['c', 'q', 'e', 'x']) agentSystem.castAbility(k);
+        agentSystem.cycleAgent();
+        V26.ui.openSurrenderModal();
+        return { same: seen() === before, vote: document.getElementById('v26-surrender').classList.contains('open') };
+    });
+    assert.deepEqual(acted, { same: true, vote: false });
+    // (one at a time: the observer reads what is up once the call is over)
+    await evaluate(() => tacticalDirector.matchBotPlant('A', performance.now()));
+    await evaluate(() => matchMode.endRound(true, 'TEST REASON', performance.now()));
+    const told = await evaluate(() => window.__told.join(' | '));
+    assert.match(told, /SPIKE PLANTED AT SITE A/);
+    assert.match(told, /TAKES THE ROUND — TEST REASON/);
+    assert.doesNotMatch(told, /\bYou\b|BUY PHASE \[|HOLD THE SITE|hold it|HOLD F|ROUND WON|ROUND LOST/);
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now(); });
     await g.live();
     const spec = () => evaluate(() => ({ spec: V25.ai.v30.state().specMode, talk: game.userSettings.v30Broadcast.commentary, bar: document.getElementById('v30-bc-bar').textContent }));
     await page.waitForFunction(() => /D↑/.test(document.getElementById('v30-bc-bar').textContent), null, { timeout: 30000 });
@@ -437,6 +476,9 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
     });
     await frames(3);
     assert.deepEqual(await evaluate(CHROME), { watching: false, bar: false, intro: false, cls: false, squad: 'on' });
+    const mine = await seat();
+    assert.deepEqual(mine.own, ['visible', 'visible'], 'your own seat has its health, weapons and score');
+    assert.match(mine.line, /^BUY PHASE — \[B\] BUY/);
     await g.live();
     await evaluate(CALM);
     const down = await evaluate(() => {
