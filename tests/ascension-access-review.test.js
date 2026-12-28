@@ -129,14 +129,18 @@ test('HUD layout: a part moved while empty stays on screen, a bigger HUD is not 
         V30.access.option('soundCaptions', 'on');
         V30.access.hud.set('feed', { x: 60 });
         V30.access.hud.set('sounds', { y: 60 });
-        addCustomKillFeedMessage('<span style="color:#38f6ff">Ally</span> [Vandal] <span style="color:#ff4655">Foe</span>');
         soundFX.ensureContext();
-        soundFX.at(camera.position.x + 8, 1, camera.position.z, () => soundFX.enemyStep());
     });
-    await page.waitForFunction(() => ['#kill-feed', '#v30a-sounds'].every((s) => {
-        const b = document.querySelector(s).getBoundingClientRect();
-        return b.width > 2 && b.height > 2 && b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1;
-    }), null, { timeout: 30000 });
+    // A feed line lasts under 5 s and a caption 2.4 s, which a slow runner can spend before its first look: each part is
+    // filled again whenever it has emptied
+    await page.waitForFunction(() => {
+        if (!document.querySelector('#kill-feed .kill-message')) addCustomKillFeedMessage('<span style="color:#38f6ff">Ally</span> [Vandal] <span style="color:#ff4655">Foe</span>');
+        if (!document.querySelector('#v30a-sounds div')) soundFX.at(camera.position.x + 8, 1, camera.position.z, () => soundFX.enemyStep());
+        return ['#kill-feed', '#v30a-sounds'].every((s) => {
+            const box = document.querySelector(s), b = box && box.getBoundingClientRect();
+            return !!b && b.width > 2 && b.height > 2 && b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1;
+        });
+    }, null, { timeout: 30000 });
     // Large and Focus do not shrink a HUD Size that was set bigger; Default puts it back
     assert.deepEqual(await evaluate(() => {
         game.userSettings.hudScale = 130; hudScale.apply();
