@@ -76,7 +76,11 @@ test('High Detail Characters & Guns: detailed bots, wingmen and guns; hitboxes, 
         for (const chunk of enemyChunks.values()) for (const page of chunk.pages) page.meshes.forEach((m, p) => { n++; if (m.geometry.index !== characterDetail.detailed[enemyPartSpecs[p].name].index) ok = false; });
         return { ok, n };
     });
-    assert.ok(respawned.n > 0 && respawned.ok, 'respawned enemies use the detailed geometry');
+    // (failed once in CI, never since: what the game held is printed if it does again)
+    const held = await evaluate(() => ({ active: enemyObjects.filter((e) => e.isActive && !e.hit).length,
+        shown: enemyObjects.filter((e) => e.renderActive && e.mesh.visible).length,
+        enabled: characterDetail.enabled, quality: adaptiveSettings.currentQuality, health: game.health }));
+    assert.ok(respawned.n > 0 && respawned.ok, 'respawned enemies use the detailed geometry ' + JSON.stringify({ ...respawned, ...held }));
 
     // Skins recolour the kit through the shared materials; hands keep their skin tone (V2.3: pinned to Agent Identity
     // off, where the hands are V2.2's 0xffdbac)
