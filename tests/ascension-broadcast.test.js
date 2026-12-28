@@ -473,6 +473,8 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
         game.userSettings.aiSquad = 'on';
         V26.competitive.state().currentMatch = null;
         tacticalDirector.setGameMode('match');
+        // Your own buy line is read below, and a slow machine's frames can outlast the buy phase
+        matchMode.phaseEndsAt = performance.now() + 900000;
     });
     await frames(3);
     assert.deepEqual(await evaluate(CHROME), { watching: false, bar: false, intro: false, cls: false, squad: 'on' });
