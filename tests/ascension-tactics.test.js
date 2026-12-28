@@ -153,7 +153,9 @@ test('controller: single squad orders from the wheel, at the crosshair, with ans
     assert.equal(await evaluate(() => matchMode.phase), 'buy');
 
     await t.goLive();
-    await evaluate(() => { __noEnemy(); __giveSmoke(); });
+    // The squad keeps its utility for the orders: going onto a site a teammate throws a smoke of their own, and the order
+    // is then rightly refused as already used (the hook is the one Squad AI asks before it spends utility by itself)
+    await evaluate(() => { V30.on('v25.utility', ({ a }) => a.team === 'blue'); __noEnemy(); __giveSmoke(); });
     // Smoke there: one teammate throws it at the crosshair and says so
     const there = await evaluate(() => V25.ai.v30.aimPoint());
     // Charges by teammate: bots may spend smokes of their own meanwhile, so it is the thrower's that is counted
