@@ -85,11 +85,23 @@ async function boot(options = {}) {
     // Loading (goto here, page.reload in the tests) gets the time the warm-up below gets: V2.4's 5.5 MB page has run past
     // Playwright's 30 s default on a loaded CI runner
     page.setDefaultNavigationTimeout(180000);
+    // Actions too (click, fill, screenshot, waitForEvent): a click waits on a dozen rendered frames, which on a slow runner
+    // outlasts Playwright's 30 s default. A button that stays hidden or covered still fails, only later
+    page.setDefaultTimeout(180000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     // The start screen pauses the game: tests start in play unless they ask for the menu
     if (!options.menu) await page.addInitScript(() => { window.__skipMainMenu = true; });
+    // CI's browser (Chrome Headless Shell 158) answers a pointer lock with one mousemove nobody made: the movement is
+    // minus the cursor's position, which it still reports. It turned the view after every RESUME, a new spawn's with it.
+    // Chrome with a window and a real cursor (158 and 159, on Linux) sends nothing of the kind, so it is stopped here
+    await page.addInitScript(() => {
+        window.addEventListener('mousemove', (e) => {
+            if (e.isTrusted && document.pointerLockElement && (e.movementX || e.movementY) &&
+                e.movementX === -e.clientX && e.movementY === -e.clientY) e.stopImmediatePropagation();
+        }, true);
+    });
     if (options.initScript) await page.addInitScript(options.initScript, options.initArg);
     await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ body: THREE_JS, contentType: 'application/javascript' }));
     await page.route((url) => !url.href.startsWith('file:') && !url.href.startsWith('https://cdnjs.cloudflare.com'), (r) => r.abort());
