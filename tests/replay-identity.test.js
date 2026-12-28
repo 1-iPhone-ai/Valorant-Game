@@ -639,12 +639,19 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
         if (matchMode.phase === 'post' || (matchMode.phase === 'buy' && matchMode.round === n)) matchMode.phaseEndsAt = performance.now();
         return matchMode.phase === 'live' && matchMode.round === n;
     }, n, { timeout: 120000, polling: 100 });
-    const killAll = () => evaluate(() => {
+    // hold: the post-round the last kill starts is held open and its card left up (toLive ends it): both are 4.5 s of wall
+    // clock, which a slow runner can spend before it has read them. The card's timer is made a long one as it is set, so a
+    // card set to go sooner than V2.2's 4.5 s still goes, and is still caught below
+    const killAll = (hold = false) => evaluate((hold) => {
         const alive = enemyObjects.filter((x) => x.isActive && !x.hit);
+        const later = window.setTimeout;
+        if (hold) window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 4500 ? 600000 : ms, ...rest);
         damageEnemyActor(alive[0], 9999, performance.now(), Date.now(), 'Vandal', 'head');
         for (const e of alive.slice(1)) damageEnemyActor(e, 9999, performance.now(), Date.now(), 'Vandal', 'torso');
+        window.setTimeout = later;
+        if (hold && matchMode.phase === 'post') matchMode.phaseEndsAt = performance.now() + 600000;
         return alive.length;
-    });
+    }, hold);
     const card = () => evaluate(() => {
         const el = document.getElementById('round-mvp'), X = V23.replay._state;
         return { text: el.innerText, visible: el.classList.contains('visible'), cls: el.classList.contains('v23-pose'), cell: !!el.querySelector('.mvp-pose'),
@@ -676,9 +683,10 @@ test('replay identity: recorded agents across respawns, liveIntact, the agent gh
     assert.ok(reset.resets >= 1 && reset.count === 0, 'a mode change empties the replay ring');
     // round 1, won, at 480x270 (the compact size: the round card's pose cell is hidden): the DOM card alone
     await toLive(1);
-    const n1 = await killAll();
+    const n1 = await killAll(true);
     await frames(3);   // V2.3 (EP-B): the pose is placed a frame after its card
     const c1 = await card();
+    await evaluate(() => document.getElementById('round-mvp').classList.remove('visible'));   // hidden as V2.2's timeout hides it
     assert.ok(c1.visible && /ROUND 1 MVP/.test(c1.text) && /YOU/.test(c1.text) && /headshot/.test(c1.text), `V2.2's card: ${c1.text}`);
     assert.equal(c1.rs.you.kills, n1);
     assert.equal(c1.rs.you.headshots, 1);

@@ -39,7 +39,9 @@ const killAll = (evaluate) => evaluate(() => {
 test('Match: buy phase locks the player; rounds, economy, death with no respawn, death recap', { timeout: 300000 }, async () => {
     const { page, errors, frames, evaluate } = await boot({ quality: 'low' });
     await squadOff(evaluate);
-    await evaluate(() => document.getElementById('mode-match-btn').click());
+    // The buy phase is 15 s of wall clock, which the frames below can outlast on a slow runner: it is held open from the
+    // call that starts it (the test ends it itself)
+    await evaluate(() => { document.getElementById('mode-match-btn').click(); matchMode.phaseEndsAt = performance.now() + 900000; });
     const start = await evaluate(() => ({
         mode: game.gameMode, phase: matchMode.phase, round: matchMode.round, side: matchMode.side,
         creds: game.creds, bots: matchMode.botsAlive(), x: Math.round(characterController.position.x),

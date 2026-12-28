@@ -699,17 +699,19 @@ test('a defence round: the retake and the round start can be practised, and what
 
 // ---- Utility that stands somewhere ------------------------------------------------------------------------------------
 // The bots' casts go through their own ability path (which agents were dealt does not matter: each caster is handed the
-// ability for the cast), yours through the ability system's. Bots are told to place nothing else.
+// ability for the cast), yours through the ability system's. Bots are told to place nothing else, in the call that starts
+// the match: a defender's own setup (a dealt Cypher's camera and tripwire, an anchor) goes down in the first seconds of a
+// live round, and on a slow runner those seconds had passed before a later call could switch it off.
 test('walls, zones and devices of both squads and of yours are recorded, drawn in the map and in 3D, until they go', { timeout: 900000 }, async () => {
     const g = await open();
     const { page, frames, evaluate, errors } = g;
-    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); document.getElementById('mode-match-btn').click(); });
+    await evaluate(() => { if (mainMenu.open) mainMenu.hide(); document.getElementById('mode-match-btn').click(); V25.ai.v30.state().noUtil = true; });
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
     await evaluate(() => { matchMode.cfg = Object.assign({}, matchMode.cfg, { winTarget: 1, winByTwo: false }); });
     await toLive(g);
     const placed = await evaluate(() => {
         const S = V25.ai.v30.state();
-        S.noUtil = true;
+        const own = S.tel.abilities;   // cast by the bots themselves before the casts below
         matchMode.phaseEndsAt = performance.now() + matchMode.cfg.roundMs;
         const up = (a) => a.kind !== 'player' && V25.ai.v30.isAlive(a);
         const mate = S.actors.find((a) => a.kind === 'ally' && up(a)), foe = S.actors.find((a) => a.kind === 'enemy' && up(a));
@@ -731,9 +733,9 @@ test('walls, zones and devices of both squads and of yours are recorded, drawn i
         V25.ai.dev.fast(1500);
         if (turret) S.aiDeployables.splice(S.aiDeployables.indexOf(turret), 1);
         V25.ai.dev.fast(1500);
-        return { ok, at, phase: matchMode.phase };
+        return { own, ok, at, phase: matchMode.phase };
     });
-    assert.deepEqual([placed.ok, !!placed.at, placed.phase], [[true, true, true, true, true, true, true, true], true, 'live'], JSON.stringify(placed));
+    assert.deepEqual([placed.own, placed.ok, !!placed.at, placed.phase], [0, [true, true, true, true, true, true, true, true], true, 'live'], JSON.stringify(placed));
     await evaluate(() => {
         matchMode.endRound(false, 'YOUR TEAM WAS ELIMINATED', performance.now());
         V25.ai.dev.fast(1500);

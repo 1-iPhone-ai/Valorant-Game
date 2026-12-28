@@ -171,11 +171,11 @@ test('Options: cues without colour, reduced motion, sound levels, sound captions
     const { page, errors, frames, evaluate } = g;
     // The squads cast nothing: which agents are dealt differs from boot to boot, and a teammate with a heal (Sage, Skye)
     // puts the player back over 30 health before the frame that would draw the low-health words
-    await evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); V25.ai.v30.state().noUtil = true; });
+    // (the buy phase is 15 s of wall clock, and the frames and clicks below take seconds under software rendering: it is
+    // held open from the call that starts it)
+    await evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); matchMode.phaseEndsAt = performance.now() + 900000; V25.ai.v30.state().noUtil = true; });
     await frames(4);
     await shielded(g);
-    // (the clicks below take seconds under software rendering: the buy phase is held open)
-    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
     assert.deepEqual(await evaluate(() => [matchMode.phase, !!document.getElementById('v30a-abil'), !!document.getElementById('v30a-spike'), /v30a-/.test(document.body.className),
         V30.access.radarBlip({ fillStyle: '' }, 0, 0, 3)]), ['buy', false, false, false, false], 'off by default: no ability text, no extra labels, the radar as before');
 
