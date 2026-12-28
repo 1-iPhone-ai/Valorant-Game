@@ -88,7 +88,7 @@ How the first result showed up in the second fixture:
 
 - Headquarters, "SINCE LAST MATCH": "Last time against HYP: won 4-0 (season 1, week 1)", with the trust and chemistry
   changes since.
-- The briefing over the first buy phase: "HYP met 1× (1W 0L); they have watched you plant at A 4×."
+- The briefing over the first buy phase: "HYP met 1× (1W 0L). They have seen you hit A 4 times; expect A-heavy holds."
 - After round 1 the kill feed said: "[READ] They stacked A: they remember your A hits from past matches."
 - Coach trust went 50, 60 (after week 1), 100 (after week 6).
 
@@ -176,8 +176,9 @@ What this does not prove:
 
 ## 4. Record, review, practise, return, records unchanged
 
-`tests/ascension-debrief.test.js` records a career fixture, reviews it by keyboard and controller, starts a practice
-retry, comes back, and checks that the ranked, competitive and career records did not change. When this section was
+`tests/ascension-debrief.test.js` records a career fixture, reviews it by mouse and keyboard, starts a practice
+retry, comes back, and checks that the ranked, competitive and career records did not change; another of its tests
+reviews a quick match and practises from it by controller and keyboard. When this section was
 written its 8 tests passed (760 s on this machine), and the five-round recording took 115,754 bytes of an 8 MB budget.
 
 The file has 11 tests now. In CI run 51783766156 on `d87a1e0` two of the 9 it then had failed: the career fixture walk
@@ -193,7 +194,7 @@ live round.
 
 | Part | What happened |
 |---|---|
-| QUICK PLAY (the old path) | agent picker, then waves: walked 24.5 m, a burst took the magazine from 25 to 19, both bots moved |
+| The old quick play: Wave, picked in MODES first (a fresh start's QUICK PLAY is now a 5v5 Match) | agent picker, then waves: walked 24.5 m, a burst took the magazine from 25 to 19, both bots moved |
 | Pad unplugged with the trigger held | the game paused and nothing more was fired while it was out |
 | Keyboard while it was gone | Escape resumed, S walked 8.5 m, and Escape, arrows and Enter started Team Deathmatch |
 | Pad plugged back in, trigger still held | nothing fired until the trigger was pressed again |
@@ -206,7 +207,10 @@ live round.
 | Squad AI off | match played with the plain bots: no squad AI, adaptive AI inactive, you can walk; bots that moved in 5 s: 5, 3 and 1 of 5 (on whatever map came up; this match is now played on Ascent) |
 | Whole run | no page errors; 40 shader programs before and after, so nothing compiled after warm-up |
 
-Each mode was chosen, started and played with the pad, or with the keyboard where the table says so. The test itself
+Each mode was chosen and started with the pad (Team Deathmatch with the keyboard). The pad then played only in Wave
+(walk and fire), Team Deathmatch (fire), the Flick drill (fire) and the match with Squad AI off (walk). In Gun Game,
+Elimination, Team Retakes, 1v1 Duel and the custom game nobody held the controls: the test watched the bots for a few
+seconds, and ended the duel itself. The test itself
 did the housekeeping between parts: the Squad AI setting (mouse), leaving the custom game, going back to waves and
 opening the menu. It also cut the drill's three-second count-in and its remaining time.
 

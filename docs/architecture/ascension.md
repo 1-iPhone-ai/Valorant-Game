@@ -77,6 +77,7 @@ Code inside a block may call any global. Code outside the blocks uses V3.0 only 
 | `overlayRoot` | the overlay the controller navigates, or `null` | |
 | `match.cfg`, `match.side`, `match.enemyCount` | rules, the player's side and the number of enemies, for the `'custom'` Match variant only | `{ mode }` |
 | `loadout.mode` | the loadout rule when no Match is running (`'free'`, `'locked'`) | |
+| `match.substatus` | the line under the Match clock (the broadcast desk rewords it for a watched match) | the match mode |
 
 | Claim | Handled when true |
 |---|---|

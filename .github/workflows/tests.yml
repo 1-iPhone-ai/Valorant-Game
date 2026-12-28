@@ -19,7 +19,7 @@
 # since its tests waited out the game's wall-clock timers, when the twelve ran
 # 35 to 45 minutes on a slow runner and three were cut off, and twenty since the
 # Ascension test files); each shard has a 150 minute limit (runner speed varies
-# about 2x and more; one shard has taken 109 minutes). The "test" job reports the
+# about 2x and more; one shard has taken 117 minutes). The "test" job reports the
 # combined result under the same check name as before.
 name: Game regression tests
 

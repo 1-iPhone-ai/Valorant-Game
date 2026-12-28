@@ -79,7 +79,8 @@ cd tests && node --test --test-concurrency=1 ascension-lifecycle.test.js
 
 The game loop held 60 frames a second in all of them on both builds. The candidate differs from `main` by -0.1 to
 +0.2 ms at the median, -0.2 to +0.2 ms at p95 and -0.3 to +0.1 ms at p99, and in none of those figures was every candidate run worse
-than every baseline run by more than 5%. The heap grew more over those seconds of Wave (0.34 against 0.22 MB `*`); it
+than every baseline run by more than 5%. The heap grew more over those seconds of Wave (0.34 against 0.22 MB `*`), and its median was also higher in Deathmatch
+(0.30 against 0.23 MB), Match (0.36 against 0.22) and spectating (0.34 against 0.07), where the runs' ranges overlap; it
 is collected (lifecycle table below).
 
 ### With the software renderer (20 s; rasterisation is nearly all of a frame here)

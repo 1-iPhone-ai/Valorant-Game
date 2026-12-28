@@ -44,16 +44,17 @@ Every run so far was in headless Chromium with software rendering (SwiftShader) 
 
 ### Full-suite status
 
-Latest complete CI runs, both on builds just before the head's squad bot code:
+Complete CI runs on the game file as it was before the last screen fixes (`16f5829`):
 
-- Against the active build, on `56c86a4` ([run 52138704778](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52138704778)): 572 of 577 passed, none failed, 5 are to-do placeholders.
-- On the pull request's default builds, on `f0a8e3f` ([run 52158972905](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52158972905)): 572 of 578 passed, 1 failed, 5 to-do. A High Fidelity ability was never drawn (it passed on rerun locally).
+- Against the active build, on `5b87a26` ([run 52166046028](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52166046028)): 579 tests, 574 passed, none failed, 5 are to-do placeholders.
+- On the pull request's default builds, on `824a231` ([run 52169170395](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52169170395)): 579 tests, 574 passed, none failed, 5 to-do.
+- On the pull request's default builds, on `8a1604b` ([run 52179855717](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52179855717)): 579 tests, 573 passed, 1 failed, 5 to-do. A squad smoke order in `ascension-tactics` was refused as already used. A teammate can spend their own smoke by themselves first, and the refusal then says so; the test now holds that back.
 
-Since `f0a8e3f` a review of the squad bot change led to three fixes: a bot waiting at an ability wall now follows a new order or a dropped wall at once, and a held-up spike carrier pushes past after about 3 s again. The review, squad AI, map, mechanics and smoke tests (72) pass locally on that code.
+Commits after those change screens (the career tile, the briefing card under an open order wheel, a watched match), stop the viewer's keys acting in a match they only watch, and change tests; how a match you play goes is unchanged. The pull request's description records the runs made on them.
 
-Earlier runs had other failures: squad bot and test faults since corrected, and three whose cause is not known (`ascension-cosmetics` training drills found no live round, the Quick benchmark's reference run recorded no samples on a slow runner, and `ascension-calls` waited a minute for a play that did not go). See [known issues](KNOWN-ISSUES.md#testing).
+Other runs have had failures: squad bot and test faults since corrected, and these, seen once each. No cause is known for `ascension-cosmetics` training drills finding no live round, the Quick benchmark's reference run recording no samples on a slow runner, `ascension-calls` waiting a minute for a play that did not go, a click in the custom game editor passing 30 seconds, or Gun Game on Bind opening with a wall in front of you (on `16f5829`, [run 52166047577](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52166047577), not reproduced). A High Fidelity creature not being drawn has a likely cause, a slow frame, not confirmed. See [known issues](KNOWN-ISSUES.md#testing).
 
-The longest shard has taken 109 minutes, so each shard's limit is now 150. The pull request's description records the runs made since.
+Each shard's limit is 150 minutes, raised from 120 after one took 109; the longest since took 117.
 
 ### The whole story, played by controller
 
@@ -61,7 +62,7 @@ The longest shard has taken 109 minutes, so each shard's limit is now 150. The p
 acknowledgement and then a refusal, a changed call, a lost round, the debrief and its practice, the rematch against
 opponents who have adjusted, using that adjustment, closing and reopening the browser, and a quick match. It passed in
 both CI runs on `126b4d2` ([run 52112253358](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253358), [run 52112253330](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52112253330));
-its refusal check was changed afterwards (`99b63b6`) and passed locally. It forces
+its refusal check was changed afterwards (`99b63b6`), and it passed in CI runs 52166046028 and 52169170395. It forces
 the career's seed, the waits, and the teammates' flash charges and credits (to get the refusal); in the B attack rounds
 of the first match and the first round of the rematch nobody can be hurt until the spike is down, and the player is
 moved onto the site to plant; it also forces how rounds end, the rematch's match seed and the quick match's score. So it
