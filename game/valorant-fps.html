@@ -95592,6 +95592,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
 
             return {
                 get enabled() { return enabled; },
+                get recorded() { return recCount; },   // V3.0: frames the running benchmark window holds so far
                 PHASES, setEnabled, beginFrame, addPhase, getPhaseCur, beginGpuFrame, endGpuFrame, resetGpu,
                 setGpuSampling, setGpuSink, gpuStatus,
                 beginRecording, stopRecording, consumeInputLatency,
@@ -96377,6 +96378,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const aiStepsStart = (typeof V25 !== 'undefined' && V25.ai && V25.ai.info) ? (V25.ai.info().steps || 0) : 0;
                     const tSampleStart = performance.now();
                     await sleepCancelable(durSec * 1000);
+                    // V3.0: a stall of several seconds can cover the whole window, and a report of nothing reads as 0 FPS. It
+                    // stays open until it holds 10 frames, for at most 60 s more
+                    const tLimit = performance.now() + 60000;
+                    while (!S.cancelled && V27.profiler.recorded < 10 && performance.now() < tLimit) await sleepCancelable(100);
                     const actualMs = +(performance.now() - tSampleStart).toFixed(1);
                     V27.profiler.stopRecording();
                     stopFlythrough();
@@ -99427,7 +99432,7 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     let k = 0; while (k < r.n && r.at[k] < from) k++;
                     const sub = r.iv.subarray(k, r.n), pd = dist(sub, sub.length);
                     const out = { id: spec.id, label: spec.label, kind: spec.kind || 'game', map: rep.map, scenario: rep.scenario, quality: rep.quality, animQuality: rep.animQuality, animExplicit: !!spec.animQuality, res: spec.res || 100, cpuLoadMs: spec.cpuLoadMs || 0,
-                        seed: rep.seed, durationSec: dur, warmupSec: warm, samples: rep.samples,
+                        seed: rep.seed, durationSec: dur, warmupSec: warm, samples: rep.samples, excludedFrames: rep.excludedFrames, sampleMs: rep.actualSampleMs,
                         fps: rep.fps, frameMs: rep.frameMs, cpuMs: rep.cpuMs, gpu: rep.gpu, gpuTimerSupported: rep.gpuTimerSupported,
                         phases: rep.phases, render: rep.render, resolution: rep.resolution, dpr: rep.dpr,
                         pacing: pd ? { frames: pd.n, pacedPct: r1(pd.pacedPct), cvPct: r1(pd.cv * 100), medianMs: r3(pd.median) } : null,

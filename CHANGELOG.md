@@ -62,6 +62,7 @@ All of these are **on by default**.
 - **Result screens and the mouse:** finishing a Deathmatch with the mouse captured no longer opens the pause menu over the result, and neither does the 30-bot range challenge when the game canvas holds the mouse. A surrender vote that passes (F10) closes the pause menu it had opened by letting go of the mouse, so the result is no longer hidden behind it. `main` has the same faults.
 - A match you only watch no longer treats you as a player in it: your own health panel, weapon list, score and touch buttons are gone; its banners, feed and status line no longer tell you to buy, plant, hold or defuse, or call a round won or lost as yours; and the armory, your abilities, agent switching, pings and the surrender vote do nothing. The older spectator view had the same, and there your abilities also still cast into the match you were watching.
 - A blinded bot whose way back was cut off by an ability wall no longer pushes into the wall until the stuck recovery moves it: it stops and waits there. `main` has the same fault; on this branch it happened more often.
+- **Benchmark after a stall:** a run whose sample window was covered by a stall of several seconds no longer reports 0 FPS and a gameplay index of 0: the window stays open until it holds 10 frames, for at most 60 s more. `main` has the same fault.
 
 ### Fixes found by playing the story through
 
