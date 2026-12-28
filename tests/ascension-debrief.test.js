@@ -642,9 +642,14 @@ test('from the result screen the world is restored exactly, and a 13-12 match st
 test('a defence round: the retake and the round start can be practised, and what the opponents drew on is shown', { timeout: 900000 }, async () => {
     const g = await open();
     const { page, frames, evaluate, errors } = g;
+    // The squads' abilities are off. Your squad is blinded below so that the attackers get to plant, but a blinded bot
+    // still uses its utility (turrets, traps and mollies need no eyes, and a Veto's Interceptor clears its own blind),
+    // which wiped the attackers before the plant in about one defence round in fifteen. Switched off in the call that
+    // starts the match, as in the next test: a defender's setup goes down in the first seconds of a live round
     await evaluate(() => {
         V30.on('simStep', () => { if (matchMode.active && matchMode.variant === 'match' && game.health > 0) { game.health = 100; game.shield = 50; } });
         document.getElementById('mode-match-btn').click();
+        V25.ai.v30.state().noUtil = true;
     });
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
     // Sides swap after the first round: the second is defended
