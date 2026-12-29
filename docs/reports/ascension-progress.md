@@ -28,10 +28,13 @@ Commits after those change screens (the career tile, the briefing card under an 
 - On `29e5756`, on the default builds ([run 52246651952](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52246651952)): 579 tests, 570 passed, 4 failed, 5 to-do. A Gun Game start on Haven faced a wall because CI's browser sends a mouse movement of its own when the mouse is taken (the harness now stops it); the replay key listed a camera a bot had placed before the test stopped bot utility; a benchmark run recorded no samples (the game's sample window now stays open until it has frames); and a click in the Benchmark Center passed 30 s (the harness now allows 180 s). See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 - On `295544e`, two runs, both failed on the same test: the default builds ([run 52302456782](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52302456782)), 579 tests, 573 passed, 1 failed, 5 to-do; against the active build ([run 52302462474](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52302462474)), 572 passed, 2 failed, 5 to-do. Both: a debrief test expected the attackers to plant against a blinded squad, whose utility can still wipe them; the test now switches utility off. The second also: a model-building step 0.2 ms over its limit on a slow runner. See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 - On `63c5ed2`, two runs: the default builds ([run 52349287328](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52349287328)), 579 tests, 574 passed, none failed, 5 to-do; against the active build ([run 52349277056](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52349277056)), 573 passed, 1 failed, 5 to-do. The Deathmatch bot-facing test's own search picked a spot where one bot could not see the other; the test now makes the duel's check. `bc66e85` after it keeps a watcher's clicks and keys out of the match.
+- On `555c808`, two runs, both failed (52426708351 and 52426701510): four tests, each traced to the test; see [known issues](../branches/main/KNOWN-ISSUES.md#testing).
+- On `107b663`, two runs, both failed one test (52483151282 and 52483145138): a doorway start the test's own set-up could block, and a calls test's wait for a live round, cause not established.
+- On `76ae63c`, two runs, both passed: the default builds ([run 52575964667](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52575964667)) and against the active build ([run 52575960329](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52575960329)), each 580 tests, 575 passed, none failed, 5 to-do. In the second, GitHub shut one shard's runner down with no test failed, and that job passed when run again. These are the first runs of the game file as it is now (since `bc66e85`) with no failure.
 
 Other runs have had failures: squad bot and test faults since corrected, and these, seen once each. No cause is known for that `char-detail` check, `ascension-cosmetics` training drills finding no live round, `ascension-calls` waiting a minute for a play that did not go, a click in the custom game editor passing 30 seconds, or that model-building limit. Gun Game on Bind opening with a wall in front of you (on `16f5829`, [run 52166047577](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52166047577)) had the same message as the Haven case above, so the browser's mouse movement is its likely cause, not shown. A High Fidelity creature not being drawn has a likely cause, a slow frame, not confirmed. See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 
-Each shard's limit is 150 minutes, raised from 120 after one took 109; the longest since took 117.
+Each shard's limit is 150 minutes, raised from 120 after one took 109; the longest since took 117 (84 in the runs of `76ae63c`).
 
 Checked without a browser on `16f5829`: the 27 archive checksums match, and `v23-static.test.js` passes 20 of 20.
 
@@ -402,7 +405,7 @@ career mode is the second main button.
 
 Next, in order:
 
-1. Finish the full-suite triage and record it above. That record, not a commit number here, says what is verified.
+1. Read the full-suite record above; it says what is verified. Most new test files still hold a real pointer lock, which makes their times on CI vary and has failed some; a shared stand-in in `tests/harness.js` is the next change to make to the tests.
 2. Review the draft pull request to `main` (#47). Do not merge, tag or release it.
 3. Take the owner's decisions: version number, branding, quick match length, how calls are credited, hit boxes.
 4. Test on real hardware: controllers, a GPU, a touch device, and a person playing.

@@ -3,7 +3,6 @@
 Only work already known from the repository is listed; features are the owner's to decide.
 
 1. V3.0 Ascension (in development on `work/main/ascension`), before it can be released:
-   - finish the full regression run on the branch, and fix or write down every failure ([status](STATUS.md#full-suite-status));
    - have people play it, with a physical controller and on a real GPU;
    - the owner decides: the version number, the product name, the crosshair preset names and the "VCT" text, whether
      QUICK PLAY's match stays first to 13, whether habit words stay free, and whether to reshape the head and leg hit
