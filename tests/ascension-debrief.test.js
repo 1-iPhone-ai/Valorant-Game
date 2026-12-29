@@ -86,6 +86,11 @@ async function finishMatch(g) {
     await g.page.waitForFunction(() => matchMode.phase === 'over', null, { timeout: 60000 });
     await g.frames(3);
 }
+// V26 writes a finished match a moment later, off the combat frames: records that are to be compared later are read once
+// that is down. The time of the result is taken from the game itself (asked for before the match ends), since a match can
+// finish on its own between two calls of the test
+const noteResult = (g) => g.evaluate(() => { window.__resultAt = 0; V30.on('matchResult', () => { window.__resultAt = Date.now(); }); });
+const resultSaved = (g) => g.page.waitForFunction(() => window.__resultAt && V26.competitive.state().lastSavedAt >= window.__resultAt, null, { timeout: 60000 });
 // Everything a practice run or a replay must not change: V26's state and database, ranked and progression saves,
 // and the career with its save slots
 const records = (g) => g.evaluate(async () => {
@@ -142,6 +147,7 @@ test('a career fixture is recorded, reviewed, practised and returned to; records
     await loseRound(g, 45);
     assert.equal((await evaluate(() => V30.debrief.open())).reason, 'live', 'not between rounds either');
     // Rounds 2-5 are won: the trial is first to four
+    await noteResult(g);
     for (let i = 0; i < 4; i++) await winRound(g, 8);
     await finishMatch(g);
     assert.equal(await evaluate(() => V30.debrief.recording()), false);
@@ -162,6 +168,7 @@ test('a career fixture is recorded, reviewed, practised and returned to; records
     assert.equal(await evaluate(() => !!document.getElementById('v30-career-continue') && !!document.getElementById('v30-db-open')), true);
     await frames(3);
     await shot(g, 'result-career');
+    await resultSaved(g);
     const before = await records(g);
     const programs = await programState(page);
 
@@ -478,15 +485,14 @@ test('controller and keyboard alone: quick play result, replay controls, practic
     await evaluate(() => document.getElementById('mode-match-btn').click());
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
     await evaluate(() => { matchMode.cfg.winTarget = 2; });
+    await noteResult(g);
     await loseRound(g, 30);
     await winRound(g);
     await loseRound(g, 20);
-    const ending = await evaluate(() => Date.now());
     await finishMatch(g);
     assert.equal(await evaluate(() => V30.debrief.record().result.them), 2);
     assert.equal(await evaluate(() => V30.debrief.record().fixtureId), null);
-    // V26 writes a finished match a moment later, off the combat frames: the records are read once that is down
-    await page.waitForFunction((t) => V26.competitive.state().lastSavedAt >= t, ending, { timeout: 60000 });
+    await resultSaved(g);
     const before = await records(g);
     await frames(3);
 
@@ -670,6 +676,7 @@ test('a defence round: the retake and the round start can be practised, and what
         if (matchMode.phase === 'live') matchMode.endRound(false, 'SPIKE DETONATED', performance.now());
         V25.ai.dev.fast(1500);
     });
+    await noteResult(g);
     await loseRound(g, 5);
     await finishMatch(g);
 
@@ -683,6 +690,7 @@ test('a defence round: the retake and the round start can be practised, and what
     assert.deepEqual([retake.def.side, retake.def.objective, retake.def.spike.state, retake.def.note], ['defend', 'retake', 'planted', 'reconstructed']);
     assert.deepEqual(await evaluate(() => V30.debrief.order(1).rivals), ['TEST READ about your defence.']);
 
+    await resultSaved(g);
     const before = await records(g);
     assert.equal((await evaluate(() => V30.debrief.open({ round: 1, tab: 'order' }))).ok, true);
     await frames(3);

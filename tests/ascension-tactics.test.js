@@ -30,9 +30,9 @@ async function open(options = {}) {
     ctx.page.setDefaultTimeout(180000);
     const { page, evaluate, frames } = ctx;
     const startMatch = async () => {
-        await evaluate(() => document.getElementById('mode-match-btn').click());
+        // Held from inside the call that starts the round: the first frames of a match can outlast its 15 s buy phase
+        await evaluate(() => { document.getElementById('mode-match-btn').click(); matchMode.phaseEndsAt = performance.now() + 240000; });
         await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
-        await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
         await frames(2);
     };
     // Live, and held open: the waits below can outlast a round on a slow machine
@@ -316,14 +316,20 @@ test('defence: a hold nobody calls lets its utility go after a while or at the p
     const { page, errors, evaluate, frames } = t;
     await toDefence(t);
     assert.equal((await callHold(t)).ok, true);
+    // Timed by the game's frames from the barriers: a clock read here after goLive starts late by however long the first
+    // live frames took
+    await evaluate(() => {
+        V30.on('roundLive', ({ now }) => { window.__liveAt = now; });
+        V30.on('frame', ({ now }) => { if (window.__liveAt && !window.__freedAt && __held() === 0) window.__freedAt = now; });
+    });
     await t.goLive();
     await evaluate(() => __noEnemy());
-    const from = Date.now();
     await page.waitForTimeout(8000);
     await frames(3);
     assert.equal(await evaluate(() => __held()), 1, 'still held a few seconds in');
-    await page.waitForFunction(() => __held() === 0, null, { timeout: 180000, polling: 250 });
-    assert.ok(Date.now() - from > 30000, `not given up early (${Date.now() - from} ms)`);
+    await page.waitForFunction(() => window.__freedAt && __held() === 0, null, { timeout: 180000, polling: 250 });
+    const kept = await evaluate(() => window.__freedAt - window.__liveAt);
+    assert.ok(kept > 30000, `not given up early (${kept} ms)`);
     assert.equal((await evaluate(() => V30.playbook.current())).freed, 'no go was called');
     assert.match(await evaluate(() => document.getElementById('v30-play').textContent), /held utility is free again: no go was called/);
     // A late word still throws what the teammate has left

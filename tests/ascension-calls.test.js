@@ -22,15 +22,43 @@ async function shot(g, name) {
     await g.frames(3);
     await g.page.screenshot({ path: path.join(SHOTS, `calls-${name}.png`), timeout: 120000 });
 }
+// No real pointer lock: nothing here aims with the mouse. While Chrome Headless Shell 158 holds one, its browser sends input
+// without end, and the page is busy with what piled up during a slow frame for longer than the frame took. A stand-in keeps
+// what the game sees of it: who holds the mouse, and pointerlockchange when that changes. Put in before the game's own
+// script, so a reload has it too
+function standInLock() {
+    let held = null;
+    const tell = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => held });
+    Element.prototype.requestPointerLock = function () { if (held !== this) { held = this; tell(); } return Promise.resolve(); };
+    document.exitPointerLock = () => { if (held) { held = null; tell(); } };
+}
 const skipFrom = (g, phase) => g.evaluate((p) => {
     if (matchMode.phase !== p) return false;
     matchMode.phaseEndsAt = performance.now(); replayDirector.stop();
     return true;
 }, phase);
+// Where the match stands, for a wait that ran out: a pause, a clock moved on or a round that ran out before the wait looked
+// shows here, and so does a page too busy to answer (how long it took, or that it did not within a minute)
+function where(g) {
+    const asked = Date.now();
+    const late = new Promise((resolve) => setTimeout(resolve, 60000, 'the page did not answer in 60 s').unref());
+    const state = g.evaluate(() => ({
+        phase: matchMode.phase, round: matchMode.round, msLeft: Math.round(matchMode.phaseEndsAt - performance.now()),
+        menu: mainMenu.open ? mainMenu.kind : null, held: !!V30.holdSim(), mouseHeld: !!document.pointerLockElement, frame: frameIndex
+    }));
+    return Promise.race([state.catch((e) => e.message), late])
+        .then((s) => JSON.stringify({ state: s, answeredInS: Math.round((Date.now() - asked) / 1000), errors: g.errors.slice(0, 5) }));
+}
 async function toLive(g) {
-    if (await skipFrom(g, 'post')) await g.frames(3);
-    if (await skipFrom(g, 'buy')) await g.frames(3);
-    await g.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
+    try {
+        if (await skipFrom(g, 'post')) await g.frames(3);
+        if (await skipFrom(g, 'buy')) await g.frames(3);
+        await g.page.waitForFunction(() => matchMode.phase === 'live', null, { timeout: 120000 });
+    } catch (e) {
+        // (the cause keeps its own stack: whether frames() or the wait for the live round ran out)
+        throw new Error(`no live round: ${await where(g)}`, { cause: e });
+    }
 }
 // Every buy phase from here on waits for the test to end it (toLive). It is 15 s of wall clock, 8 s in a practice, and the
 // pause before it 4.5 s: at a few seconds a frame both can pass between two steps
@@ -88,7 +116,7 @@ const records = (g) => g.evaluate(async () => {
 });
 
 test('the calls of a fixture: what they are credited with, what the debrief finds, and the lost one practised again', { timeout: 1800000 }, async () => {
-    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, menu: true });
+    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, menu: true, initScript: standInLock });
     // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
     // they get the harness's loading budget
     g.page.setDefaultTimeout(180000);
@@ -390,7 +418,7 @@ test('the calls of a fixture: what they are credited with, what the debrief find
 });
 
 test('a play of your own, called in defence, is practised again as it was, also once its slot is gone', { timeout: 900000 }, async () => {
-    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW });
+    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, initScript: standInLock });
     // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
     // they get the harness's loading budget
     g.page.setDefaultTimeout(180000);

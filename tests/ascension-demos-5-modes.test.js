@@ -61,8 +61,11 @@ async function fire(g) {
 // one fires nothing with any device (team deathmatch brings them back after 3 s of game time)
 async function fireUp(g) {
     for (let i = 0; i < 4; i++) {
-        await until(g, () => matchMode.phase !== 'live' || (!matchMode.playerDead && !game.reloading && game.weapons[game.activeWeapon].ammo > 0));
-        const deaths = await g.evaluate(() => matchMode.stats.deaths);
+        // The deaths so far come from the look that found you up: read in a second call, a death between the two was
+        // counted already, and a dead player's pull was taken for yours
+        const up = await until(g, () => (matchMode.phase !== 'live' || (!matchMode.playerDead && !game.reloading && game.weapons[game.activeWeapon].ammo > 0))
+            && { deaths: matchMode.stats.deaths });
+        const { deaths } = await up.jsonValue();
         const shot = await fire(g);
         if (await g.evaluate((d) => matchMode.stats.deaths === d, deaths)) {
             return Object.assign(shot, await g.evaluate(() => ({ phase: matchMode.phase, dead: matchMode.playerDead, deaths: matchMode.stats.deaths, weapon: game.activeWeapon,

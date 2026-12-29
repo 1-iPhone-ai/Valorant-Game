@@ -1077,9 +1077,12 @@ test('A preset mode leaves back to where it was opened from; a run is left for a
     }
 
     // Kills and a death in a run are not part of the [K] combat report
-    const report = () => evaluate(() => JSON.stringify([tacticalEnhancements.combatMatrix, tacticalEnhancements.acesCount, tacticalEnhancements.finisherCount, game.playerDeaths || 0]));
-    const before = await report();
-    assert.deepEqual(await evaluate((d) => V30.scenario.start(d, { leave: true }), RETAKE), { ok: true });
+    await evaluate(() => { window.__report = () => JSON.stringify([tacticalEnhancements.combatMatrix, tacticalEnhancements.acesCount, tacticalEnhancements.finisherCount, game.playerDeaths || 0]); });
+    const report = () => evaluate(() => __report());
+    // Read in the call that starts the run: the deathmatch the loop left on is still being played, and on a slow machine a
+    // bot can kill you between two calls, which was then counted as the run's
+    const [before, started] = await evaluate((d) => [__report(), V30.scenario.start(d, { leave: true })], RETAKE);
+    assert.deepEqual(started, { ok: true });
     await frames(4);
     await live(g);
     await evaluate(() => damageEnemyActor(enemyObjects.find((e) => e.isActive && !e.hit), 9999, performance.now(), Date.now(), 'Test', 'torso'));

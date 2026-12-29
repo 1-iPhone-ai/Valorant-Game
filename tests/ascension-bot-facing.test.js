@@ -90,7 +90,9 @@ test('a squad bot (5v5) keeps its body turned where it aims, and strafing is dra
     const { errors, frames, evaluate } = await boot({ initScript: HELPERS });
     await evaluate(() => { V25.ai.dev.setSeed(7); document.getElementById('mode-match-btn').click(); });
     await frames(2);
-    await evaluate(() => { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); });
+    // Only the buy phase is pushed: one that ran out by itself on a slow machine has been followed by the live round, and
+    // ending "the phase" would then end that round
+    await evaluate(() => { if (matchMode.phase !== 'live') { matchMode.phaseEndsAt = performance.now(); replayDirector.stop(); } });
     await frames(2);
     const r = await evaluate(() => {
         V27.animation.cfg.lodOverride = 0;

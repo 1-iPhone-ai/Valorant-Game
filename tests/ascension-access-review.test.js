@@ -19,7 +19,9 @@ const open = async (options) => {
 // A match with a long buy phase and nobody able to hurt the player
 async function openMatch(options) {
     const g = await open(options);
-    await g.evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); });
+    // The buy phase is 15 s of wall clock: held in the call that starts the match, as its first frames can take longer on
+    // a slow runner (and held again below)
+    await g.evaluate(() => { game.userSettings.breakables = false; tacticalDirector.setGameMode('match'); matchMode.phaseEndsAt = performance.now() + 900000; });
     await g.frames(4);
     await g.evaluate(() => { agentSystem.reynaDismissUntil = 1e12; matchMode.phaseEndsAt = performance.now() + 900000; });
     return g;
@@ -29,12 +31,17 @@ test('Reduced motion keeps the flash fade, the reload bar and the damage arc at 
     const { page, errors, frames, evaluate } = await openMatch();
     await evaluate(() => { V30.access.option('reducedMotion', 'on'); const w = game.weapons[game.activeWeapon]; w.ammo = w.maxAmmo - 1; });
     await frames(2);
+    // The reload is read as the game handles the press (this listener runs after the game's): it ends on a timer of its
+    // own, which a slow round trip can outlast
+    await evaluate(() => window.addEventListener('keydown', () => {
+        window.__reload = [game.reloading, getComputedStyle(document.getElementById('reload-progress')).transitionDuration, game.weapons[game.activeWeapon].reloadTime];
+    }, { once: true }));
     await page.keyboard.press('r');
     const timers = await evaluate(async () => {
         agentSystem.triggerScreenWash('rgba(255, 251, 235, 0.78)', 620);
         tacticalDirector.spawnDamageArc({ x: characterController.position.x + 8, y: 1.7, z: characterController.position.z });
         const wash = getComputedStyle(agentSystem._washEl).transitionDuration;
-        const reload = [game.reloading, getComputedStyle(document.getElementById('reload-progress')).transitionDuration, game.weapons[game.activeWeapon].reloadTime];
+        const reload = window.__reload;
         await new Promise((r) => setTimeout(r, 330));
         const arc = document.querySelector('.damage-arc');
         return { wash, reload, arc: arc ? getComputedStyle(arc).transitionDuration : 'no arc', hud: getComputedStyle(document.getElementById('ability-bar')).transitionDuration };
@@ -115,7 +122,8 @@ test('Team marks: a blinded radar enemy stays yellow, a free-for-all bot in the 
         dmMode.scores.delete(live[0]);
         document.getElementById('kill-feed').textContent = '';
         dmMode.botKillsBot(live[0], live[1]);
-        await new Promise((r) => setTimeout(r, 100));
+        // The marks go on before the next task (a MutationObserver): no longer wait, in which another bot can be killed
+        await null;
         return Array.from(document.querySelectorAll('#kill-feed span[style]')).map((s) => [s.className, getComputedStyle(s).color]);
     });
     assert.deepEqual(feed, [['v30a-enemy', 'rgb(255, 158, 27)'], ['v30a-enemy', 'rgb(255, 158, 27)']]);

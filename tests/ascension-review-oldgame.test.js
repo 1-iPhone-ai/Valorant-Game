@@ -208,6 +208,10 @@ test('a carrier gets past a team-mate holding in the doorway, on its way to plan
         matchMode.round = 0;
         matchMode.startRound(performance.now());
         matchMode.phaseEndsAt = performance.now();
+        // (no bot is to think in this test, from the start. The hook silences them only after a tick, so a think the
+        // warm-up's budget had put off came on the first tick of the first start: a red Sage holding the way in then
+        // walled it off for longer than a start is given. The squads are drawn anew each run, whatever the seed)
+        for (const a of V25.ai._actors()) a.nextThink = Infinity;
         V25.ai.dev.fast(50);
         const far = mapLayout().spawns.attack, cc = characterController;
         cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);
@@ -273,6 +277,7 @@ test('a bot waiting at an ability wall goes as soon as it is ordered elsewhere o
         matchMode.round = 0;
         matchMode.startRound(performance.now());
         matchMode.phaseEndsAt = performance.now();
+        for (const a of V25.ai._actors()) a.nextThink = Infinity;   // (no bot is to think, from the start: as above)
         V25.ai.dev.fast(50);
         const far = mapLayout().spawns.attack, cc = characterController;
         cc.position.set(far.x, cc.standHeight, far.z); cc.prevSimPosition.copy(cc.position); cc.velocity.set(0, 0, 0);

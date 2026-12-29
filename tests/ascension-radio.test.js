@@ -13,11 +13,11 @@ async function open() {
     const ctx = await boot({ viewport: { width: 640, height: 360 }, quality: 'low' });
     ctx.page.setDefaultTimeout(180000);
     const { page, evaluate, frames } = ctx;
-    await evaluate(() => document.getElementById('mode-match-btn').click());
+    // Held from inside the call that starts the round: the first frames of a match can outlast its 15 s buy phase
+    await evaluate(() => { document.getElementById('mode-match-btn').click(); matchMode.phaseEndsAt = performance.now() + 240000; });
     await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
     await frames(2);
     await evaluate(() => {
-        matchMode.phaseEndsAt = performance.now() + 240000;
         matchMode.endRound = () => {};
         V25.ai.dev.budget(1e9);   // no think a case asks for is put off on a slow machine
         const h = V25.ai.v30, S = h.state();

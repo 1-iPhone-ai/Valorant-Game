@@ -42,10 +42,18 @@ async function open(options) {
             };
         };
     });
+    // One press the game reads exactly once, whatever the frame rate: the button goes down and up round a single poll.
+    // Held for two frames of a slow machine a D-pad press repeated (after 380 ms) and the highlight stepped past the
+    // button walk() was after
     g.press = async (i) => {
-        await g.evaluate((i) => __press(i, true), i);
-        await g.frames(2);
-        await g.evaluate((i) => __press(i, false), i);
+        await g.evaluate((i) => new Promise((done) => {
+            const poll = gamepadController.poll;
+            gamepadController.poll = function (delta, now) {
+                gamepadController.poll = poll;
+                __press(i, true);
+                try { poll.call(this, delta, now); } finally { __press(i, false); done(); }
+            };
+        }), i);
         await g.frames(2);
     };
     g.live = async () => {
@@ -396,6 +404,9 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
     });
     await frames(2);
     assert.deepEqual(await seat(), { own: ['hidden', 'hidden'], line: 'BUY PHASE' });
+    // The round stays live until the test ends it below: its 100 s of wall clock can run out first on a
+    // software-rendered runner, and the plant and the round end would then come after a round already timed out
+    await evaluate(() => { const off = V30.on('roundLive', () => { off(); matchMode.phaseEndsAt = performance.now() + 900000; }); });
     await g.live();
     await frames(2);
     assert.match((await seat()).line, /^(ATTACKERS|DEFENDERS) ALIVE: 5$/);

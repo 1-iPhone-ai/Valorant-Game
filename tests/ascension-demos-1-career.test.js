@@ -47,15 +47,21 @@ async function plantAt(g, site) {
         const at = tacticalDirector.spikeSites[key].pos;
         characterController.position.set(at.x, characterController.standHeight, at.z);
         window.__open = () => { clearInterval(window.__guard); set(0); };
+        // The round clock is held: the plant is 2.5 s of game time and a frame adds at most 0.1 s of it, so at a few
+        // seconds a frame the 100 s round ran out first
+        matchMode.phaseEndsAt = performance.now() + 600000;
         __press(13, true);
     }, site);
-    await until(g, () => tacticalDirector.spikeState === 'planted' || matchMode.phase !== 'live');
+    // Read by the check that sees it: the spike detonates 45 s of wall clock after the plant, and on a slow runner the
+    // frames that follow can take that long
+    const seen = await g.page.waitForFunction(() => {
+        const planted = tacticalDirector.spikeState === 'planted';
+        return planted || matchMode.phase !== 'live' ? { planted: planted ? tacticalDirector.activeSpikeSiteKey : null, phase: matchMode.phase } : false;
+    }, null, { timeout: 900000, polling: 'raf' });
+    const result = await seen.jsonValue();
     await g.frames(4);
-    return g.evaluate(() => {
-        __press(13, false);
-        window.__open();
-        return { planted: tacticalDirector.spikeState === 'planted' ? tacticalDirector.activeSpikeSiteKey : null, phase: matchMode.phase };
-    });
+    await g.evaluate(() => { __press(13, false); window.__open(); });
+    return result;
 }
 // ---- One round won with the pad's own trigger ---------------------------------------------------------------------
 // The player buys a rifle with the pad, and in the live round the defenders are shot down one at a time with the right

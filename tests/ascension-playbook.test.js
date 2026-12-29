@@ -32,9 +32,9 @@ async function open(options = {}) {
     ctx.page.setDefaultTimeout(180000);
     const { page, evaluate, frames } = ctx;
     const startMatch = async () => {
-        await evaluate(() => document.getElementById('mode-match-btn').click());
+        // Held from inside the call that starts the round: the first frames of a match can outlast its 15 s buy phase
+        await evaluate(() => { document.getElementById('mode-match-btn').click(); matchMode.phaseEndsAt = performance.now() + 240000; });
         await page.waitForFunction(() => matchMode.active && matchMode.phase === 'buy' && V25.ai.v30.state().active, null, { timeout: 120000 });
-        await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 240000; });
         await frames(2);
     };
     const goLive = async () => {
@@ -259,6 +259,8 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     await shot(page, 'playbook-wheel-key.png');
     // A click neither fires nor buys while the wheel is open; game keys the wheel does not use are swallowed
     const ammo = await evaluate(() => game.weapons[game.activeWeapon].ammo);
+    // No real pointer lock for this click: CI's browser burns two CPUs while one is held, and the rest of the test crawls
+    await evaluate(() => { for (const el of [document.body, renderer.domElement]) el.requestPointerLock = () => Promise.resolve(); });
     await page.mouse.click(40, 200);
     await key('KeyB');
     await frames(3);
@@ -612,6 +614,9 @@ test('defence: a stack sets up on its site, and a retake waits back and goes in 
     const total = async () => (await evaluate(distances)).reduce((a, b) => a + b, 0);
     const d0 = await total();
     await t.goLive();
+    // Held open: the walk, the throws and the retake below take dozens of rendered frames, which on a slow runner
+    // outlast the 100 s round
+    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
     await page.waitForFunction((d0) => {
         const c = V30.playbook.current(), h = V25.ai.v30;
         return !c || c.mates.reduce((s, m) => { const p = h.posOf(h.state().byId[m.actor]); return s + Math.hypot(p.x - m.stage.x, p.z - m.stage.z); }, 0) < d0 - 8;

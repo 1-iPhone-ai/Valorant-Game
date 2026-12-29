@@ -115,12 +115,24 @@ async function goLive(g) {
     await until(g, () => aimTrainer.state === 'live');
 }
 // Start an aim drill from its card on the DRILLS page
-async function startCard(g, id) {
+async function startCard(g, id, live = goLive) {
     await g.page.click(tr('start', id));
     assert.deepEqual(await g.evaluate(() => [mainMenu.open, game.gameMode, aimTrainer.drill, aimTrainer.hub, game.weapons[game.activeWeapon].gunId]),
         [false, 'aim', id, true, 'vandal'], id + ' starts with the Vandal');
-    await goLive(g);
+    await live(g);
 }
+// Live, with one shot into the air before the first target can be up. That comes after a second of game time, which the
+// frames between two calls from here can add up to
+const goLiveShooting = (g) => g.evaluate(() => new Promise((done) => {
+    aimTrainer.countdown = 0;
+    const shot = () => {
+        if (aimTrainer.state !== 'live') { requestAnimationFrame(shot); return; }
+        camera.rotation.set(1.2, 0, 0, 'YXZ'); __fire();
+        aimTrainer.run.nextAt = Infinity;   // no target until one is asked for
+        done();
+    };
+    requestAnimationFrame(shot);
+}));
 const timeUp = async (g) => { await g.evaluate(() => { aimTrainer.t = 999; }); await until(g, () => aimTrainer.state === 'done'); };
 const lastRun = (g) => g.evaluate(() => { const r = V30.training.data().runs; return r[r.length - 1] || null; });
 const doneCard = (g) => g.evaluate(() => aimTrainer.el.textContent.replace(/\s+/g, ' '));
@@ -227,8 +239,7 @@ test('Training: each aim drill runs to a score from the screen, a seed lays it o
 
     // Reaction: one early shot, then twelve targets
     const react = async () => {
-        await startCard(g, 'reaction');
-        await evaluate(() => { camera.rotation.set(1.2, 0, 0, 'YXZ'); __fire(); });
+        await startCard(g, 'reaction', goLiveShooting);
         for (let i = 0; i < 12; i++) {
             // Aimed and fired in the frame that puts the target up: a target lasts 2 s of real time, which the round
             // trips between test and page can use up on a slow machine
@@ -237,6 +248,7 @@ test('Training: each aim drill runs to a score from the screen, a seed lays it o
                 const fire = () => {
                     if (!aimTrainer.targets[0].alive) { requestAnimationFrame(fire); return; }
                     __aimAt(aimTrainer.targets[0].mesh.position); __fire(); __fire();   // a click held for a second bullet
+                    aimTrainer.run.nextAt = Infinity;   // the next one waits to be asked for, or a slow call lets it time out
                     done();
                 };
                 requestAnimationFrame(fire);
