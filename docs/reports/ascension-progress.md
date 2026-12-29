@@ -4,7 +4,7 @@ Status: **in development** on `work/main/ascension`. "V3.0 Ascension" is a proje
 Nothing is tagged or released. The [versioning guide](../development/versioning.md) reserves 2.9 for graphics and names
 2.10 as the next feature release, so the V3.0 number is a proposal for the owner.
 
-Brought up to date against `16f5829`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
+Brought up to date against `bc66e85`; the base is `main` at `93358d0`, with its later documentation commit `bc678eb` merged in. The game is `game/valorant-fps.html`. All browser
 runs are headless Chromium with software rendering (SwiftShader), and every controller is a script standing in for a
 gamepad. No real controller, GPU or touch device was used, and no person has played it.
 
@@ -27,6 +27,7 @@ Commits after those change screens (the career tile, the briefing card under an 
 - On `bec879a`, which adds records and one failure message, on the default builds ([run 52232378346](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52232378346)): 579 tests, 573 passed, 1 failed, 5 to-do. A test in `ascension-access-review` timed out waiting for the kill feed and a sound caption to be on screen together. Both expire within seconds, and a 3 s delay before the test's first look fails it the same way. The test now fills them again when they empty; against a copy of the game whose HUD is not held on screen it still fails.
 - On `29e5756`, on the default builds ([run 52246651952](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52246651952)): 579 tests, 570 passed, 4 failed, 5 to-do. A Gun Game start on Haven faced a wall because CI's browser sends a mouse movement of its own when the mouse is taken (the harness now stops it); the replay key listed a camera a bot had placed before the test stopped bot utility; a benchmark run recorded no samples (the game's sample window now stays open until it has frames); and a click in the Benchmark Center passed 30 s (the harness now allows 180 s). See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 - On `295544e`, two runs, both failed on the same test: the default builds ([run 52302456782](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52302456782)), 579 tests, 573 passed, 1 failed, 5 to-do; against the active build ([run 52302462474](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52302462474)), 572 passed, 2 failed, 5 to-do. Both: a debrief test expected the attackers to plant against a blinded squad, whose utility can still wipe them; the test now switches utility off. The second also: a model-building step 0.2 ms over its limit on a slow runner. See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
+- On `63c5ed2`, two runs: the default builds ([run 52349287328](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52349287328)), 579 tests, 574 passed, none failed, 5 to-do; against the active build ([run 52349277056](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52349277056)), 573 passed, 1 failed, 5 to-do. The Deathmatch bot-facing test's own search picked a spot where one bot could not see the other; the test now makes the duel's check. `bc66e85` after it keeps a watcher's clicks and keys out of the match.
 
 Other runs have had failures: squad bot and test faults since corrected, and these, seen once each. No cause is known for that `char-detail` check, `ascension-cosmetics` training drills finding no live round, `ascension-calls` waiting a minute for a play that did not go, a click in the custom game editor passing 30 seconds, or that model-building limit. Gun Game on Bind opening with a wall in front of you (on `16f5829`, [run 52166047577](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52166047577)) had the same message as the Haven case above, so the browser's mouse movement is its likely cause, not shown. A High Fidelity creature not being drawn has a likely cause, a slow frame, not confirmed. See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 
@@ -328,9 +329,10 @@ played it.
   to "cycle 5 of 5" (split in `90ffffb` after the single test ran out of time in CI on `5fc3e5f`; all passed locally on
   2026-12-26); `tests/tools/ascension-perf.js` with
   [the comparison](../branches/main/BENCHMARKS.md#ascension-engineering-baseline-comparison-and-lifecycle).
-- **Gaps:** the comparison is in software rendering; nothing was measured on real hardware. On the build at `16f5829`
-  a frame's JavaScript is at most 0.2 ms above `main`'s at the median and p95 and 0.1 ms at p99 (the run on `68679d6` measured up to
-  0.9 ms above at p99 when spectating); with ten bots, a squad bot's decision still costs about 0.02 ms more, and why is not traced. A reviewer's
+- **Gaps:** the comparison is in software rendering; nothing was measured on real hardware. On the build at `63c5ed2`
+  a frame's JavaScript is -0.1 to +0.1 ms from `main`'s at the median, -0.2 to +0.3 ms at p95 and -0.1 to +0.4 ms at p99, with
+  the ranges overlapping (the run on `68679d6` measured up to 0.9 ms above at p99 when spectating); a squad bot's decision costs
+  0 to 0.03 ms more, differing from one set of runs to the next; AI Mind is not the cause, and the rest is not traced. A reviewer's
   tab crashed after about 560 career matches in one page; not reproduced. The "no layout read" checks of
   `replay-identity.test.js` and `showroom.test.js` failed on `d87a1e0` on reads made by the UI layout pass; `8239177`
   moved the pass out of the frame and both files passed locally.
@@ -367,7 +369,7 @@ demonstration 4's file failed. The latest full runs are under [Full-suite status
 | 3 | Legacy profile, backup, damaged import, interrupted write, repeated result | `ascension-demos-3-saves` | Passed when reported. Failures were imitated in the page |
 | 4 | Record, review, practise, return, records unchanged | `ascension-debrief` | 8 of 8 when reported. The file now has 11 tests. The career fixture walk and a held respawn failed on `d87a1e0` (fixed in `7352830`); `b3beb34` reports all 11 passing |
 | 5 | Every new mode, quick play, AI off, spectating, reconnect, keyboard | `ascension-demos-5-modes` | Failed in CI on `37cfa16` (the intro card had gone before the pad reached it), changed in `9b4bbfd` and `7307f93`, passed locally with each change. Failed in CI on `79dada2` (with Squad AI off no bot moved, on a map the demonstration had not chosen), changed in `e43252e`, passed in CI on `cb5caa6`. Modes ran a few seconds each; screenshots were looked at by the agent |
-| 6 | Baseline against candidate | `tests/tools/ascension-perf.js` | `93358d0` against `95f52a0` (2026-12-24), `4f3e7f0`, `68679d6`, `7364e3a` and `16f5829` (2026-12-27), three runs of each, software rendering only. A menu and live-play regression found between the first two candidates (CSS restyling the HUD) was fixed in `12da541`; a smaller difference remains |
+| 6 | Baseline against candidate | `tests/tools/ascension-perf.js` | `93358d0` against `95f52a0` (2026-12-24), `4f3e7f0`, `68679d6`, `7364e3a` and `16f5829` (2026-12-27) and `63c5ed2` (2026-12-28), three runs of each, software rendering only. A menu and live-play regression found between the first two candidates (CSS restyling the HUD) was fixed in `12da541`; a smaller difference remains |
 
 ## How to run the tests
 
