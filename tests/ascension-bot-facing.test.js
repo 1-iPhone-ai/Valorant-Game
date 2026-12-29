@@ -127,10 +127,14 @@ test('Deathmatch: a bot shooting a bot is drawn facing it, with Enhanced Animati
             // Two bots about 5.7 m apart with a clear line, nearer each other than you; the others sit this out
             const P = characterController.position;
             const free = (x, z) => !resolveEnemyMapCollision(new THREE.Vector3(x, 0, z), 0.8, true) && Math.hypot(P.x - x, P.z - z) > 12;
+            // The wall checks the duel makes, at its exact length. From the spot [-26, 0] the line between the two runs
+            // through a box's corner (x -25, z 1), where rounding decides what is clear: with a rounded length the search
+            // could take a spot where one of the two cannot see the other
+            const apart = Math.hypot(4, 4);
             let spot = null;
             for (let x = -30; x <= 30 && !spot; x += 2) for (let z = -30; z <= 30 && !spot; z += 2) {
-                if (free(x, z) && free(x + 4, z + 4) && agentSystem.hasWallLineOfSight(new THREE.Vector3(x, 1.45, z), new THREE.Vector3(x + 4, 1.3, z + 4), 5.66)
-                    && agentSystem.hasWallLineOfSight(new THREE.Vector3(x + 4, 1.45, z + 4), new THREE.Vector3(x, 1.3, z), 5.66)) spot = [x, z];
+                if (free(x, z) && free(x + 4, z + 4) && agentSystem.hasWallLineOfSight(new THREE.Vector3(x, 1.45, z), new THREE.Vector3(x + 4, 1.3, z + 4), apart)
+                    && agentSystem.hasWallLineOfSight(new THREE.Vector3(x + 4, 1.45, z + 4), new THREE.Vector3(x, 1.3, z), apart)) spot = [x, z];
             }
             const pair = enemyObjects.filter((e) => e.isActive && !e.hit).slice(0, 2);
             const rest = enemyObjects.filter((e) => e.isActive && !pair.includes(e));
