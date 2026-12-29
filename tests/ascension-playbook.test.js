@@ -48,6 +48,21 @@ async function open(options = {}) {
         await evaluate((i) => __press(i, false), i);
         await frames(2);
     };
+    // A tap through a hitch, which the game promises stays a tap (a hold is time and frames both): down for exactly two
+    // polled frames with a stall longer than the playbook's hold time (420 ms) between them, then up. press() is no tap:
+    // its round trips can let a third frame in, and after one slow frame that poll makes it a hold
+    const tap = (i) => evaluate((i) => new Promise((done) => {
+        // Our callback is queued after the game's, so the game has polled that frame by the time it runs
+        const next = (then) => {
+            const f = frameIndex, wait = () => requestAnimationFrame(() => (frameIndex > f ? then() : wait()));
+            wait();
+        };
+        __press(i, true);
+        next(() => {
+            for (const from = performance.now(); performance.now() - from < 600;);
+            next(() => { __press(i, false); next(done); });
+        });
+    }), i);
     const hold = async (i, ms) => {
         await evaluate((i) => __press(i, true), i);
         await frames(2);
@@ -80,7 +95,7 @@ async function open(options = {}) {
         await key('Digit6');
         return evaluate(() => window.__fell);
     };
-    return Object.assign(ctx, { startMatch, goLive, press, hold, key, current, selected, lines, fallBack });
+    return Object.assign(ctx, { startMatch, goLive, press, tap, hold, key, current, selected, lines, fallBack });
 }
 
 // Every ally's flashes are spent and unaffordable, so a play that asks for one is refused with a reason
@@ -99,14 +114,14 @@ const distances = () => V30.playbook.current().mates.map((m) => {
 
 test('controller: a split called in the buy phase, a refusal, a change of call, movement, a death and the go', { timeout: 900000 }, async () => {
     const t = await open({ initScript: fakePad, initArg: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)' });
-    const { page, errors, frames, evaluate, press, hold } = t;
+    const { page, errors, frames, evaluate, press, tap, hold } = t;
     await t.startMatch();
     assert.equal(await evaluate(() => matchMode.side), 'attack', 'the first half starts on attack');
     await evaluate(emptyFlashes);
     await evaluate(() => { window.__pings = 0; const p = tacticalEnhancements.triggerCrosshairPing.bind(tacticalEnhancements); tacticalEnhancements.triggerCrosshairPing = () => { window.__pings++; return p(); }; });
 
     // Tap D-pad right: the ping, as before. Hold it: the wheel, and no ping
-    await press(BTN.RIGHT);
+    await tap(BTN.RIGHT);
     assert.equal(await evaluate(() => window.__pings), 1, 'a tap of D-pad right still pings');
     assert.equal(await evaluate(() => V30.playbook.isOpen()), false);
     await hold(BTN.RIGHT, 700);

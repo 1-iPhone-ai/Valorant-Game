@@ -115,6 +115,16 @@ const PANELS = ['#minimap-container', '#tactical-top-bar', '#v25-hud', '#v30-md-
 async function open(options) {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', menu: true, viewport: { width: 1280, height: 720 }, initScript: fakePad }, options));
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
+    // No real pointer lock: nothing here aims with the mouse, and while Chrome Headless Shell 158 holds one, its browser
+    // and page processes run flat out on about two CPUs, which slows every frame and call waited for here. A stand-in keeps
+    // what the game sees of it: who holds the mouse, and pointerlockchange when that changes
+    await g.evaluate(() => {
+        let held = null;
+        const tell = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
+        Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => held });
+        Element.prototype.requestPointerLock = function () { if (held !== this) { held = this; tell(); } return Promise.resolve(); };
+        document.exitPointerLock = () => { if (held) { held = null; tell(); } };
+    });
     await g.evaluate(pageHelpers);
     await g.evaluate(() => { game.userSettings.resolutionScale = 35; qualityController.applyPixelRatio(); });   // the DOM is what is measured
     await g.frames(3);
@@ -700,10 +710,16 @@ test('Narrow windows and large sizes: nothing crosses the briefing, tag, announc
 
     // The next round's buy phase has no briefing: the box is taken off the list all the same
     await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
-    await page.waitForFunction(() => matchMode.phase === 'post', null, { timeout: 180000 });
-    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 30; });
-    await page.waitForFunction(() => matchMode.phase === 'buy' && matchMode.round === 2, null, { timeout: 180000 });
-    await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+    // The pause after a round is 4.5 s, which a slow machine's round trips can outlast: a second push from here would then
+    // end round 2's buy phase, and the wait would sit through whole rounds. So the pause is cut short and the buy phase
+    // held from inside the page, in one wait that looks every frame
+    await page.waitForFunction(() => {
+        const now = performance.now();
+        if (matchMode.phase === 'post') matchMode.phaseEndsAt = Math.min(matchMode.phaseEndsAt, now + 30);
+        if (matchMode.phase !== 'buy' || matchMode.round !== 2) return false;
+        matchMode.phaseEndsAt = now + 900000;
+        return true;
+    }, null, { timeout: 180000 });
     await tallest();
     const later = await clear(900, 561, true, 'the later buy phase has the box closed up and off the list');
     assert.deepEqual([later.card, later.top - later.under], [false, 0], `900x561, round 2: no briefing, the box under the kill feed's column (${JSON.stringify(later)})`);
@@ -795,6 +811,8 @@ test('Narrow windows and large sizes: nothing crosses the briefing, tag, announc
         const r = el.getBoundingClientRect();
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
+    // a real pointer lock would have taken this click for the element holding it
+    assert.equal(await evaluate(() => !!document.pointerLockElement), false, 'the result has let go of the mouse');
     await page.mouse.click(name.x, name.y);
     await frames(4);
     assert.equal(await evaluate(() => document.getElementById('v26-profile-modal').classList.contains('open')), true, 'a click on a name opens the profile');

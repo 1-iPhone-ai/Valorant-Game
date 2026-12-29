@@ -144,6 +144,19 @@ test('Ascent at Medium: the polish laid out at load (drawn from High); pieces, s
 test('what reaches the screen: the tone on Medium; frames, contact shading, pools and glowing bulbs on High; the decal colour line tints marks and greys a reused item', { timeout: 600000 }, async () => {
     await kit.setLook(g, 'classic');
     await kit.clear(g);
+    // The views below are of the map, and the bots are frozen wherever this load's clock stopped them: the rusher patrols a
+    // 5 m circle round (-30, -37), where these views stand, and at some stops it is between the camera and the floor sampled
+    // (the pools: about 3.1 s on that clock, every 12.6 s after; the wall's foot: about 3.9 s). All are moved far off, as
+    // the kit's casts do
+    await g.evaluate(() => {
+        for (const e of enemyObjects) {
+            if (!e.isActive || e.hit) continue;
+            e.mesh.position.set(40, 0, -40);
+            e.poseDirty = true;
+            syncEnemyBroadphase(e);
+        }
+    });
+    await g.frames(2);
     // Medium, A main's arch from the attackers' lane: the tone changes what is drawn; the frames wait for High
     const med = await g.evaluate((src) => {
         const { shot, look, diff } = (0, eval)('(' + src + ')')();
