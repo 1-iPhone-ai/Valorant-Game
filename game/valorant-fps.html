@@ -22785,6 +22785,11 @@
                 else if (event.code === kb.abilityE) effectiveCode = 'KeyE';
                 else if (event.code === kb.abilityX) effectiveCode = 'KeyX';
             }
+            // V3.0: a watcher takes no part. [1-4] reach here when the desk leaves them (a window or the result over it)
+            if (/^Digit[1-4]$/.test(effectiveCode) && matchMode.active && matchMode.watched()) return;
+            // In a match [H] is the broadcast HUD, taken before this. A held key's repeat fell through to the emergency reset
+            // below, which moved you (or a watcher's hidden player) mid-round
+            if (effectiveCode === 'KeyH' && matchMode.active) return;
 
             switch (effectiveCode) {
                 case 'KeyW':
@@ -23911,6 +23916,7 @@
 
         // Toggle / Set Right-Click ADS state
         function setAdsState(active) {
+            if (active && matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
             const weapon = game.weapons[game.activeWeapon];
             if (!weapon || weapon.isMelee || !weapon.adsFov || game.reloading) {
                 game.adsActive = false;
@@ -29165,6 +29171,7 @@
             },
             // Wheel / controller: the next slot the player can take out
             cycle: function (dir) {
+                if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
                 const order = WEAPON_SLOT_ORDER;
                 let idx = order.indexOf(game.activeWeapon);
                 if (idx === -1) idx = 0;
@@ -29198,6 +29205,7 @@
         // Cycle Weapon Variant on the active weapon slot via [V] key (every gun of
         // the slot, see GUN_CYCLE). Not in a Match (you buy guns) or Spike Rush.
         function cycleWeaponVariant() {
+            if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
             if (game.reloading) return;
             const m = loadout.mode();
             if (m !== 'free') {
@@ -29215,6 +29223,7 @@
 
         // Trigger 3D Weapon Flourish / Inspect ([Y] Key)
         function inspectWeapon() {
+            if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
             if (game.reloading || game.adsActive) return;
             const now = performance.now();
             game.inspectStartAt = now;
@@ -57849,6 +57858,8 @@
             toggleAgentPicker: function(forceState) {
                 const overlay = document.getElementById('agent-picker-overlay');
                 const nextState = typeof forceState === 'boolean' ? forceState : !game.agentPickerOpen;
+                // V3.0: a watcher takes no part. The menu's own Agent Select (mainMenu.selecting) still picks your agent
+                if (nextState && !mainMenu.selecting && matchMode.active && matchMode.watched()) return;
                 if (nextState && game.buyMenuOpen) {
                     this.toggleBuyMenu(false);
                 }
@@ -58098,6 +58109,9 @@
             },
 
             cycleMapPreset: function(targetPreset) {
+                // V3.0: a watcher takes no part: [F4] and the map buttons (which name no map) do not rebuild the map under a
+                // watched match. A named map is the game's own call (the broadcast desk, a benchmark) and goes through
+                if (!targetPreset && matchMode.active && matchMode.watched()) return;
                 const order = ['ascent', 'bind', 'haven', 'icebox', 'lotus', 'split', 'skyline'];
                 const currIdx = order.indexOf(game.mapPreset || 'ascent');
                 const nextId = (targetPreset && MAP_PRESETS && MAP_PRESETS[targetPreset])
@@ -60485,6 +60499,7 @@
         }
 
         function reload() {
+            if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
             const weapon = game.weapons[game.activeWeapon];
             if (!weapon) return;
 
@@ -74995,6 +75010,7 @@
 
             // [N]: your equipped spray on the wall in front of you (within 4 m), or the floor
             doSpray: function (now) {
+                if (matchMode.active && matchMode.watched()) return false;   // V3.0: a watcher takes no part
                 if (!this.sprayMesh || now - this.lastSprayAt < 1500) return false;
                 camera.updateMatrixWorld();
                 const origin = camera.position, dir = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
@@ -79713,6 +79729,7 @@
             },
 
             onMinimapCanvasClick: function(e) {
+                if (matchMode.active && matchMode.watched()) return;   // V3.0: a watcher takes no part
                 if (!minimapCanvas || typeof tacticalRadar === 'undefined') return;
                 const rect = minimapCanvas.getBoundingClientRect();
                 const clickX = e.clientX - rect.left;

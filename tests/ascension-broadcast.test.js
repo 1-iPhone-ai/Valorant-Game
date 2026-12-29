@@ -522,6 +522,96 @@ test('Broadcast from the controller, the settings it keeps, and nothing of it wh
     assert.deepEqual(errors, []);
 });
 
+test('Broadcast: nothing a watcher clicks or presses reaches the match, and your radar click still works when you play', { timeout: 900000 }, async () => {
+    const g = await open({ menu: false, initScript: fakePad });
+    const { page, frames, evaluate, errors, press } = g;
+    // The radar's own listener, at a point of the map (a tap, or a click with the pointer free, arrives this way)
+    const RADAR = (how) => {
+        const c = document.getElementById('minimap-canvas'), r = c.getBoundingClientRect();
+        c.dispatchEvent(new MouseEvent('mousedown', Object.assign({ bubbles: true, cancelable: true, clientX: r.left + r.width * 0.65, clientY: r.top + r.height * 0.4 }, how)));
+    };
+    const MADE = () => [window.__made.smoke, window.__made.ping];
+    // Smokes and pings are counted as they are made, so that one running out between two reads changes nothing. A squad's
+    // own smoke names its side (the ninth argument); yours names none
+    await evaluate(() => {
+        window.__made = { smoke: 0, ping: 0 };
+        const smoke = agentSystem.spawnSmokeSphere, ping = tacticalEnhancements.spawnWorldPing;
+        agentSystem.spawnSmokeSphere = function (...a) { if (a[8] === undefined) window.__made.smoke++; return smoke.apply(this, a); };
+        tacticalEnhancements.spawnWorldPing = function (...a) { window.__made.ping++; return ping.apply(this, a); };
+    });
+    const hold = async () => {
+        await g.live();
+        await evaluate(() => { matchMode.phaseEndsAt = performance.now() + 900000; });
+        await frames(2);
+    };
+
+    // Playing: a smoke agent's radar click drops the sky smoke and marks it, as before
+    await evaluate(() => { game.userSettings.v30Broadcast.intro = 'off'; game.userSettings.v30Broadcast.director = 'off'; tacticalDirector.setGameMode('match'); });
+    await evaluate(CALM);
+    await hold();
+    await evaluate(RADAR, {});
+    assert.deepEqual([await evaluate(() => [matchMode.watched(), game.activeAgent]), await evaluate(MADE)], [[false, 'jett'], [1, 1]]);
+    // and a held [H] is the broadcast HUD, not the emergency reset that moves you (as main still does)
+    const where = () => evaluate(() => [characterController.position.x, characterController.position.z].map(Math.round));
+    const stood = await where();
+    await page.keyboard.down('KeyH');
+    await page.keyboard.down('KeyH');
+    await page.keyboard.up('KeyH');
+    assert.deepEqual(await where(), stood);
+
+    // Watching: the same click, and every other input that acted on the hidden player, leaves no trace
+    await evaluate(() => V30.broadcast.watch({ map: 'haven' }));
+    await page.waitForFunction(() => V30.broadcast.watching() && matchMode.phase === 'buy', null, { timeout: 60000 });
+    await hold();
+    // the free camera over a floor, where a spray has something to land on
+    await evaluate(() => { const S = V25.ai.v30.state(); S.specMode = 'free'; Object.assign(S.specFree, { x: 0, y: 3, z: 0, yaw: 0, pitch: -0.9 }); });
+    await frames(2);
+    // (a knife flourish is over in half a second, so it is counted as it starts)
+    await evaluate(() => {
+        window.__flourishes = 0;
+        const play = vmAnim.play;
+        vmAnim.play = function (name) { if (name === 'inspect') window.__flourishes++; return play.apply(this, arguments); };
+    });
+    const TRACE = () => JSON.stringify({ made: window.__made, spray: !!(progression.sprayMesh && progression.sprayMesh.visible), picker: game.agentPickerOpen,
+        map: game.mapPreset, weapon: game.activeWeapon, flourishes: window.__flourishes, aiming: game.adsActive,
+        at: [characterController.position.x, characterController.position.z].map(Math.round) });
+    const bound = (action) => evaluate((a) => gamepadController.map[a], action);
+    const inputs = {
+        'radar click': () => evaluate(RADAR, {}),
+        'radar Shift+click': () => evaluate(RADAR, { shiftKey: true }),
+        'radar right click': () => evaluate(RADAR, { button: 2 }),
+        'G': () => page.keyboard.press('KeyG'),
+        'N': () => page.keyboard.press('KeyN'),
+        'Y': () => page.keyboard.press('KeyY'),
+        'H held': async () => { await page.keyboard.down('KeyH'); await page.keyboard.down('KeyH'); await page.keyboard.up('KeyH'); },
+        'wheel': () => evaluate(() => window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))),
+        // a watched Spike Rush hands the hidden player a gun with sights
+        'right mouse button': () => evaluate(() => {
+            const held = game.activeWeapon;
+            game.activeWeapon = 'sniper';
+            for (const type of ['mousedown', 'mouseup']) document.body.dispatchEvent(new MouseEvent(type, { button: 2, bubbles: true }));
+            game.activeWeapon = held;
+        }),
+        'pad inspect': async () => press(await bound('inspect')),
+        'pad reload': async () => press(await bound('reload')),
+        'F4': () => page.keyboard.press('F4')
+    };
+    const reached = [];
+    for (const [name, input] of Object.entries(inputs)) {
+        // (with the knife out, reload is its flourish)
+        if (name === 'pad reload') await evaluate(() => switchWeapon('knife'));
+        const was = await evaluate(TRACE);
+        await input();
+        const is = await evaluate(TRACE);
+        if (is !== was) reached.push(`${name}: ${was} -> ${is}`);
+        // each input is tried on its own: what one opened or raised does not stand in the next one's way
+        await evaluate(() => { if (game.agentPickerOpen) tacticalDirector.toggleAgentPicker(false); setAdsState(false); });
+    }
+    assert.deepEqual(reached, []);
+    assert.equal(await evaluate(() => matchMode.watched()), true);
+    assert.deepEqual(errors, []);
+});
+
 test('Broadcast: a tournament series is the bracket\'s own score, and the next map follows from the result', { timeout: 900000 }, async () => {
     const g = await open({ menu: false });
     const { page, frames, evaluate, errors } = g;
