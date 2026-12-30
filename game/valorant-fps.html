@@ -103553,6 +103553,10 @@ const V271_GENERATED_DATA = {"generatorVersion":"2.7.1","agentCount":29,"weaponC
                     const o = resultScreen();
                     if (!o) return false;
                     if (pressed(GP.MENU)) { mainMenu.show('pause'); return true; }
+                    // Once the screen has given the focus, A acts on it. The 700 ms the pad waits on every result count from
+                    // the first frame that shows it, later than this screen's own by the rest of the frame that ended the match
+                    const f = gamepadController.navFocus;
+                    if (armed && pressed(GP.A) && f && gamepadController.menuRoot() === o && o.contains(f)) { f.click(); return true; }
                     return false;   // the right stick scrolls through the pad's own menu scroll
                 }
                 if (mainMenu.view !== 'hq') return false;

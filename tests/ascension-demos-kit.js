@@ -192,7 +192,8 @@ async function backToHq(g) {
     await tap(g, 'A');
     await g.frames(3);
     const v = await hq(g);
-    assert.deepEqual([v.open, v.view], [true, 'hq']);
+    // (with what held the focus and any page error, to tell a press that was dropped from one that failed)
+    assert.deepEqual([v.open, v.view], [true, 'hq'], `focus ${await padFocus(g)}, errors ${JSON.stringify(g.errors)}`);
     return v;
 }
 

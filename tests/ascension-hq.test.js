@@ -307,6 +307,63 @@ test('Controller only: new career, trial, headquarters, fixture, report, reload,
     assert.deepEqual(errors, []);
 });
 
+// The way back takes the focus 700 ms after the match ends; on every result screen the pad takes no A for 700 ms from the
+// first frame that shows it, which is later by the rest of the frame that ended the match. A press made on the focused
+// button in between was dropped, leaving the player on the result
+test('Controller: A on the career result is taken as soon as the way back holds the focus, not before', { timeout: 900000 }, async () => {
+    const g = await open({ initScript: fakePad, viewport: { width: 480, height: 270 } });
+    const { evaluate, frames, errors, page } = g;
+    await evaluate(() => {
+        localStorage.clear();
+        V30.career.create({ slot: 1, name: 'Tess', path: 'player', role: 'DUELIST', region: 'sun', seed: 31 });
+        V30.career.accept(V30.career.offers()[0].id);
+    });
+    await press(g, '[data-act="hq"]');
+    await press(g, k('play:'));
+    await page.waitForFunction(() => matchMode.active && !mainMenu.open, null, { timeout: 120000 });
+    await frames(3);
+    await evaluate(() => {
+        // Buttons given to the menus at once (as the controller suite presses them on a result screen)
+        const give = (down) => gamepadController.navigate(navigator.getGamepads()[0], [], down, null, performance.now(), { x: 0, y: 0, mag: 0 });
+        const pressA = () => give((b) => b === 0);
+        const onResult = () => [mainMenu.open, mainMenu.view];
+        // Listens after the career screens, in the frame that ends the match: the focus is not due yet
+        const off = V30.on('matchFinish', ({ overlay }) => {
+            off();
+            // A does nothing, even with the focus already on the button (B gives it at once)
+            gamepadController.setNavFocus(overlay.querySelector('#v30-career-continue'));
+            pressA();
+            window.__early = onResult();
+            gamepadController.clearNavFocus();
+            // Then A the moment the screen itself gives the focus
+            const set = gamepadController.setNavFocus;
+            gamepadController.setNavFocus = function (el) {
+                set.call(this, el);
+                if (!el || el.id !== 'v30-career-continue') return;
+                gamepadController.setNavFocus = set;
+                queueMicrotask(() => {
+                    // A slow last frame leaves the pad's 700 ms still running when the focus comes. How slow this machine
+                    // is does not decide it here: the pad is shown no result, then this one, so its wait begins now
+                    overlay.classList.remove('visible');
+                    give(() => false);
+                    overlay.classList.add('visible');
+                    pressA();
+                    window.__late = onResult();
+                });
+            };
+        });
+        matchMode.us = matchMode.cfg.winTarget - 1;   // forced: match point
+    });
+    await winRound(g);
+    await skipPhase(g);
+    // (an early press that was taken opens the headquarters and no focus follows: the assertion below says so)
+    await page.waitForFunction(() => window.__late || (window.__early && window.__early[0]), null, { timeout: 120000 });
+    assert.deepEqual(await evaluate(() => [window.__early, window.__late]), [[false, 'hq'], [true, 'hq']], 'not before the focus is due, and at once with it');
+    await frames(3);
+    assert.deepEqual(await evaluate(() => [mainMenu.open, mainMenu.view, V30.hq.page(), game.gameMode]), [true, 'hq', 'home', 'wave']);
+    assert.deepEqual(errors, []);
+});
+
 test('Keyboard and mouse: menu, new career, pages, back steps and confirmations', { timeout: 900000 }, async () => {
     const g = await open();
     const { evaluate, frames, errors, page } = g;
