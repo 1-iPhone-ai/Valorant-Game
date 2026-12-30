@@ -31,6 +31,7 @@ Commits after those change screens (the career tile, the briefing card under an 
 - On `555c808`, two runs, both failed (52426708351 and 52426701510): four tests, each traced to the test; see [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 - On `107b663`, two runs, both failed one test (52483151282 and 52483145138): a doorway start the test's own set-up could block, and a calls test's wait for a live round, cause not established.
 - On `76ae63c`, two runs, both passed: the default builds ([run 52575964667](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52575964667)) and against the active build ([run 52575960329](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52575960329)), each 580 tests, 575 passed, none failed, 5 to-do. In the second, GitHub shut one shard's runner down with no test failed, and that job passed when run again. These are the first runs of the game file as it is now (since `bc66e85`) with no failure.
+- On `25d7bae`, which adds only records, the default builds ([run 52603915306](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52603915306)) failed 1 test: an A press on a career result that the game dropped, since fixed; see [known issues](../branches/main/KNOWN-ISSUES.md#testing). Runs made after this record are listed in [pull request #47](https://github.com/1-iPhone-ai/Valorant-Game/pull/47).
 
 Other runs have had failures: squad bot and test faults since corrected, and these, seen once each. No cause is known for that `char-detail` check, `ascension-cosmetics` training drills finding no live round, `ascension-calls` waiting a minute for a play that did not go, a click in the custom game editor passing 30 seconds, or that model-building limit. Gun Game on Bind opening with a wall in front of you (on `16f5829`, [run 52166047577](https://github.com/1-iPhone-ai/Valorant-Game/actions/runs/52166047577)) had the same message as the Haven case above, so the browser's mouse movement is its likely cause, not shown. A High Fidelity creature not being drawn has a likely cause, a slow frame, not confirmed. See [known issues](../branches/main/KNOWN-ISSUES.md#testing).
 
@@ -405,7 +406,7 @@ career mode is the second main button.
 
 Next, in order:
 
-1. Read the full-suite record above; it says what is verified. Most new test files still hold a real pointer lock, which makes their times on CI vary and has failed some; a shared stand-in in `tests/harness.js` is the next change to make to the tests.
+1. Read the full-suite record above; it says what is verified. The new test files stand the pointer lock in (`bootStandIn` in `tests/harness.js`): CI's browser is slow and unsteady while a real one is held.
 2. Review the draft pull request to `main` (#47). Do not merge, tag or release it.
 3. Take the owner's decisions: version number, branding, quick match length, how calls are credited, hit boxes.
 4. Test on real hardware: controllers, a GPU, a touch device, and a person playing.
