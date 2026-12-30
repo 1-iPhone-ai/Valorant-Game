@@ -7,7 +7,7 @@
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { boot, closeBrowser } = require('./harness');
+const { bootStandIn: boot, closeBrowser } = require('./harness');
 const { PROBE, metrics, transitions } = require('./tools/lifecycle-probe');
 const { drawSmall } = require('./ascension-demos-kit');
 

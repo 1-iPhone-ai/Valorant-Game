@@ -7,7 +7,7 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { boot, closeBrowser } = require('./harness');
+const { bootStandIn: boot, closeBrowser } = require('./harness');
 
 after(closeBrowser);
 
@@ -259,8 +259,6 @@ test('keyboard: open, call, go, fall back, mouse safety, captions and mute', { t
     await shot(page, 'playbook-wheel-key.png');
     // A click neither fires nor buys while the wheel is open; game keys the wheel does not use are swallowed
     const ammo = await evaluate(() => game.weapons[game.activeWeapon].ammo);
-    // No real pointer lock for this click: CI's browser burns two CPUs while one is held, and the rest of the test crawls
-    await evaluate(() => { for (const el of [document.body, renderer.domElement]) el.requestPointerLock = () => Promise.resolve(); });
     await page.mouse.click(40, 200);
     await key('KeyB');
     await frames(3);

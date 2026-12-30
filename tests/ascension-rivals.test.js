@@ -6,7 +6,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { boot, closeBrowser } = require('./harness');
+const { bootStandIn: boot, closeBrowser } = require('./harness');
 
 after(closeBrowser);
 

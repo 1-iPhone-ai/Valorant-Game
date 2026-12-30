@@ -9,7 +9,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { boot, closeBrowser } = require('./harness');
+const { bootStandIn: boot, closeBrowser } = require('./harness');
 
 after(closeBrowser);
 
@@ -21,17 +21,6 @@ async function shot(g, name) {
     if (!SHOTS) return;
     await g.frames(3);
     await g.page.screenshot({ path: path.join(SHOTS, `calls-${name}.png`), timeout: 120000 });
-}
-// No real pointer lock: nothing here aims with the mouse. While Chrome Headless Shell 158 holds one, its browser sends input
-// without end, and the page is busy with what piled up during a slow frame for longer than the frame took. A stand-in keeps
-// what the game sees of it: who holds the mouse, and pointerlockchange when that changes. Put in before the game's own
-// script, so a reload has it too
-function standInLock() {
-    let held = null;
-    const tell = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
-    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => held });
-    Element.prototype.requestPointerLock = function () { if (held !== this) { held = this; tell(); } return Promise.resolve(); };
-    document.exitPointerLock = () => { if (held) { held = null; tell(); } };
 }
 const skipFrom = (g, phase) => g.evaluate((p) => {
     if (matchMode.phase !== p) return false;
@@ -116,7 +105,7 @@ const records = (g) => g.evaluate(async () => {
 });
 
 test('the calls of a fixture: what they are credited with, what the debrief finds, and the lost one practised again', { timeout: 1800000 }, async () => {
-    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, menu: true, initScript: standInLock });
+    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, menu: true });
     // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
     // they get the harness's loading budget
     g.page.setDefaultTimeout(180000);
@@ -418,7 +407,7 @@ test('the calls of a fixture: what they are credited with, what the debrief find
 });
 
 test('a play of your own, called in defence, is practised again as it was, also once its slot is gone', { timeout: 900000 }, async () => {
-    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW, initScript: standInLock });
+    const g = await boot({ file: GAME, quality: 'low', viewport: VIEW });
     // Playwright's 30 s default for a click, a fill or a screenshot can run out on a slow runner (software-rendered frames):
     // they get the harness's loading budget
     g.page.setDefaultTimeout(180000);

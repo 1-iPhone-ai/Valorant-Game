@@ -2,14 +2,14 @@
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { boot, closeBrowser } = require('./harness');
+const { boot, bootStandIn, closeBrowser } = require('./harness');
 
 const GAME = process.env.GAME_FILE_OLDGAME || 'game/valorant-fps.html';
 
 after(closeBrowser);
 
-async function open() {
-    const t = await boot({ file: GAME, viewport: { width: 640, height: 360 }, quality: 'low' });
+async function open(start = bootStandIn) {
+    const t = await start({ file: GAME, viewport: { width: 640, height: 360 }, quality: 'low' });
     const { page, evaluate, frames } = t;
     t.startMatch = async () => {
         await evaluate(() => document.getElementById('mode-match-btn').click());
@@ -335,7 +335,7 @@ test('a bot waiting at an ability wall goes as soon as it is ordered elsewhere o
 // Both results let go of the mouse, which the game otherwise answers with the pause menu, over the result (as on V2.8.1
 // onwards). A real click takes a real mouse lock in headless Chromium
 test('a Deathmatch, range or surrendered result stays on screen when the mouse was captured', { timeout: 600000 }, async () => {
-    const { page, errors, evaluate, frames } = await open();
+    const { page, errors, evaluate, frames } = await open(boot);   // the real lock: a captured mouse is what is tested
     const shown = (id) => evaluate((key) => {
         const el = document.getElementById(key);
         return { locked: !!document.pointerLockElement, menu: mainMenu.open, result: el.classList.contains('visible') && getComputedStyle(el).visibility };

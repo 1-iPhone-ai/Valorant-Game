@@ -3,7 +3,7 @@
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { boot, closeBrowser, programState } = require('./harness');
+const { bootStandIn: boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
 

@@ -6,7 +6,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { boot, closeBrowser, programState } = require('./harness');
+const { bootStandIn: boot, closeBrowser, programState } = require('./harness');
 
 after(closeBrowser);
 
@@ -563,6 +563,7 @@ test('Keyboard and mouse on the result screen; the season ends and a career reti
     await winMatch(g);
     // The way back takes the focus by itself; the arrows move between the two actions; a held jump key presses nothing
     await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'v30-career-continue', null, { timeout: 60000 });
+    assert.equal(await evaluate(() => !!document.pointerLockElement), false, 'the result has let go of the mouse');
     await page.click('#v30-career-continue', { trial: true });   // the mouse can reach it
     await page.keyboard.press('ArrowRight');
     assert.equal(await keyFocus(g), 'match-exit-btn');

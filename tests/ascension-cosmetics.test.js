@@ -7,7 +7,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { boot, closeBrowser, programState } = require('./harness');
+const { bootStandIn: boot, closeBrowser, programState } = require('./harness');
 const { seedProfile, LEGACY } = require('./fixtures/profiles');
 
 after(closeBrowser);
@@ -308,6 +308,7 @@ test('A career fixture: the result shows what it unlocked, a result submitted ag
     assert.match(result.text, /DEBUT PROSPECT TITLE/);
     assert.ok(result.continueOnScreen, 'the way back stays on screen with the card under the report');
     assert.ok(result.cardOnScreen, 'the card is seen without scrolling at 1280x720');
+    assert.equal(await evaluate(() => !!document.pointerLockElement), false, 'the result has let go of the mouse');
     await page.click('#v30-career-continue', { trial: true });   // nothing covers it
     await shot(g, '05-result');
 

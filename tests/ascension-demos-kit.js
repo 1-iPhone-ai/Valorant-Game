@@ -10,7 +10,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('path');
-const { boot } = require('./harness');
+const { bootStandIn: boot } = require('./harness');
 
 const GAME = 'game/valorant-fps.html';
 const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, MENU: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };

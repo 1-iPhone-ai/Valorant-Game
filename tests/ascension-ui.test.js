@@ -5,7 +5,7 @@
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { boot, closeBrowser } = require('./harness');
+const { bootStandIn: boot, closeBrowser } = require('./harness');
 
 after(closeBrowser);
 
@@ -115,16 +115,6 @@ const PANELS = ['#minimap-container', '#tactical-top-bar', '#v25-hud', '#v30-md-
 async function open(options) {
     const g = await boot(Object.assign({ file: GAME, quality: 'low', menu: true, viewport: { width: 1280, height: 720 }, initScript: fakePad }, options));
     await g.page.waitForFunction(() => V26.competitive.state().booted, null, { timeout: 180000 });
-    // No real pointer lock: nothing here aims with the mouse, and while Chrome Headless Shell 158 holds one, its browser
-    // and page processes run flat out on about two CPUs, which slows every frame and call waited for here. A stand-in keeps
-    // what the game sees of it: who holds the mouse, and pointerlockchange when that changes
-    await g.evaluate(() => {
-        let held = null;
-        const tell = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
-        Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => held });
-        Element.prototype.requestPointerLock = function () { if (held !== this) { held = this; tell(); } return Promise.resolve(); };
-        document.exitPointerLock = () => { if (held) { held = null; tell(); } };
-    });
     await g.evaluate(pageHelpers);
     await g.evaluate(() => { game.userSettings.resolutionScale = 35; qualityController.applyPixelRatio(); });   // the DOM is what is measured
     await g.frames(3);
