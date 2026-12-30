@@ -44,6 +44,12 @@ const { boot, closeBrowser, programState, GAME_FILE } = require('./harness');
 after(closeBrowser);
 
 const DEFAULTS = { agentIdentity: 'on', weaponAnims: 'v23', botUtility: 'classic' };
+// V2.7.3 (§37): Ultra Realism warms at boot only when that tier is on at start, otherwise once on its first selection.
+// Its warm-up is what makes these two boot calls on a medium boot (H15.2, H22.9), so on such builds they leave the boot
+// order and are checked, in the contract's order, at the first selection instead
+const ULTRA_HOOKS = ['fp.reapply', 'bots.onTier'];
+const ultraIsLazy = (evaluate) => evaluate(() => typeof ultraRealism !== 'undefined' && ultraRealism._warmed === false);
+const atBoot = (bootOrder, lazy) => (lazy ? bootOrder.filter((k) => !ULTRA_HOOKS.includes(k)) : bootOrder);
 
 // Before any game script: an older save, and a recorder around every V23 module function. `var V23 = {}` assigns
 // through the accessor below, so each module the blocks attach (and each function added to one later, as BOTMOTION
@@ -69,6 +75,7 @@ function initPage(opts) {
         if (typeof f !== 'function') return f;
         const w = function () {
             if (open && depth === 0) { if (mod + '.' + k === 'stage.update') open = false; else calls.push(mod + '.' + k); }
+            if (window.__v23Late && depth === 0) window.__v23Late.push(mod + '.' + k);
             depth++;
             try { return f.apply(this, arguments); } finally { depth--; }
         };
@@ -92,7 +99,7 @@ function initPage(opts) {
     });
 }
 
-test('identity budget skeleton: programs equal the watermark, no stalls, the contract and boot order, the V2.3 settings', { timeout: 240000 }, async () => {
+test('identity budget skeleton: programs equal the watermark, no stalls, the contract and boot order, the V2.3 settings', { timeout: 420000 }, async () => {
     const { errors, frames, evaluate, page } = await boot({ initScript: initPage });
     await frames(30);
     const [programs, watermark, stalls] = await programState(page);
@@ -145,7 +152,8 @@ test('identity budget skeleton: programs equal the watermark, no stalls, the con
     // The hooks that run during boot, in the contract's order (the first call of each, made from a hook line)
     const first = [];
     for (const k of c.calls) if (first.indexOf(k) < 0) first.push(k);
-    assert.deepEqual(first, c.bootOrder, 'boot order (V23.CONTRACT.bootOrder)');
+    const lazy = await ultraIsLazy(evaluate);
+    assert.deepEqual(first, atBoot(c.bootOrder, lazy), 'boot order (V23.CONTRACT.bootOrder)');
 
     // The pills save like the others and change nothing else (the stubs ignore them in WP1)
     const r = await evaluate(() => {
@@ -163,6 +171,22 @@ test('identity budget skeleton: programs equal the watermark, no stalls, the con
     assert.deepEqual(r.now, ['off', 'classic', 'agent']);
     await frames(10);
     assert.deepEqual(await programState(page), [watermark, watermark, 0], 'switching the V2.3 pills compiles nothing');
+    if (lazy) {
+        const u = await evaluate(() => {
+            // the calls made by the warm-up itself (the profile change before it switches the hands and bodies too)
+            const warm = ultraRealism.warm;
+            let calls = null;
+            ultraRealism.warm = function () { window.__v23Late = []; try { return warm.apply(this, arguments); } finally { calls = window.__v23Late; window.__v23Late = null; } };
+            try { qualityController.setManual('ultraRealism'); } finally { ultraRealism.warm = warm; }
+            return { calls, warmed: ultraRealism._warmed, active: ultraRealism.active };
+        });
+        assert.ok(u.calls && u.warmed && u.active, 'the first selection warms Ultra Realism');
+        const at = ULTRA_HOOKS.map((k) => u.calls.indexOf(k));
+        assert.ok(at[0] >= 0 && at[1] > at[0], `its hooks run then, in the contract's order (${ULTRA_HOOKS.join(', ')} at ${at.join(', ')}: ${u.calls.join(' ')})`);
+        await frames(3);
+        const [p2, w2, s2] = await programState(page);
+        assert.deepEqual([p2, s2], [w2, 0], 'and its warm-up leaves nothing to compile');
+    }
     assert.deepEqual(errors, []);
 });
 
@@ -207,7 +231,7 @@ test('a custom module defined at load with agentParts.define keeps the boot orde
         });
         const first = [];
         for (const k of r.calls) if (first.indexOf(k) < 0) first.push(k);
-        assert.deepEqual(first, r.bootOrder, 'boot order (V23.CONTRACT.bootOrder) with a custom module defined at load');
+        assert.deepEqual(first, atBoot(r.bootOrder, await ultraIsLazy(evaluate)), 'boot order (V23.CONTRACT.bootOrder) with a custom module defined at load');
         assert.ok(r.registered, 'the module is registered');
         assert.equal(r.named, 1, 'Sage\'s entry names it once');
         assert.equal(r.last, '{"m":"zzBudgetProbe","at":"belt","slot":"trim"}', 'as the row the wrapper added last');

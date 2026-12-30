@@ -39,7 +39,7 @@ Temporary branches are fine. Name them `work/<main|graphics|engine>/<topic>` (or
 
 ## Testing, benchmarking, documentation
 
-- Test the **active build**: `GAME_FILE=game/valorant-fps.html`. Without it most tests load an older archived build and tell you nothing about your change. See [testing](docs/development/testing.md).
+- Test the **active build**. `tests/harness.js` loads `game/valorant-fps.html` unless `GAME_FILE` says otherwise; a few files pin an archived build on purpose. See [testing](docs/development/testing.md).
 - Report what ran, what failed and what was not tested. Never call something verified that was not run.
 - Performance claims need measurements recorded as in [benchmarking](docs/development/benchmarking.md). Headless software rendering says nothing about frame rates on real hardware.
 - Each change updates the branch's changelog (`CHANGELOG.md` on main, `docs/branches/<branch>/CHANGELOG.md` elsewhere) and, when they change, its status and known issues.

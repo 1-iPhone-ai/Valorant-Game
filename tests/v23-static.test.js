@@ -24,7 +24,8 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const FILE = path.resolve(REPO, process.env.GAME_FILE || 'archive/versions/(V2.3) valorant-fps.html');
+const V23_FILE = 'archive/versions/(V2.3) valorant-fps.html';
+const FILE = path.resolve(REPO, process.env.GAME_FILE || V23_FILE);
 const V22_FILE = 'archive/versions/(V2.2) valorant-fps.html';
 const V22_GIT_PATH = '(V2.2) valorant-fps.html';   // where that commit has it (the repository root, before archive/)
 // SHA-256 of V22_FILE as merged on main (b19aacf); used when git history is not available (CI clones
@@ -181,6 +182,28 @@ function chainAt(pos) {
 }
 const depthAt = (pos) => chainAt(pos).length;
 
+// ---- later versions' blocks ------------------------------------------------------------------------------------------
+// V2.5.1 onwards keeps its code in blocks of its own (and its CSS in marked blocks after V2.3's). The V2.3 rules below
+// are about V2.3's code and the older code it hooks into, so those blocks are found by their markers (each start pairs
+// with the next END of the same version) and allowed where a rule would otherwise read them as strays. The V2.3 build
+// itself has none. (V2.4's WORLD marks are not of this paired form; nothing below needs them.)
+const LATER = '(V2\\.5\\.1|V2\\.6\\.1|V2\\.7\\.1|V2\\.7\\.2|V2\\.8|V3\\.0) BLOCK';
+function laterBlocks(src) {
+    const re = new RegExp('// ===== (END )?' + LATER + '\\b', 'g');
+    const blocks = [], errs = [];
+    let m, open = null;
+    while ((m = re.exec(src))) {
+        if (!m[1]) {
+            if (open) errs.push(`a ${m[2]} block starts inside a ${open.version} block`);
+            open = { version: m[2], start: m.index };
+        } else if (!open || open.version !== m[2]) errs.push(`END of a ${m[2]} block without its start`);
+        else { blocks.push({ version: open.version, start: open.start, end: m.index }); open = null; }
+    }
+    if (open) errs.push(`a ${open.version} block never ends`);
+    return { blocks, errs };
+}
+const LATER_CSS = /\/\* ===== (V2\.8 AGPE|V3\.0 CSS [A-Z][A-Z-]*)\b[^*]*===== \*\/[\s\S]*?\/\* ===== END \1 ===== \*\//g;
+
 // ---- blocks ----------------------------------------------------------------------------------------------------------
 function findBlocks(text, re, endRe) {
     const blocks = [];
@@ -222,6 +245,8 @@ const STYLE = HTML.slice(styleStart, styleEnd);
 const cssFound = findBlocks(STYLE, CSS_BLOCK, CSS_END);
 const CSSB = pairBlocks(cssFound.starts, cssFound.ends, 'css block');
 const blockAt = (pos) => JS.blocks.find((b) => pos >= b.start && pos < b.end) || null;
+const LATERB = laterBlocks(SRC);
+const laterAt = (pos) => LATERB.blocks.find((b) => pos >= b.start && pos < b.end) || null;
 
 // Where each block sits (design 2.1): after `after` (a definition that must come before it) and before `before`
 const ANCHORS = {
@@ -426,6 +451,8 @@ test('the scan is fast and every brace closes', () => {
 test('block markers are balanced, owned, headed, at top level and at their anchors', () => {
     assert.deepEqual(JS.errs, []);
     assert.deepEqual(CSSB.errs, []);
+    assert.deepEqual(LATERB.errs, [], 'the later versions\' blocks pair up');
+    for (const b of LATERB.blocks) assert.ok(depthAt(b.start) === 0 && depthAt(b.end) === 0, `the ${b.version} block at line ${htmlLine(b.start)} is at the top level`);
     const contract = loadContract();
     const names = JS.blocks.map((b) => b.name);
     assert.deepEqual([...names].sort(), Object.keys(contract.blocks).sort(), 'the design 2.1 block set');
@@ -442,13 +469,14 @@ test('block markers are balanced, owned, headed, at top level and at their ancho
         assert.ok(a < b.start && b.end < z, `${b.name} sits after "${after}" and before "${before}" (line ${htmlLine(b.start)})`);
     }
     assert.deepEqual(CSSB.blocks.map((b) => b.name).sort(), Object.keys(contract.css).sort(), 'CSS blocks');
-    // the CSS blocks close the style: nothing but whitespace between them and after the last
+    // the CSS blocks close V2.3's style: nothing but whitespace between them, and after the last only later versions'
+    // marked CSS blocks and the end of the style
     const css = [...CSSB.blocks].sort((a, b) => a.start - b.start);
     for (let i = 0; i < css.length; i++) {
         const b = css[i];
         assert.equal(b.owners, contract.css[b.name], `CSS ${b.name} owner`);
-        const gap = STYLE.slice(b.end, i + 1 < css.length ? css[i + 1].start : STYLE.length);
-        assert.equal(gap.trim(), '', `CSS ${b.name} is followed only by the other V2.3 CSS blocks and the end of the style`);
+        const gap = i + 1 < css.length ? STYLE.slice(b.end, css[i + 1].start) : STYLE.slice(b.end).replace(LATER_CSS, '');
+        assert.equal(gap.trim(), '', `CSS ${b.name} is followed only by the other V2.3 CSS blocks, later versions' marked CSS and the end of the style`);
     }
 });
 
@@ -524,7 +552,8 @@ test('outside the blocks, V23 is used only on hook lines', () => {
     const re = /\bV23\b/g;
     let m;
     while ((m = re.exec(SCAN.codeOnly))) {
-        if (blockAt(m.index)) continue;
+        // (a later version's own block may use V23's public API; the guard rule below still covers it)
+        if (blockAt(m.index) || laterAt(m.index)) continue;
         const ln = lineOf(m.index);
         if (!hookLines.has(ln)) stray.push(`line ${htmlLine(m.index)}: ${lineText(ln).trim().slice(0, 100)}`);
     }
@@ -845,9 +874,31 @@ test("the V2.2 file is unchanged (SHA-256 equal to main's)", () => {
     assert.equal(here, main || V22_MAIN_SHA256);
 });
 
-test('the two V2.3 labels and the markup placeholders are present', () => {
-    assert.ok(HTML.indexOf('<div class="loading-text">VALORANT 3D FPS // V2.3 RADIANT EDITION</div>') >= 0, 'loading screen label');
-    assert.ok(HTML.indexOf('<div class="mm-sub">V2.3 RADIANT EDITION</div>') >= 0, 'main menu label');
+// The release a build's own code declares: the newest `const VERSION = 'x.y.z'` of its blocks (V2.5.1 onwards, and
+// V30.VERSION once it is a release number, not '3.0.0-dev'), written as the labels write it (2.6.0 is "V2.6")
+function declaredRelease(src) {
+    const found = [...src.matchAll(/\b(?:const VERSION|V30\.VERSION) = '(\d+(?:\.\d+)+)';/g)].map((m) => m[1]);
+    found.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    return found.length ? 'V' + found.pop().replace(/^(\d+\.\d+)\.0$/, '$1') : null;
+}
+
+test('the two version labels (V2.3\'s own on the V2.3 build, a later build\'s own release) and the markup placeholders are present', () => {
+    if (FILE === path.resolve(REPO, V23_FILE)) {
+        assert.ok(HTML.indexOf('<div class="loading-text">VALORANT 3D FPS // V2.3 RADIANT EDITION</div>') >= 0, 'loading screen label');
+        assert.ok(HTML.indexOf('<div class="mm-sub">V2.3 RADIANT EDITION</div>') >= 0, 'main menu label');
+    } else {
+        // V2.3 named both screens; each later version renamed both, so they must agree and name the release the build is
+        const loading = /<div class="loading-text">VALORANT 3D FPS \/\/ ((V\d+(?:\.\d+)+)[^<]*)<\/div>/.exec(HTML);
+        const menu = /<div class="mm-sub">(V\d+\.\d+[^<]*)<\/div>/.exec(HTML);
+        const title = /<title>[^<]*?\b(V\d+(?:\.\d+)+)/.exec(HTML);
+        assert.ok(loading, 'loading screen label');
+        assert.ok(menu, 'main menu label');
+        assert.equal(menu[1], loading[1], 'both labels name the same version');
+        const release = declaredRelease(SRC);
+        assert.ok(release, 'the build\'s code declares its release');
+        assert.equal(loading[2], release, `the labels name the build's current release (${loading[1]})`);
+        assert.equal(title && title[1], release, 'and so does the page title');
+    }
     assert.ok(!/V2\.2 RADIANT EDITION/.test(HTML), 'no V2.2 label left');
     for (const sel of ['id="agent-stage"', 'id="mm-stage"', 'class="mvp-pose"', 'id="ult-cue"']) assert.equal(HTML.split(sel).length - 1, 1, sel);
     const css = CSSB.blocks.map((b) => STYLE.slice(b.start, b.end)).join('\n');
@@ -882,12 +933,19 @@ function randomSites(src, scan, skip) {
     return sites;
 }
 
+// Math.random() call sites that later versions' own blocks draw from, exactly: V2.7.2's 9 (its audio noise start, step
+// variation and impact sparks, looks and sound only). Any new site in one of those blocks, V3.0's included, fails here
+const LATER_DRAWS = { 'V2.7.2': 9 };
+
 test('every V2.2 Math.random() call site is still there, in the same order (the indirections are null by default)', () => {
     const v22 = mainScript(fs.readFileSync(path.join(REPO, V22_FILE), 'utf8')).text;
     const a = randomSites(v22, scan(v22), null);
-    const b = randomSites(SRC, SCAN, (pos) => !!blockAt(pos));
+    const b = randomSites(SRC, SCAN, (pos) => !!(blockAt(pos) || laterAt(pos)));
     assert.equal(a.length, 261, 'V2.2 (frozen) has 261 Math.random() call sites');
-    assert.equal(b.length, a.length, 'V2.3 has as many, outside its blocks (indirections included)');
+    assert.equal(b.length, a.length, 'this build has as many, outside the version blocks (indirections included)');
+    const draws = {};
+    for (const s of randomSites(SRC, SCAN, (pos) => !laterAt(pos))) { const v = laterAt(s.pos).version; draws[v] = (draws[v] || 0) + 1; }
+    assert.deepEqual(draws, LATERB.blocks.some((x) => x.version === 'V2.7.2') ? LATER_DRAWS : {}, 'no other new Math.random() call sites in the later versions\' blocks');
     // the same sequence of (enclosing function chain, line) with each indirection read as Math.random()
     const n = Math.max(a.length, b.length);
     let first = -1;

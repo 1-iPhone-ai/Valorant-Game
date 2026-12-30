@@ -22,17 +22,18 @@ test('every map: the world builds, passes the placement audit and compiles nothi
             const a = V24.world.audit(), i = V24.world.info();
             const meshes = scene.children.filter((o) => o.name && o.name.indexOf('v24-') === 0);
             return { info: i, violations: a.violations, examples: a.examples, items: a.items, meshes: meshes.length, own: Object.keys(V24.world.meshes).length,
-                     visible: meshes.filter((m) => m.visible).length, sky: V24.world.sky.visible };
+                     visible: meshes.filter((m) => m.visible).length, sky: V24.world.sky.visible, vista: !!V24.world.meshes.vista };
         });
         assert.equal(r.info.map, id, `${id}: the world is this map's`);
         assert.equal(r.info.error, null, `${id}: the build raised no error`);
         assert.ok(r.items > 500, `${id}: decor was placed (${r.items})`);
         assert.equal(r.violations, 0, `${id}: no decor item breaks the placement rules ${JSON.stringify(r.examples)}`);
         assert.equal(r.info.level, 3, `${id}: High is level 3`);
-        assert.ok(r.info.drawCalls <= 10, `${id}: the world draws in at most 10 calls (${r.info.drawCalls})`);
+        // (V2.7.3 draws the distant vista with its own unlit material: one kind more, so one mesh and one call more)
+        assert.ok(r.info.drawCalls <= 10 + (r.vista ? 1 : 0), `${id}: the world draws in at most 10 calls, and one for the vista (${r.info.drawCalls})`);
         // this map's meshes (one per material kind) + the sky, the motes and the warm-up rig: none left from the last map
         assert.equal(r.meshes, r.own + 3, `${id}: no world mesh left from the last map (${r.meshes} in the scene, ${r.own} this map's)`);
-        assert.ok(r.own <= 9, `${id}: one mesh per material kind (${r.own})`);
+        assert.ok(r.own <= 9 + (r.vista ? 1 : 0), `${id}: one mesh per material kind (${r.own})`);
         assert.ok(r.sky, `${id}: the sky dome is up`);
         const [programs, watermark] = await programState(page);
         assert.equal(programs, watermark, `${id}: no shader compiles`);
@@ -75,11 +76,15 @@ test('levels, switches, atmospheres and qualities change the world without compi
         await frames(2);
         assert.equal((await vis())[key], true, `${k} on shows ${key}`);
     }
-    // Near distance drops the far vista layer
-    const before = await page.evaluate(() => V24.world.meshes.world.geometry.drawRange.start);
+    // Near distance drops the far vista layer (V2.7.3 moved the vista layers from the world mesh to their own mesh)
+    const farRange = () => page.evaluate(() => { const r = (V24.world.meshes.vista || V24.world.meshes.world).geometry.drawRange; return [r.start, r.start + r.count]; });
+    const before = await farRange();
     await set('worldDistance', 'near');
-    assert.ok(await page.evaluate(() => V24.world.meshes.world.geometry.drawRange.start) > before, 'Near skips the far vista');
+    const near = await farRange();
+    assert.ok(near[0] > before[0], `Near skips the far vista (${before} -> ${near})`);
+    assert.equal(near[1], before[1], 'and draws the rest as before');
     await set('worldDistance', 'far');
+    assert.deepEqual(await farRange(), before, 'Far draws it again');
     // World Animation: the world clock runs (sway, water, fans, clouds); off, it stops and the sway goes to zero
     const clock = () => page.evaluate(() => ({ t: V24U.uV24T.value, wind: V24U.uV24Wind.value.x, drift: V24.world.sky.material.uniforms.uDrift.value }));
     let c0 = await clock();

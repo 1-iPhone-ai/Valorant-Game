@@ -144,6 +144,19 @@ test('Ascent at Medium: the polish laid out at load (drawn from High); pieces, s
 test('what reaches the screen: the tone on Medium; frames, contact shading, pools and glowing bulbs on High; the decal colour line tints marks and greys a reused item', { timeout: 600000 }, async () => {
     await kit.setLook(g, 'classic');
     await kit.clear(g);
+    // The views below are of the map, and the bots are frozen wherever this load's clock stopped them: the rusher patrols a
+    // 5 m circle round (-30, -37), where these views stand, and at some stops it is between the camera and the floor sampled
+    // (the pools: about 3.1 s on that clock, every 12.6 s after; the wall's foot: about 3.9 s). All are moved far off, as
+    // the kit's casts do
+    await g.evaluate(() => {
+        for (const e of enemyObjects) {
+            if (!e.isActive || e.hit) continue;
+            e.mesh.position.set(40, 0, -40);
+            e.poseDirty = true;
+            syncEnemyBroadphase(e);
+        }
+    });
+    await g.frames(2);
     // Medium, A main's arch from the attackers' lane: the tone changes what is drawn; the frames wait for High
     const med = await g.evaluate((src) => {
         const { shot, look, diff } = (0, eval)('(' + src + ')')();
@@ -436,7 +449,8 @@ test('brief lights at release keys without a light of their own and at bot pops;
             watch();
             t += 30;  watch();   // before the release key: no light yet
             out.early = V23.arena._state().lights - s0.lights;
-            t += 70;  watch();   // past p 0.13 of 620 ms
+            // past the key at p 0.13 of the clip (620 ms; since V2.7.1 the agent's own cast length, 420-920 ms)
+            t = castFX.active.start + 0.13 * castFX.active.dur + 2;  watch();
             const s1 = V23.arena._state();
             out.release = s1.lights - s0.lights;
             out.flash = abilityLights.flashes.length - lights0;
@@ -447,7 +461,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
             watch();
             const cp = camera.position;
             abilityLights.flash(cp.x + 0.5, cp.y - 0.4, cp.z, 0xffffff, 4, 1, 300);
-            t += 120; watch();
+            t += 122; watch();
             const s1b = V23.arena._state();
             out.ownLight = [s1b.lights - s1.lights, s1b.ownLight - s1.ownLight];
             // a flash born meanwhile 20 m away (a bot's pop, a far impact) is not the cast's own: the release key lights
@@ -455,7 +469,7 @@ test('brief lights at release keys without a light of their own and at bot pops;
             castFX.start('cast', 0x38f6ff, 'sage.e');
             watch();
             abilityLights.flash(cp.x + 20, 1, cp.z, 0xffffff, 6, 2, 240);
-            t += 120; watch();
+            t += 122; watch();
             const s2 = V23.arena._state();
             out.farLight = [s2.lights - s1b.lights, s2.ownLight - s1b.ownLight];
             // an ultimate keeps its own release light

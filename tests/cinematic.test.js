@@ -26,8 +26,8 @@ const rtStats = (evaluate, name, index) => evaluate(([name, index]) => {
     return { mean: sum / (px.length / 4) / 255, min: min / 255, max: max / 255 };
 }, [name, index]);
 
-test('Cinematic: above Ultra, never picked by Auto, post passes compiled in the warm-up', { timeout: 240000 }, async () => {
-    const { page, errors, evaluate } = await boot({ quality: null });
+test('Cinematic: above Ultra, never picked by Auto, post passes compiled before play draws them', { timeout: 240000 }, async () => {
+    const { page, errors, frames, evaluate } = await boot({ quality: null });
     const s = await evaluate(() => ({
         levels: Object.keys(GRAPHICS_PROFILES),
         auto: qualityController.auto, quality: adaptiveSettings.currentQuality, post: postFX.enabled,
@@ -37,10 +37,18 @@ test('Cinematic: above Ultra, never picked by Auto, post passes compiled in the 
     assert.equal(s.auto, true);
     assert.notEqual(s.quality, 'cinematic');
     assert.equal(s.post, false, 'post-processing is off unless Cinematic is chosen');
-    assert.equal(s.passesReady, true, 'post passes were built during the warm-up');
+    // V2.4 builds the passes in the boot warm-up. From V2.7.3 (§37, a ~22 s cold stall) a boot below Cinematic leaves them
+    // until Cinematic is first chosen, where applyGraphicsProfile warms them before any frame draws them
+    const lazy = await evaluate(() => typeof V27 !== 'undefined');
+    assert.equal(s.passesReady, !lazy, lazy ? 'no post passes are built at a boot below Cinematic' : 'post passes were built during the warm-up');
     assert.ok(s.pill);
+    const chosen = await evaluate(() => { setQualitySettings('cinematic'); return { ready: postFX.ready, watermark: perfTelemetry.programWatermark, programs: renderer.info.programs.length }; });
+    assert.equal(chosen.ready, true, 'the passes exist as soon as Cinematic is chosen');
+    assert.equal(chosen.programs, chosen.watermark, 'and are compiled then, not by the first frame that draws them');
+    await frames(3);
+    assert.equal(await evaluate(() => renderer.info.programs.length), chosen.programs, 'no shader is compiled by the Cinematic frames');
     // Auto from Cinematic drops to High
-    await evaluate(() => { setQualitySettings('cinematic'); qualityController.setAuto(); });
+    await evaluate(() => { qualityController.setAuto(); });
     assert.equal(await evaluate(() => adaptiveSettings.currentQuality), 'high');
     const [programs, watermark] = await programState(page);
     assert.equal(programs, watermark);

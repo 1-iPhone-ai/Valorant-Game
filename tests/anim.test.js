@@ -1,5 +1,6 @@
 'use strict';
-// V2.2 Enhanced Animations (Settings > Video & Quality, off by default)
+// V2.2 Enhanced Animations (Settings > Video & Quality; off by default until V2.7, whose animation quality tier now
+// turns them on until you click the pill, so the "off" checks below boot with it chosen off)
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -10,12 +11,12 @@ after(closeBrowser);
 
 const onPill = (evaluate, on) => evaluate((on) => document.querySelector(`#setting-anim-detail-pills [data-animdetail="${on ? 'on' : 'off'}"]`).click(), on);
 // V2.3: a save with Agent Identity off (design 17.2: these assertions are pinned to the V2.2 picture)
-const WORLD_OFF = () => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.worldDetail = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} };
-const IDENTITY_OFF = () => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.agentIdentity = 'off'; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} };
+// Enhanced Animations chosen off (animDetailChosen: the V2.7 tier default does not override it)
+const CLASSIC = (also) => `(() => { try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); Object.assign(o, ${JSON.stringify(Object.assign({ animDetail: 'off', animDetailChosen: true }, also))}); localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} })()`;
 
-test('Enhanced Animations is off by default: nothing of it is built and no shader program is added', { timeout: 240000 }, async () => {
+test('Enhanced Animations chosen off: nothing of it is built and no shader program is added', { timeout: 240000 }, async () => {
     // V2.3: pinned to Agent Identity off at boot (nothing of V2.3 is built either); identity on is checked below
-    const { page, errors, frames, evaluate } = await boot({ initScript: IDENTITY_OFF });
+    const { page, errors, frames, evaluate } = await boot({ initScript: CLASSIC({ agentIdentity: 'off' }) });
     await frames(5);
     const s = await evaluate(() => {
         const pages = [];
@@ -154,7 +155,7 @@ test('off, bots draw exactly as V2.1 drew them turned to face their target (same
     const v21Install = src.slice(a, b) + "material.customProgramCacheKey = () => 'enemyAnimV21';\n}";
     // V2.4: World Detail off from boot, so the world around the bots is the one V2.1 to V2.3 draw (with it on, Ascent's
     // cobbles, decor and sky change most of the picture; this test compares the bots)
-    const mine = await boot({ quality: 'high', initScript: WORLD_OFF });
+    const mine = await boot({ quality: 'high', initScript: CLASSIC({ worldDetail: 'off' }) });
     const r = await mine.evaluate(SHOOT, { v21Src: v21Install, turn: 0, identityOn: true });
     assert.deepEqual(mine.errors, []);
     // V2.3: Agent Identity was off for the comparison below (uIdentity 0); on, the same bots draw with their kits
@@ -178,11 +179,18 @@ test('off, bots draw exactly as V2.1 drew them turned to face their target (same
 
 test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls as off; switching compiles nothing', { timeout: 400000 }, async () => {
     const { page, errors, frames, evaluate } = await boot();
+    const dflt = await evaluate(() => [game.userSettings.animDetail, typeof V27 !== 'undefined']);
+    assert.equal(dflt[0], dflt[1] ? 'on' : 'off', 'the fresh default: off before V2.7, the quality tier\'s (on) since');
     await onPill(evaluate, true);
     await frames(3);
     const r = await evaluate(() => {
         window.updateEnemies = () => {};
         const out = {};
+        // V2.7: its unified animation drives the bots' values from the frame loop, after the sim step; step it here too.
+        // The gesture code shares its slot with V2.7's crouch and air bands (multiples of 20)
+        const v27 = typeof V27 !== 'undefined' && V27.animation;
+        out.v27 = !!v27;
+        const gesture = (v) => Math.floor(v % 20 + 0.005);
         out.saved = JSON.parse(localStorage.getItem('valorant_v16_user_settings') || '{}').animDetail;
         out.built = enhancedAnim.built && enemyAnimUniforms.uAnimDetail.value === 1;
         // V2.3 (WP7): the V2.2 assertions below are pinned to Agent Identity off (V2.2's motion: the code-2 cast, V2.2's
@@ -191,6 +199,7 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
         setIdentity('off');
         const P = characterController.position;
         P.set(-11, 1.7, 14); characterController.prevSimPosition.copy(P);
+        camera.position.copy(P); camera.rotation.set(0, 0, 0, 'YXZ'); camera.updateMatrixWorld();   // V2.7's animation LOD looks from here
         const e = enemyObjects.find((x) => x.isActive && !x.hit);
         // A fresh bot at the courtyard, facing you (the AI faces +Z at you)
         const fresh = () => {
@@ -201,7 +210,7 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
             e.animAction = null;
             packEnemyBatches();
         };
-        const step = (n, move) => { for (let i = 0; i < n; i++) { if (move) move(i); updateEnemyAnimation(1 / 60); gameTime += 1000 / 60; } packEnemyBatches(); };
+        const step = (n, move) => { for (let i = 0; i < n; i++) { if (move) move(i); updateEnemyAnimation(1 / 60); if (v27) v27.prePackUpdate(1 / 60, gameNow()); gameTime += 1000 / 60; } packEnemyBatches(); };
         const slotVals = () => {
             const pg = e.page, s = pg.members.indexOf(e), g = pg.meshes[0].geometry.attributes;
             return [g.instanceAnim, g.instanceAnim2, g.instanceAnim3].map((a) => [a.getX(s), a.getY(s), a.getZ(s), a.getW(s)]);
@@ -246,19 +255,19 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
         fresh();
         for (let k = 0; k < enhancedAnim._mag(e); k++) { e.animRecoil = 1; step(30); }
         step(12);
-        out.reload = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction };
+        out.reload = { code: gesture(e.eaV[6]), action: e.animAction };
         step(150);
         out.reloadDone = { code: e.eaV[6], action: e.animAction };
         fresh();
         e.nextAbilityAt = gameNow() + 5000; step(2);
         e.nextAbilityAt = gameNow() + 9000; step(15);
-        out.cast = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction };
+        out.cast = { code: gesture(e.eaV[6]), action: e.animAction };
         // Defusing your planted spike (wave mode): the first bot within 4.2 m of it
         fresh();
         const td = tacticalDirector, was = [td.spikeState, td.activeSpikeSitePos.clone()];
         td.spikeState = 'planted'; td.activeSpikeSitePos.set(-11, 0, 5);
         step(30);
-        out.defuse = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction, w: e.eaV[6] % 1 };
+        out.defuse = { code: gesture(e.eaV[6]), action: e.animAction, w: e.eaV[6] % 1 };
         td.spikeState = was[0]; td.activeSpikeSitePos.copy(was[1]);
         step(30);
         out.defuseDone = e.animAction;
@@ -269,7 +278,7 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
         Object.assign(mm, { active: true, phase: 'live', side: 'defend', botPlantProgress: 0.2, plantSiteKey: key });
         e.mesh.position.set(td.spikeSites[key].pos.x, 0, td.spikeSites[key].pos.z);
         step(30);
-        out.plant = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction };
+        out.plant = { code: gesture(e.eaV[6]), action: e.animAction };
         [mm.active, mm.phase, mm.side, mm.botPlantProgress, mm.plantSiteKey] = keep;
         step(30);
         out.plantDone = e.animAction;
@@ -277,21 +286,30 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
         fresh();
         e.animAction = 'climb'; e.animActionAt = gameNow();
         step(20, () => { e.mesh.position.y += 0.2; });
-        out.climb = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction, phase: e.eaV[7] };
+        out.climb = { code: gesture(e.eaV[6]), action: e.animAction, phase: e.eaV[7] };
         e.animAction = null; e.mesh.position.y = 0;
         fresh();
         e.animAction = 'push'; e.animActionAt = gameNow();
         step(20);
-        out.push = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction };
+        out.push = { code: gesture(e.eaV[6]), action: e.animAction };
         e.animAction = null;
+        // A bot killed mid-stride: the falling body gives the stride up
+        fresh();
+        step(40, () => { e.mesh.position.x -= 3 / 60; });
+        const stride = e.eaV[1];
+        e.health = 1; e.armor = 0;
+        damageEnemyActor(e, 999, performance.now(), Date.now(), 'Test', 'torso');
+        for (let i = 0; i < 40; i++) { stepActorAnimations(); step(1); }
+        out.corpse = [stride, e.eaV[1]];
+        respawnEnemy(e);
         // Hit reactions by zone: the head snaps back, the legs buckle
         fresh();
         e.health = 1e4;
-        damageEnemyActor(e, 1, performance.now(), Date.now(), 'Test', 'head');
+        damageEnemyActor(e, 60, performance.now(), Date.now(), 'Test', 'head');   // a solid hit (V2.7 scales the reaction by damage)
         step(3);
         out.head = e.eaV[5];
         step(90);
-        damageEnemyActor(e, 1, performance.now(), Date.now(), 'Test', 'legs');
+        damageEnemyActor(e, 60, performance.now(), Date.now(), 'Test', 'legs');
         step(3);
         out.legs = e.eaV[5];
         // Breathing and weight shifts at rest: the idle phase moves on, and the slot with it
@@ -332,8 +350,19 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
         fresh();
         e.nextAbilityAt = gameNow() + 5000; step(2);
         e.nextAbilityAt = gameNow() + 9000; step(15);
-        out.castOn = { code: Math.floor(e.eaV[6] + 0.005), action: e.animAction };
+        out.castOn = { code: gesture(e.eaV[6]), action: e.animAction };
         out.proxiesSameOn = JSON.stringify(scenario(false)) === JSON.stringify(scenario(true));
+        // ...and the windup before an ability, then its release, show in the pose (V23.util sends them this way)
+        enhancedAnim.set(true);
+        fresh();
+        const wind = (t) => V23.seeded(() => V23.bots.windup(e, 8, t), V23.rand(7));
+        for (let k = 0; k < 6; k++) { wind(0.5); step(1); }
+        out.windup = { code: gesture(e.eaV[6]), phase: e.eaV[7] % 2, action: e.animAction };
+        wind(1);
+        step(3);
+        out.release = { code: gesture(e.eaV[6]), phase: e.eaV[7] % 2 };
+        step(60);
+        out.released = gesture(e.eaV[6]);
         enhancedAnim.set(true);
         return out;
     });
@@ -347,10 +376,15 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
     assert.ok(r.turn.walk > 0.1 && Math.abs(Math.abs(r.turn.dir) - Math.PI / 2) < 0.01, `turning on the spot steps (${JSON.stringify(r.turn)})`);
     assert.deepEqual(r.reload, { code: 1, action: 'reload' });
     assert.deepEqual(r.reloadDone, { code: 0, action: null }, 'the reload ends and the action clears');
-    assert.deepEqual(r.cast, { code: 2, action: 'cast' });
+    // V2.7's unified animation casts with the agent's gesture (codes 7-10) with Agent Identity off as well
+    assert.equal(r.cast.action, 'cast');
+    assert.ok(r.v27 ? r.cast.code >= 7 && r.cast.code <= 10 : r.cast.code === 2, `the cast gesture (${JSON.stringify(r.cast)})`);
     // V2.3 (WP7): with Agent Identity on, codes 7-10 replace the code-2 cast
     assert.ok(r.castOn.code >= 7 && r.castOn.code <= 10 && r.castOn.action === 'cast', `identity on: the agent's cast gesture (${JSON.stringify(r.castOn)})`);
     assert.ok(r.proxiesSameOn, 'identity on: hit proxies are where they are with Enhanced Animations off');
+    assert.ok(r.windup.code === 8 && r.windup.action === 'cast' && Math.abs(r.windup.phase - 0.25) < 0.02, `an ability windup shows (${JSON.stringify(r.windup)})`);
+    assert.ok(r.release.code === 8 && r.release.phase > 0.5, `then its follow-through (${JSON.stringify(r.release)})`);
+    assert.equal(r.released, 0, 'and it ends');
     assert.equal(r.defuse.code, 4); assert.equal(r.defuse.action, 'defuse'); assert.ok(r.defuse.w > 0.9);
     assert.equal(r.defuseDone, null);
     assert.deepEqual(r.plant, { code: 3, action: 'plant' });
@@ -358,6 +392,7 @@ test('on: bots step, aim, gesture and react by zone; hit proxies and draw calls 
     assert.equal(r.climb.code, 5); assert.equal(r.climb.action, 'climb'); assert.ok(r.climb.phase > 1, 'hand over hand with the height climbed');
     assert.deepEqual(r.push, { code: 6, action: 'push' });
     assert.ok(r.head > 0.5, `head hit: the head snaps back (${r.head})`);
+    assert.ok(r.corpse[0] > 0.5 && r.corpse[1] < 0.1, `a falling body does not keep its stride (${r.corpse})`);
     assert.ok(r.legs < -0.5, `leg hit: the legs buckle (${r.legs})`);
     assert.ok(Math.abs(r.idle[1] - r.idle[0]) > 0.5, `idle breathing moves on (${r.idle})`);
     assert.ok(r.fallFront < -0.6, `shot from in front, it falls away from you (${r.fallFront})`);
@@ -496,6 +531,7 @@ test('first person on: no bob walking into a wall, a lift on a jump and a dip on
             applyGunDef('vandal'); switchWeapon('rifle'); vmAnim.clip = null;
             return res;
         };
+        enhancedAnim.set(false);   // on by default since V2.7
         out.off = { wall: intoWall(), jump: jumpLand(), reloads: reloads() };
         enhancedAnim.set(true);
         out.on = { wall: intoWall(), jump: jumpLand(), reloads: reloads() };
@@ -540,7 +576,8 @@ test('first person on: no bob walking into a wall, a lift on a jump and a dip on
     });
     // Off: as before (the key-driven bob bobs even into a wall; the classic reload)
     assert.ok(r.off.wall.moved < 0.01, `pressed into the wall (${r.off.wall.moved})`);
-    assert.ok(r.off.wall.gunSpan > 0.004, `off: the classic bob follows the keys (${r.off.wall.gunSpan})`);
+    // (V2.7.3 smooths the gun frame-rate independently: the classic bob's 1 cm swing comes through as about 0.0039)
+    assert.ok(r.off.wall.gunSpan > 0.0035, `off: the classic bob follows the keys (${r.off.wall.gunSpan})`);
     assert.ok(r.off.jump.lift < 0.002, `off: no jump lift (${r.off.jump.lift})`);
     // On
     assert.ok(r.on.wall.moved < 0.01);
@@ -601,15 +638,20 @@ test('kill cam with Enhanced Animations on plays back the recorded values (a rel
         const p = characterController.position;
         e.mesh.position.set(p.x + 4, 0, p.z - 7);
         e.poseDirty = true;
-        // A long reload gesture while the recorder runs
-        if (!e.eaV) enhancedAnim._initState(e, e.mesh, e.slot);
-        enhancedAnim._oneShot(e, 1, 2.5);
+    });
+    await frames(3);
+    await evaluate(() => {
+        const e = __k;
+        // A long reload gesture while the recorder runs: V2.7's unified animation reads it from the bot's standalone
+        // actor, V2.2 from its one-shot
+        if (e._v27Standalone) { e._v27Standalone.reloadDur = 2500; e._v27Standalone.reloadingUntil = performance.now() + 2500; }
+        else { if (!e.eaV) enhancedAnim._initState(e, e.mesh, e.slot); enhancedAnim._oneShot(e, 1, 2.5); }
     });
     // The moment to play back: a recorder capture well inside the reload, so the captures either side of
     // it both hold the reload and the new values. (Taken just as the reload starts, the capture before
     // it can be one from before Enhanced Animations went on, and a replay frame between a capture
     // without the new values and one with them draws the classic pose: CI caught that on a fast runner.)
-    await page.waitForFunction(() => __k.eaGCode === 1 && __k.eaGT > 0.6 && replayRec.count > 6, null, { timeout: 60000 });
+    await page.waitForFunction(() => __k.eaGCode === 1 && (__k._v27Standalone ? __k.eaGPh % 2 > 0.24 : __k.eaGT > 0.6) && replayRec.count > 6, null, { timeout: 60000 });
     // V2.2 final check: the moment played back is the capture before the newest one, so the captures either side of
     // it are both already recorded inside the reload
     const rec = await evaluate(() => { const R = replayRec, i = (R.head - 2 + R.N) % R.N, j = (R.head - 1 + R.N) % R.N; return { t: R.t[i], on: R.eaOn[i] && R.eaOn[j], code: __k.eaGCode }; });
@@ -618,7 +660,7 @@ test('kill cam with Enhanced Animations on plays back the recorded values (a rel
     // instead of waiting out the rest of its 2.5 s of game time: the kill cam plays back the last 4.2 s of real
     // time, and on a loaded machine game time runs slow, so the moment recorded fell out of the clip before the
     // death (main failed this 2 times in 2 at a load of 9 on 4 cores)
-    await evaluate(() => { __k.eaGT = __k.eaGDur; });
+    await evaluate(() => { if (__k._v27Standalone) __k._v27Standalone.reloadingUntil = 0; else __k.eaGT = __k.eaGDur; });
     await page.waitForFunction(() => __k.eaGCode === 0, null, { timeout: 60000 });
     await frames(5);
     const death = await evaluate(() => {
@@ -643,10 +685,10 @@ test('kill cam with Enhanced Animations on plays back the recorded values (a rel
         const live = slot();
         return { during, recorded, live, liveCode: k.eaV[6], repOn: k.eaRepOn };
     }, rec.t);
-    assert.equal(Math.floor(mid.during[0] + 0.005), 1, `the replay draws the recorded reload (${mid.during})`);
+    assert.equal(Math.floor(mid.during[0] % 20 + 0.005), 1, `the replay draws the recorded reload (${mid.during})`);
     assert.ok(Math.abs(mid.during[0] - mid.recorded[6]) < 1e-6, 'from the recording');
-    assert.equal(mid.liveCode, 0);
-    assert.equal(Math.floor(mid.live[0] + 0.005), 0, 'after the frame the live values are back');
+    assert.equal(Math.floor(mid.liveCode % 20 + 0.005), 0);
+    assert.equal(Math.floor(mid.live[0] % 20 + 0.005), 0, 'after the frame the live values are back');
     assert.equal(mid.repOn, false);
     await evaluate(() => replayDirector.skip());
     await page.waitForFunction(() => !replayDirector.clip, null, { timeout: 20000 });

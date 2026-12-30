@@ -4,11 +4,19 @@ Each permanent branch has its own numbers, tags and changelog.
 
 | Branch | Tag | Changelog | Next |
 |---|---|---|---|
-| `main` | `vX.Y.Z` | `CHANGELOG.md` | `v2.8.2` for fixes, `v2.10.0` for features |
+| `main` | `vX.Y.Z` | `CHANGELOG.md` | `v2.8.2` for fixes, `v2.10.0` for features; `v3.0.0` proposed (below) |
 | `graphics` | `graphics-vX.Y.Z` | `docs/branches/graphics/CHANGELOG.md` | see that branch's status |
 | `engine` | `engine-vX.Y.Z` | `docs/branches/engine/CHANGELOG.md` | `engine-v1.0.0` is the baseline |
 
 **Why main skips 2.9:** V2.9 to V2.9.3 already name builds on the graphics line. `v2.9.x` is kept for the case where that work is approved into main; other mainline features start at 2.10.
+
+## Proposed major release: V3.0 Ascension
+
+**Proposed, not shipped.** Nothing is tagged or released, and the game still shows V2.8.1. "V3.0 Ascension" is the name of a gameplay expansion in development on `work/main/ascension` ([architecture](../architecture/ascension.md), [status](../branches/main/STATUS.md)).
+
+The proposal is to release it on `main` as `v3.0.0` instead of the next feature number, `v2.10.0`, because of its size: a career with its own saves, a squad playbook, match replay and coaching, training, new modes, controller and accessibility work. `v2.9.x` stays reserved for the graphics line either way. The owner decides; until then changelog entries stay marked as unreleased.
+
+Before it could be released: the steps below (none of the version, tag or `STATUS.md` release steps has been done), and the owner's decisions listed in the [roadmap](../branches/main/ROADMAP.md).
 
 ## Releasing
 

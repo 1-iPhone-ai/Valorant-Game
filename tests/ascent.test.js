@@ -2,6 +2,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, closeBrowser, programState } = require('./harness');
+const { squadRounds } = require('./squad-round');
 
 after(closeBrowser);
 
@@ -265,9 +266,10 @@ test('Ascent bots: attacking bots run from their spawn to either site without st
     const runs = {};
     for (const key of ['A', 'B']) {
         await evaluate((key) => {
+            game.userSettings.aiSquad = 'off';         // the bots' own walk (V2.5's squads are tested below)
             tacticalDirector.setGameMode('match');
             game.botAbilityAI = false;
-            matchMode.round = 6;                       // the second half: bots attack
+            matchMode.round = matchMode.cfg.halfRounds;   // the second half: bots attack
             matchMode.startRound(performance.now());
             matchMode.plantSiteKey = key;
             matchMode.phaseEndsAt = performance.now();
@@ -314,6 +316,10 @@ test('Ascent bots: attacking bots run from their spawn to either site without st
     }
     await frames(2);
     assert.deepEqual(errors, []);
+});
+
+test('Ascent squads: both squads walk to either site, plant there and defuse there, without sticking', { timeout: 300000 }, async () => {
+    await squadRounds(['ascent']);
 });
 
 test('Ascent bots: a bot hunting a player it cannot see goes round the lane wall instead of into it', { timeout: 300000 }, async () => {

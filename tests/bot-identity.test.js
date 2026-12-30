@@ -80,7 +80,9 @@ const ROLE = process.env.ROLE ? process.env.ROLE.toUpperCase() : null;
 const matrix = (agent, column, ok, detail) => console.log('V23MATRIX ' + JSON.stringify({ agent, column, ok: !!ok, detail: detail === undefined ? '' : detail }));
 const INIT = (tier) => {
     Element.prototype.requestPointerLock = function () {}; document.exitPointerLock = function () {};
-    if (tier) try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.contentTierMode = tier; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {}
+    // Enhanced Animations chosen off at boot, as when they were off by default (V2.7's quality tier turns them on):
+    // the run switches them on itself, so the pages and the wingmen rigs are built under the probe below
+    try { const k = 'valorant_v16_user_settings'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.animDetail = 'off'; o.animDetailChosen = true; if (tier) o.contentTierMode = tier; localStorage.setItem(k, JSON.stringify(o)); } catch (e) {}
 };
 // The BOTKIT block's line range in the game file (stack frames of the inline script carry the document's line numbers)
 function botkitLines() {
@@ -288,7 +290,6 @@ test(`bot identity (${TIER ? TIER + ' content tier' : 'the machine\'s content ti
         for (const pg of pages) for (const m of pg.meshes) keep.add(m);
         const hidden = [];
         for (const o of scene.children) if (!keep.has(o) && !o.isLight && o.visible) { hidden.push(o); o.visible = false; }
-        for (const f of enemyFlashLights) f.object.visible = false;
         const sm = renderer.shadowMap, smRender = sm.render;
         let shadowCalls = 0;
         sm.render = function () { const c0 = renderer.info.render.calls; const r = smRender.apply(this, arguments); shadowCalls += renderer.info.render.calls - c0; return r; };
@@ -471,11 +472,15 @@ test(`bot identity (${TIER ? TIER + ' content tier' : 'the machine\'s content ti
         const shot = (onlyKit, none) => {
             const pg = e.page, keep = new Set(none ? [] : pg.meshes), hidden = [];
             for (const o of scene.children) if (!keep.has(o) && !o.isLight && o.visible) { hidden.push(o); o.visible = false; }
-            for (const f of enemyFlashLights) f.object.visible = false;
+            // flash lights dark, not hidden: from V2.7.3 they are always in the scene, and hiding them would compile a
+            // second light count of every program
+            const lit = enemyFlashLights.map((f) => f.object.intensity);
+            for (const f of enemyFlashLights) f.object.intensity = 0;
             if (onlyKit) for (const m of enemyPartMaterials) m.visible = false;
             renderer.info.reset();
             renderer.setRenderTarget(null); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, cam);
             gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            enemyFlashLights.forEach((f, i) => { f.object.intensity = lit[i]; });
             if (onlyKit) for (const m of enemyPartMaterials) m.visible = true;
             for (const o of hidden) o.visible = true;
             return px.slice();

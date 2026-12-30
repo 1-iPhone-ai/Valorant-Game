@@ -457,12 +457,17 @@ test('first-person identity: arms, gloves, wrists, off hand, gestures, budget, u
                 switchWeapon('rifle');
                 const look = V23.core.resolve(id), probs = [], cells = [];
                 const model = game.weapons.rifle.model;
-                let t = performance.now() + 1000;
-                __vmStep(t - 500, t);
+                let t = performance.now() + 4000;
+                // Settle first. The weapon sway follows the camera and decays exponentially (never snapping to zero), so a
+                // shake left by the previous pass's ultimates, drawn by a frame that ran between two evaluate calls, was
+                // still dying away 500 ms on: rest was sampled while the gun moved and every row read it as drift
+                __vmStep(t - 3000, t);
                 // the gun's pose net of Enhanced Animations' idle breathing (eaFP.breath: this frame's offset, which a cast
                 // pauses in V2.2 as well), so the drift measures what the gesture leaves behind
                 const net = () => { const q = __pose(model); if (enhancedAnim.on) { q[1] -= eaFP.breath.py; q[3] -= eaFP.breath.rx; } return q; };
                 const rest = net();
+                __vmStep(t + 16, t + 112);
+                if (__dist(net(), rest) >= 1e-7) probs.push('the rest pose is still moving: ' + __dist(net(), rest));
                 // V2.3 (EP-C): the rows: every slot's cast (the ultimate for x), then the second press and the X tap; label
                 // names the row in problems and cells (c, q, e, x; e2 for a second press; 'x tap')
                 const rows = ['c', 'q', 'e', 'x'].map((slot) => ({ kind: slot === 'x' ? 'ult' : 'cast', slot, want: look.gestures[slot], label: slot }));
@@ -980,6 +985,17 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
             const w = game.weapons[game.activeWeapon]; w.ammo = ammo; reload();
             const c = vmAnim.clip; c.dur = 1e8; window.__walk = c;
         };
+        // a reload point's progress (__pin, set by the walk), taken in the clock of the frame that poses it. That clock is
+        // the frame's own time stamp, which can be older than a performance.now() read before the frame ran, so a start
+        // set from that call posed the point just short of p: the point 0.35 is the key where the empty reload's fresh
+        // magazine reaches the hand, and just short of it the hand had none (its hold blended to 0.999999999). The 1e-9
+        // keeps the division from rounding under the key
+        window.__pin = null;
+        const vmEnd = vmAnim.end;
+        vmAnim.end = function (model, time) {
+            if (__pin !== null && this.clip && this.clip === window.__walk) { this.clip.start = time - (__pin + 1e-9) * this.clip.dur; window.__pin = null; }
+            return vmEnd.apply(this, arguments);
+        };
         // a cast's first-person part (castFX.start: H16.2 starts the look's gesture), stretched the same way
         window.__cast = (key) => {
             const [a, slot] = key.split('.'), kind = slot === 'x' ? 'ult' : 'cast';
@@ -999,7 +1015,7 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
     const walk = async (label, setup, arg, PTS) => {
         await evaluate(([s, a]) => window[s](...a), [setup, arg]);
         for (const p of PTS) {
-            await evaluate(([p, l]) => { window.__pt = l + '@' + p; __walk.start = performance.now() - p * 1e8; }, [p, label]);
+            await evaluate(([p, l, reload]) => { window.__pt = l + '@' + p; __walk.start = performance.now() - p * 1e8; window.__pin = reload ? p : null; }, [p, label, setup === '__reload']);
             await frames(1);
             if (setup === '__reload') grips.push(await evaluate(([l, p]) => {
                 const Q = V23.vm.state.slots[game.activeWeapon], spare = !!(Q && Q.spare.visible);
@@ -1164,6 +1180,11 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
     const inserts = pistol.filter((g) => /pistol-(tactical|empty)@0\.6(2|45)$/.test(g.at));
     const holds = pistol.filter((g) => g.fit.which === 'held' && g.hold === 1);
     assert.ok(takes.length >= 6 && inserts.length >= 8 && holds.length >= 8, `the pistol walks drew the take, the insert and the hold (${takes.length} takes, ${inserts.length} inserts, ${holds.length} held frames)`);
+    // every held point the walks mean to judge is there, for each of the five agents walked
+    const walked = [...new Set(grips.map((g) => g.at.split(':')[0]))];
+    const HELD = ['pistol-tactical@0.25', 'pistol-tactical@0.35', 'pistol-tactical@0.5', 'pistol-empty@0.35', 'pistol-empty@0.5'];
+    assert.equal(walked.length, 5, `five agents walked (${walked.join(', ')})`);
+    assert.deepEqual(holds.map((g) => g.at), walked.flatMap((a) => HELD.map((h) => a + ':' + h)), 'the pistol magazine held at every held point of every agent');
     for (const g of takes.concat(inserts)) assert.deepEqual([g.hold, g.pose], [0, 'cup'], `${g.at} (${g.fit.which}): GRIP's place and the cup at the take and the insert`);
     for (const g of holds) {
         assert.equal(g.pose, 'grip', `${g.at}: the pistol class's grip`);
@@ -1178,6 +1199,9 @@ test('gate: every agent\'s first-person set is drawn outside combat; the holster
     // keys with the cup, unchanged since before E10: not judged here)
     const blends = grips.filter((g) => g.cls === 'pistol' && g.hold > 0 && g.hold < 1);
     assert.ok(blends.some((g) => g.hold < 0.5) && blends.some((g) => g.hold >= 0.5), `the hold's blends sampled on both sides of the pose's turn (${JSON.stringify(blends.map((g) => [g.at, +g.hold.toFixed(2), g.pose]))})`);
+    // no blend sampled here is of an empty hand (the empty reload also blends in on the way to the pouch, 0.30 to 0.35,
+    // where there is no magazine yet: no point of the walk lies there)
+    assert.deepEqual(blends.filter((g) => !g.fit).map((g) => [g.at, g.hold]), [], 'every blend sampled has its magazine at the hand');
     const onMag = (g) => { const m = /pistol-(tactical|empty)@([\d.]+)$/.exec(g.at), p = m ? +m[2] : -1; return !!m && p <= 0.645 && p >= (m[1] === 'tactical' ? 0.175 : 0.35); };
     const judged = grips.filter((g) => g.cls === 'pistol' && g.gun && onMag(g));
     const inGun = judged.map((g) => [g.at, g.pose, +g.hold.toFixed(2), Object.entries(g.gun).filter(([, d]) => d > 2)]).filter((x) => x[3].length);

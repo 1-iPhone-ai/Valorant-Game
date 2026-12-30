@@ -31,7 +31,9 @@ async function setup() {
 
 test('Wave mode: kills advance the wave; plant, enemy defuse and detonation work', { timeout: 600000 }, async () => {
     const { errors, frames, evaluate, until } = await setup();
-    await evaluate(() => tacticalDirector.setGameMode('wave'));
+    // Friendly wingmen off (F6, on by default): they guard a planted spike and shoot whoever is on it, firing on the
+    // wall clock, so on a slow runner they can kill the one defuser this test places before a single poll sees it defuse
+    await evaluate(() => { tacticalDirector.setGameMode('wave'); tacticalEnhancements.toggleWingmanAI(false); });
     const r0 = await evaluate(() => game.roundNumber);
     for (let i = 0; i < 8 && (await evaluate(() => game.roundNumber)) === r0; i++) {
         await evaluate(() => { __killAll(); for (const e of enemyObjects) if (e.hit) respawnEnemy(e); });

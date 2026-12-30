@@ -109,11 +109,11 @@ test('PlayStation pad: detection, analog movement, look, fire, ADS, menus', { ti
     // Circle closes settings, Circle again resumes. Hold Triangle opens buy menu.
     await press(9);
     assert.deepEqual(await evaluate(() => [mainMenu.open, mainMenu.kind]), [true, 'pause']);
-    const focusAct = () => evaluate(() => gamepadController.navFocus && gamepadController.navFocus.dataset.act);
+    const focusAct = () => evaluate(() => gamepadController.navFocus && (gamepadController.navFocus.dataset.act || gamepadController.navFocus.id));
     // Steer to SETTINGS from either side. A held D-pad auto-repeats after 380 ms, so at software
     // frame rates a 3-frame press moved 2 or 3 items and could bounce over SETTINGS for good
     // (it did once V1.9 drew frames ~4% faster); a one-frame tap moves exactly one item.
-    const order = ['play', 'agent', 'modes', 'map', 'ranked', 'career', 'workshop', 'settings', 'controls', 'photo'];
+    const order = ['play', 'hq', 'mm-v26-hub-btn', 'agent', 'modes', 'map', 'ranked', 'career', 'workshop', 'settings', 'controls', 'photo'];
     const target = order.indexOf('settings');
     const tap = async (i) => { await evaluate((i) => __press(i, true), i); await frames(1); await evaluate((i) => __press(i, false), i); await frames(2); };
     for (let i = 0; i < 14; i++) {

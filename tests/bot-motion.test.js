@@ -10,9 +10,14 @@ after(closeBrowser);
 // enhancedAnim.set). The sim is driven by hand: updateEnemyAnimation / stepActorAnimations ticks, and for the cadence
 // and aim checks a deterministic driver (__det: 60 Hz ticks moving game time, performance.now, Date.now and Math.random
 // fixed for the run, as tests/bot-utility.test.js).
+// From V2.7.1 the unified animation drives the living bots by default (the dead keep V2.3's death styles). The hand-driven
+// ticks run its pre-pack update as the frame loop does, so a test sees what the build draws by default; the tests of what
+// only V2.3's bot motion does switch it off for themselves (v23Motion below).
 
 const HELPERS = () => {
     window.__idSet = (v) => { game.userSettings.agentIdentity = v; V23.core.applySettings(game.userSettings, 'agentIdentity'); };
+    // what the frame loop runs between the sim ticks and packing (it leaves the bots alone with "Unified enemies" off)
+    window.__prePack = (now) => { if (typeof V27 !== 'undefined' && V27.animation) V27.animation.prePackUpdate(1 / 60, now); };
     window.__det = (fn) => {
         // the sound buffers made on first use take Math.random() calls: made here, before the seeded numbers
         const ctx = soundFX.ensureContext && soundFX.ensureContext();
@@ -40,6 +45,7 @@ const HELPERS = () => {
             updateEnemies(now, 1 / 60);
             updateEnemyAnimation(1 / 60);
             tacticalDirector.updateBotAbilities(1 / 60, gameNow());
+            __prePack(now);
         };
         try { return fn(tick, T0, () => draws); } finally {
             performance.now = realPerf; Date.now = realDate; Math.random = realRandom; renderer.render = realRender;
@@ -113,7 +119,7 @@ const HELPERS = () => {
         }
         return out;
     };
-    window.__steps = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); updateEnemyAnimation(1 / 60); gameTime += 1000 / 60; } packEnemyBatches(); };
+    window.__steps = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); updateEnemyAnimation(1 / 60); gameTime += 1000 / 60; __prePack(gameNow()); } packEnemyBatches(); };
 };
 
 let G = null;
@@ -125,6 +131,14 @@ async function page() {
     await G.evaluate(() => { window.updateEnemies = window.updateEnemies; __idSet('on'); enhancedAnim.set(true); });
     await G.frames(3);
     return G;
+}
+// V2.3's bot motion drives the living bots only with the V2.7 panel's "Unified enemies" switched off: off for this test,
+// back on for the ones after it
+async function v23Motion(t) {
+    const { evaluate } = await page();
+    const unified = (on) => evaluate((on) => { if (typeof V27 !== 'undefined' && V27.animation) V27.animation.cfg.unifiedEnemies = on; }, on);
+    await unified(false);
+    t.after(() => unified(true));
 }
 
 test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, the wingmen\'s) follows the shader for each; the mirror matches the shader for every idle style and gesture (head, rifle, both arms\' bones)', { timeout: 900000 }, async (t) => {
@@ -306,6 +320,8 @@ test('codes 7-11 pose bones the shader poses, and the head mirror (_headMatrix, 
 });
 
 test('aim spring: the rifle line within 3 degrees of the shot while firing, led 120 ms; the Date.now shot cadence and Math.random draws as with identity off; reloads end inside the shot gap', { timeout: 500000 }, async (t) => {
+    // V2.3's path: the unified animation aims the living bots itself (no spring, no lead)
+    await v23Motion(t);
     const { evaluate, errors } = await page();
     // three bots engage you while you strafe left and right (4 m/s, reversing every 1.1 s), 16 s; the same run with Agent
     // Identity on and off (Enhanced Animations on in both): the shots (bot, time) and the Math.random count must be equal.
@@ -375,6 +391,8 @@ test('aim spring: the rifle line within 3 degrees of the shot while firing, led 
 });
 
 test('the ready dip: only in cover, a stopped peek or after a strafe reversal, pelvis at most 0.08 m down, the drawn head inside its hit box wherever V2.2\'s is (aim pitch -0.3..0.3, the peek lean), dipped and at rest, for every archetype and idle style; strafe lean and a planted step; mass-scaled hits that stack', { timeout: 300000 }, async (t) => {
+    // V2.3's path: the unified animation has no ready dip, strafe-reversal plant or stacking stagger
+    await v23Motion(t);
     const { evaluate, errors } = await page();
     const r = await evaluate(() => {
         __setup(4);
@@ -698,6 +716,8 @@ test('the ready dip: only in cover, a stopped peek or after a strafe reversal, p
 // same tick (no idle style, no code 7-11, V2.2's lean and hit reaction): its lowest point stays on or above the head
 // proxy's floor wherever V2.2's head then (or over its idle cycle, test 3's rule) is, and no lower than V2.2's where not
 test('the drawn head in a seeded fight: every tick its lowest point inside its hit box wherever V2.2\'s head at that tick is, and no lower than V2.2\'s where it is not; its sides within V2.2\'s peek-lean envelope at that tick (dips at a run, strafe reversals, the stagger under fire), for every archetype', { timeout: 600000 }, async (t) => {
+    // V2.3's path: the fight must dip, and head guard runs on V2.3's lean and knee give
+    await v23Motion(t);
     const { evaluate, errors } = await page();
     const r = await evaluate(() => {
         const ai = game.botAbilityAI;
@@ -863,6 +883,7 @@ const DEATH = ({ style, ea, zone, slot, gen }) => {
         stepActorAnimations();
         updateEnemyAnimation(1 / 60);
         gameTime += 1000 / 60;
+        __prePack(gameNow());
         packEnemyBatches();
         const p = e.mesh.position, q = e.mesh.quaternion;
         let low = Infinity;
@@ -1059,6 +1080,9 @@ test('the dissolve band, the rim and the embers in the highlight accent; identit
 });
 
 test('turning Enhanced Animations off mid-windup and mid-death: no errors, poses reset, no programs; identity off resets codes 7-11; Sage and Omen bots carry their own windups and idle styles', { timeout: 300000 }, async (t) => {
+    // V2.3's path: the unified animation releases every follow-through over 0.75 s (no tempo by agent) and keeps the idle
+    // style in the values with identity off
+    await v23Motion(t);
     const { page: pg, evaluate, errors } = await page();
     const r = await evaluate(() => {
         __setup(4);

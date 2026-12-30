@@ -1,6 +1,8 @@
 // V2.8.1 Advanced CPU & GPU Benchmarking, Hardware Calibration & Diagnostic Accuracy.
 // Accuracy fixes in the AGPE monitor, the Benchmark & Calibration Lab (V28.lab), the Calibration Engine (V28.calib)
-// and the Benchmark & Calibration Center. Runs against the V2.8.1 build (GAME_FILE_V281 overrides the path).
+// and the Benchmark & Calibration Center. Runs against the active build, which carries later fixes to the lab (the
+// archived V2.8.1 never changes and still has two of the faults): GAME_FILE_V281 overrides the path, for a comparison
+// with the archive; GAME_FILE (CI's game_file input) picks another build that has the lab.
 // SwiftShader is a software renderer: these tests check behaviour and correctness, never performance.
 'use strict';
 const test = require('node:test');
@@ -10,7 +12,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { boot, closeBrowser } = require('./harness');
 
-const FILE = process.env.GAME_FILE_V281 || 'archive/versions/(V2.8.1) valorant-fps.html';
+const withLab = (f) => (f && fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8').includes('V28.lab.renderOverride') ? f : null);
+const FILE = process.env.GAME_FILE_V281 || withLab(process.env.GAME_FILE) || 'game/valorant-fps.html';
 const V28_SHA256 = '47210135cf3b4447b738f2c2a199f49bed679315738dd0e374cceecaa2656d38';
 
 test.after(closeBrowser);
@@ -238,7 +241,8 @@ test('Quick full benchmark: schema, scores, bottleneck probe, calibration, histo
         const R = out.result;
         return { ok: out.ok, status: R.status, schema: [R.schema, R.schemaVersion, R.scoreMethod], keys: Object.keys(R).sort(), seen: Array.from(seen),
             kernels: R.cpu.kernels.map((k) => [k.id, k.available, k.throughput > 0]), workers: R.cpu.workers && R.cpu.workers.available, physical: R.cpu.workers && R.cpu.workers.physicalCores.source,
-            gpu: R.gpu.workloads.map((w) => [w.workload, w.timing, w.steps.length]), runs: R.game.runs.map((g) => [g.id, !!g.fps, g.samples > 0, g.pacing && g.pacing.frames > 0]),
+            timer: !!(V28.gpuTimer.status() || {}).supported, gpu: R.gpu.workloads.map((w) => [w.workload, w.timing, w.steps.length, w.metric]), runs: R.game.runs.map((g) => [g.id, !!g.fps, g.samples > 0, g.pacing && g.pacing.frames > 0]),
+            runDiag: R.game.runs.map((g) => [g.id, g.samples, g.excludedFrames, g.sampleMs, g.pacing && g.pacing.frames]),
             scores: R.scores, bottleneck: R.bottleneck, profile: R.profile, calib: R.calibration.recommendations.map((x) => x.profile), notes: R.notes,
             hist: V28.lab.history.length, ls: (JSON.parse(localStorage.getItem('valorant_v281_bench_history') || '[]')).length, ctx: V28.monitor.contextStats('benchmark').frames,
             txt: V28.lab.exportText(R).length, csv: V28.lab.exportCSV(R).split('\n').length, json: JSON.parse(V28.lab.exportJSON(R)).id === R.id, personal: 'personalProfile' in R.environment };
@@ -252,11 +256,18 @@ test('Quick full benchmark: schema, scores, bottleneck probe, calibration, histo
     assert.ok(r.kernels.length === 5 && r.kernels.every((k) => k[1] && k[2]), JSON.stringify(r.kernels));
     assert.strictEqual(r.workers, true);
     assert.ok(['estimated', 'unavailable'].includes(r.physical), 'physical cores are never presented as detected');
-    assert.ok(r.gpu.length >= 6 && r.gpu.every((w) => w[1] === 'indirect' && w[2] >= 1), 'SwiftShader exposes no GPU timer: every GPU result is indirect ' + JSON.stringify(r.gpu));
+    // Playwright's SwiftShader has had no timer query up to Chromium 1243; from 1254 (Chrome 158, what CI installs) it
+    // has one, whose results arrive late, so there a workload is 'gpu-timer' only when enough samples came back
+    assert.ok(r.gpu.length >= 6 && r.gpu.every((w) => (r.timer ? ['indirect', 'gpu-timer'] : ['indirect']).includes(w[1]) && w[2] >= 1),
+        `without a GPU timer every GPU result is indirect (timer ${r.timer}) ` + JSON.stringify(r.gpu));
     assert.deepStrictEqual(r.runs.map((x) => x[0]), ['reference', 'probe.res50']);
-    assert.ok(r.runs.every((x) => x[1] && x[2] && x[3]), JSON.stringify(r.runs));
+    assert.ok(r.runs.every((x) => x[1] && x[2] && x[3]), JSON.stringify(r.runs) + ' [id, samples, excluded, ms sampled, paced] ' + JSON.stringify(r.runDiag));
     assert.ok(r.scores.cpu.value > 0);
-    assert.strictEqual(r.scores.gpu.value, null, 'no GPU score without the GPU timer');
+    // The GPU score is made of four workloads' measured rates (computeScores) and only of GPU-timed ones: one of them
+    // indirect (no timer, or too few samples back) means no score, however many of the others were timed
+    const scored = r.gpu.filter((w) => ['triangles', 'overdraw', 'shaderAlu', 'texture'].includes(w[0]) && w[3] > 0);
+    if (scored.some((w) => w[1] !== 'gpu-timer')) assert.strictEqual(r.scores.gpu.value, null, 'no GPU score from an indirect workload ' + JSON.stringify(scored));
+    else assert.ok(Number.isFinite(r.scores.gpu.value), 'a GPU score when the timer timed every workload it is made of ' + JSON.stringify(scored));
     assert.ok(r.scores.gameplay.value > 0 && r.scores.stability.value >= 0 && r.scores.stability.value <= 100);
     assert.ok(r.scores.notes.some((n) => /not a reference machine/.test(n)));
     assert.ok(r.notes.some((n) => /Software rendering/.test(n)));

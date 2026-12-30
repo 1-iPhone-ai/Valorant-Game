@@ -2,7 +2,7 @@
 
 ## What to run
 
-The suite loads an HTML build in headless Chromium. **Most tests default to an older archived build** (`archive/versions/(V2.4) valorant-fps.html`, some to V2.3, V2.5 or V2.8.1), because they were written against it. To test your change, always set `GAME_FILE`:
+The suite loads an HTML build in headless Chromium. **Tests load the active build** (`game/valorant-fps.html`, the harness default) unless a file pins an archived one: `v23-static` (V2.3), `v25-ai` (V2.5), `world-refine` (V2.4.1) and `v28-agpe` (V2.8) do when `GAME_FILE` is unset. `GAME_FILE` points the rest at another build:
 
 ```bash
 cd tests
@@ -13,16 +13,16 @@ npm ci
 ```
 
 ```bash
-GAME_FILE=game/valorant-fps.html node --test smoke.test.js
+node --test smoke.test.js
 ```
 
 | When | Run |
 |---|---|
-| Every change | `smoke.test.js` and the test files for the area you touched, with `GAME_FILE=game/valorant-fps.html` |
+| Every change | `smoke.test.js` and the test files for the area you touched |
 | Before a release | the whole suite against the active build: GitHub → Actions → *Game regression tests* → *Run workflow*, `game_file` = `game/valorant-fps.html` |
-| Automatically | on pull requests and on pushes to `main`, `graphics` and `engine`: the suite with its default builds, plus a check of the active build (smoke test, archive checksums) |
+| Automatically | on pull requests and on pushes to `main`, `graphics` and `engine`: the suite with its default builds (the active build except where a file pins an archive), plus a smoke test of the active build and the archive checksums |
 
-The whole suite takes hours on one machine (about six runner-hours across 16 CI shards). `tests/v28-agpe.test.js` and `tests/v281-agpe.test.js` take their build from `GAME_FILE_V28` and `GAME_FILE_V281` instead.
+The whole suite takes hours on one machine (with the Ascension tests, more than ten runner-hours across 20 CI shards). `tests/v28-agpe.test.js` takes its build from `GAME_FILE_V28` instead, and `tests/v281-agpe.test.js` from `GAME_FILE_V281`, else from `GAME_FILE` when that build has the benchmark lab, else from the active build. To run it against the frozen V2.8.1, set `GAME_FILE_V281` to the archived file.
 
 Archived builds must not change: `cd archive/versions && sha256sum -c SHA256SUMS`.
 

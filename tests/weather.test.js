@@ -71,6 +71,19 @@ test('weather: off by default; each map has its own; rain wets the floor; off on
     assert.equal(fade.shown, false);
     assert.ok(Math.abs(fade.fog - def.fog) < 1e-9, 'fog back to normal');
 
+    // A quality change and a weather change with no frame between them, as on a slow machine: the profile's fog is kept
+    const race = await evaluate(() => {
+        game.userSettings.weather = 'rain';
+        weatherFX.refresh(true);
+        setQualitySettings('low');
+        weatherFX.update(1 / 60, performance.now());   // a frame on Low
+        setQualitySettings('high');                    // no frame on High before the weather changes
+        game.userSettings.weather = 'off';
+        weatherFX.refresh(true);
+        return scene.fog.density;
+    });
+    assert.ok(Math.abs(race - def.fog) < 1e-9, `fog back to normal with no frame between (${race} vs ${def.fog})`);
+
     // Snow and sand: their own surfaces
     await setWeather(evaluate, 'snow');
     assert.deepEqual(await evaluate(() => [weatherSurf.uSnow.value, weatherSurf.uWet.value, weatherSurf.uSand.value]), [1, 0, 0]);

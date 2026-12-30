@@ -18,6 +18,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, programState } = require('./harness');
+const { squadRounds } = require('./squad-round');
 
 // Ascent's route lengths (navGrid, both spawns to each site), the balance reference
 const ASCENT = { A: { atk: 88.7, def: 78.4 }, B: { atk: 78.8, def: 68.6 } };
@@ -282,9 +283,10 @@ module.exports = function mapSuite(label, MAPS) {
             const keys = await evaluate((map) => { rebuildMapPreset(map); return siteKeys(mapLayout()); }, map);
             for (const key of keys) {
                 await evaluate((key) => {
+                    game.userSettings.aiSquad = 'off';         // the bots' own walk (V2.5's squads are tested below)
                     tacticalDirector.setGameMode('match');
                     game.botAbilityAI = false;
-                    matchMode.round = 6;                       // the second half: bots attack
+                    matchMode.round = matchMode.cfg.halfRounds;   // the second half: bots attack
                     matchMode.startRound(performance.now());
                     matchMode.plantSiteKey = key;
                     matchMode.phaseEndsAt = performance.now();
@@ -356,9 +358,10 @@ module.exports = function mapSuite(label, MAPS) {
             for (const key of keys) {
                 // Bots attack (the second half): they walk to the site and plant
                 await evaluate((key) => {
+                    game.userSettings.aiSquad = 'off';
                     tacticalDirector.setGameMode('match');
                     game.botAbilityAI = false;
-                    matchMode.round = 6;
+                    matchMode.round = matchMode.cfg.halfRounds;
                     matchMode.startRound(performance.now());
                     matchMode.plantSiteKey = key;
                     matchMode.phaseEndsAt = performance.now();
@@ -402,6 +405,10 @@ module.exports = function mapSuite(label, MAPS) {
         await evaluate(() => tacticalDirector.setGameMode('wave'));
         await frames(2);
         assert.deepEqual(errors, []);
+    });
+
+    test(`${label} squads: both squads walk to every site, plant there and defuse there, without sticking`, { timeout: 900000 }, async () => {
+        await squadRounds(Object.keys(MAPS));
     });
 
     test(`${label}: all 8 modes start cleanly, Retake at every site, with the player and bots on open floor`, { timeout: 900000 }, async () => {
